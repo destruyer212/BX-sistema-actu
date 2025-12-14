@@ -9,9 +9,14 @@
 })();
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Si los fragmentos ya vienen renderizados por Thymeleaf, solo aseguramos el overlay.
-  ensureOverlay();
   showFlashIfAny();
+  loadLayoutFragments()
+    .catch((err) => console.error("Error cargando layout", err))
+    .finally(() => {
+      if (document.querySelector(".bx-sidebar")) {
+        ensureOverlay();
+      }
+    });
 });
 
 
@@ -38,6 +43,61 @@ function toggleSidebar() {
 function toggleMenu(btn) {
   const item = btn.parentElement;
   item.classList.toggle("open");
+}
+
+// Carga los fragmentos Thymeleaf cuando la página es un recurso estático.
+async function loadLayoutFragments() {
+  const isLoginPage = window.location.pathname.includes("/frontend/auth/login.html");
+  if (isLoginPage) return;
+
+  const mainContent = document.querySelector("main.bx-content");
+  if (!mainContent) return;
+
+  const headerExists = !!document.querySelector(".bx-navbar");
+  const sidebarExists = !!document.querySelector(".bx-sidebar");
+  if (headerExists && sidebarExists) return;
+
+  const token = localStorage.getItem("token") || sessionStorage.getItem("token");
+  if (!token) return;
+
+  const headers = {
+    "X-Requested-With": "XMLHttpRequest",
+    Authorization: `Bearer ${token}`,
+  };
+
+  try {
+    const [headerRes, sidebarRes] = await Promise.all([
+      fetch("/layout/header", { headers }),
+      fetch("/layout/sidebar", { headers }),
+    ]);
+
+    if (headerRes.status === 401 || sidebarRes.status === 401) {
+      sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
+      window.location.href = "/frontend/auth/login.html";
+      return;
+    }
+
+    if (!headerRes.ok || !sidebarRes.ok) {
+      console.error("No se pudieron cargar los fragmentos de layout.");
+      return;
+    }
+
+    const [headerHtml, sidebarHtml] = await Promise.all([
+      headerRes.text(),
+      sidebarRes.text(),
+    ]);
+
+    if (headerHtml && !headerExists) {
+      document.body.insertAdjacentHTML("afterbegin", headerHtml);
+    }
+
+    if (sidebarHtml && !sidebarExists) {
+      const layoutContainer = mainContent.parentElement || document.body;
+      layoutContainer.insertAdjacentHTML("afterbegin", sidebarHtml);
+    }
+  } catch (error) {
+    console.error("Error cargando fragmentos del layout:", error);
+  }
 }
 
 function ensureOverlay() {
@@ -219,4 +279,3 @@ function ensureLogoutStyles() {
   `;
   document.head.appendChild(style);
 }
-
