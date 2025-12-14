@@ -26,6 +26,15 @@ body {
   font-size: 14px;
 }
 
+.bx-sticky-wrapper {
+  position: sticky;
+  top: 70px; /* altura navbar + margen */
+  z-index: 1020;
+  background: #f4f6f9;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 /* ====== SIDEBAR ====== */
 .sidebar {
   width: 230px;
@@ -209,5 +218,3 @@ body {
 .bx-dropdown.open .bx-arrow {
   transform: rotate(90deg);
 }
-
-
