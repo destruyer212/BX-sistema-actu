@@ -39,7 +39,7 @@ const DOMElements = {
     modalProducto: document.getElementById('modalProducto')
 };
 
-const API_BASE_URL = '/api/v1/productos'; // URL base de la API simulada
+const API_BASE_URL = '/api/productos'; // Endpoint real
 let currentPage = 1;
 const pageSize = 20; // 20 resultados por página (ejemplo)
 
@@ -74,29 +74,42 @@ function recolectarFiltros() {
 // =============================================================
 
 /**
- * Realiza la llamada simulada a la API para obtener el listado de productos.
+ * Obtiene el listado de productos desde el backend real.
  */
 async function buscarProductos(filtros) {
-    const queryParams = new URLSearchParams(filtros).toString();
-    const url = `${API_BASE_URL}?${queryParams}`;
-    
-    console.log(`Simulando Fetch a: ${url}`);
-    
-    // SIMULACIÓN DE RESPUESTA DEL BACKEND
-    await new Promise(resolve => setTimeout(resolve, 800)); 
-    
-    const mockData = {
-        content: [
-            { id: 1108, cod_inventario: 'INV-001', categoria: 'Filtros', descripcion: 'Filtro de Aceite Toyopower 15601-B2030', precio_unitario: 35.50, precio_compra: 28.00, precio_mayor: 32.00, stock: 120, estado: 'Activo', f_crea: '20/07/2023' },
-            { id: 1109, cod_inventario: 'INV-002', categoria: 'Llantas', descripcion: 'Llanta Pirelli P7 205/55 R16', precio_unitario: 420.00, precio_compra: 380.00, precio_mayor: 400.00, stock: 25, estado: 'Activo', f_crea: '15/05/2024' },
-            { id: 1110, cod_inventario: 'INV-003', categoria: 'Accesorios', descripcion: 'Pastillas de freno cerámicas', precio_unitario: 160.00, precio_compra: 120.00, precio_mayor: 140.00, stock: 0, estado: 'Inactivo', f_crea: '01/01/2025' },
-        ],
-        totalPages: 3,
-        totalElements: 30,
-        number: currentPage - 1,
-    };
-    
-    return mockData;
+    const params = new URLSearchParams();
+    if (filtros.descripcion) params.append('descripcion', filtros.descripcion);
+    if (filtros.estado) params.append('estado', filtros.estado);
+    if (filtros.categoriaId) params.append('categoria', filtros.categoriaId);
+    params.append('page', Math.max(currentPage - 1, 0));
+    params.append('size', pageSize);
+
+    const token = localStorage.getItem("token") || sessionStorage.getItem("token");
+    const res = await fetch(`${API_BASE_URL}?${params.toString()}`, {
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: token ? `Bearer ${token}` : "",
+        },
+    });
+
+    if (res.status === 401) {
+        sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
+        window.location.href = "/frontend/auth/login.html";
+        return;
+    }
+
+    if (!res.ok) {
+        throw new Error("No se pudo obtener el listado de productos.");
+    }
+
+    return res.json();
+}
+
+function formatearFecha(fechaIso) {
+    if (!fechaIso) return '-';
+    const fecha = new Date(fechaIso);
+    if (Number.isNaN(fecha.getTime())) return '-';
+    return fecha.toLocaleDateString('es-PE');
 }
 
 /**
@@ -118,39 +131,39 @@ function renderizarProductos(productos) {
 
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td><span class="fw-semibold">${p.cod_inventario || '-'}</span></td>
+            <td><span class="fw-semibold">${p.codInventario || '-'}</span></td>
             <td>${p.descripcion || '-'}</td>
             <td><span class="badge bg-primary bg-opacity-10 text-primary">${p.categoria || '-'}</span></td>
-            <td class="text-end">S/ ${(p.precio_unitario ?? 0).toFixed(2)}</td>
+            <td class="text-end">S/ ${(Number(p.precioUnitario ?? 0)).toFixed(2)}</td>
             <td class="text-end">${p.stock ?? 0}</td>
             <td><span class="badge ${estadoClass}">${p.estado || '-'}</span></td>
-            <td>${p.f_crea || '-'}</td>
+            <td>${formatearFecha(p.createdAt)}</td>
             <td class="text-center">
                 <div class="btn-group btn-group-sm" role="group">
                     <button class="btn btn-outline-primary btn-detalle"
                         data-bs-toggle="modal" data-bs-target="#modalProducto"
-                        data-cod="${p.cod_inventario || ''}"
+                        data-cod="${p.codInventario || ''}"
                         data-cat="${p.categoria || ''}"
                         data-desc="${p.descripcion || ''}"
-                        data-pu="${(p.precio_unitario ?? 0).toFixed(2)}"
-                        data-pc="${(p.precio_compra ?? 0).toFixed(2)}"
-                        data-pm="${(p.precio_mayor ?? 0).toFixed(2)}"
+                        data-pu="${(Number(p.precioUnitario ?? 0)).toFixed(2)}"
+                        data-pc="${(Number(p.precioCompra ?? 0)).toFixed(2)}"
+                        data-pm="${(Number(p.precioMayor ?? 0)).toFixed(2)}"
                         data-stock="${p.stock ?? 0}"
                         data-estado="${p.estado || ''}"
-                        data-creado="${p.f_crea || ''}">
+                        data-creado="${formatearFecha(p.createdAt)}">
                         <i class="bi bi-eye"></i>
                     </button>
                     <button class="btn btn-outline-secondary btn-editar"
                         data-bs-toggle="modal" data-bs-target="#modalProducto"
-                        data-cod="${p.cod_inventario || ''}"
+                        data-cod="${p.codInventario || ''}"
                         data-cat="${p.categoria || ''}"
                         data-desc="${p.descripcion || ''}"
-                        data-pu="${(p.precio_unitario ?? 0).toFixed(2)}"
-                        data-pc="${(p.precio_compra ?? 0).toFixed(2)}"
-                        data-pm="${(p.precio_mayor ?? 0).toFixed(2)}"
+                        data-pu="${(Number(p.precioUnitario ?? 0)).toFixed(2)}"
+                        data-pc="${(Number(p.precioCompra ?? 0)).toFixed(2)}"
+                        data-pm="${(Number(p.precioMayor ?? 0)).toFixed(2)}"
                         data-stock="${p.stock ?? 0}"
                         data-estado="${p.estado || ''}"
-                        data-creado="${p.f_crea || ''}">
+                        data-creado="${formatearFecha(p.createdAt)}">
                         <i class="bi bi-pencil"></i>
                     </button>
                     <button class="btn btn-outline-danger btn-eliminar"
@@ -185,7 +198,8 @@ function cargarModalProducto(data) {
  * Actualiza la paginación visual.
  */
 function actualizarPaginacion(totalPages, totalElements) {
-    DOMElements.paginationInfo.textContent = `Página ${currentPage} / ${totalPages} (${totalElements} registros)`;
+    const safeTotalPages = Math.max(totalPages, 1);
+    DOMElements.paginationInfo.textContent = `Página ${Math.min(currentPage, safeTotalPages)} / ${safeTotalPages} (${totalElements} registros)`;
     
     // Lógica de paginación similar a la del listado de movimientos
     const navUl = DOMElements.paginationNav.querySelector('ul');
@@ -194,12 +208,12 @@ function actualizarPaginacion(totalPages, totalElements) {
     const liPrev = `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}"><a class="page-link" href="#" data-page="${currentPage - 1}">&lt;</a></li>`;
     navUl.insertAdjacentHTML('beforeend', liPrev);
 
-    for (let i = 1; i <= totalPages; i++) {
+    for (let i = 1; i <= safeTotalPages; i++) {
         const liPage = `<li class="page-item ${i === currentPage ? 'active' : ''}"><a class="page-link" href="#" data-page="${i}">${i}</a></li>`;
         navUl.insertAdjacentHTML('beforeend', liPage);
     }
     
-    const liNext = `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}"><a class="page-link" href="#" data-page="${currentPage + 1}">&gt;</a></li>`;
+    const liNext = `<li class="page-item ${currentPage === safeTotalPages ? 'disabled' : ''}"><a class="page-link" href="#" data-page="${currentPage + 1}">&gt;</a></li>`;
     navUl.insertAdjacentHTML('beforeend', liNext);
 }
 
@@ -216,9 +230,9 @@ async function ejecutarBusqueda(page = 1) {
 
     try {
         const respuesta = await buscarProductos(filtros);
-        
-        renderizarProductos(respuesta.content);
-        actualizarPaginacion(respuesta.totalPages, respuesta.totalElements);
+        if (!respuesta) return;
+        renderizarProductos(respuesta.content || []);
+        actualizarPaginacion(respuesta.totalPages || 0, respuesta.totalElements || 0);
 
     } catch (error) {
         mostrarAlerta(`Error al cargar la lista de productos: ${error.message}`, 'danger');
