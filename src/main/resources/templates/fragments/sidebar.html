@@ -1,0 +1,110 @@
+<div xmlns:th="http://www.thymeleaf.org"
+     th:fragment="sidebar">
+  <aside class="bx-sidebar">
+    <ul class="bx-menu">
+
+      <li>
+        <a th:href="@{/dashboard}">
+          📊 Dashboard
+        </a>
+      </li>
+
+      <!-- GESTIÓN -->
+      <li class="bx-dropdown">
+        <button class="bx-toggle" onclick="toggleMenu(this)">
+          <span>⚙️ Gestión</span>
+          <span class="bx-arrow">▶</span>
+        </button>
+
+        <ul class="bx-submenu">
+          <li>
+            <a href="/frontend/pages/pedidos/nota_pedido_list.html">
+              📝 Notas de Pedido
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/facturacion/factura_list.html">
+              🧾 Facturación
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/nota_credito_list.html">
+              ❌ Notas de Crédito
+            </a>
+          </li>
+        </ul>
+      </li>
+
+      <!-- ALMACÉN -->
+      <li class="bx-dropdown">
+        <button class="bx-toggle" onclick="toggleMenu(this)">
+          <span>📦 Almacén</span>
+          <span class="bx-arrow">▶</span>
+        </button>
+
+        <ul class="bx-submenu">
+          <li>
+            <a href="/frontend/pages/almacen/lista_productos.html">
+              Productos
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/almacen/lista_movimientos.html">
+              Movimientos
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/almacen/kardex_productos.html">
+              Kardex
+            </a>
+          </li>
+        </ul>
+      </li>
+
+      <!-- PERSONAS -->
+      <li class="bx-dropdown">
+        <button class="bx-toggle" onclick="toggleMenu(this)">
+          <span>👤 Personas</span>
+          <span class="bx-arrow">▶</span>
+        </button>
+
+        <ul class="bx-submenu">
+          <li>
+            <a href="/frontend/pages/personas/cliente_form.html">
+              Clientes
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/personas/funcionarios.html">
+              Funcionarios
+            </a>
+          </li>
+        </ul>
+      </li>
+
+      <!-- MANTENIMIENTO -->
+      <li class="bx-dropdown">
+        <button class="bx-toggle" onclick="toggleMenu(this)">
+          <span>🛠️ Mantenimiento</span>
+          <span class="bx-arrow">▶</span>
+        </button>
+
+        <ul class="bx-submenu">
+          <li>
+            <a href="/frontend/pages/mantenimiento/marcas.html">
+              Marcas
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/mantenimiento/categorias.html">
+              Categorías
+            </a>
+          </li>
+        </ul>
+      </li>
+
+    </ul>
+  </aside>
+
+  <div class="bx-overlay" onclick="toggleSidebar()"></div>
+</div>

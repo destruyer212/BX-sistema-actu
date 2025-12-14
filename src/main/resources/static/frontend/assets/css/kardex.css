@@ -1,0 +1,58 @@
+/*
+ * Archivo: kardex.css
+ * Módulo: Almacén / Kardex de Productos
+ * Propósito: Estilos específicos para las tablas y filtros de listados.
+ */
+
+/* ====================================
+   1. Filtros
+   ==================================== */
+
+.form-label.small {
+    font-size: 0.8rem; /* Etiquetas más pequeñas para ahorrar espacio */
+    margin-bottom: 0.2rem;
+}
+
+/* ====================================
+   2. Tablas de Datos (Kardex)
+   ==================================== */
+
+.bx-data-table {
+    font-size: 0.88rem; /* Fuente un poco más pequeña para mejor visualización de datos */
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    overflow: hidden; /* Para que las esquinas se vean bien */
+}
+
+.bx-data-table thead th {
+    font-weight: 600;
+    vertical-align: middle;
+    background-color: #343a40; /* Fondo oscuro para el encabezado de la tabla */
+    color: white;
+}
+
+.bx-data-table tbody tr:hover {
+    background-color: #f0f8ff; /* Resaltado sutil al pasar el mouse */
+}
+
+/* Estilo para las cantidades de entrada y salida */
+.text-danger {
+    color: #dc3545 !important;
+}
+.text-success {
+    color: #28a745 !important;
+}
+
+/* ====================================
+   3. Paginación
+   ==================================== */
+
+.pagination-sm .page-link {
+    font-size: 0.8rem;
+    padding: 0.25rem 0.5rem;
+}
+
+/* Ajustes para la paginación de Bootstrap para que se vea más compacta */
+.pagination {
+    --bs-pagination-focus-box-shadow: 0 0 0 0.25rem rgba(0, 123, 255, 0.25);
+}

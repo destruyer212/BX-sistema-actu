@@ -1,0 +1,54 @@
+/*
+ * Archivo: movimiento_form.css
+ * Proyecto: IMPORTACIONES BX
+ * Descripción: Estilos específicos para el formulario de Movimiento de Almacén.
+ */
+
+/* Estilos para la tabla de detalle */
+.table-responsive-md {
+    overflow-x: auto;
+}
+#detalleTable th, #detalleTable td {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+    vertical-align: middle;
+}
+.product-select-container {
+    min-width: 250px;
+}
+
+/* * Ajuste de Botones en el Footer (ESCRITORIO: >= 768px)
+ * Se usan clases de utilidad para el diseño del footer en el HTML (d-grid, d-md-block).
+ * Este CSS fuerza un salto de línea en el botón 'Completar Movimiento' para separarlo visualmente.
+ */
+@media (min-width: 768px) {
+    /* Clases de Bootstrap */
+    #btnCompletar {
+        /* Fuerza un salto de línea: lo trata como un bloque, pero mantiene su ancho natural */
+        display: block; 
+        
+        /* Margen superior para separarlo visualmente de la línea de arriba */
+        margin-top: 0.5rem; 
+        
+        /* Asegura que no tenga margen izquierdo ni derecho forzado, se alinea con text-md-end */
+        margin-left: 0 !important; 
+        margin-right: 0 !important; 
+        
+        /* Usamos float right para que se pegue a la derecha en su nueva línea */
+        float: right; 
+        
+        /* Opcional: Para asegurar que no quede un hueco grande si es muy pequeño */
+        max-width: fit-content;
+    }
+    
+    /* Para que 'Cancelar' y 'Guardar Borrador' se queden juntos */
+    .d-md-block .btn {
+        display: inline-block;
+        margin-left: 0.5rem; /* Espacio entre los botones 'Cancelar' y 'Guardar Borrador' */
+    }
+
+    /* Ajuste para el primer botón de la línea de arriba (Cancelar) */
+    .d-md-block .btn:first-child {
+        margin-left: 0; 
+    }
+}

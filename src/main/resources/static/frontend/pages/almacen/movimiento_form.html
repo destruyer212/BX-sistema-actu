@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Movimiento de Almacén - IMPORTACIONES BX</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    
+    <link rel="stylesheet" href="../../assets/css/main.css"> 
+    <link rel="stylesheet" href="../../assets/css/movimiento_form.css"> 
+</head>
+<body class="bg-light"> 
+
+<div class="d-flex bx-wrapper">
+
+    <div id="layout-placeholder">
+    </div>
+
+    <main class="bx-content flex-grow-1 p-3 p-md-4">
+        <div class="row"> 
+            
+            <div class="col-12"> 
+                <div class="card shadow-lg border-0">
+                    <div class="card-header bg-warning text-dark">
+                        <h5 class="mb-0 fw-bold"><i class="bi bi-truck me-2"></i> **Movimiento de Almacén**</h5>
+                    </div>
+                    
+                    <form id="movimientoForm">
+                        
+                        <div class="card-body pb-3"> 
+                            <h6 class="text-secondary mb-4"><i class="bi bi-info-square me-1"></i> Datos Generales</h6>
+                            
+                            <div class="row g-4 mb-4"> 
+                                
+                                <div class="col-12 col-md-3"> 
+                                    <label for="movimientoId" class="form-label">No. Movimiento</label>
+                                    <input type="text" class="form-control" id="movimientoId" value="M-0001" disabled>
+                                </div>
+                                
+                                <div class="col-12 col-md-3">
+                                    <label for="tipoMovimiento" class="form-label required-label">Tipo (*)</label>
+                                    <select class="form-select" id="tipoMovimiento" required>
+                                        <option value="" selected disabled>Seleccione...</option>
+                                        <option value="ENTRADA">ENTRADA (Ingreso de Stock)</option>
+                                        <option value="SALIDA">SALIDA (Consumo/Transferencia)</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="col-12 col-md-3">
+                                    <label for="almacenOrigen" class="form-label required-label">Almacén Origen (*)</label>
+                                    <select class="form-select" id="almacenOrigen" required>
+                                        <option value="" selected disabled>Seleccione...</option>
+                                        <option value="1">Principal</option>
+                                        <option value="2">Tienda Miraflores</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="col-12 col-md-3">
+                                    <label for="almacenDestino" class="form-label required-label">Almacén Destino (*)</label>
+                                    <select class="form-select" id="almacenDestino" required>
+                                        <option value="" selected disabled>Seleccione...</option>
+                                        <option value="1">Principal</option>
+                                        <option value="2">Tienda Miraflores</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="col-12 col-md-6">
+                                    <label for="referencia" class="form-label">Referencia / Nro. Doc.</label>
+                                    <input type="text" class="form-control" id="referencia" placeholder="Ej: Guía de Remisión 001-1234">
+                                </div>
+
+                                <div class="col-12 col-md-3">
+                                    <label for="fechaMovimiento" class="form-label required-label">Fecha (*)</label>
+                                    <input type="date" class="form-control" id="fechaMovimiento" required value="2025-12-13">
+                                </div>
+
+                                <div class="col-12 col-md-3">
+                                    <label for="estado" class="form-label">Estado</label>
+                                    <input type="text" class="form-control text-primary fw-bold" id="estado" disabled value="BORRADOR">
+                                </div>
+                            </div>
+
+                            <div class="mb-4 pt-3 border-top">
+                                <label for="observaciones" class="form-label">Observaciones</label>
+                                <textarea class="form-control" id="observaciones" rows="2"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="card-body pt-0 border-top">
+                            <h6 class="text-secondary my-3"><i class="bi bi-list-columns-reverse me-1"></i> Detalle de Productos</h6>
+                            
+                            <div class="d-flex justify-content-end mb-3">
+                                <button type="button" class="btn btn-sm btn-primary" id="btnAddItem" data-bs-toggle="modal" data-bs-target="#productSearchModal"><i class="bi bi-plus-lg me-1"></i> Agregar Producto</button>
+                            </div>
+                            
+                            <div class="table-responsive-md">
+                                <table class="table table-hover table-striped" id="detalleTable">
+                                    <thead class="bg-light">
+                                        <tr>
+                                            <th>#</th>
+                                            <th style="width: 40%;">Producto / Descripción</th>
+                                            <th style="width: 15%;">Stock Actual</th>
+                                            <th style="width: 15%;">Cantidad (*)</small></th>
+                                            <th style="width: 15%;">Costo Unitario</th>
+                                            <th style="width: 10%;">Acción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td>1</td>
+                                            <td>
+                                                <div class="product-select-container">
+                                                    <select class="form-select form-select-sm product-select" required>
+                                                        <option value="" selected disabled>Seleccione o Busque producto...</option>
+                                                        <option value="1">Laptop XYZ (Cód: LPT101)</option>
+                                                        <option value="2">Monitor 24" (Cód: MON024)</option>
+                                                    </select>
+                                                    <small class="text-muted">Stock en Origen: 15 unidades</small>
+                                                </div>
+                                            </td>
+                                            <td><input type="text" class="form-control form-control-sm text-center stock-actual" value="15" disabled></td>
+                                            <td><input type="number" class="form-control form-control-sm text-center cantidad-input" min="1" required></td>
+                                            <td><input type="number" class="form-control form-control-sm costo-input" min="0" step="0.01" value="0.00" required></td>
+                                            <td>
+                                                <button type="button" class="btn btn-sm btn-outline-danger btn-remove"><i class="bi bi-trash"></i></button>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <div class="card-footer bg-light border-top pt-3 pb-3"> 
+                            <div class="row align-items-center">
+                                <div class="col-12 col-md-6 mb-3 mb-md-0">
+                                    <p class="mb-0 text-muted small">Creado por: ADMIN el 13/12/2025</p>
+                                </div>
+                                <div class="col-12 col-md-6 text-md-end">
+                                    <div class="d-grid gap-2 d-md-block">
+                                        <button type="button" class="btn btn-secondary" id="btnCancelar"><i class="bi bi-x-circle me-1"></i> Cancelar</button>
+                                        <button type="button" class="btn btn-success" id="btnGuardar"><i class="bi bi-save me-1"></i> **Guardar Borrador**</button>
+                                        <button type="button" class="btn btn-primary" id="btnCompletar"><i class="bi bi-check-circle me-1"></i> Completar Movimiento</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div class="modal fade" id="productSearchModal" tabindex="-1" aria-labelledby="productSearchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="productSearchModalLabel">Buscar y Agregar Producto</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Aquí irá la lógica de búsqueda de productos con filtros y paginación.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../../assets/js/layout.js"></script>
+<script src="../../assets/js/movimiento_logic.js"></script>
+</body>
+</html>

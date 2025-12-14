@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard | Importaciones BX</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+
+<body class="bg-light">
+
+<div class="d-flex">
+
+  <main class="bx-content flex-grow-1 p-4">
+
+    <div class="d-flex align-items-center justify-content-between mb-4">
+      <div>
+        <p class="text-muted mb-1">Panel general</p>
+        <h4 class="fw-bold mb-0">Bienvenido a Importaciones BX</h4>
+      </div>
+      <button class="btn btn-outline-danger btn-sm" onclick="logout()">Salir</button>
+    </div>
+
+    <!-- RESUMEN -->
+    <div class="row g-3 mb-4">
+      <div class="col-xl-3 col-md-6">
+        <div class="card bx-card bg-primary text-white h-100">
+          <div class="card-body">
+            <small>Notas de Pedido</small>
+            <h2 class="mt-2 mb-0">12</h2>
+            <p class="mb-0 opacity-75">Pendientes de aprobación</p>
+          </div>
+        </div>
+      </div>
+      <div class="col-xl-3 col-md-6">
+        <div class="card bx-card bg-success text-white h-100">
+          <div class="card-body">
+            <small>Facturas</small>
+            <h2 class="mt-2 mb-0">8</h2>
+            <p class="mb-0 opacity-75">Emitidas este mes</p>
+          </div>
+        </div>
+      </div>
+      <div class="col-xl-3 col-md-6">
+        <div class="card bx-card bg-danger text-white h-100">
+          <div class="card-body">
+            <small>Notas de Crédito</small>
+            <h2 class="mt-2 mb-0">2</h2>
+            <p class="mb-0 opacity-75">Últimos 30 días</p>
+          </div>
+        </div>
+      </div>
+      <div class="col-xl-3 col-md-6">
+        <div class="card bx-card bg-dark text-white h-100">
+          <div class="card-body">
+            <small>Almacén</small>
+            <h2 class="mt-2 mb-0">245</h2>
+            <p class="mb-0 opacity-75">Productos registrados</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NAVEGACIÓN RÁPIDA -->
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <h5 class="mb-0">Facturación y Ventas</h5>
+              <span class="badge bg-primary">Principal</span>
+            </div>
+            <div class="list-group">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/pedidos/nota_pedido_list.html">
+                Notas de Pedido
+                <span class="text-primary">Ir</span>
+              </a>
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/facturacion/factura_list.html">
+                Facturas
+                <span class="text-primary">Ir</span>
+              </a>
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/nota-credito/nota_credito_list.html">
+                Notas de Crédito
+                <span class="text-primary">Ir</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <h5 class="mb-0">Almacén</h5>
+              <span class="badge bg-secondary">Stock</span>
+            </div>
+            <div class="list-group">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/almacen/lista_productos.html">
+                Productos
+                <span class="text-primary">Ir</span>
+              </a>
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/almacen/lista_movimientos.html">
+                Movimientos
+                <span class="text-primary">Ir</span>
+              </a>
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/almacen/kardex_productos.html">
+                Kardex
+                <span class="text-primary">Ir</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <h5 class="mb-0">Personas</h5>
+              <span class="badge bg-info text-dark">Gestión</span>
+            </div>
+            <div class="list-group">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/personas/cliente_form.html">
+                Clientes
+                <span class="text-primary">Ir</span>
+              </a>
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/personas/funcionarios.html">
+                Funcionarios
+                <span class="text-primary">Ir</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <h5 class="mb-0">Mantenimiento</h5>
+              <span class="badge bg-warning text-dark">Catálogos</span>
+            </div>
+            <div class="list-group">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/mantenimiento/marcas.html">
+                Marcas
+                <span class="text-primary">Ir</span>
+              </a>
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/mantenimiento/categorias.html">
+                Categorías
+                <span class="text-primary">Ir</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="../../assets/js/layout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

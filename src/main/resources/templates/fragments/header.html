@@ -1,0 +1,29 @@
+<nav class="navbar navbar-dark bx-navbar sticky-top"
+     xmlns:th="http://www.thymeleaf.org"
+     th:fragment="header">
+  <div class="container-fluid px-4 d-flex align-items-center">
+
+    <!-- HAMBURGUESA (MÓVIL) -->
+    <button class="btn btn-outline-light d-lg-none me-2"
+            onclick="toggleSidebar()"
+            aria-label="Menú">
+      ☰
+    </button>
+
+    <!-- LOGO -->
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2"
+       th:href="@{/dashboard}">
+      <span class="logo-mini">BX</span>
+      <span class="d-none d-sm-inline">IMPORTACIONES BX</span>
+    </a>
+
+    <!-- USUARIO -->
+    <div class="ms-auto d-none d-lg-flex align-items-center gap-3">
+      <span class="text-white fw-semibold">Administrador</span>
+      <button class="btn btn-outline-light btn-sm"
+              onclick="logout()">
+        Salir
+      </button>
+    </div>
+  </div>
+</nav>

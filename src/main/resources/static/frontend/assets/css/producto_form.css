@@ -1,0 +1,82 @@
+/*
+ * Archivo: producto_form.css
+ * Módulo: Almacén / Registro de Producto
+ * Propósito: Estilos específicos del formulario para acabados visuales.
+ */
+
+/* ====================================
+   1. Estilos Específicos del Card/Form
+   ==================================== */
+
+/* Mejorar la interacción con los campos */
+.form-control:focus, .form-select:focus {
+    border-color: #00bcd4; /* Un color cyan/info para el enfoque */
+    box-shadow: 0 0 0 0.25rem rgba(0, 188, 212, 0.2);
+}
+
+/* Campo deshabilitado con buen contraste */
+.form-control:disabled {
+    background-color: #e9ecef;
+    color: #6c757d;
+    opacity: 1;
+}
+
+/* Etiqueta requerida */
+.required-label::after {
+    content: ' *';
+    color: #dc3545; /* Rojo de Bootstrap */
+    font-weight: bold;
+}
+
+/* Títulos de sección interna */
+.section-group .border-top {
+    border-color: #dee2e6 !important;
+}
+
+/* ====================================
+   2. Componente Stock por Almacén
+   ==================================== */
+
+.stock-card {
+    background-color: #e3f2fd; /* Azul muy claro */
+    border: 1px solid #bbdefb;
+    border-radius: 8px;
+    height: 100%; /* Asegura que la tarjeta se extienda al tamaño de la columna en desktop */
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+}
+
+/* En móvil, el botón de la tarjeta de stock ocupa todo el ancho */
+@media (max-width: 767.98px) {
+    .stock-card {
+        padding: 20px;
+    }
+}
+
+
+/* ====================================
+   3. Estilos de Botones
+   ==================================== */
+
+.btn-success {
+    background-color: #28a745;
+    border-color: #28a745;
+    transition: background-color 0.2s, transform 0.1s;
+}
+.btn-success:hover {
+    background-color: #1e7e34;
+    border-color: #1c7430;
+    transform: translateY(-1px); /* Pequeño efecto 3D */
+}
+
+.btn-danger {
+    background-color: #dc3545;
+    border-color: #dc3545;
+    transition: background-color 0.2s, transform 0.1s;
+}
+.btn-danger:hover {
+    background-color: #c82333;
+    border-color: #bd2130;
+    transform: translateY(-1px);
+}
