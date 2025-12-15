@@ -1,0 +1,64 @@
+/*
+ * Archivo: guia_remision.css
+ * Módulo: Facturación / Guía de Remisión (Formulario de Detalle)
+ * Propósito: Estilos específicos para la visualización y edición del detalle de documentos.
+ */
+
+/* ====================================
+   1. Estilos de Formulario Comunes
+   ==================================== */
+
+/* Etiquetas de campo pequeñas y con poco margen */
+.form-label.small {
+    font-size: 0.8rem;
+    margin-bottom: 0.2rem;
+}
+
+/* Campos de entrada/selects pequeños */
+.form-control-sm, .form-select-sm {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    font-size: 0.875rem; 
+}
+
+/* Estilo para el input-group (ej: Peso Bruto + KGM) */
+.input-group-sm > .form-control, .input-group-sm > .form-select, .input-group-sm > .input-group-text {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.875rem;
+}
+
+/* Encabezados de sección */
+.card-body h6 {
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+
+/* ====================================
+   2. Tabla de Detalle con Scroll
+   ==================================== */
+
+.bx-data-table {
+    font-size: 0.85rem; 
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    overflow: hidden; 
+}
+
+.bx-data-table thead th {
+    font-weight: 600;
+    vertical-align: middle;
+    background-color: #343a40; 
+    color: white;
+}
+
+/* Asegura que el encabezado fijo tenga un color de fondo para que no sea transparente sobre el contenido */
+.bx-data-table thead.sticky-top th {
+    background-color: #343a40; 
+    z-index: 10; /* Para que se mantenga por encima del contenido al hacer scroll */
+}
+
+/* Estilo para la fila de totales (fuera de la tabla) */
+.table-secondary {
+    background-color: #f0f0f0 !important; /* Gris más claro para diferenciar del fondo del body */
+}

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Lista de Guías de Remisión - IMPORTACIONES BX</title>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <link rel="stylesheet" href="../../assets/css/main.css">
+    <link rel="stylesheet" href="../../assets/css/lista-remision.css"> 
+</head>
+
+<body class="bg-light">
+
+<div class="d-flex bx-wrapper"> 
+    
+    <main class="bx-content flex-grow-1 p-3 p-md-4"> 
+
+        <div class="card shadow-lg border-0">
+
+            <div class="card-header bg-white">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-list-columns-reverse me-2"></i> LISTA DE GUÍAS DE REMISIÓN</h5>
+            </div>
+
+            <div class="card-body p-4">
+
+                <div class="row g-3 mb-4 align-items-end">
+                    
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label class="form-label small fw-semibold">CLIENTE / RAZÓN SOCIAL:</label>
+                        <input type="text" class="form-control form-control-sm" placeholder="Buscar cliente...">
+                    </div>
+                    
+                    <div class="col-6 col-md-3 col-lg-2">
+                        <label class="form-label small fw-semibold">FECHA DESDE:</label>
+                        <input type="date" class="form-control form-control-sm" value="2025-12-01">
+                    </div>
+
+                    <div class="col-6 col-md-3 col-lg-2">
+                        <label class="form-label small fw-semibold">FECHA HASTA:</label>
+                        <input type="date" class="form-control form-control-sm" value="2025-12-31">
+                    </div>
+                    
+                    <div class="col-12 col-lg-5 d-flex justify-content-start gap-2">
+                        <button class="btn btn-primary btn-sm px-3"><i class="bi bi-search me-1"></i> BUSCAR</button>
+                        <button class="btn btn-secondary btn-sm"><i class="bi bi-x-circle me-1"></i> LIMPIAR</button>
+                    </div>
+
+                </div>
+                
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle bx-data-table">
+                        <thead class="table-dark">
+                            <tr>
+                                <th class="text-center" style="width: 60px;">ID</th>
+                                <th style="width: 150px;">GUÍA REMISIÓN</th>
+                                <th>CLIENTE</th>
+                                <th class="text-center" style="width: 100px;">ESTADO</th>
+                                <th style="width: 140px;">FECHA CREACIÓN</th>
+                                <th class="text-center" style="width: 120px;">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="text-center">4206</td>
+                                <td class="fw-bold">T001 - 00004206</td>
+                                <td>GT DISTRIBUIDORA AUTOMOTRIZ S.A.C.</td>
+                                <td class="text-center"><span class="badge text-bg-success">APROBADO</span></td>
+                                <td>2025-12-11 11:08:16</td>
+                                <td class="text-center">
+                                    <button class="btn btn-info btn-sm me-1" title="Editar"><i class="bi bi-pencil-square"></i> EDITAR</button>
+                                    <button class="btn btn-secondary btn-sm" title="Ver Log"><i class="bi bi-journal-text"></i> LOGS</button>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-center">4205</td>
+                                <td class="fw-bold">T001 - 00004205</td>
+                                <td>LUBRICANTES Y SERVICIOS EL RESORTES SRL</td>
+                                <td class="text-center"><span class="badge text-bg-success">APROBADO</span></td>
+                                <td>2025-12-11 10:20:59</td>
+                                <td class="text-center">
+                                    <button class="btn btn-info btn-sm me-1" title="Editar"><i class="bi bi-pencil-square"></i> EDITAR</button>
+                                    <button class="btn btn-secondary btn-sm" title="Ver Log"><i class="bi bi-journal-text"></i> LOGS</button>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-center">4204</td>
+                                <td class="fw-bold">T001 - 00004204</td>
+                                <td>DISTRIBUIDORA FERRETERA Y AGRÍCOLAS DEL NORTE S.R.L.</td>
+                                <td class="text-center"><span class="badge text-bg-success">APROBADO</span></td>
+                                <td>2025-12-11 09:49:28</td>
+                                <td class="text-center">
+                                    <button class="btn btn-info btn-sm me-1" title="Editar"><i class="bi bi-pencil-square"></i> EDITAR</button>
+                                    <button class="btn btn-secondary btn-sm" title="Ver Log"><i class="bi bi-journal-text"></i> LOGS</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mt-3">
+                    <small class="text-muted">Página 1 / 8</small>
+                    <nav>
+                        <ul class="pagination pagination-sm mb-0">
+                            <li class="page-item disabled"><a class="page-link" href="#"><i class="bi bi-chevron-left"></i></a></li>
+                            <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                            <li class="page-item"><a class="page-link" href="#">2</a></li>
+                            <li class="page-item"><a class="page-link" href="#">3</a></li>
+                            <li class="page-item"><a class="page-link" href="#"><i class="bi bi-chevron-right"></i></a></li>
+                        </ul>
+                    </nav>
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+</div>
+
+<script src="../../assets/js/layout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../../assets/js/listado_guia_remision_logic.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,28 @@
+/*
+ * Archivo: lista_clientes.css
+ * Módulo: Personas / Lista de Clientes
+ * Propósito: Estilos específicos para la página de listado de clientes.
+ */
+
+/* Hereda y extiende la base de kardex.css / main.css para los estilos de la tabla y filtros. */
+
+/* Estilos para las etiquetas de formulario pequeñas (form-label small) */
+.form-label.small {
+    font-size: 0.8rem;
+    margin-bottom: 0.2rem;
+}
+
+/* Estilo de la tabla de datos (bx-data-table) */
+.bx-data-table {
+    font-size: 0.88rem; 
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    overflow: hidden; 
+}
+
+/* Puedes añadir estilos específicos para badges si lo necesitas, aunque Bootstrap ya provee text-bg-success/warning/etc. */
+.badge {
+    font-size: 0.75em;
+    padding: 0.4em 0.7em;
+    font-weight: 600;
+}

@@ -1,0 +1,54 @@
+/*
+ * Archivo: reportes.css
+ * Módulo: Reportes Consolidados
+ * Propósito: Estilos específicos para la página que contiene múltiples reportes de tabla.
+ */
+
+/* ====================================
+   1. Estilos Generales
+   ==================================== */
+
+/* Etiquetas de campo pequeñas */
+.form-label.small {
+    font-size: 0.8rem; 
+    margin-bottom: 0.2rem;
+}
+
+/* Encabezados de reporte dentro de la tarjeta */
+.card-header h5.small {
+    font-size: 1rem;
+    text-transform: uppercase;
+}
+
+/* ====================================
+   2. Tablas de Datos (bx-data-table)
+   ==================================== */
+
+.bx-data-table {
+    font-size: 0.88rem; /* Tamaño de fuente estándar para listados */
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    overflow: hidden; 
+}
+
+.bx-data-table thead th {
+    font-weight: 600;
+    vertical-align: middle;
+    background-color: #343a40; 
+    color: white;
+}
+
+/* ====================================
+   3. Pie de Tabla (Totales)
+   ==================================== */
+
+.bx-data-table tfoot {
+    font-size: 0.9rem;
+    border-top: 3px solid #dee2e6; /* Separador claro para los totales */
+}
+
+.bx-data-table tfoot td {
+    border-top: none;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Lista de Nota de Débito - IMPORTACIONES BX</title>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <link rel="stylesheet" href="../../assets/css/main.css">
+    <link rel="stylesheet" href="../../assets/css/nota-debito.css"> 
+
+    <style>
+        /* * ESTILOS CRUCIALES PARA RESPONSIVE DE LAYOUT * */
+        /* Asegura que el contenedor principal ocupe toda la altura de la vista (solución al sidebar) */
+        html, body {
+            height: 100%; 
+            margin: 0;
+            padding: 0;
+        }
+
+        .bx-wrapper {
+            /* Forzar el contenedor principal a tomar toda la altura de la ventana */
+            min-height: 100vh; 
+        }
+
+        /* * ESTILOS ESPECÍFICOS DE LA TABLA * */
+        .bx-data-table th, .bx-data-table td {
+            font-size: 0.85rem;
+        }
+        .btn-accion {
+            font-size: 0.7rem; /* Botones más pequeños para la columna de acciones */
+            padding: 0.1rem 0.4rem;
+        }
+        .acciones-col {
+            text-align: center;
+        }
+        .estado-col {
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body class="bg-light">
+
+<div class="d-flex bx-wrapper"> 
+    
+    <main class="bx-content flex-grow-1 p-3 p-md-4"> 
+
+        <div class="card shadow-lg border-0">
+
+            <div class="card-header bg-white">
+                <h5 class="mb-0 fw-bold text-center">Lista de Nota de Débito</h5>
+            </div>
+
+            <div class="card-body p-4">
+
+                <div class="row g-3 mb-4 align-items-end">
+                    
+                    <div class="col-12 col-md-3">
+                        <label for="comprobante" class="form-label small fw-semibold mb-0">COMPROBANTE:</label>
+                        <input type="text" class="form-control form-control-sm" id="comprobante">
+                    </div>
+                    
+                    <div class="col-6 col-md-2">
+                        <label for="serie" class="form-label small fw-semibold mb-0">SERIE:</label>
+                        <input type="text" class="form-control form-control-sm" id="serie">
+                    </div>
+                    
+                    <div class="col-6 col-md-2">
+                        <label for="numero" class="form-label small fw-semibold mb-0">NUMERO:</label>
+                        <input type="text" class="form-control form-control-sm" id="numero">
+                    </div>
+                    
+                    <div class="col-6 col-md-2">
+                        <label for="fecha_desde" class="form-label small fw-semibold mb-0">FECHA:</label>
+                        <input type="date" class="form-control form-control-sm" id="fecha_desde" value="2025-12-01">
+                    </div>
+
+                    <div class="col-6 col-md-2">
+                        <label for="fecha_hasta" class="form-label small fw-semibold mb-0">FECHA:</label>
+                        <input type="date" class="form-control form-control-sm" id="fecha_hasta" value="2025-12-31">
+                    </div>
+                    
+                    <div class="col-12 col-md-1 d-flex justify-content-end">
+                        </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button class="btn btn-primary btn-sm px-3"><i class="bi bi-search me-1"></i> BUSCAR</button>
+                    <button class="btn btn-secondary btn-sm px-3"><i class="bi bi-x-lg me-1"></i> LIMPIAR</button>
+                    <button class="btn btn-danger btn-sm px-3"><i class="bi bi-file-earmark-pdf me-1"></i> PDF</button>
+                    <button class="btn btn-success btn-sm px-3"><i class="bi bi-file-earmark-excel me-1"></i> EXCEL</button>
+                    <button class="btn btn-success btn-sm px-3"><i class="bi bi-file-earmark-excel me-1"></i> CDR</button>
+                    <button class="btn btn-secondary btn-sm px-3"><i class="bi bi-box-arrow-down me-1"></i> CDR BAJA</button>
+                </div>
+                
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle bx-data-table">
+                        <thead class="table-dark">
+                            <tr>
+                                <th style="width: 50px;">ID</th>
+                                <th>NOTADEBITO</th>
+                                <th>CLIENTE</th>
+                                <th style="width: 120px;">NUM. DOCUMENTO</th>
+                                <th style="width: 100px;">MONTO</th>
+                                <th>COMPROB. ANEXO</th>
+                                <th style="width: 100px;">ESTADO</th>
+                                <th style="width: 120px;">FECHA CREACIÓN</th>
+                                <th class="acciones-col" style="width: 80px;">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>1</td>
+                                <td>FND1 - 00000001</td>
+                                <td>GRUPO JOFRAN S.A.C</td>
+                                <td>20607441242</td>
+                                <td>S/. 70.00</td>
+                                <td>F001 - 00001547</td>
+                                <td class="estado-col text-success">APROBADO</td>
+                                <td>05/05/2024</td>
+                                <td class="acciones-col"><button class="btn btn-info btn-accion text-white">EDITAR</button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex justify-content-start align-items-center mt-3">
+                    <nav aria-label="Paginación de notas de débito">
+                        <ul class="pagination pagination-sm mb-0">
+                            <li class="page-item disabled"><a class="page-link" href="#">«</a></li>
+                            <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                            <li class="page-item disabled"><a class="page-link" href="#">»</a></li>
+                        </ul>
+                    </nav>
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+</div>
+
+<script src="../../assets/js/layout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+/*
+ * Archivo: guia_remision_list.css
+ * Módulo: Facturación / Lista de Guías de Remisión
+ * Propósito: Estilos específicos para la página de listado de Guías de Remisión.
+ */
+
+/* ====================================
+   1. Filtros
+   ==================================== */
+
+.form-label.small {
+    font-size: 0.8rem; /* Etiquetas más pequeñas para ahorrar espacio */
+    margin-bottom: 0.2rem;
+}
+
+/* ====================================
+   2. Tablas de Datos (bx-data-table)
+   ==================================== */
+
+.bx-data-table {
+    font-size: 0.88rem; 
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    overflow: hidden; 
+}
+
+.bx-data-table thead th {
+    font-weight: 600;
+    vertical-align: middle;
+    background-color: #343a40; /* Fondo oscuro para el encabezado de la tabla */
+    color: white;
+}
+
+.bx-data-table tbody tr:hover {
+    background-color: #f0f8ff; /* Resaltado sutil al pasar el mouse */
+}
+
+/* Ajustes para los Badges de estado */
+.badge {
+    font-size: 0.75em;
+    padding: 0.4em 0.7em;
+    font-weight: 600;
+}
+
+/* ====================================
+   3. Paginación
+   ==================================== */
+
+.pagination-sm .page-link {
+    font-size: 0.8rem;
+    padding: 0.25rem 0.5rem;
+}
