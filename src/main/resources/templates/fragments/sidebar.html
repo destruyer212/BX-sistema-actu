@@ -8,62 +8,63 @@
         </a>
       </li>
 
-      <!-- GESTIÓN -->
+      <!-- MANTENIMIENTO -->
       <li class="bx-dropdown">
         <button class="bx-toggle" onclick="toggleMenu(this)">
-          <span>⚙️ Gestión</span>
+          <span>🛠️ Mantenimiento</span>
           <span class="bx-arrow">▶</span>
         </button>
 
         <ul class="bx-submenu">
           <li>
-            <a href="/frontend/pages/pedidos/nota_pedido_list.html">
-              📝 Notas de Pedido
+            <a href="#">
+              👥 Usuarios
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/pedidos/nota_pedido_form.html">
-              ➕ Nueva Nota de Pedido
+            <a href="/frontend/pages/lista-parametros/parametros.html">
+              ⚙️ Parámetros
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/facturacion/factura_list.html">
-              🧾 Facturación
+            <a href="/frontend/pages/mantenimiento/categorias.html">
+              🗂️ Categorías
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/facturacion/factura_form.html">
-              ➕ Nueva Factura
+            <a href="/frontend/pages/mantenimiento/marcas.html">
+              🏷️ Marcas
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/nota-credito/nota_credito_list.html">
-              ❌ Notas de Crédito
+            <a href="/frontend/pages/lista-modelos/modelos.html">
+              🧩 Modelos
+            </a>
+          </li>
+        </ul>
+      </li>
+
+      <!-- PERSONAS -->
+      <li class="bx-dropdown">
+        <button class="bx-toggle" onclick="toggleMenu(this)">
+          <span>👤 Personas</span>
+          <span class="bx-arrow">▶</span>
+        </button>
+
+        <ul class="bx-submenu">
+          <li>
+            <a href="/frontend/pages/personas/funcionarios.html">
+              Funcionarios
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/nota-credito/nota_credito_form.html">
-              ➕ Nueva Nota de Crédito
+            <a href="/frontend/pages/clientes/lista_clientes.html">
+              Clientes
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/nota-credito/list_comprobante.html">
-              📑 Comprobantes
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/nota-credito/list_note_debito.html">
-              ➖ Notas de Débito
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/nota-credito/list_letras.html">
-              ✒️ Letras
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/nota-credito/list_cobranzas.html">
-              💰 Cobranzas
+            <a href="/frontend/pages/personas/list_proveedor.html">
+              Proveedores
             </a>
           </li>
         </ul>
@@ -83,18 +84,8 @@
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/almacen/producto_form.html">
-              Nuevo Producto
-            </a>
-          </li>
-          <li>
             <a href="/frontend/pages/almacen/lista_movimientos.html">
               Movimientos
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/almacen/movimiento_form.html">
-              Nuevo Movimiento
             </a>
           </li>
           <li>
@@ -105,93 +96,60 @@
         </ul>
       </li>
 
-      <!-- GUÍAS DE REMISIÓN -->
+      <!-- FACTURACIÓN -->
       <li class="bx-dropdown">
         <button class="bx-toggle" onclick="toggleMenu(this)">
-          <span>🚚 Guías de Remisión</span>
+          <span>💼 Facturación</span>
           <span class="bx-arrow">▶</span>
         </button>
 
         <ul class="bx-submenu">
+          <li>
+            <a href="/frontend/pages/pedidos/nota_pedido_list.html">
+              Nota de Pedidos
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/facturacion/factura_list.html">
+              Comprobantes
+            </a>
+          </li>
           <li>
             <a href="/frontend/pages/guia-remision/lista_remision.html">
-              Listado de Guías
+              Guía Remisión
             </a>
           </li>
           <li>
-            <a href="/frontend/pages/guia-remision/guia_remision.html">
-              Nueva Guía
+            <a href="/frontend/pages/nota-credito/list_cobranzas.html">
+              Cobranzas
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/list_letras.html">
+              Letras
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/list_note_debito.html">
+              Nota de Débito
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/nota_credito_list.html">
+              Nota de Crédito
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/reportes/reportes.html">
+              Reportes
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/reportes/reportes.html#reporte-productos">
+              Reporte Venta Productos
             </a>
           </li>
         </ul>
-      </li>
-
-      <!-- PERSONAS -->
-      <li class="bx-dropdown">
-        <button class="bx-toggle" onclick="toggleMenu(this)">
-          <span>👤 Personas</span>
-          <span class="bx-arrow">▶</span>
-        </button>
-
-        <ul class="bx-submenu">
-          <li>
-            <a href="/frontend/pages/clientes/lista_clientes.html">
-              Clientes
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/personas/cliente_form.html">
-              Nuevo Cliente
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/personas/list_proveedor.html">
-              Proveedores
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/personas/funcionarios.html">
-              Funcionarios
-            </a>
-          </li>
-        </ul>
-      </li>
-
-      <!-- MANTENIMIENTO -->
-      <li class="bx-dropdown">
-        <button class="bx-toggle" onclick="toggleMenu(this)">
-          <span>🛠️ Mantenimiento</span>
-          <span class="bx-arrow">▶</span>
-        </button>
-
-        <ul class="bx-submenu">
-          <li>
-            <a href="/frontend/pages/mantenimiento/marcas.html">
-              Marcas
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/mantenimiento/categorias.html">
-              Categorías
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/lista-modelos/modelos.html">
-              Modelos
-            </a>
-          </li>
-          <li>
-            <a href="/frontend/pages/lista-parametros/parametros.html">
-              Parámetros
-            </a>
-          </li>
-        </ul>
-      </li>
-
-      <li>
-        <a href="/frontend/pages/reportes/reportes.html">
-          📈 Reportes
-        </a>
       </li>
 
     </ul>
