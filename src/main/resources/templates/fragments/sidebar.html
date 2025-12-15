@@ -1,11 +1,9 @@
-<div xmlns:th="http://www.thymeleaf.org"
-     th:fragment="sidebar">
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="sidebar">
   <aside class="bx-sidebar">
     <ul class="bx-menu">
 
       <li>
-        <a href="/frontend/pages/dashboard/index.html"
-           th:href="@{/frontend/pages/dashboard/index.html}">
+        <a href="/frontend/pages/dashboard/index.html" th:href="@{/frontend/pages/dashboard/index.html}">
           📊 Dashboard
         </a>
       </li>
@@ -24,13 +22,48 @@
             </a>
           </li>
           <li>
+            <a href="/frontend/pages/pedidos/nota_pedido_form.html">
+              ➕ Nueva Nota de Pedido
+            </a>
+          </li>
+          <li>
             <a href="/frontend/pages/facturacion/factura_list.html">
               🧾 Facturación
             </a>
           </li>
           <li>
+            <a href="/frontend/pages/facturacion/factura_form.html">
+              ➕ Nueva Factura
+            </a>
+          </li>
+          <li>
             <a href="/frontend/pages/nota-credito/nota_credito_list.html">
               ❌ Notas de Crédito
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/nota_credito_form.html">
+              ➕ Nueva Nota de Crédito
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/list_comprobante.html">
+              📑 Comprobantes
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/list_note_debito.html">
+              ➖ Notas de Débito
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/list_letras.html">
+              ✒️ Letras
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/nota-credito/list_cobranzas.html">
+              💰 Cobranzas
             </a>
           </li>
         </ul>
@@ -50,13 +83,44 @@
             </a>
           </li>
           <li>
+            <a href="/frontend/pages/almacen/producto_form.html">
+              Nuevo Producto
+            </a>
+          </li>
+          <li>
             <a href="/frontend/pages/almacen/lista_movimientos.html">
               Movimientos
             </a>
           </li>
           <li>
+            <a href="/frontend/pages/almacen/movimiento_form.html">
+              Nuevo Movimiento
+            </a>
+          </li>
+          <li>
             <a href="/frontend/pages/almacen/kardex_productos.html">
               Kardex
+            </a>
+          </li>
+        </ul>
+      </li>
+
+      <!-- GUÍAS DE REMISIÓN -->
+      <li class="bx-dropdown">
+        <button class="bx-toggle" onclick="toggleMenu(this)">
+          <span>🚚 Guías de Remisión</span>
+          <span class="bx-arrow">▶</span>
+        </button>
+
+        <ul class="bx-submenu">
+          <li>
+            <a href="/frontend/pages/guia-remision/lista_remision.html">
+              Listado de Guías
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/guia-remision/guia_remision.html">
+              Nueva Guía
             </a>
           </li>
         </ul>
@@ -71,8 +135,18 @@
 
         <ul class="bx-submenu">
           <li>
-            <a href="/frontend/pages/personas/cliente_form.html">
+            <a href="/frontend/pages/clientes/lista_clientes.html">
               Clientes
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/personas/cliente_form.html">
+              Nuevo Cliente
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/personas/list_proveedor.html">
+              Proveedores
             </a>
           </li>
           <li>
@@ -101,7 +175,23 @@
               Categorías
             </a>
           </li>
+          <li>
+            <a href="/frontend/pages/lista-modelos/modelos.html">
+              Modelos
+            </a>
+          </li>
+          <li>
+            <a href="/frontend/pages/lista-parametros/parametros.html">
+              Parámetros
+            </a>
+          </li>
         </ul>
+      </li>
+
+      <li>
+        <a href="/frontend/pages/reportes/reportes.html">
+          📈 Reportes
+        </a>
       </li>
 
     </ul>
