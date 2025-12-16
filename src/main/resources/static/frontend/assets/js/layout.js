@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
     .finally(() => {
       if (document.querySelector(".bx-sidebar")) {
         ensureOverlay();
+        ensureActiveMenuOpen();
       }
     });
 });
@@ -45,6 +46,24 @@ function toggleMenu(btn) {
   item.classList.toggle("open");
 }
 
+function getLayoutCache() {
+  try {
+    const raw = sessionStorage.getItem("bxLayoutCache");
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    console.warn("No se pudo leer el cache del layout", e);
+    return null;
+  }
+}
+
+function setLayoutCache(headerHtml, sidebarHtml) {
+  try {
+    sessionStorage.setItem("bxLayoutCache", JSON.stringify({ headerHtml, sidebarHtml }));
+  } catch (e) {
+    console.warn("No se pudo guardar el cache del layout", e);
+  }
+}
+
 // Carga los fragmentos Thymeleaf cuando la página es un recurso estático.
 async function loadLayoutFragments() {
   const isLoginPage = window.location.pathname.includes("/frontend/auth/login.html");
@@ -56,6 +75,18 @@ async function loadLayoutFragments() {
   const headerExists = !!document.querySelector(".bx-navbar");
   const sidebarExists = !!document.querySelector(".bx-sidebar");
   if (headerExists && sidebarExists) return;
+
+  const cached = getLayoutCache();
+  if (cached) {
+    if (cached.headerHtml && !headerExists) {
+      document.body.insertAdjacentHTML("afterbegin", cached.headerHtml);
+    }
+    if (cached.sidebarHtml && !sidebarExists) {
+      const layoutContainer = mainContent.parentElement || document.body;
+      layoutContainer.insertAdjacentHTML("afterbegin", cached.sidebarHtml);
+    }
+    return;
+  }
 
   const token = localStorage.getItem("token") || sessionStorage.getItem("token");
   if (!token) return;
@@ -95,6 +126,8 @@ async function loadLayoutFragments() {
       const layoutContainer = mainContent.parentElement || document.body;
       layoutContainer.insertAdjacentHTML("afterbegin", sidebarHtml);
     }
+
+    setLayoutCache(headerHtml, sidebarHtml);
   } catch (error) {
     console.error("Error cargando fragmentos del layout:", error);
   }
@@ -167,6 +200,29 @@ function ensureToastStyles() {
   document.head.appendChild(style);
 }
 
+function ensureActiveMenuOpen() {
+  const path = window.location.pathname;
+  const links = document.querySelectorAll(".bx-sidebar a[href]");
+  let target = null;
+
+  links.forEach((link) => {
+    const href = link.getAttribute("href");
+    if (!href) return;
+    const cleanHref = href.split("#")[0].split("?")[0];
+    const linkPath = href.startsWith("http")
+      ? new URL(href).pathname
+      : (cleanHref || "/");
+    if (linkPath === path || (linkPath !== "/" && path.startsWith(linkPath))) {
+      target = link;
+    }
+  });
+
+  if (target) {
+    const dropdown = target.closest(".bx-dropdown");
+    if (dropdown) dropdown.classList.add("open");
+  }
+}
+
 /* ================= LOGOUT MODAL ================= */
 function showLogoutModal() {
   ensureLogoutStyles();
@@ -201,6 +257,7 @@ function showLogoutModal() {
     closeLogoutModal();
     localStorage.removeItem("token");
     sessionStorage.removeItem("token");
+    sessionStorage.removeItem("bxLayoutCache");
     window.location.href = "/frontend/auth/login.html";
   });
 
