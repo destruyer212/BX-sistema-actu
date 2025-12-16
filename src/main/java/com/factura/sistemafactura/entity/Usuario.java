@@ -5,9 +5,6 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
-import javax.persistence.FetchType;
-import javax.persistence.JoinColumn;
-import javax.persistence.ManyToOne;
 import javax.persistence.PrePersist;
 import javax.persistence.PreUpdate;
 import javax.persistence.Table;
@@ -23,33 +20,35 @@ public class Usuario {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 255)
     private String usuario;
 
     @Column(nullable = false, length = 255)
     private String persona;
 
-    @Column(nullable = false, length = 20)
-    private String contrasena;
+    @Column(name = "password", nullable = false, length = 255)
+    private String password;
 
-    @Column(length = 15)
-    private String telefono;
+    @Column(length = 20)
+    private String rol;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "rol_id")
-    private Rol rol;
-
-    @Column(length = 50)
+    @Column(length = 20)
     private String estado;
 
-    @Column(name = "ultimo_acceso")
-    private LocalDateTime ultimoAcceso;
+    @Column(name = "ultimo_login")
+    private LocalDateTime ultimoLogin;
 
-    @Column(name = "fecha_creacion", updatable = false)
+    @Column(name = "ultima_actividad")
+    private LocalDateTime ultimaActividad;
+
+    @Column(name = "f_creacion", updatable = false)
     private LocalDateTime fechaCreacion;
 
-    @Column(name = "fecha_actualizacion")
+    @Column(name = "f_actualizacion")
     private LocalDateTime fechaActualizacion;
+
+    @Column(name = "fecha_baja")
+    private LocalDateTime fechaBaja;
 
     @PrePersist
     public void prePersist() {
@@ -59,8 +58,8 @@ public class Usuario {
         LocalDateTime now = LocalDateTime.now();
         fechaCreacion = now;
         fechaActualizacion = now;
-        if (ultimoAcceso == null) {
-            ultimoAcceso = now;
+        if (ultimoLogin == null) {
+            ultimoLogin = now;
         }
     }
 
@@ -93,27 +92,19 @@ public class Usuario {
         this.persona = persona;
     }
 
-    public String getContrasena() {
-        return contrasena;
+    public String getPassword() {
+        return password;
     }
 
-    public void setContrasena(String contrasena) {
-        this.contrasena = contrasena;
+    public void setPassword(String password) {
+        this.password = password;
     }
 
-    public String getTelefono() {
-        return telefono;
-    }
-
-    public void setTelefono(String telefono) {
-        this.telefono = telefono;
-    }
-
-    public Rol getRol() {
+    public String getRol() {
         return rol;
     }
 
-    public void setRol(Rol rol) {
+    public void setRol(String rol) {
         this.rol = rol;
     }
 
@@ -125,12 +116,20 @@ public class Usuario {
         this.estado = estado;
     }
 
-    public LocalDateTime getUltimoAcceso() {
-        return ultimoAcceso;
+    public LocalDateTime getUltimoLogin() {
+        return ultimoLogin;
     }
 
-    public void setUltimoAcceso(LocalDateTime ultimoAcceso) {
-        this.ultimoAcceso = ultimoAcceso;
+    public void setUltimoLogin(LocalDateTime ultimoLogin) {
+        this.ultimoLogin = ultimoLogin;
+    }
+
+    public LocalDateTime getUltimaActividad() {
+        return ultimaActividad;
+    }
+
+    public void setUltimaActividad(LocalDateTime ultimaActividad) {
+        this.ultimaActividad = ultimaActividad;
     }
 
     public LocalDateTime getFechaCreacion() {
@@ -147,5 +146,13 @@ public class Usuario {
 
     public void setFechaActualizacion(LocalDateTime fechaActualizacion) {
         this.fechaActualizacion = fechaActualizacion;
+    }
+
+    public LocalDateTime getFechaBaja() {
+        return fechaBaja;
+    }
+
+    public void setFechaBaja(LocalDateTime fechaBaja) {
+        this.fechaBaja = fechaBaja;
     }
 }

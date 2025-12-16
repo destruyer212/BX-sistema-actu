@@ -18,15 +18,15 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        if (usuario.getRol() == null || usuario.getRol().getNombre() == null) {
+        if (usuario.getRol() == null) {
             return Collections.emptyList();
         }
-        return Collections.singletonList(new SimpleGrantedAuthority(usuario.getRol().getNombre()));
+        return Collections.singletonList(new SimpleGrantedAuthority(usuario.getRol()));
     }
 
     @Override
     public String getPassword() {
-        return usuario.getContrasena();
+        return usuario.getPassword();
     }
 
     @Override
