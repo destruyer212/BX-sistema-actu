@@ -28,7 +28,7 @@
     <input id="contrasenaInput" type="password" class="form-control" required>
   </div>
 
-  <div class="text-danger small mb-2" id="loginMessage"></div>
+  <div class="text-danger small mb-2 d-none" id="loginMessage"></div>
 
   <button id="btnLogin" class="btn btn-primary w-100">
     Ingresar
@@ -59,7 +59,18 @@ function login(e) {
   })
     .then(async (res) => {
       if (!res.ok) {
-        throw new Error("Credenciales inválidas");
+        try {
+          const data = await res.json();
+          const msg = data?.message || "Credenciales inválidas";
+          throw new Error(msg);
+        } catch (_) {
+          try {
+            const text = await res.text();
+            throw new Error(text || "Credenciales inválidas");
+          } catch {
+            throw new Error("Credenciales inválidas");
+          }
+        }
       }
       return res.json();
     })
@@ -74,7 +85,13 @@ function login(e) {
       window.location.href = "/frontend/pages/dashboard/index.html";
     })
     .catch((err) => {
-      msg.textContent = err.message || "Error al iniciar sesión";
+      const fallbackMsg = err.message || "Error al iniciar sesión";
+      if (typeof window.showToast === "function") {
+        window.showToast(fallbackMsg, 4000);
+      } else {
+        msg.classList.remove("d-none");
+        msg.textContent = fallbackMsg;
+      }
     })
     .finally(() => {
       btn.disabled = false;

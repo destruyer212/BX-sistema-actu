@@ -10,7 +10,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityConfigurerAdapter;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.password.MessageDigestPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -44,7 +43,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 .and()
                 .authorizeRequests()
-                .antMatchers("/api/login").permitAll()
+                .antMatchers("/api/login", "/api/seed-default-user").permitAll()
                 .antMatchers("/frontend/auth/login.html", "/frontend/assets/**", "/frontend/pages/**").permitAll()
                 .anyRequest().authenticated();
         // Toda petición no autenticada será redirigida al login (HTML) o 401 (APIs).
@@ -60,7 +59,39 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        // La tabla guarda SHA-256 (ej: generado con SHA2('clave',256) en MySQL).
-        return new MessageDigestPasswordEncoder("SHA-256");
+        return new PasswordEncoder() {
+            @Override
+            public String encode(CharSequence rawPassword) {
+                return bytesToHex(sha256(rawPassword == null ? "" : rawPassword.toString()));
+            }
+
+            @Override
+            public boolean matches(CharSequence rawPassword, String encodedPassword) {
+                if (encodedPassword == null) return false;
+                String raw = rawPassword == null ? "" : rawPassword.toString();
+                // Si el almacenado está en texto plano
+                if (encodedPassword.equals(raw)) return true;
+                // Comparar contra SHA-256 hex (como SHA2 en MySQL)
+                String sha256 = bytesToHex(sha256(raw));
+                return encodedPassword.equalsIgnoreCase(sha256);
+            }
+
+            private byte[] sha256(String value) {
+                try {
+                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                    return md.digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (Exception e) {
+                    return new byte[0];
+                }
+            }
+
+            private String bytesToHex(byte[] bytes) {
+                StringBuilder sb = new StringBuilder();
+                for (byte b : bytes) {
+                    sb.append(String.format("%02x", b));
+                }
+                return sb.toString();
+            }
+        };
     }
 }

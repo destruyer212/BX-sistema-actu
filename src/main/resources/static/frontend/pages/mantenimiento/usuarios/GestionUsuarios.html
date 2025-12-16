@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Lista de Usuarios - IMPORTACIONES BX</title>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <link rel="stylesheet" href="/frontend/assets/css/main.css">
+    <style>
+        .style-usuarios th, .style-usuarios td { font-size: 0.9rem; white-space: nowrap; }
+        .card-header-usuarios { background-color: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 1rem 1.5rem; }
+        .bx-card-actions { gap: 8px; }
+    </style>
+</head>
+
+<body class="bg-light">
+
+<div class="d-flex bx-wrapper">
+    <div th:replace="fragments/header :: header"></div>
+    <div th:replace="fragments/sidebar :: sidebar"></div>
+
+    <main class="bx-content flex-grow-1 p-3 p-md-4">
+
+        <div class="card shadow-lg border-0">
+
+            <div class="card-header-usuarios d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0 fw-bold">Lista de Usuarios</h5>
+            </div>
+
+            <div class="card-body p-4">
+
+                <div class="row g-3 mb-3 align-items-end small">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Usuario:</label>
+                        <input type="text" id="filtroUsuario" class="form-control form-control-sm" placeholder="Buscar por usuario">
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Estado:</label>
+                        <select class="form-select form-select-sm" id="filtroEstado">
+                            <option value="">Todos</option>
+                            <option value="Activo">Activo</option>
+                            <option value="Inactivo">Inactivo</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Rol:</label>
+                        <select class="form-select form-select-sm" id="filtroRol">
+                            <option value="">Todos</option>
+                            <option value="Administrador">Administrador</option>
+                            <option value="Vendedor">Vendedor</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button class="btn btn-success btn-sm fw-bold" onclick="openUserModal()"><i class="bi bi-plus-lg"></i> NUEVO</button>
+                    <button class="btn btn-secondary btn-sm" id="btnLimpiar"><i class="bi bi-eraser"></i> LIMPIAR</button>
+                    <button class="btn btn-danger btn-sm" id="btnPdf"><i class="bi bi-file-pdf"></i> PDF</button>
+                    <button class="btn btn-success btn-sm" id="btnExcelWin"><i class="bi bi-file-earmark-excel"></i> EXCEL (Windows)</button>
+                    <button class="btn btn-success btn-sm" id="btnExcelMac"><i class="bi bi-file-earmark-excel"></i> EXCEL (macOS)</button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover table-sm align-middle style-usuarios">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 50px;">ID</th>
+                                <th style="width: 100px;">USUARIO</th>
+                                <th>PERSONA</th>
+                                <th style="width: 120px;">ROL</th>
+                                <th style="width: 100px;">ESTADO</th>
+                                <th style="width: 150px;">F. CREACIÓN</th>
+                                <th style="width: 150px;">F. ACTUALIZ.</th>
+                                <th style="width: 150px;">F. BAJA</th>
+                                <th style="width: 160px;">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usuariosBody">
+                            <tr><td colspan="9" class="text-center text-muted">Cargando usuarios...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+</div>
+
+<div class="modal fade" id="usuarioModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="usuarioModalTitle"><i class="bi bi-person-gear me-2"></i>Crear Usuario</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="usuarioForm" class="row g-3">
+                    <input type="hidden" id="usuarioId">
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Usuario (Login) *</label>
+                        <input type="text" class="form-control form-control-sm" id="usuarioInput" required>
+                    </div>
+
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Rol *</label>
+                        <select class="form-select form-select-sm" id="rolInput" required>
+                            <option value="Administrador">Administrador</option>
+                            <option value="Vendedor">Vendedor</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Persona *</label>
+                        <input type="text" class="form-control form-control-sm" id="personaInput" placeholder="Nombre completo de la persona" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Estado *</label>
+                        <select class="form-select form-select-sm" id="estadoInput" required>
+                            <option value="Activo">ACTIVO</option>
+                            <option value="Inactivo">INACTIVO</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Contraseña *</label>
+                        <input type="password" class="form-control form-control-sm" id="passwordInput" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Confirmar Contraseña *</label>
+                        <input type="password" class="form-control form-control-sm" id="passwordConfirmInput" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <div class="text-danger me-auto small" id="usuarioModalError"></div>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i> CANCELAR</button>
+                <button type="button" class="btn btn-warning btn-sm" onclick="guardarUsuario()"><i class="bi bi-arrow-repeat"></i> GUARDAR</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/frontend/assets/js/layout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    let usuarios = [];
+    let usuarioModal;
+    const filtros = { usuario: "", estado: "", rol: "" };
+
+    document.addEventListener("DOMContentLoaded", () => {
+        usuarioModal = new bootstrap.Modal(document.getElementById("usuarioModal"));
+        cargarUsuarios();
+        inicializarFiltros();
+    });
+
+    function inicializarFiltros() {
+        const inputUsuario = document.getElementById("filtroUsuario");
+        const selectEstado = document.getElementById("filtroEstado");
+        const selectRol = document.getElementById("filtroRol");
+        const btnLimpiar = document.getElementById("btnLimpiar");
+        const btnPdf = document.getElementById("btnPdf");
+        const btnExcelWin = document.getElementById("btnExcelWin");
+        const btnExcelMac = document.getElementById("btnExcelMac");
+
+        inputUsuario?.addEventListener("input", () => {
+            filtros.usuario = (inputUsuario.value || "").trim().toLowerCase();
+            renderTabla();
+        });
+        selectEstado?.addEventListener("change", () => {
+            filtros.estado = (selectEstado.value || "").toLowerCase();
+            renderTabla();
+        });
+        selectRol?.addEventListener("change", () => {
+            filtros.rol = (selectRol.value || "").toLowerCase();
+            renderTabla();
+        });
+        btnLimpiar?.addEventListener("click", limpiarFiltros);
+        btnPdf?.addEventListener("click", exportarPDF);
+        btnExcelWin?.addEventListener("click", exportarExcelWindows);
+        btnExcelMac?.addEventListener("click", exportarExcelMac);
+    }
+
+    function cargarUsuarios() {
+        fetch("/api/usuarios", { headers: buildHeaders() })
+            .then(r => r.ok ? r.json() : Promise.reject())
+            .then(data => {
+                usuarios = data.content || [];
+                renderTabla();
+            })
+            .catch(() => renderError("No se pudieron cargar los usuarios"));
+    }
+
+    function renderTabla() {
+        const tbody = document.getElementById("usuariosBody");
+        const lista = getUsuariosFiltrados();
+        if (!lista.length) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay usuarios</td></tr>';
+            return;
+        }
+        tbody.innerHTML = lista.map(u => `
+            <tr>
+                <td>${u.id}</td>
+                <td>${u.usuario}</td>
+                <td>${u.persona}</td>
+                <td><span class="badge ${u.rol === 'Administrador' ? 'text-bg-primary' : 'text-bg-info text-dark'}">${u.rol}</span></td>
+                <td><span class="badge ${u.estado === 'Activo' ? 'text-bg-success' : 'text-bg-secondary'}">${u.estado}</span></td>
+                <td>${fmt(u.fechaCreacion)}</td>
+                <td>${fmt(u.fechaActualizacion)}</td>
+                <td>${fmt(u.fechaBaja)}</td>
+                <td class="d-flex bx-card-actions">
+                  <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
+                  <button class="btn btn-sm ${u.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'} btn-accion-table"
+                          onclick="toggleUsuario(${u.id}, '${u.estado}')">
+                    ${u.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
+                  </button>
+                </td>
+            </tr>
+        `).join("");
+    }
+
+    function getUsuariosFiltrados() {
+        return usuarios.filter((u) => {
+            const matchUsuario = !filtros.usuario || (u.usuario || "").toLowerCase().includes(filtros.usuario);
+            const matchEstado = !filtros.estado || (u.estado || "").toLowerCase() === filtros.estado;
+            const matchRol = !filtros.rol || (u.rol || "").toLowerCase() === filtros.rol;
+            return matchUsuario && matchEstado && matchRol;
+        });
+    }
+
+    function limpiarFiltros() {
+        const inputUsuario = document.getElementById("filtroUsuario");
+        const selectEstado = document.getElementById("filtroEstado");
+        const selectRol = document.getElementById("filtroRol");
+        if (inputUsuario) inputUsuario.value = "";
+        if (selectEstado) selectEstado.value = "";
+        if (selectRol) selectRol.value = "";
+        filtros.usuario = "";
+        filtros.estado = "";
+        filtros.rol = "";
+        renderTabla();
+    }
+
+    function openUserModal(usuario) {
+        document.getElementById("usuarioModalError").textContent = "";
+        document.getElementById("usuarioForm").reset();
+        document.getElementById("usuarioId").value = usuario?.id || "";
+        document.getElementById("usuarioInput").value = usuario?.usuario || "";
+        document.getElementById("personaInput").value = usuario?.persona || "";
+        document.getElementById("passwordInput").value = "";
+        document.getElementById("passwordConfirmInput").value = "";
+        document.getElementById("rolInput").value = usuario?.rol || "Administrador";
+        document.getElementById("estadoInput").value = usuario?.estado || "Activo";
+        document.getElementById("usuarioModalTitle").textContent = usuario ? "Editar Usuario" : "Crear Usuario";
+        usuarioModal.show();
+    }
+
+    function editarUsuario(id) {
+        const u = usuarios.find(x => x.id === id);
+        if (!u) return;
+        openUserModal(u);
+    }
+
+    function guardarUsuario() {
+        const error = document.getElementById("usuarioModalError");
+        error.textContent = "";
+        const btnGuardar = document.querySelector("#usuarioModal .btn-warning");
+        btnGuardar.disabled = true;
+        btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+
+        const payload = {
+            usuario: document.getElementById("usuarioInput").value.trim(),
+            persona: document.getElementById("personaInput").value.trim(),
+            password: document.getElementById("passwordInput").value,
+            rol: document.getElementById("rolInput").value,
+            estado: document.getElementById("estadoInput").value
+        };
+        const passwordConfirm = document.getElementById("passwordConfirmInput").value;
+
+        if (!payload.usuario || !payload.persona || !payload.rol || !payload.estado || !payload.password) {
+            error.textContent = "Completa los campos obligatorios";
+            resetBtn();
+            return;
+        }
+        if (payload.password !== passwordConfirm) {
+            error.textContent = "Las contraseñas no coinciden";
+            resetBtn();
+            return;
+        }
+
+        const id = document.getElementById("usuarioId").value;
+        const method = id ? "PUT" : "POST";
+        const url = id ? `/api/usuarios/${id}` : "/api/usuarios";
+        fetch(url, {
+            method,
+            headers: buildHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(payload)
+        }).then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(x => Promise.reject(x)))
+                .then(() => {
+                    usuarioModal.hide();
+                    cargarUsuarios();
+                })
+                .catch(() => {
+                    error.textContent = "Error al guardar el usuario";
+                })
+                .finally(resetBtn);
+
+        function resetBtn() {
+            btnGuardar.disabled = false;
+            btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
+        }
+    }
+
+    function toggleUsuario(id, estadoActual) {
+        const activar = estadoActual === "Inactivo";
+        const msg = activar ? "¿Activar este usuario?" : "¿Inactivar este usuario?";
+        if (!confirm(msg)) return;
+        fetch(`/api/usuarios/${id}/toggle-estado`, {
+            method: "POST",
+            headers: buildHeaders()
+        }).then(r => r.ok ? r.json() : Promise.reject())
+                .then(() => cargarUsuarios())
+                .catch(() => alert("Error al actualizar estado"));
+    }
+
+    function buildHeaders(extra = {}) {
+        const token = localStorage.getItem("token") || sessionStorage.getItem("token");
+        return { Authorization: `Bearer ${token}`, ...extra };
+    }
+
+    function renderError(msg) {
+        const tbody = document.getElementById("usuariosBody");
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
+        }
+    }
+
+    function fmt(date) {
+        if (!date) return "-";
+        try {
+            let d;
+            if (Array.isArray(date)) {
+                d = new Date(date[0], (date[1] || 1) - 1, date[2] || 1, date[3] || 0, date[4] || 0, date[5] || 0);
+            } else {
+                d = new Date(date);
+            }
+            return isNaN(d.getTime()) ? "-" : d.toLocaleString("es-PE", { timeZone: "America/Lima" });
+        } catch (e) {
+            return "-";
+        }
+    }
+
+    function exportarPDF() {
+        const data = getUsuariosFiltrados();
+        if (!data.length) {
+            notificar("No hay datos para exportar");
+            return;
+        }
+        const filas = data.map(u => `
+            <tr>
+                <td>${u.id}</td>
+                <td>${u.usuario}</td>
+                <td>${u.persona}</td>
+                <td>${u.rol}</td>
+                <td>${u.estado}</td>
+                <td>${fmt(u.fechaCreacion)}</td>
+                <td>${fmt(u.fechaActualizacion)}</td>
+                <td>${fmt(u.fechaBaja)}</td>
+            </tr>
+        `).join("");
+        const html = `
+            <html>
+            <head>
+                <title>Usuarios</title>
+                <style>
+                    body { font-family: Arial, sans-serif; margin: 20px; }
+                    h3 { margin-bottom: 10px; }
+                    table { width: 100%; border-collapse: collapse; }
+                    th, td { border: 1px solid #ccc; padding: 6px; font-size: 12px; }
+                    th { background: #f1f1f1; text-align: left; }
+                </style>
+            </head>
+            <body>
+                <h3>Usuarios</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th><th>Usuario</th><th>Persona</th><th>Rol</th><th>Estado</th><th>F. Creación</th><th>F. Actualización</th><th>F. Baja</th>
+                        </tr>
+                    </thead>
+                    <tbody>${filas}</tbody>
+                </table>
+            </body>
+            </html>
+        `;
+        const ventana = window.open("", "_blank");
+        if (!ventana) {
+            notificar("Habilita las ventanas emergentes para exportar");
+            return;
+        }
+        ventana.document.write(html);
+        ventana.document.close();
+        ventana.focus();
+        ventana.print();
+    }
+
+    function exportarExcelWindows() {
+        const data = getUsuariosFiltrados();
+        if (!data.length) {
+            notificar("No hay datos para exportar");
+            return;
+        }
+        const headers = ["ID","Usuario","Persona","Rol","Estado","F. Creación","F. Actualización","F. Baja"];
+        const filas = data.map(u => [
+            u.id,
+            u.usuario || "",
+            u.persona || "",
+            u.rol || "",
+            u.estado || "",
+            fmt(u.fechaCreacion),
+            fmt(u.fechaActualizacion),
+            fmt(u.fechaBaja)
+        ]);
+
+        const tablaHtml = `
+            <table border="1">
+                <tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>
+                ${filas.map(row => `<tr>${row.map(col => `<td>${(col ?? "").toString()}</td>`).join("")}</tr>`).join("")}
+            </table>
+        `;
+
+        const blob = new Blob([`<html><head><meta charset="UTF-8"></head><body>${tablaHtml}</body></html>`], { type: "application/vnd.ms-excel" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "usuarios_windows.xls";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    function exportarExcelMac() {
+        const data = getUsuariosFiltrados();
+        if (!data.length) {
+            notificar("No hay datos para exportar");
+            return;
+        }
+        const headers = ["ID","Usuario","Persona","Rol","Estado","F. Creación","F. Actualización","F. Baja"];
+        const filas = data.map(u => [
+            u.id,
+            u.usuario || "",
+            u.persona || "",
+            u.rol || "",
+            u.estado || "",
+            fmt(u.fechaCreacion),
+            fmt(u.fechaActualizacion),
+            fmt(u.fechaBaja)
+        ]);
+
+        const tablaHtml = `
+            <table border="1">
+                <tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>
+                ${filas.map(row => `<tr>${row.map(col => `<td>${(col ?? "").toString()}</td>`).join("")}</tr>`).join("")}
+            </table>
+        `;
+
+        const blob = new Blob([`<html><head><meta charset="UTF-8"></head><body>${tablaHtml}</body></html>`], { type: "application/vnd.ms-excel" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "usuarios_macos.xls";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    function notificar(msg) {
+        if (typeof window.showToast === "function") {
+            window.showToast(msg, 4000);
+        } else {
+            alert(msg);
+        }
+    }
+</script>
+</body>
+</html>

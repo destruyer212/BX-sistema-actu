@@ -51,7 +51,10 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return usuario.getEstado() == null || "ACTIVO".equalsIgnoreCase(usuario.getEstado());
+        String estado = usuario.getEstado();
+        if (estado == null) return true;
+        String trimmed = estado.trim();
+        return !"inactivo".equalsIgnoreCase(trimmed);
     }
 
     public Usuario getUsuario() {
