@@ -39,6 +39,16 @@
 </div>
 
 <script>
+function esc(str) {
+  const s = str == null ? "" : String(str);
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function login(e) {
   e.preventDefault();
   const usuario = document.getElementById("usuarioInput").value.trim();
@@ -52,6 +62,7 @@ function login(e) {
 
   fetch("/api/login", {
     method: "POST",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json"
     },
@@ -62,13 +73,22 @@ function login(e) {
         try {
           const data = await res.json();
           const msg = data?.message || "Credenciales inválidas";
-          throw new Error(msg);
+          const err = new Error(msg);
+          err.status = res.status;
+          err.remainingAttempts = data?.remainingAttempts;
+          err.lockMinutes = data?.lockMinutes;
+          err.blocked = data?.blocked;
+          throw err;
         } catch (_) {
           try {
             const text = await res.text();
-            throw new Error(text || "Credenciales inválidas");
+            const err = new Error(text || "Credenciales inválidas");
+            err.status = res.status;
+            throw err;
           } catch {
-            throw new Error("Credenciales inválidas");
+            const err = new Error("Credenciales inválidas");
+            err.status = res.status;
+            throw err;
           }
         }
       }
@@ -80,14 +100,17 @@ function login(e) {
         throw new Error("No se recibió token");
       }
       sessionStorage.removeItem("flashMessage");
-      localStorage.setItem("token", token);
-      sessionStorage.setItem("token", token);
-      window.location.href = "/frontend/pages/dashboard/index.html";
+      window.location.href = "/dashboard";
     })
     .catch((err) => {
-      const fallbackMsg = err.message || "Error al iniciar sesión";
+      let msgText = err.message || "Error al iniciar sesión";
+      if (err.status === 429) {
+        const espera = err.lockMinutes ? `${err.lockMinutes} minutos` : "unos minutos";
+        msgText = `Demasiados intentos. Espera ${espera} para volver a intentar.`;
+      }
+      const fallbackMsg = esc(msgText);
       if (typeof window.showToast === "function") {
-        window.showToast(fallbackMsg, 4000);
+        window.showToast(fallbackMsg, err.status === 429 ? 6000 : 4000);
       } else {
         msg.classList.remove("d-none");
         msg.textContent = fallbackMsg;

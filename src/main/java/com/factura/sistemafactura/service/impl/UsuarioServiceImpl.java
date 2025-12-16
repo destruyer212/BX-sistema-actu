@@ -3,6 +3,7 @@ package com.factura.sistemafactura.service.impl;
 import com.factura.sistemafactura.dto.UsuarioRequest;
 import com.factura.sistemafactura.dto.UsuarioResponse;
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.mapper.UsuarioMapper;
 import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.UsuarioService;
 import org.springframework.data.domain.Page;
@@ -27,24 +28,21 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional(readOnly = true)
     public Page<UsuarioResponse> listarUsuarios(Pageable pageable) {
-        return usuarioRepository.findAll(pageable).map(UsuarioResponse::from);
+        return usuarioRepository.findAll(pageable).map(UsuarioMapper::toResponse);
     }
 
     @Override
     @Transactional
     public UsuarioResponse crearUsuario(UsuarioRequest request) {
         Usuario usuario = new Usuario();
-        usuario.setUsuario(request.getUsuario());
-        usuario.setPersona(request.getPersona());
-        usuario.setRol(request.getRol());
-        usuario.setEstado(request.getEstado());
+        UsuarioMapper.updateEntityFromRequest(request, usuario);
         usuario.setPassword(passwordEncoder.encode(request.getPassword()));
         LocalDateTime now = LocalDateTime.now();
         usuario.setFechaCreacion(now);
         usuario.setFechaActualizacion(now);
         usuario.setUltimoLogin(now);
         usuario.setUltimaActividad(now);
-        return UsuarioResponse.from(usuarioRepository.save(usuario));
+        return UsuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
     @Override
@@ -52,15 +50,12 @@ public class UsuarioServiceImpl implements UsuarioService {
     public UsuarioResponse actualizarUsuario(Long id, UsuarioRequest request) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
-        usuario.setUsuario(request.getUsuario());
-        usuario.setPersona(request.getPersona());
-        usuario.setRol(request.getRol());
-        usuario.setEstado(request.getEstado());
+        UsuarioMapper.updateEntityFromRequest(request, usuario);
         usuario.setPassword(passwordEncoder.encode(request.getPassword()));
         LocalDateTime now = LocalDateTime.now();
         usuario.setFechaActualizacion(now);
         usuario.setUltimaActividad(now);
-        return UsuarioResponse.from(usuarioRepository.save(usuario));
+        return UsuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
     @Override
@@ -71,6 +66,6 @@ public class UsuarioServiceImpl implements UsuarioService {
         boolean activar = "Inactivo".equalsIgnoreCase(usuario.getEstado());
         usuario.setEstado(activar ? "Activo" : "Inactivo");
         usuario.setFechaBaja(activar ? null : LocalDateTime.now());
-        return UsuarioResponse.from(usuarioRepository.save(usuario));
+        return UsuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 }

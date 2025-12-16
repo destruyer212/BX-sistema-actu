@@ -1,63 +1,77 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8">
   <title>Dashboard | Importaciones BX</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="/frontend/assets/css/main.css">
+  <link rel="stylesheet" th:href="@{/frontend/assets/css/main.css}" href="/frontend/assets/css/main.css">
+  <style>
+    .summary-card h2 { font-weight: 800; }
+    .summary-card p { margin-bottom: 0; }
+    .summary-card small { letter-spacing: 0.3px; }
+    .quick-link span { font-weight: 600; }
+    .quick-link .text-primary { font-weight: 700; }
+    .card.shadow-sm { border: 0; }
+    @media (max-width: 576px) {
+      .bx-content { padding: 1.25rem !important; }
+      .summary-card h2 { font-size: 1.5rem; }
+      .summary-card p { font-size: 0.85rem; }
+    }
+  </style>
 </head>
 
 <body class="bg-light">
+<div th:replace="fragments/header :: header"></div>
 
-<div class="d-flex">
+<div class="d-flex bx-wrapper">
+  <div th:replace="fragments/sidebar :: sidebar"></div>
 
-  <main class="bx-content flex-grow-1 p-4">
+  <main class="bx-content flex-grow-1 p-4 p-md-4">
 
-    <div class="d-flex align-items-center justify-content-between mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
       <div>
         <p class="text-muted mb-1">Panel general</p>
         <h4 class="fw-bold mb-0">Bienvenido a Importaciones BX</h4>
       </div>
-      <button class="btn btn-outline-danger btn-sm" onclick="logout()">Salir</button>
     </div>
 
     <!-- RESUMEN -->
     <div class="row g-3 mb-4">
-      <div class="col-xl-3 col-md-6">
-        <div class="card bx-card bg-primary text-white h-100">
+      <div class="col-xl-3 col-sm-6">
+        <div class="card bx-card bg-primary text-white h-100 shadow-sm summary-card">
           <div class="card-body">
             <small>Notas de Pedido</small>
-            <h2 class="mt-2 mb-0">12</h2>
-            <p class="mb-0 opacity-75">Pendientes de aprobación</p>
+            <h2 class="mt-2 mb-1">12</h2>
+            <p class="opacity-75">Pendientes de aprobación</p>
           </div>
         </div>
       </div>
-      <div class="col-xl-3 col-md-6">
-        <div class="card bx-card bg-success text-white h-100">
+      <div class="col-xl-3 col-sm-6">
+        <div class="card bx-card bg-success text-white h-100 shadow-sm summary-card">
           <div class="card-body">
             <small>Facturas</small>
-            <h2 class="mt-2 mb-0">8</h2>
-            <p class="mb-0 opacity-75">Emitidas este mes</p>
+            <h2 class="mt-2 mb-1">8</h2>
+            <p class="opacity-75">Emitidas este mes</p>
           </div>
         </div>
       </div>
-      <div class="col-xl-3 col-md-6">
-        <div class="card bx-card bg-danger text-white h-100">
+      <div class="col-xl-3 col-sm-6">
+        <div class="card bx-card bg-danger text-white h-100 shadow-sm summary-card">
           <div class="card-body">
             <small>Notas de Crédito</small>
-            <h2 class="mt-2 mb-0">2</h2>
-            <p class="mb-0 opacity-75">Últimos 30 días</p>
+            <h2 class="mt-2 mb-1">2</h2>
+            <p class="opacity-75">Últimos 30 días</p>
           </div>
         </div>
       </div>
-      <div class="col-xl-3 col-md-6">
-        <div class="card bx-card bg-dark text-white h-100">
+      <div class="col-xl-3 col-sm-6">
+        <div class="card bx-card bg-dark text-white h-100 shadow-sm summary-card">
           <div class="card-body">
             <small>Almacén</small>
-            <h2 class="mt-2 mb-0">245</h2>
-            <p class="mb-0 opacity-75">Productos registrados</p>
+            <h2 class="mt-2 mb-1">245</h2>
+            <p class="opacity-75">Productos registrados</p>
           </div>
         </div>
       </div>
@@ -66,22 +80,22 @@
     <!-- NAVEGACIÓN RÁPIDA -->
     <div class="row g-3">
       <div class="col-lg-6">
-        <div class="card h-100">
+        <div class="card h-100 shadow-sm">
           <div class="card-body">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <h5 class="mb-0">Facturación y Ventas</h5>
               <span class="badge bg-primary">Principal</span>
             </div>
-            <div class="list-group">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/facturacion/pedidos/NotasDePedido.html">
+            <div class="list-group list-group-flush">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/facturacion/pedidos/NotasDePedido.html">
                 Notas de Pedido
                 <span class="text-primary">Ir</span>
               </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/facturacion/comprobantes/FacturasBoletas.html">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/facturacion/comprobantes/FacturasBoletas.html">
                 Comprobantes
                 <span class="text-primary">Ir</span>
               </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/facturacion/notas-credito/NotasCredito.html">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/facturacion/notas-credito/NotasCredito.html">
                 Notas de Crédito
                 <span class="text-primary">Ir</span>
               </a>
@@ -91,22 +105,22 @@
       </div>
 
       <div class="col-lg-6">
-        <div class="card h-100">
+        <div class="card h-100 shadow-sm">
           <div class="card-body">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <h5 class="mb-0">Almacén</h5>
               <span class="badge bg-secondary">Stock</span>
             </div>
-            <div class="list-group">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/almacen/productos/ListaProductos.html">
+            <div class="list-group list-group-flush">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/almacen/productos/ListaProductos.html">
                 Inventario
                 <span class="text-primary">Ir</span>
               </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/almacen/movimientos/ListaMovimientos.html">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/almacen/movimientos/ListaMovimientos.html">
                 Movimientos
                 <span class="text-primary">Ir</span>
               </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/almacen/kardex/KardexProductos.html">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/almacen/kardex/KardexProductos.html">
                 Kardex
                 <span class="text-primary">Ir</span>
               </a>
@@ -116,18 +130,18 @@
       </div>
 
       <div class="col-lg-6">
-        <div class="card h-100">
+        <div class="card h-100 shadow-sm">
           <div class="card-body">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <h5 class="mb-0">Personas</h5>
               <span class="badge bg-info text-dark">Gestión</span>
             </div>
-            <div class="list-group">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/personas/clientes/ListaClientes.html">
+            <div class="list-group list-group-flush">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/personas/clientes/ListaClientes.html">
                 Clientes
                 <span class="text-primary">Ir</span>
               </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/personas/funcionarios/ListaFuncionarios.html">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/personas/funcionarios/ListaFuncionarios.html">
                 Funcionarios
                 <span class="text-primary">Ir</span>
               </a>
@@ -137,18 +151,18 @@
       </div>
 
       <div class="col-lg-6">
-        <div class="card h-100">
+        <div class="card h-100 shadow-sm">
           <div class="card-body">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <h5 class="mb-0">Mantenimiento</h5>
               <span class="badge bg-warning text-dark">Catálogos</span>
             </div>
-            <div class="list-group">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/mantenimiento/marcas/ListaMarcas.html">
+            <div class="list-group list-group-flush">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/mantenimiento/marcas/ListaMarcas.html">
                 Marcas
                 <span class="text-primary">Ir</span>
               </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="/frontend/pages/mantenimiento/categorias/ListaCategorias.html">
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/mantenimiento/categorias/ListaCategorias.html">
                 Categorías
                 <span class="text-primary">Ir</span>
               </a>

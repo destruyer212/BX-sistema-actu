@@ -44,7 +44,17 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .and()
                 .authorizeRequests()
                 .antMatchers("/api/login", "/api/seed-default-user").permitAll()
-                .antMatchers("/frontend/auth/login.html", "/frontend/assets/**", "/frontend/pages/**").permitAll()
+                .antMatchers(
+                        "/frontend/auth/login.html",
+                        "/frontend/assets/**",
+                        "/frontend/pages/**",
+                        "/login",
+                        "/dashboard",
+                        "/mantenimiento/**",
+                        "/personas/**",
+                        "/almacen/**",
+                        "/facturacion/**"
+                ).permitAll()
                 .anyRequest().authenticated();
         // Toda petición no autenticada será redirigida al login (HTML) o 401 (APIs).
 

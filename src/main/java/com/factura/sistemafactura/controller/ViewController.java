@@ -8,8 +8,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequestMapping
 public class ViewController {
 
-    @GetMapping({"/", "/dashboard"})
+    @GetMapping("/")
+    public String root() {
+        return "redirect:/login";
+    }
+
+    @GetMapping("/dashboard")
     public String dashboard() {
-        return "dashboard/index";
+        return "forward:/frontend/pages/dashboard/index.html";
     }
 }

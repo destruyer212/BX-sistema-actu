@@ -1,13 +1,3 @@
-// Protección básica en el front: si no hay token y no es el login, redirige al login.
-(function guard() {
-  const isLoginPage = window.location.pathname.includes("/frontend/auth/login.html");
-  const token = localStorage.getItem("token") || sessionStorage.getItem("token");
-  if (!isLoginPage && !token) {
-    sessionStorage.setItem("flashMessage", "Debes iniciar sesión para continuar.");
-    window.location.href = "/frontend/auth/login.html";
-  }
-})();
-
 document.addEventListener("DOMContentLoaded", () => {
   showFlashIfAny();
   loadLayoutFragments()
@@ -66,7 +56,7 @@ function setLayoutCache(headerHtml, sidebarHtml) {
 
 // Carga los fragmentos Thymeleaf cuando la página es un recurso estático.
 async function loadLayoutFragments() {
-  const isLoginPage = window.location.pathname.includes("/frontend/auth/login.html");
+  const isLoginPage = window.location.pathname.includes("/login");
   if (isLoginPage) return;
 
   const mainContent = document.querySelector("main.bx-content");
@@ -88,23 +78,15 @@ async function loadLayoutFragments() {
     return;
   }
 
-  const token = localStorage.getItem("token") || sessionStorage.getItem("token");
-  if (!token) return;
-
-  const headers = {
-    "X-Requested-With": "XMLHttpRequest",
-    Authorization: `Bearer ${token}`,
-  };
-
   try {
     const [headerRes, sidebarRes] = await Promise.all([
-      fetch("/layout/header", { headers }),
-      fetch("/layout/sidebar", { headers }),
+      fetch("/layout/header", { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "include" }),
+      fetch("/layout/sidebar", { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "include" }),
     ]);
 
     if (headerRes.status === 401 || sidebarRes.status === 401) {
       sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
-      window.location.href = "/frontend/auth/login.html";
+      window.location.href = "/login";
       return;
     }
 
@@ -145,11 +127,6 @@ function ensureOverlay() {
 function showFlashIfAny() {
   const msg = sessionStorage.getItem("flashMessage");
   if (!msg) return;
-  const token = localStorage.getItem("token") || sessionStorage.getItem("token");
-  if (token) {
-    sessionStorage.removeItem("flashMessage");
-    return;
-  }
   sessionStorage.removeItem("flashMessage");
   showToast(msg, 5000);
 }
@@ -255,10 +232,7 @@ function showLogoutModal() {
   document.getElementById("btnCancelarLogout").addEventListener("click", closeLogoutModal);
   document.getElementById("btnConfirmarLogout").addEventListener("click", () => {
     closeLogoutModal();
-    localStorage.removeItem("token");
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("bxLayoutCache");
-    window.location.href = "/frontend/auth/login.html";
+    doLogout();
   });
 
   setTimeout(() => {
@@ -335,4 +309,18 @@ function ensureLogoutStyles() {
     .bx-btn-danger { background: #dc3545; color: #fff; box-shadow: 0 4px 10px rgba(220,53,69,0.35); }
   `;
   document.head.appendChild(style);
+}
+
+function doLogout() {
+  fetch("/api/logout", {
+    method: "POST",
+    credentials: "include",
+  })
+    .catch(() => {})
+    .finally(() => {
+      sessionStorage.removeItem("bxLayoutCache");
+      sessionStorage.removeItem("flashMessage");
+      localStorage.removeItem("bxLayoutCache");
+      window.location.href = "/login";
+    });
 }

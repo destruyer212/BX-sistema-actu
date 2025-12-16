@@ -6,6 +6,8 @@ import com.factura.sistemafactura.dto.LoginRequest;
 import com.factura.sistemafactura.dto.LoginResponse;
 import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.repository.UsuarioRepository;
+import com.factura.sistemafactura.service.security.LoginAttemptService;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -22,6 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.Map;
+import org.springframework.http.ResponseCookie;
+import javax.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/api")
@@ -31,24 +35,39 @@ public class AuthController {
     private final JwtUtil jwtUtil;
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final LoginAttemptService loginAttemptService;
 
     public AuthController(AuthenticationManager authenticationManager,
-                          JwtUtil jwtUtil,
-                          UsuarioRepository usuarioRepository,
-                          PasswordEncoder passwordEncoder) {
+            JwtUtil jwtUtil,
+            UsuarioRepository usuarioRepository,
+            PasswordEncoder passwordEncoder,
+            LoginAttemptService loginAttemptService) {
         this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
+        this.loginAttemptService = loginAttemptService;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Validated @RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@Validated @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest) {
+        String username = request.getUsuario();
+        String clientIp = resolveClientIp(httpRequest);
+        String key = buildAttemptKey(username, clientIp);
         try {
+            if (loginAttemptService.isBlocked(key)) {
+                return ResponseEntity.status(429).body(Map.of(
+                        "message", "Demasiados intentos. Inténtalo en unos minutos.",
+                        "blocked", true,
+                        "lockMinutes", loginAttemptService.getLockMinutes()));
+            }
+
             usuarioRepository.findByUsuarioIgnoreCase(request.getUsuario())
                     .filter(u -> {
                         String estado = u.getEstado();
-                        if (estado == null) return false;
+                        if (estado == null)
+                            return false;
                         return "inactivo".equalsIgnoreCase(estado.trim());
                     })
                     .ifPresent(u -> {
@@ -56,19 +75,68 @@ public class AuthController {
                     });
 
             Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getUsuario(), request.getContrasena())
-            );
+                    new UsernamePasswordAuthenticationToken(request.getUsuario(), request.getContrasena()));
+            loginAttemptService.registerSuccess(key);
 
             CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
             String token = jwtUtil.generateToken(userDetails);
-            return ResponseEntity.ok(new LoginResponse(token));
+            ResponseCookie cookie = ResponseCookie.from("AUTH_TOKEN", token)
+                    .httpOnly(true)
+                    .secure(false) // cambiar a true si usas HTTPS
+                    .sameSite("Lax")
+                    .path("/")
+                    .maxAge(jwtUtil.getExpirationSeconds())
+                    .build();
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                    .body(new LoginResponse(token));
         } catch (DisabledException e) {
-            return ResponseEntity.status(401).body(Map.of("message", "Usuario inactivo"));
+            loginAttemptService.registerFailure(key);
+            int remaining = loginAttemptService.getRemainingAttempts(key);
+            return ResponseEntity.status(401).body(Map.of(
+                    "message", "Usuario inactivo. Intentos restantes: " + remaining,
+                    "remainingAttempts", remaining));
         } catch (BadCredentialsException e) {
-            return ResponseEntity.status(401).body(Map.of("message", "Credenciales inválidas"));
+            loginAttemptService.registerFailure(key);
+            int remaining = loginAttemptService.getRemainingAttempts(key);
+            return ResponseEntity.status(401).body(Map.of(
+                    "message", "Credenciales inválidas. Intentos restantes: " + remaining,
+                    "remainingAttempts", remaining));
         } catch (AuthenticationException e) {
-            return ResponseEntity.status(401).body(Map.of("message", "No se pudo autenticar"));
+            loginAttemptService.registerFailure(key);
+            int remaining = loginAttemptService.getRemainingAttempts(key);
+            return ResponseEntity.status(401).body(Map.of(
+                    "message", "No se pudo autenticar. Intentos restantes: " + remaining,
+                    "remainingAttempts", remaining));
         }
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
+    }
+
+    private String buildAttemptKey(String username, String ip) {
+        String user = username == null ? "" : username.trim().toLowerCase();
+        String addr = ip == null ? "unknown" : ip.trim().toLowerCase();
+        return user + "|" + addr;
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout() {
+        ResponseCookie clear = ResponseCookie.from("AUTH_TOKEN", "")
+                .httpOnly(true)
+                .secure(false) // poner true en HTTPS
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, clear.toString())
+                .body(Map.of("message", "Sesión cerrada"));
     }
 
     @PostMapping("/seed-default-user")

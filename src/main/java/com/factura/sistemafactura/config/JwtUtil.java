@@ -68,4 +68,8 @@ public class JwtUtil {
                 .signWith(SignatureAlgorithm.HS256, secret.getBytes())
                 .compact();
     }
+
+    public long getExpirationSeconds() {
+        return expirationMillis / 1000;
+    }
 }

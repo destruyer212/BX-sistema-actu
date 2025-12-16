@@ -14,6 +14,14 @@
         .style-usuarios th, .style-usuarios td { font-size: 0.9rem; white-space: nowrap; }
         .card-header-usuarios { background-color: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 1rem 1.5rem; }
         .bx-card-actions { gap: 8px; }
+        .role-badge, .estado-badge { font-size: 0.8rem; padding: 0.18rem 0.5rem; }
+        .style-usuarios th:nth-child(1) { width: 110px; } /* Usuario */
+        .style-usuarios th:nth-child(2) { width: 200px; } /* Persona */
+        .style-usuarios th:nth-child(3) { width: 130px; } /* Rol */
+        .role-admin { background-color: #0d6efd; color: #fff; }
+        .role-vendedor { background-color: #20c997; color: #ffffff; }
+        .estado-activo { background-color: #198754; color: #fff; }
+        .estado-inactivo { background-color: #dc3545; color: #fff; }
     </style>
 </head>
 
@@ -68,7 +76,6 @@
                     <table class="table table-striped table-hover table-sm align-middle style-usuarios">
                         <thead class="table-light">
                             <tr>
-                                <th style="width: 50px;">ID</th>
                                 <th style="width: 100px;">USUARIO</th>
                                 <th>PERSONA</th>
                                 <th style="width: 120px;">ROL</th>
@@ -189,7 +196,7 @@
     }
 
     function cargarUsuarios() {
-        fetch("/api/usuarios", { headers: buildHeaders() })
+        fetch("/api/usuarios", { headers: buildHeaders(), credentials: "include" })
             .then(r => r.ok ? r.json() : Promise.reject())
             .then(data => {
                 usuarios = data.content || [];
@@ -207,14 +214,13 @@
         }
         tbody.innerHTML = lista.map(u => `
             <tr>
-                <td>${u.id}</td>
-                <td>${u.usuario}</td>
-                <td>${u.persona}</td>
-                <td><span class="badge ${u.rol === 'Administrador' ? 'text-bg-primary' : 'text-bg-info text-dark'}">${u.rol}</span></td>
-                <td><span class="badge ${u.estado === 'Activo' ? 'text-bg-success' : 'text-bg-secondary'}">${u.estado}</span></td>
-                <td>${fmt(u.fechaCreacion)}</td>
-                <td>${fmt(u.fechaActualizacion)}</td>
-                <td>${fmt(u.fechaBaja)}</td>
+                <td>${esc(u.usuario)}</td>
+                <td>${esc(u.persona)}</td>
+                <td><span class="badge role-badge ${normalize(u.rol) === 'administrador' ? 'role-admin' : 'role-vendedor'}">${esc(u.rol)}</span></td>
+                <td><span class="badge estado-badge ${normalize(u.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(u.estado)}</span></td>
+                <td>${esc(fmt(u.fechaCreacion))}</td>
+                <td>${esc(fmt(u.fechaActualizacion))}</td>
+                <td>${esc(fmt(u.fechaBaja))}</td>
                 <td class="d-flex bx-card-actions">
                   <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
                   <button class="btn btn-sm ${u.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'} btn-accion-table"
@@ -229,8 +235,8 @@
     function getUsuariosFiltrados() {
         return usuarios.filter((u) => {
             const matchUsuario = !filtros.usuario || (u.usuario || "").toLowerCase().includes(filtros.usuario);
-            const matchEstado = !filtros.estado || (u.estado || "").toLowerCase() === filtros.estado;
-            const matchRol = !filtros.rol || (u.rol || "").toLowerCase() === filtros.rol;
+            const matchEstado = !filtros.estado || normalize(u.estado) === filtros.estado;
+            const matchRol = !filtros.rol || normalize(u.rol) === filtros.rol;
             return matchUsuario && matchEstado && matchRol;
         });
     }
@@ -301,6 +307,7 @@
         fetch(url, {
             method,
             headers: buildHeaders({ "Content-Type": "application/json" }),
+            credentials: "include",
             body: JSON.stringify(payload)
         }).then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(x => Promise.reject(x)))
                 .then(() => {
@@ -324,15 +331,15 @@
         if (!confirm(msg)) return;
         fetch(`/api/usuarios/${id}/toggle-estado`, {
             method: "POST",
-            headers: buildHeaders()
+            headers: buildHeaders(),
+            credentials: "include"
         }).then(r => r.ok ? r.json() : Promise.reject())
                 .then(() => cargarUsuarios())
                 .catch(() => alert("Error al actualizar estado"));
     }
 
     function buildHeaders(extra = {}) {
-        const token = localStorage.getItem("token") || sessionStorage.getItem("token");
-        return { Authorization: `Bearer ${token}`, ...extra };
+        return { ...extra };
     }
 
     function renderError(msg) {
@@ -355,6 +362,20 @@
         } catch (e) {
             return "-";
         }
+    }
+
+    function esc(value) {
+        const str = value == null ? "" : String(value);
+        return str
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function normalize(value) {
+        return (value || "").toString().trim().toLowerCase();
     }
 
     function exportarPDF() {

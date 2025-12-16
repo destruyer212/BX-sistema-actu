@@ -84,17 +84,16 @@ async function buscarProductos(filtros) {
     params.append('page', Math.max(currentPage - 1, 0));
     params.append('size', pageSize);
 
-    const token = localStorage.getItem("token") || sessionStorage.getItem("token");
     const res = await fetch(`${API_BASE_URL}?${params.toString()}`, {
         headers: {
-            "Content-Type": "application/json",
-            Authorization: token ? `Bearer ${token}` : "",
+            "Content-Type": "application/json"
         },
+        credentials: "include",
     });
 
     if (res.status === 401) {
         sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
-        window.location.href = "/frontend/auth/login.html";
+        window.location.href = "/login";
         return;
     }
 

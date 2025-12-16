@@ -12,7 +12,7 @@ import java.io.IOException;
 @Component
 public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
-    private static final String LOGIN_PATH = "/frontend/auth/login.html";
+    private static final String LOGIN_PATH = "/login";
 
     @Override
     public void commence(HttpServletRequest request,
