@@ -68,13 +68,13 @@ function mostrarAlerta(message, type) {
 function agregarFilaDetalle() {
     // Usaremos el producto 1 simulado por ahora
     const productoEjemplo = productosCargados.find(p => p.id === 1) || { id: Date.now(), codigo: 'NEW', nombre: 'Producto Nuevo', stockActual: 10, costoUnitario: 0.00 };
-    
+
     // Asignar un ID temporal para eliminar la fila
     const rowId = `row-${Date.now()}`;
-    
+
     const newRow = DOMElements.detalleTableBody.insertRow();
     newRow.id = rowId;
-    
+
     const rowContent = `
         <td>${DOMElements.detalleTableBody.rows.length}</td>
         <td>
@@ -88,9 +88,9 @@ function agregarFilaDetalle() {
             <button type="button" class="btn btn-sm btn-outline-danger btn-remove" data-row-id="${rowId}"><i class="bi bi-trash"></i></button>
         </td>
     `;
-    
+
     newRow.innerHTML = rowContent;
-    
+
     // Actualizar el arreglo de detalle (se puede hacer en este punto o al guardar)
     // Para simplificar, actualizaremos el array al final (función guardarMovimiento)
 }
@@ -157,10 +157,10 @@ function recolectarDatos(estado) {
  */
 async function enviarMovimiento(datos) {
     const urlAPI = '/api/v1/almacen/movimientos'; // URL simulada de la API
-    
+
     console.log(`Enviando movimiento en estado: ${datos.estado}`);
     console.log("Datos a enviar:", datos);
-    
+
     // Simulación de Fetch API
     try {
         // En una implementación real, aquí iría el fetch:
@@ -169,16 +169,16 @@ async function enviarMovimiento(datos) {
         //     headers: { 'Content-Type': 'application/json' },
         //     body: JSON.stringify(datos)
         // });
-        
+
         // if (!response.ok) {
         //     throw new Error('Error al guardar el movimiento en el servidor.');
         // }
-        
+
         // const resultado = await response.json();
-        
+
         // Simulación de respuesta exitosa
-        await new Promise(resolve => setTimeout(resolve, 800)); 
-        
+        await new Promise(resolve => setTimeout(resolve, 800));
+
         if (datos.estado === 'COMPLETADO') {
             DOMElements.estadoInput.value = 'COMPLETADO';
             mostrarAlerta('Movimiento completado y Stock actualizado con éxito.', 'success');
@@ -186,7 +186,7 @@ async function enviarMovimiento(datos) {
             DOMElements.estadoInput.value = 'BORRADOR';
             mostrarAlerta('Movimiento guardado como borrador.', 'success');
         }
-        
+
     } catch (error) {
         mostrarAlerta(`Error: ${error.message}`, 'danger');
     }
@@ -198,14 +198,14 @@ async function enviarMovimiento(datos) {
 // =============================================================
 
 function setupEventListeners() {
-    
+
     // 1. Manejador para agregar un item
     DOMElements.btnAddItem.addEventListener('click', () => {
         // Por ahora, solo agrega el producto de ejemplo
-        agregarFilaDetalle(); 
+        agregarFilaDetalle();
         // Cuando se integre el modal, aquí se abriría el modal.
     });
-    
+
     // 2. Manejador para eliminar un item (delegación de eventos)
     DOMElements.detalleTableBody.addEventListener('click', (e) => {
         if (e.target.closest('.btn-remove')) {
@@ -224,21 +224,21 @@ function setupEventListeners() {
     // 4. Manejador para Completar Movimiento
     DOMElements.btnCompletar.addEventListener('click', (e) => {
         e.preventDefault();
-        
+
         // 4.1 Validación básica
         if (!DOMElements.form.checkValidity()) {
-             DOMElements.form.classList.add('was-validated'); // Muestra feedback de Bootstrap
-             mostrarAlerta('Por favor, complete todos los campos requeridos antes de completar el movimiento.', 'warning');
-             return;
+            DOMElements.form.classList.add('was-validated'); // Muestra feedback de Bootstrap
+            mostrarAlerta('Por favor, complete todos los campos requeridos antes de completar el movimiento.', 'warning');
+            return;
         }
 
         const datos = recolectarDatos('COMPLETADO');
-        
+
         if (datos.detalle.length === 0) {
             mostrarAlerta('Debe agregar al menos un producto al detalle.', 'warning');
             return;
         }
-        
+
         enviarMovimiento(datos);
     });
 
@@ -253,7 +253,7 @@ function setupEventListeners() {
             mostrarAlerta('Formulario cancelado y reseteado.', 'info');
         }
     });
-    
+
     // 6. Manejador para actualizar los almacenes según el Tipo de Movimiento
     DOMElements.tipoMovimiento.addEventListener('change', () => {
         const tipo = DOMElements.tipoMovimiento.value;
@@ -276,13 +276,13 @@ function setupEventListeners() {
 async function initMovimientoModule() {
     // 1. Cargar datos necesarios
     productosCargados = await cargarProductos();
-    
+
     // 2. Configurar escuchadores
     setupEventListeners();
-    
+
     // 3. Inicializar tabla con un producto (opcional, para testear)
     // agregarFilaDetalle(); 
-    
+
     console.log("Módulo Movimiento de Almacén inicializado.");
 }
 

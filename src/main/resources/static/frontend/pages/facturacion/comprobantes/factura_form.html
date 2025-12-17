@@ -158,17 +158,7 @@
 <!-- Scripts -->
 <script src="/frontend/assets/js/layout.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-  function goBackToComprobantes() {
-    const fallback = "/frontend/pages/facturacion/comprobantes/FacturasBoletas.html";
-    const ref = document.referrer || "";
-    if (ref && ref.startsWith(window.location.origin)) {
-      history.back();
-    } else {
-      window.location.href = fallback;
-    }
-  }
-</script>
+<script src="/frontend/assets/js/factura_form.js"></script>
 
 </body>
 </html>

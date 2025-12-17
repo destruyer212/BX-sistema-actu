@@ -1,6 +1,7 @@
 package com.factura.sistemafactura.config;
 
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.EstadoRegistro;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -51,10 +52,9 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        String estado = usuario.getEstado();
+        EstadoRegistro estado = usuario.getEstado();
         if (estado == null) return true;
-        String trimmed = estado.trim();
-        return !"inactivo".equalsIgnoreCase(trimmed);
+        return !EstadoRegistro.INACTIVO.equals(estado);
     }
 
     public Usuario getUsuario() {

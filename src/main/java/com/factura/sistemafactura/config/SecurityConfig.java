@@ -23,8 +23,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
 
     public SecurityConfig(CustomUserDetailsService userDetailsService,
-                          JwtRequestFilter jwtRequestFilter,
-                          RestAuthenticationEntryPoint restAuthenticationEntryPoint) {
+            JwtRequestFilter jwtRequestFilter,
+            RestAuthenticationEntryPoint restAuthenticationEntryPoint) {
         this.userDetailsService = userDetailsService;
         this.jwtRequestFilter = jwtRequestFilter;
         this.restAuthenticationEntryPoint = restAuthenticationEntryPoint;
@@ -53,8 +53,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                         "/mantenimiento/**",
                         "/personas/**",
                         "/almacen/**",
-                        "/facturacion/**"
-                ).permitAll()
+                        "/facturacion/**")
+                .permitAll()
                 .anyRequest().authenticated();
         // Toda petición no autenticada será redirigida al login (HTML) o 401 (APIs).
 
@@ -77,10 +77,12 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 
             @Override
             public boolean matches(CharSequence rawPassword, String encodedPassword) {
-                if (encodedPassword == null) return false;
+                if (encodedPassword == null)
+                    return false;
                 String raw = rawPassword == null ? "" : rawPassword.toString();
                 // Si el almacenado está en texto plano
-                if (encodedPassword.equals(raw)) return true;
+                if (encodedPassword.equals(raw))
+                    return true;
                 // Comparar contra SHA-256 hex (como SHA2 en MySQL)
                 String sha256 = bytesToHex(sha256(raw));
                 return encodedPassword.equalsIgnoreCase(sha256);

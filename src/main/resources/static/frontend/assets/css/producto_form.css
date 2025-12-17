@@ -80,3 +80,13 @@
     border-color: #bd2130;
     transform: translateY(-1px);
 }
+
+/* Ajustes adicionales del formulario */
+.section-group {
+    padding-top: 1rem;
+    padding-bottom: 0.5rem;
+}
+
+.form-label {
+    font-weight: 500;
+}

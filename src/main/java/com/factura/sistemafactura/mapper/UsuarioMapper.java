@@ -3,6 +3,7 @@ package com.factura.sistemafactura.mapper;
 import com.factura.sistemafactura.dto.UsuarioRequest;
 import com.factura.sistemafactura.dto.UsuarioResponse;
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.EstadoRegistro;
 
 /**
  * Conversión entre entidad Usuario y sus DTOs.

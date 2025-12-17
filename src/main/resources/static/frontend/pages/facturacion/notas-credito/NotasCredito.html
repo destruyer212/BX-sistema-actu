@@ -255,26 +255,7 @@
 <!-- Scripts -->
 <script src="/frontend/assets/js/layout.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-  let notaModal;
-  function ensureNotaModal() {
-    if (!notaModal) {
-      notaModal = new bootstrap.Modal(document.getElementById("modalNotaCreditoVer"));
-    }
-  }
-
-  function openNotaModal(btn) {
-    ensureNotaModal();
-    document.getElementById("modalNcCodigo").textContent = btn.dataset.nc || "-";
-    document.getElementById("modalNcFecha").textContent = btn.dataset.fecha || "-";
-    document.getElementById("modalNcFactura").textContent = btn.dataset.factura || "-";
-    document.getElementById("modalNcCliente").textContent = btn.dataset.cliente || "-";
-    document.getElementById("modalNcTotal").textContent = btn.dataset.total ? `S/ ${btn.dataset.total}` : "-";
-    document.getElementById("modalNcMotivo").textContent = btn.dataset.motivo || "-";
-    document.getElementById("modalNcEstado").textContent = btn.dataset.estado || "-";
-    notaModal.show();
-  }
-</script>
+<script src="/frontend/assets/js/NotasCredito.js"></script>
 
 <!-- Modal Nota de Crédito -->
 <div class="modal fade" id="modalNotaCreditoVer" tabindex="-1" aria-hidden="true">

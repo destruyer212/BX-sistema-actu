@@ -1,0 +1,28 @@
+html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+.bx-wrapper {
+    min-height: 100vh;
+}
+
+.bx-data-table th,
+.bx-data-table td {
+    font-size: 0.85rem;
+}
+
+.btn-accion {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.4rem;
+}
+
+.acciones-col {
+    text-align: center;
+}
+
+.estado-pendiente {
+    color: #ffc107;
+    font-weight: bold;
+}

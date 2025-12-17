@@ -1,6 +1,7 @@
 package com.factura.sistemafactura.dto;
 
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.EstadoRegistro;
 
 import java.time.LocalDateTime;
 
@@ -10,7 +11,7 @@ public class UsuarioResponse {
     private String usuario;
     private String persona;
     private String rol;
-    private String estado;
+    private EstadoRegistro estado;
     private LocalDateTime fechaCreacion;
     private LocalDateTime fechaActualizacion;
     private LocalDateTime fechaBaja;
@@ -60,11 +61,11 @@ public class UsuarioResponse {
         this.rol = rol;
     }
 
-    public String getEstado() {
+    public EstadoRegistro getEstado() {
         return estado;
     }
 
-    public void setEstado(String estado) {
+    public void setEstado(EstadoRegistro estado) {
         this.estado = estado;
     }
 

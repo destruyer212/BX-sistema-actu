@@ -4,7 +4,8 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Controlador sencillo para enrutar a vistas estáticas (Thymeleaf/HTML) desde rutas legibles.
+ * Controlador sencillo para enrutar a vistas estáticas (Thymeleaf/HTML) desde
+ * rutas legibles.
  */
 @Controller
 public class PageRoutingController {

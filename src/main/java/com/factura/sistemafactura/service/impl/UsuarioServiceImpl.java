@@ -3,6 +3,7 @@ package com.factura.sistemafactura.service.impl;
 import com.factura.sistemafactura.dto.UsuarioRequest;
 import com.factura.sistemafactura.dto.UsuarioResponse;
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.EstadoRegistro;
 import com.factura.sistemafactura.mapper.UsuarioMapper;
 import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.UsuarioService;
@@ -63,8 +64,8 @@ public class UsuarioServiceImpl implements UsuarioService {
     public UsuarioResponse toggleEstado(Long id) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
-        boolean activar = "Inactivo".equalsIgnoreCase(usuario.getEstado());
-        usuario.setEstado(activar ? "Activo" : "Inactivo");
+        boolean activar = EstadoRegistro.INACTIVO.equals(usuario.getEstado());
+        usuario.setEstado(activar ? EstadoRegistro.ACTIVO : EstadoRegistro.INACTIVO);
         usuario.setFechaBaja(activar ? null : LocalDateTime.now());
         return UsuarioMapper.toResponse(usuarioRepository.save(usuario));
     }

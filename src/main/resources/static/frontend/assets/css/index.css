@@ -1,0 +1,11 @@
+.summary-card h2 { font-weight: 800; }
+.summary-card p { margin-bottom: 0; }
+.summary-card small { letter-spacing: 0.3px; }
+.quick-link span { font-weight: 600; }
+.quick-link .text-primary { font-weight: 700; }
+.card.shadow-sm { border: 0; }
+@media (max-width: 576px) {
+    .bx-content { padding: 1.25rem !important; }
+    .summary-card h2 { font-size: 1.5rem; }
+    .summary-card p { font-size: 0.85rem; }
+}

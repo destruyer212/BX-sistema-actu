@@ -1,0 +1,13 @@
+.style-usuarios th,
+.style-usuarios td { font-size: 0.9rem; white-space: nowrap; }
+.card-header-usuarios { background-color: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 1rem 1.5rem; }
+.bx-card-actions { gap: 8px; }
+.role-badge,
+.estado-badge { font-size: 0.8rem; padding: 0.18rem 0.5rem; }
+.style-usuarios th:nth-child(1) { width: 110px; }
+.style-usuarios th:nth-child(2) { width: 200px; }
+.style-usuarios th:nth-child(3) { width: 130px; }
+.role-admin { background-color: #0d6efd; color: #fff; }
+.role-vendedor { background-color: #20c997; color: #ffffff; }
+.estado-activo { background-color: #198754; color: #fff; }
+.estado-inactivo { background-color: #dc3545; color: #fff; }

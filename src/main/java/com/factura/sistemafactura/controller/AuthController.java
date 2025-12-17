@@ -5,6 +5,7 @@ import com.factura.sistemafactura.config.JwtUtil;
 import com.factura.sistemafactura.dto.LoginRequest;
 import com.factura.sistemafactura.dto.LoginResponse;
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.EstadoRegistro;
 import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.security.LoginAttemptService;
 import org.springframework.http.HttpHeaders;
@@ -64,12 +65,7 @@ public class AuthController {
             }
 
             usuarioRepository.findByUsuarioIgnoreCase(request.getUsuario())
-                    .filter(u -> {
-                        String estado = u.getEstado();
-                        if (estado == null)
-                            return false;
-                        return "inactivo".equalsIgnoreCase(estado.trim());
-                    })
+                    .filter(u -> EstadoRegistro.INACTIVO.equals(u.getEstado()))
                     .ifPresent(u -> {
                         throw new DisabledException("Usuario inactivo");
                     });
@@ -149,7 +145,7 @@ public class AuthController {
                     u.setPersona("Kevin");
                     u.setPassword(passwordEncoder.encode("kevin1"));
                     u.setRol("Administrador");
-                    u.setEstado("Activo");
+                    u.setEstado(EstadoRegistro.ACTIVO);
                     LocalDateTime now = LocalDateTime.now();
                     u.setFechaCreacion(now);
                     u.setFechaActualizacion(now);

@@ -1,6 +1,7 @@
 package com.factura.sistemafactura.entity;
 
 import javax.persistence.Column;
+import javax.persistence.Convert;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
@@ -10,10 +11,10 @@ import javax.persistence.PreUpdate;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import com.factura.sistemafactura.entity.converter.EstadoRegistroConverter;
 
 @Entity
-@Table(name = "usuarios",
-        uniqueConstraints = @UniqueConstraint(name = "uk_usuario", columnNames = "usuario"))
+@Table(name = "usuarios", uniqueConstraints = @UniqueConstraint(name = "uk_usuario", columnNames = "usuario"))
 public class Usuario {
 
     @Id
@@ -33,7 +34,8 @@ public class Usuario {
     private String rol;
 
     @Column(length = 20)
-    private String estado;
+    @Convert(converter = EstadoRegistroConverter.class)
+    private EstadoRegistro estado;
 
     @Column(name = "ultimo_login")
     private LocalDateTime ultimoLogin;
@@ -53,7 +55,7 @@ public class Usuario {
     @PrePersist
     public void prePersist() {
         if (estado == null) {
-            estado = "ACTIVO";
+            estado = EstadoRegistro.ACTIVO;
         }
         LocalDateTime now = LocalDateTime.now();
         fechaCreacion = now;
@@ -108,11 +110,11 @@ public class Usuario {
         this.rol = rol;
     }
 
-    public String getEstado() {
+    public EstadoRegistro getEstado() {
         return estado;
     }
 
-    public void setEstado(String estado) {
+    public void setEstado(EstadoRegistro estado) {
         this.estado = estado;
     }
 

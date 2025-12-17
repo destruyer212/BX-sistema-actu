@@ -1,0 +1,32 @@
+/* Estilos para ancho y disposición del modal de clientes */
+.modal-dialog {
+    max-width: 90%;
+    margin: 1.75rem auto;
+}
+
+@media (max-width: 768px) {
+    .modal-dialog {
+        max-width: 100%;
+        margin-top: 20px;
+    }
+
+    .modal-body .row {
+        display: block;
+    }
+
+    .modal-body .col-md-4,
+    .modal-body .col-md-6,
+    .modal-body .col-md-2 {
+        width: 100%;
+        margin-bottom: 10px;
+    }
+}
+
+.modal-footer .btn {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.hidden {
+    display: none;
+}

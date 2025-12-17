@@ -16,8 +16,8 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     @Override
     public void commence(HttpServletRequest request,
-                         HttpServletResponse response,
-                         AuthenticationException authException) throws IOException {
+            HttpServletResponse response,
+            AuthenticationException authException) throws IOException {
 
         String accept = request.getHeader("Accept");
         boolean wantsHtml = accept != null && accept.contains(MediaType.TEXT_HTML_VALUE);

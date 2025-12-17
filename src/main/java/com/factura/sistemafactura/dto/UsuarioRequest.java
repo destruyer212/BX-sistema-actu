@@ -1,6 +1,7 @@
 package com.factura.sistemafactura.dto;
 
 import javax.validation.constraints.NotBlank;
+import com.factura.sistemafactura.entity.EstadoRegistro;
 
 public class UsuarioRequest {
 
@@ -17,7 +18,7 @@ public class UsuarioRequest {
     private String rol;
 
     @NotBlank
-    private String estado;
+    private EstadoRegistro estado;
 
     public String getUsuario() {
         return usuario;
@@ -51,11 +52,11 @@ public class UsuarioRequest {
         this.rol = rol;
     }
 
-    public String getEstado() {
+    public EstadoRegistro getEstado() {
         return estado;
     }
 
-    public void setEstado(String estado) {
+    public void setEstado(EstadoRegistro estado) {
         this.estado = estado;
     }
 }
