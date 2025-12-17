@@ -1,0 +1,7 @@
+.inv-card-header { background-color: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 1rem 1.5rem; }
+.inv-table th, .inv-table td { font-size: 0.9rem; white-space: nowrap; }
+.inv-table th.stock-col, .inv-table td.stock-col { text-align: right; }
+.inv-actions { gap: 8px; }
+.badge-estado-activo { background-color: #198754; color: #fff; }
+.badge-estado-inactivo { background-color: #dc3545; color: #fff; }
+.modal-small-label { font-size: 0.85rem; font-weight: 600; }

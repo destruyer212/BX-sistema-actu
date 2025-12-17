@@ -1,0 +1,111 @@
+package com.factura.sistemafactura.dto;
+
+import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.NotNull;
+import javax.validation.constraints.PositiveOrZero;
+
+public class ProductoRequest {
+    @NotBlank
+    private String codigoInventario;
+    @NotBlank
+    private String nombre;
+    private String detalle;
+    @NotNull
+    private Long categoriaId;
+    @NotNull
+    @PositiveOrZero
+    private Double precioUnitario;
+    @NotNull
+    @PositiveOrZero
+    private Double precioCompra;
+    @NotNull
+    @PositiveOrZero
+    private Double precioMayor;
+    @NotNull
+    @PositiveOrZero
+    private Double precioPreferencial;
+    @PositiveOrZero
+    private Integer stockAlmacen1;
+    @PositiveOrZero
+    private Integer stockAlmacen2;
+
+    public String getCodigoInventario() {
+        return codigoInventario;
+    }
+
+    public void setCodigoInventario(String codigoInventario) {
+        this.codigoInventario = codigoInventario;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public void setNombre(String nombre) {
+        this.nombre = nombre;
+    }
+
+    public String getDetalle() {
+        return detalle;
+    }
+
+    public void setDetalle(String detalle) {
+        this.detalle = detalle;
+    }
+
+    public Long getCategoriaId() {
+        return categoriaId;
+    }
+
+    public void setCategoriaId(Long categoriaId) {
+        this.categoriaId = categoriaId;
+    }
+
+    public Double getPrecioUnitario() {
+        return precioUnitario;
+    }
+
+    public void setPrecioUnitario(Double precioUnitario) {
+        this.precioUnitario = precioUnitario;
+    }
+
+    public Integer getStockAlmacen1() {
+        return stockAlmacen1;
+    }
+
+    public void setStockAlmacen1(Integer stockAlmacen1) {
+        this.stockAlmacen1 = stockAlmacen1;
+    }
+
+    public Integer getStockAlmacen2() {
+        return stockAlmacen2;
+    }
+
+    public void setStockAlmacen2(Integer stockAlmacen2) {
+        this.stockAlmacen2 = stockAlmacen2;
+    }
+
+    public Double getPrecioCompra() {
+        return precioCompra;
+    }
+
+    public void setPrecioCompra(Double precioCompra) {
+        this.precioCompra = precioCompra;
+    }
+
+    public Double getPrecioMayor() {
+        return precioMayor;
+    }
+
+    public void setPrecioMayor(Double precioMayor) {
+        this.precioMayor = precioMayor;
+    }
+
+    public Double getPrecioPreferencial() {
+        return precioPreferencial;
+    }
+
+    public void setPrecioPreferencial(Double precioPreferencial) {
+        this.precioPreferencial = precioPreferencial;
+    }
+}

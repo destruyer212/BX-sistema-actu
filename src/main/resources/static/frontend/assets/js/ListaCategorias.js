@@ -31,9 +31,9 @@ function inicializarFiltros() {
 }
 
 function cargarCategorias() {
-    fetch("/api/categorias", { headers: buildHeaders(), credentials: "include" })
-        .then(r => r.ok ? r.json() : Promise.reject())
-        .then(data => {
+    http.get("/api/categorias")
+        .then(r => {
+            const data = r.data || {};
             categorias = data.content || [];
             renderTabla();
         })
@@ -123,22 +123,17 @@ function guardarCategoria() {
     }
 
     const id = document.getElementById("categoriaId").value;
-    const method = id ? "PUT" : "POST";
+    const method = id ? "put" : "post";
     const url = id ? `/api/categorias/${id}` : "/api/categorias";
-    fetch(url, {
-        method,
-        headers: buildHeaders({ "Content-Type": "application/json" }),
-        credentials: "include",
-        body: JSON.stringify(payload)
-    }).then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(x => Promise.reject(x)))
-            .then(() => {
-                categoriaModal.hide();
-                cargarCategorias();
-            })
-            .catch(() => {
-                error.textContent = "Error al guardar la categoría";
-            })
-            .finally(resetBtn);
+    http[method](url, payload)
+        .then(() => {
+            categoriaModal.hide();
+            cargarCategorias();
+        })
+        .catch(() => {
+            error.textContent = "Error al guardar la categoría";
+        })
+        .finally(resetBtn);
 
     function resetBtn() {
         btnGuardar.disabled = false;
@@ -150,17 +145,9 @@ function toggleCategoria(id, estadoActual) {
     const activar = estadoActual === "Inactivo";
     const msg = activar ? "¿Activar esta categoría?" : "¿Inactivar esta categoría?";
     if (!confirm(msg)) return;
-    fetch(`/api/categorias/${id}/toggle-estado`, {
-        method: "POST",
-        headers: buildHeaders(),
-        credentials: "include"
-    }).then(r => r.ok ? r.json() : Promise.reject())
-            .then(() => cargarCategorias())
-            .catch(() => alert("Error al actualizar estado"));
-}
-
-function buildHeaders(extra = {}) {
-    return { ...extra };
+    http.post(`/api/categorias/${id}/toggle-estado`)
+        .then(() => cargarCategorias())
+        .catch(() => alert("Error al actualizar estado"));
 }
 
 function renderError(msg) {

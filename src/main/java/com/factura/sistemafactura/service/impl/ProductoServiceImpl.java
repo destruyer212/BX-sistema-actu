@@ -1,0 +1,139 @@
+package com.factura.sistemafactura.service.impl;
+
+import com.factura.sistemafactura.dto.ProductoRequest;
+import com.factura.sistemafactura.dto.ProductoResponse;
+import com.factura.sistemafactura.entity.Categoria;
+import com.factura.sistemafactura.entity.EstadoRegistro;
+import com.factura.sistemafactura.entity.Producto;
+import com.factura.sistemafactura.entity.StockAlmacen;
+import com.factura.sistemafactura.repository.AlmacenRepository;
+import com.factura.sistemafactura.repository.CategoriaRepository;
+import com.factura.sistemafactura.repository.ProductoRepository;
+import com.factura.sistemafactura.repository.StockAlmacenRepository;
+import com.factura.sistemafactura.service.ProductoService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+
+@Service
+public class ProductoServiceImpl implements ProductoService {
+
+    private final ProductoRepository productoRepository;
+    private final CategoriaRepository categoriaRepository;
+    private final StockAlmacenRepository stockAlmacenRepository;
+    private final AlmacenRepository almacenRepository;
+
+    public ProductoServiceImpl(ProductoRepository productoRepository,
+                               CategoriaRepository categoriaRepository,
+                               StockAlmacenRepository stockAlmacenRepository,
+                               AlmacenRepository almacenRepository) {
+        this.productoRepository = productoRepository;
+        this.categoriaRepository = categoriaRepository;
+        this.stockAlmacenRepository = stockAlmacenRepository;
+        this.almacenRepository = almacenRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ProductoResponse> listar(Pageable pageable) {
+        return productoRepository.findAll(pageable)
+                .map(p -> {
+                    int stock1 = obtenerStock(p.getId(), 1L);
+                    int stock2 = obtenerStock(p.getId(), 2L);
+                    return ProductoResponse.from(p, stock1, stock2);
+                });
+    }
+
+    @Override
+    @Transactional
+    public ProductoResponse crear(ProductoRequest request) {
+        Categoria categoria = categoriaRepository.findById(request.getCategoriaId())
+                .orElseThrow(() -> new IllegalArgumentException("Categoría no encontrada"));
+
+        productoRepository.findByCodigoInventarioIgnoreCase(request.getCodigoInventario())
+                .ifPresent(p -> { throw new IllegalArgumentException("Código inventario ya existe"); });
+
+        Producto p = new Producto();
+        asignarValoresProducto(p, request, categoria);
+        Producto saved = productoRepository.save(p);
+
+        actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
+        actualizarStockInicial(saved.getId(), request.getStockAlmacen2(), 2L);
+
+        return ProductoResponse.from(saved, request.getStockAlmacen1(), request.getStockAlmacen2());
+    }
+
+    @Override
+    @Transactional
+    public ProductoResponse actualizar(Long id, ProductoRequest request) {
+        Producto p = productoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        Categoria categoria = categoriaRepository.findById(request.getCategoriaId())
+                .orElseThrow(() -> new IllegalArgumentException("Categoría no encontrada"));
+
+        productoRepository.findByCodigoInventarioIgnoreCase(request.getCodigoInventario())
+                .filter(other -> !other.getId().equals(id))
+                .ifPresent(other -> { throw new IllegalArgumentException("Código inventario ya existe"); });
+
+        asignarValoresProducto(p, request, categoria);
+        Producto saved = productoRepository.save(p);
+
+        actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
+        actualizarStockInicial(saved.getId(), request.getStockAlmacen2(), 2L);
+
+        int stock1 = obtenerStock(saved.getId(), 1L);
+        int stock2 = obtenerStock(saved.getId(), 2L);
+        return ProductoResponse.from(saved, stock1, stock2);
+    }
+
+    @Override
+    @Transactional
+    public ProductoResponse toggleEstado(Long id) {
+        Producto p = productoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        boolean activar = EstadoRegistro.INACTIVO.equals(p.getEstado());
+        p.setEstado(activar ? EstadoRegistro.ACTIVO : EstadoRegistro.INACTIVO);
+        p.setFechaBaja(activar ? null : java.time.LocalDateTime.now());
+        Producto saved = productoRepository.save(p);
+        int stock1 = obtenerStock(saved.getId(), 1L);
+        int stock2 = obtenerStock(saved.getId(), 2L);
+        return ProductoResponse.from(saved, stock1, stock2);
+    }
+
+    private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria) {
+        p.setCodigoInventario(request.getCodigoInventario());
+        p.setNombre(request.getNombre());
+        p.setDetalle(request.getDetalle());
+        p.setCategoria(categoria);
+        p.setPrecioUnitario(BigDecimal.valueOf(request.getPrecioUnitario()));
+        p.setPrecioCompra(BigDecimal.valueOf(request.getPrecioCompra() != null ? request.getPrecioCompra() : 0));
+        p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor() != null ? request.getPrecioMayor() : 0));
+        p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial() != null ? request.getPrecioPreferencial() : 0));
+        p.setEstado(EstadoRegistro.ACTIVO);
+    }
+
+    private int obtenerStock(Long productoId, Long almacenId) {
+        return stockAlmacenRepository.findByProductoIdAndAlmacenId(productoId, almacenId)
+                .map(StockAlmacen::getStock)
+                .orElse(0);
+    }
+
+    private void actualizarStockInicial(Long productoId, Integer valor, Long almacenId) {
+        if (valor == null) return;
+        if (!almacenRepository.existsById(almacenId)) return;
+        StockAlmacen stock = stockAlmacenRepository.findByProductoIdAndAlmacenId(productoId, almacenId)
+                .orElseGet(() -> {
+                    StockAlmacen s = new StockAlmacen();
+                    Producto ref = new Producto();
+                    ref.setId(productoId);
+                    s.setProducto(ref);
+                    s.setAlmacen(almacenRepository.findById(almacenId).orElseThrow(() -> new IllegalArgumentException("Almacén no encontrado")));
+                    return s;
+                });
+        stock.setStock(valor);
+        stockAlmacenRepository.save(stock);
+    }
+}
