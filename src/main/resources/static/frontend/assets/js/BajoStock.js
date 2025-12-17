@@ -1,48 +1,148 @@
 const UMBRAL_STOCK = 10;
+let PRODUCTOS_DATA = []; // Variable global para almacenar lo que viene del servidor
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) await window.httpReady;
+    
+    // Configurar el buscador
+    const inputBusqueda = document.getElementById("buscarProducto");
+    if (inputBusqueda) {
+        inputBusqueda.addEventListener("input", (e) => {
+            const termino = e.target.value.toLowerCase();
+            aplicarFiltro(termino);
+        });
+    }
+
     cargarBajoStock();
 });
 
+/**
+ * Carga inicial de datos desde la API
+ */
 function cargarBajoStock() {
-    const body1 = document.getElementById("almacen1Body");
-    const body2 = document.getElementById("almacen2Body");
-    if (body1) body1.innerHTML = '<tr><td colspan="3" class="text-center text-muted">Cargando...</td></tr>';
-    if (body2) body2.innerHTML = '<tr><td colspan="3" class="text-center text-muted">Cargando...</td></tr>';
+    const bodies = {
+        body1: document.getElementById("almacen1Body"),
+        body2: document.getElementById("almacen2Body"),
+        body3: document.getElementById("almacen3Body")
+    };
+
+    // Estado de carga inicial
+    Object.values(bodies).forEach(b => {
+        if (b) b.innerHTML = '<tr><td colspan="3" class="text-center text-muted">Cargando...</td></tr>';
+    });
 
     http.get("/api/inventario/productos")
         .then(r => {
-            const data = Array.isArray(r.data) ? r.data : (r.data?.content || []);
-            renderAlmacen(data, "almacen1Body", "stockAlmacen1");
-            renderAlmacen(data, "almacen2Body", "stockAlmacen2");
+            // Guardamos los datos globalmente para poder filtrarlos luego sin volver a llamar a la API
+            PRODUCTOS_DATA = Array.isArray(r.data) ? r.data : (r.data?.content || []);
+            
+            // Primera renderización (sin filtro)
+            aplicarFiltro("");
+            
+            // Actualizar campanita con todos los datos
+            actualizarCampanita(PRODUCTOS_DATA);
         })
         .catch(() => {
-            if (body1) body1.innerHTML = '<tr><td colspan="4" class="text-center text-danger">No se pudo cargar</td></tr>';
-            if (body2) body2.innerHTML = '<tr><td colspan="4" class="text-center text-danger">No se pudo cargar</td></tr>';
+            Object.values(bodies).forEach(b => {
+                if (b) b.innerHTML = '<tr><td colspan="3" class="text-center text-danger">No se pudo cargar</td></tr>';
+            });
         });
 }
 
+/**
+ * Filtra los productos globalmente y actualiza las tablas
+ */
+function aplicarFiltro(termino) {
+    const filtrados = PRODUCTOS_DATA.filter(p => {
+        const nombre = (p.nombre || "").toLowerCase();
+        const codigo = (p.codigoInventario || p.codInventario || "").toLowerCase();
+        return nombre.includes(termino) || codigo.includes(termino);
+    });
+
+    renderAlmacen(filtrados, "almacen1Body", "stockAlmacen1");
+    renderAlmacen(filtrados, "almacen2Body", "stockAlmacen2");
+    renderAlmacen(filtrados, "almacen3Body", "stockAlmacen3");
+}
+
+/**
+ * Dibuja las filas en la tabla correspondiente
+ */
 function renderAlmacen(productos, tbodyId, stockKey) {
     const tbody = document.getElementById(tbodyId);
     if (!tbody) return;
-    const items = productos.filter(p => Number(p[stockKey] || 0) < UMBRAL_STOCK);
-    if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="3" class="text-center text-success">Sin productos bajo stock</td></tr>';
+
+    // Solo mostramos los que están bajo el umbral dentro del set (filtrado o total)
+    const itemsBajoStock = productos.filter(p => Number(p[stockKey] || 0) < UMBRAL_STOCK);
+
+    if (!itemsBajoStock.length) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center text-success small">Sin productos bajo stock</td></tr>';
         return;
     }
-    tbody.innerHTML = items.map(p => {
+
+    tbody.innerHTML = itemsBajoStock.map(p => {
         const stock = Number(p[stockKey] || 0);
         return `
-            <tr class="${stock < UMBRAL_STOCK ? "low-stock-row" : ""}">
+            <tr class="low-stock-row">
                 <td>${esc(p.codigoInventario || p.codInventario || "-")}</td>
                 <td>${esc(p.nombre || "-")}</td>
-                <td class="stock-col fw-bold text-danger">${fmt(stock)} uds</td>
+                <td class="stock-col fw-bold text-danger text-center">
+                    <span class="stock-pill">${fmt(stock)} uds</span>
+                </td>
             </tr>
         `;
     }).join("");
 }
 
+/**
+ * Gestiona la campanita de notificaciones
+ */
+function actualizarCampanita(productos) {
+    const listaUI = document.getElementById('lista-alertas-container');
+    const badgeUI = document.getElementById('badge-total-alertas');
+    if (!listaUI || !badgeUI) return;
+
+    let alertasHtml = "";
+    let contadorTotal = 0;
+
+    const almacenesConfig = [
+        { key: 'stockAlmacen1', label: 'Almacén 1' },
+        { key: 'stockAlmacen2', label: 'Almacén 2' },
+        { key: 'stockAlmacen3', label: 'Almacén 3' }
+    ];
+
+    productos.forEach(p => {
+        almacenesConfig.forEach(alm => {
+            const stock = Number(p[alm.key] || 0);
+            if (stock < UMBRAL_STOCK) {
+                contadorTotal++;
+                alertasHtml += `
+                    <li>
+                        <a class="dropdown-item p-3 border-bottom d-flex align-items-center gap-3" href="#">
+                            <div class="bg-danger text-white rounded px-2 py-1">
+                                <i class="bi bi-exclamation-triangle-fill"></i>
+                            </div>
+                            <div>
+                                <small class="text-muted d-block fw-bold">${alm.label.toUpperCase()}</small>
+                                <span class="fw-bold d-block text-truncate" style="max-width: 200px;">${esc(p.nombre)}</span>
+                                <span class="text-danger small fw-bold">${fmt(stock)} unidades</span>
+                            </div>
+                        </a>
+                    </li>`;
+            }
+        });
+    });
+
+    if (contadorTotal > 0) {
+        badgeUI.innerText = contadorTotal;
+        badgeUI.style.display = 'block';
+        listaUI.innerHTML = alertasHtml;
+    } else {
+        badgeUI.style.display = 'none';
+        listaUI.innerHTML = '<li class="p-3 text-center text-muted">No hay stock bajo</li>';
+    }
+}
+
+// Funciones de utilidad originales
 function fmt(value) {
     const n = Number(value);
     return isNaN(n) ? "-" : n.toLocaleString("es-PE");

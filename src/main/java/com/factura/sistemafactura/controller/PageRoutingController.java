@@ -82,6 +82,12 @@ public class PageRoutingController {
         return "forward:/frontend/pages/facturacion/pedidos/NotasDePedido.html";
     }
 
+    @GetMapping("/facturacion/pedidos/nuevo")
+public String pedidoForm() {
+    // Apunta al archivo físico del formulario
+    return "forward:/frontend/pages/facturacion/pedidos/nota_pedido_form.html";
+}
+
     @GetMapping("/facturacion/comprobantes")
     public String comprobantes() {
         return "forward:/frontend/pages/facturacion/comprobantes/FacturasBoletas.html";

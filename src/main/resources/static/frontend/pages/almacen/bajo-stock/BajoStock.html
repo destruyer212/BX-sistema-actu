@@ -9,30 +9,50 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/frontend/assets/css/main.css">
     <link rel="stylesheet" href="/frontend/assets/css/ListaProductos.css">
+
     <style>
         .tab-badge {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            padding: 6px 10px;
+            padding: 6px 12px;
             border-radius: 999px;
             font-weight: 700;
             font-size: 0.82rem;
         }
         .tab-badge.alm1 { background: #e8f3ff; color: #0f6cbf; }
         .tab-badge.alm2 { background: #e6f6ed; color: #1b7c44; }
-        .low-stock-row { background: #fff7f0; }
+        .tab-badge.alm3 { background: #f3e8ff; color: #6b21a8; }
+
+        .low-stock-row { background: #fff1f0 !important; }
+        
         .stock-pill {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            padding: 6px 10px;
+            padding: 4px 10px;
             border-radius: 999px;
             font-weight: 700;
-            font-size: 0.82rem;
+            font-size: 0.8rem;
             background: #ffe9e5;
             color: #c43424;
             border: 1px solid #f6cfc7;
+        }
+
+        #notificationBell {
+            border: none;
+            background: transparent;
+            font-size: 1.4rem;
+            color: #444;
+            transition: transform 0.2s;
+        }
+        #notificationBell:hover { transform: scale(1.1); }
+        
+        .dropdown-menu-notifications {
+            width: 320px;
+            max-height: 400px;
+            overflow-y: auto;
+            border: none;
         }
     </style>
 </head>
@@ -43,29 +63,62 @@
     <div th:replace="fragments/sidebar :: sidebar"></div>
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
-        <div class="card shadow-lg border-0">
-            <div class="card-header-productos d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex justify-content-between align-items-center mb-4 bg-white p-3 rounded shadow-sm">
+            <h4 class="mb-0 fw-bold text-secondary">Panel de Inventario</h4>
+            
+            <div class="dropdown">
+                <button id="notificationBell" class="position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-bell-fill"></i>
+                    <span id="badge-total-alertas" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.6rem; display: none;">
+                        0
+                    </span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 dropdown-menu-notifications mt-3">
+                    <li class="p-3 border-bottom"><h6 class="mb-0 fw-bold">Alertas Recientes (< 10 uds)</h6></li>
+                    <div id="lista-alertas-container">
+                        <li class="p-3 text-center text-muted">No hay alertas de stock</li>
+                    </div>
+                </ul>
+            </div>
+        </div>
+
+
+        
+<div class="card shadow-lg border-0">
+            <div class="card-header-productos d-flex justify-content-between align-items-center flex-wrap gap-2 p-3">
                 <div class="d-flex align-items-center gap-2">
-                    <h5 class="mb-0 fw-bold">Productos con bajo stock</h5>
-                    <span class="badge bg-warning text-dark">Umbral: &lt; 10 unidades por almacén</span>
+                    <h5 class="mb-0 fw-bold">Estado General de Almacenes</h5>
+                    <span class="badge bg-warning text-dark">Alerta: &lt; 10 unidades</span>
+                </div>
+                
+                <div class="search-box">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search"></i></span>
+                        <input type="text" id="buscarProducto" class="form-control border-start-0" placeholder="Buscar por nombre o código...">
+                    </div>
                 </div>
             </div>
 
+
+
+
+            
             <div class="card-body p-4">
                 <div class="row g-3">
-                    <div class="col-12 col-lg-6">
+                    
+                    <div class="col-12 col-xl-4 col-lg-6">
                         <div class="card shadow-sm h-100 border-0">
-                            <div class="card-header bg-light d-flex align-items-center gap-2">
+                            <div class="card-header bg-white d-flex align-items-center gap-2 border-bottom">
                                 <span class="tab-badge alm1"><i class="bi bi-box-seam"></i> Almacén 1</span>
                             </div>
                             <div class="card-body">
                                 <div class="table-responsive">
-                                    <table class="table table-striped table-hover table-sm align-middle style-productos">
+                                    <table class="table table-hover table-sm align-middle style-productos">
                                         <thead class="table-light">
                                             <tr>
-                                                <th style="width: 140px;">CÓDIGO</th>
+                                                <th>CÓDIGO</th>
                                                 <th>PRODUCTO</th>
-                                                <th class="numeric-col" style="width: 130px;">ALMACÉN 1</th>
+                                                <th class="text-center">STOCK</th>
                                             </tr>
                                         </thead>
                                         <tbody id="almacen1Body">
@@ -76,19 +129,20 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-12 col-lg-6">
+
+                    <div class="col-12 col-xl-4 col-lg-6">
                         <div class="card shadow-sm h-100 border-0">
-                            <div class="card-header bg-light d-flex align-items-center gap-2">
+                            <div class="card-header bg-white d-flex align-items-center gap-2 border-bottom">
                                 <span class="tab-badge alm2"><i class="bi bi-box-seam"></i> Almacén 2</span>
                             </div>
                             <div class="card-body">
                                 <div class="table-responsive">
-                                    <table class="table table-striped table-hover table-sm align-middle style-productos">
+                                    <table class="table table-hover table-sm align-middle style-productos">
                                         <thead class="table-light">
                                             <tr>
-                                                <th style="width: 140px;">CÓDIGO</th>
+                                                <th>CÓDIGO</th>
                                                 <th>PRODUCTO</th>
-                                                <th class="numeric-col" style="width: 130px;">ALMACÉN 2</th>
+                                                <th class="text-center">STOCK</th>
                                             </tr>
                                         </thead>
                                         <tbody id="almacen2Body">
@@ -99,7 +153,32 @@
                             </div>
                         </div>
                     </div>
-                </div>
+
+                    <div class="col-12 col-xl-4 col-lg-6">
+                        <div class="card shadow-sm h-100 border-0">
+                            <div class="card-header bg-white d-flex align-items-center gap-2 border-bottom">
+                                <span class="tab-badge alm3"><i class="bi bi-laptop"></i> Almacén 3</span>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-hover table-sm align-middle style-productos">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>CÓDIGO</th>
+                                                <th>PRODUCTO</th>
+                                                <th class="text-center">STOCK</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="almacen3Body">
+                                            <tr><td colspan="3" class="text-center text-muted">Cargando...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div> 
             </div>
         </div>
     </main>
