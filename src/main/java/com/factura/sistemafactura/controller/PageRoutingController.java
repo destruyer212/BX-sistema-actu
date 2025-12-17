@@ -72,6 +72,11 @@ public class PageRoutingController {
         return "forward:/frontend/pages/almacen/kardex/KardexProductos.html";
     }
 
+    @GetMapping("/almacen/bajo-stock")
+    public String bajoStock() {
+        return "forward:/frontend/pages/almacen/bajo-stock/BajoStock.html";
+    }
+
     @GetMapping("/facturacion/pedidos")
     public String pedidos() {
         return "forward:/frontend/pages/facturacion/pedidos/NotasDePedido.html";

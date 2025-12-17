@@ -150,6 +150,14 @@
     border-color: #c9e9d6;
 }
 
+.kardex-pagination .page-link {
+    padding: 0.2rem 0.45rem;
+    font-size: 0.8rem;
+}
+.kardex-pagination .page-item {
+    margin: 0 1px;
+}
+
 /* ====================================
    2. Tablas de Datos (Kardex)
    ==================================== */

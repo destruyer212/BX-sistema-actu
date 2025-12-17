@@ -28,6 +28,7 @@ public class ProductoRequest {
     private Integer stockAlmacen1;
     @PositiveOrZero
     private Integer stockAlmacen2;
+    private String foto;
 
     public String getCodigoInventario() {
         return codigoInventario;
@@ -107,5 +108,13 @@ public class ProductoRequest {
 
     public void setPrecioPreferencial(Double precioPreferencial) {
         this.precioPreferencial = precioPreferencial;
+    }
+
+    public String getFoto() {
+        return foto;
+    }
+
+    public void setFoto(String foto) {
+        this.foto = foto;
     }
 }

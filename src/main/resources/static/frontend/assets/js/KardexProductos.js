@@ -3,6 +3,8 @@ let movimientosFiltrados = [];
 let almacenes = [];
 let movimientosCargados = false;
 const filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
+let paginaActual = 1;
+const pageSize = 7;
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
@@ -77,7 +79,7 @@ function cargarMovimientos(force) {
 
     const tbody = document.getElementById("kardexBody");
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Cargando movimientos...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>';
     }
 
     const params = {};
@@ -120,6 +122,7 @@ function aplicarFiltrosLocales() {
         ].map(v => (v || "").toString().toLowerCase());
         return campos.some(c => c.includes(texto));
     });
+    paginaActual = 1;
     renderTabla();
 }
 
@@ -128,10 +131,16 @@ function renderTabla() {
     if (!tbody) return;
     if (!movimientosFiltrados.length) {
         tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin movimientos para los filtros seleccionados.</td></tr>';
+        renderPaginacion(0);
         return;
     }
 
-    tbody.innerHTML = movimientosFiltrados.map(mov => {
+    const totalPaginas = Math.max(1, Math.ceil(movimientosFiltrados.length / pageSize));
+    if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+    const start = (paginaActual - 1) * pageSize;
+    const pageData = movimientosFiltrados.slice(start, start + pageSize);
+
+    tbody.innerHTML = pageData.map(mov => {
         const tipoSlug = obtenerSlugTipo(mov.tipoMovimiento);
         const entrada = mov.direccion ? mov.direccion.toLowerCase() === "entrada" : !!mov.entrada;
         const entradaCantidad = entrada ? fmtNumero(mov.cantidad) : "-";
@@ -169,6 +178,8 @@ function renderTabla() {
             </tr>
         `;
     }).join("");
+
+    renderPaginacion(totalPaginas);
 }
 
 function renderError(msg) {
@@ -353,6 +364,7 @@ function toggleTipoMovimiento(slug) {
     document.querySelectorAll(".mov-type-toggle").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.type === filtros.tipo);
     });
+    paginaActual = 1;
     aplicarFiltrosLocales();
 }
 
@@ -375,6 +387,43 @@ function buildMovimientoTextoExport(mov) {
     if (obtenerSlugTipo(mov.tipoMovimiento) !== "mov-transfer") return base;
     const rol = (mov.direccion || "").toLowerCase() === "salida" ? "ORIGEN" : "DESTINO";
     return `${rol}: ${base}`;
+}
+
+function renderPaginacion(totalPaginas) {
+    const pag = document.getElementById("kardexPagination");
+    if (!pag) return;
+    if (totalPaginas <= 1) {
+        pag.innerHTML = "";
+        return;
+    }
+
+    const prevDisabled = paginaActual === 1 ? "disabled" : "";
+    const nextDisabled = paginaActual === totalPaginas ? "disabled" : "";
+
+    const pageItems = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+        pageItems.push(`
+            <li class="page-item ${i === paginaActual ? "active" : ""}">
+                <a class="page-link" href="#" data-page="${i}">${i}</a>
+            </li>
+        `);
+    }
+
+    pag.innerHTML = `
+        <li class="page-item ${prevDisabled}"><a class="page-link" href="#" data-page="${paginaActual - 1}">&laquo;</a></li>
+        ${pageItems.join("")}
+        <li class="page-item ${nextDisabled}"><a class="page-link" href="#" data-page="${paginaActual + 1}">&raquo;</a></li>
+    `;
+
+    pag.querySelectorAll("a[data-page]").forEach(a => {
+        a.addEventListener("click", (e) => {
+            e.preventDefault();
+            const target = Number(a.dataset.page);
+            if (isNaN(target) || target < 1 || target > totalPaginas || target === paginaActual) return;
+            paginaActual = target;
+            renderTabla();
+        });
+    });
 }
 
 function notificar(msg) {

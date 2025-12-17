@@ -22,6 +22,7 @@ public class ProductoResponse {
     private Integer stockAlmacen2;
     private Integer stockTotal;
     private LocalDateTime fechaCreacion;
+    private String foto;
 
     public static ProductoResponse from(Producto producto, Integer stock1, Integer stock2) {
         ProductoResponse dto = new ProductoResponse();
@@ -42,6 +43,7 @@ public class ProductoResponse {
         int s2 = stock2 != null ? stock2 : 0;
         dto.stockTotal = s1 + s2;
         dto.fechaCreacion = producto.getFechaCreacion();
+        dto.foto = producto.getFoto();
         return dto;
     }
 
@@ -163,5 +165,13 @@ public class ProductoResponse {
 
     public void setFechaCreacion(LocalDateTime fechaCreacion) {
         this.fechaCreacion = fechaCreacion;
+    }
+
+    public String getFoto() {
+        return foto;
+    }
+
+    public void setFoto(String foto) {
+        this.foto = foto;
     }
 }

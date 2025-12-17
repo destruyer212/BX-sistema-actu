@@ -7,6 +7,13 @@
 .estado-inactivo { background-color: #dc3545; color: #fff; }
 .stock-col { text-align: center; }
 .numeric-col { text-align: center; }
+.productos-pagination .page-link {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.82rem;
+}
+.productos-pagination .page-item {
+    margin: 0 1px;
+}
 .filtros-fecha-stock { row-gap: 0.5rem; }
 .fechas-rango { column-gap: 0.5rem; row-gap: 0.25rem; }
 .fechas-rango input[type="date"] { min-width: 140px; }

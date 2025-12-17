@@ -126,6 +126,7 @@ public class ProductoServiceImpl implements ProductoService {
         p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor() != null ? request.getPrecioMayor() : 0));
         p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial() != null ? request.getPrecioPreferencial() : 0));
         p.setEstado(EstadoRegistro.ACTIVO);
+        p.setFoto(request.getFoto());
         Usuario usuario = obtenerUsuarioActual();
         if (usuario != null && usuario.getId() != null) {
             Usuario ref = new Usuario();
