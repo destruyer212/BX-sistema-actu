@@ -502,7 +502,6 @@ function seleccionarProductoIngreso(id) {
     productoIngresoSeleccionado = seleccionado;
     if (inputBusqueda) {
         inputBusqueda.value = "";
-        inputBusqueda.readOnly = true;
         inputBusqueda.blur();
     }
     rellenarDatosProductoIngreso();
@@ -587,7 +586,6 @@ function seleccionarProductoTraslado(id) {
     productoTrasladoSeleccionado = seleccionado;
     if (inputBusqueda) {
         inputBusqueda.value = "";
-        inputBusqueda.readOnly = true;
         inputBusqueda.blur();
     }
     rellenarDatosProductoTraslado();

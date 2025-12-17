@@ -6,3 +6,30 @@
 .estado-activo { background-color: #198754; color: #fff; }
 .estado-inactivo { background-color: #dc3545; color: #fff; }
 .stock-col { text-align: right; }
+.filtros-fecha-stock { row-gap: 0.5rem; }
+.fechas-rango { column-gap: 0.5rem; row-gap: 0.25rem; }
+.fechas-rango input[type="date"] { min-width: 140px; }
+.fechas-rango span { white-space: nowrap; }
+.stock-alert-group .form-select,
+.stock-alert-group .form-control { min-width: 110px; }
+@media (max-width: 767.98px) {
+    .filtros-fecha-stock { flex-direction: column; align-items: stretch; gap: 0.75rem; }
+    .fechas-rango { width: 100%; justify-content: flex-start; }
+    .fechas-rango input[type="date"] { flex: 1; min-width: 0; }
+    .stock-alert-group { flex-direction: column; align-items: stretch; width: 100%; }
+    .stock-alert-group .form-select,
+    .stock-alert-group .form-control { width: 100%; max-width: none; }
+    .filtros-fecha-stock { align-items: flex-start; }
+}
+@media (min-width: 768px) {
+    .fechas-rango { flex-wrap: nowrap; }
+}
+@media (min-width: 992px) {
+    .filtros-fecha-stock { flex-wrap: nowrap; align-items: center; gap: 0.75rem; }
+    .filtros-fecha-stock .btn-group,
+    .filtros-fecha-stock .fechas-rango,
+    .stock-alert-group { flex-shrink: 0; flex-grow: 0; }
+    .fechas-rango { flex-wrap: nowrap; align-items: center; }
+    .fechas-rango input[type="date"] { width: 140px; }
+    .stock-alert-group { flex-wrap: nowrap; }
+}
