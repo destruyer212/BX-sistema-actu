@@ -14,8 +14,8 @@ public class MovimientoRequest {
     @Min(1)
     private Integer cantidad;
     private String motivo;
-    private String referencia;
-    private String detalleVenta;
+    private String detalle;
+    private Boolean salida; // true si descuenta stock (para traslados/ajustes negativos)
 
     public Long getProductoId() {
         return productoId;
@@ -57,19 +57,19 @@ public class MovimientoRequest {
         this.motivo = motivo;
     }
 
-    public String getReferencia() {
-        return referencia;
+    public String getDetalle() {
+        return detalle;
     }
 
-    public void setReferencia(String referencia) {
-        this.referencia = referencia;
+    public void setDetalle(String detalle) {
+        this.detalle = detalle;
     }
 
-    public String getDetalleVenta() {
-        return detalleVenta;
+    public Boolean getSalida() {
+        return salida;
     }
 
-    public void setDetalleVenta(String detalleVenta) {
-        this.detalleVenta = detalleVenta;
+    public void setSalida(Boolean salida) {
+        this.salida = salida;
     }
 }

@@ -2,6 +2,7 @@ package com.factura.sistemafactura.entity;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
+import javax.persistence.Convert;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
@@ -36,18 +37,25 @@ public class MovimientoStock {
     @Column(length = 255)
     private String motivo;
 
-    @Column(length = 50)
-    private String referencia;
+    @Column(length = 255)
+    private String detalle;
+
+    @Convert(converter = DireccionMovimientoConverter.class)
+    @Column(name = "direccion", nullable = false, length = 10)
+    private DireccionMovimiento direccion;
+
+    @Column(name = "stock_anterior", nullable = false)
+    private Integer stockAnterior;
+
+    @Column(name = "stock_acumulado", nullable = false)
+    private Integer stockAcumulado;
 
     @ManyToOne
     @JoinColumn(name = "usuario_id")
     private Usuario usuario;
 
-    @Column(name = "fecha_movimiento")
+    @Column(name = "fecha_movimiento", nullable = false)
     private LocalDateTime fechaMovimiento;
-
-    @Column(name = "detalle_venta", length = 255)
-    private String detalleVenta;
 
     public Long getId() {
         return id;
@@ -97,12 +105,36 @@ public class MovimientoStock {
         this.motivo = motivo;
     }
 
-    public String getReferencia() {
-        return referencia;
+    public String getDetalle() {
+        return detalle;
     }
 
-    public void setReferencia(String referencia) {
-        this.referencia = referencia;
+    public void setDetalle(String detalle) {
+        this.detalle = detalle;
+    }
+
+    public DireccionMovimiento getDireccion() {
+        return direccion;
+    }
+
+    public void setDireccion(DireccionMovimiento direccion) {
+        this.direccion = direccion;
+    }
+
+    public Integer getStockAnterior() {
+        return stockAnterior;
+    }
+
+    public void setStockAnterior(Integer stockAnterior) {
+        this.stockAnterior = stockAnterior;
+    }
+
+    public Integer getStockAcumulado() {
+        return stockAcumulado;
+    }
+
+    public void setStockAcumulado(Integer stockAcumulado) {
+        this.stockAcumulado = stockAcumulado;
     }
 
     public Usuario getUsuario() {
@@ -119,13 +151,5 @@ public class MovimientoStock {
 
     public void setFechaMovimiento(LocalDateTime fechaMovimiento) {
         this.fechaMovimiento = fechaMovimiento;
-    }
-
-    public String getDetalleVenta() {
-        return detalleVenta;
-    }
-
-    public void setDetalleVenta(String detalleVenta) {
-        this.detalleVenta = detalleVenta;
     }
 }

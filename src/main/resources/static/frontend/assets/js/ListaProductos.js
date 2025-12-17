@@ -48,6 +48,7 @@ const opcionesDetalleMovimiento = {
         "Ajuste de precio"
     ]
 };
+const MOVIMIENTO_IDS = { venta: 1, ajuste: 2, traslado: 3, entrada: 4, salida: 5 };
 
 document.addEventListener("DOMContentLoaded", async () => {
     productoModal = new bootstrap.Modal(document.getElementById("productoModal"));
@@ -237,15 +238,19 @@ function renderTabla() {
     if (!tbody) return;
     const lista = getProductosFiltrados();
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay productos</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted">No hay productos</td></tr>';
         return;
     }
     tbody.innerHTML = lista.map(p => `
         <tr>
             <td>${esc(p.codigoInventario || p.codInventario || "-")}</td>
             <td>${esc(p.nombre || "-")}</td>
-            <td>${esc(p.categoriaNombre || p.categoria || "-")}</td>
+            <td>${esc(p.detalle || "-")}</td>
             <td><span class="badge estado-badge ${normalize(p.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(p.estado || "-")}</span></td>
+            <td class="numeric-col">${fmtPrecio(p.precioUnitario)}</td>
+            <td class="numeric-col">${fmtPrecio(p.precioCompra)}</td>
+            <td class="numeric-col">${fmtPrecio(p.precioMayor)}</td>
+            <td class="numeric-col">${fmtPrecio(p.precioPreferencial)}</td>
             <td class="stock-col">${fmt(p.stockAlmacen1)}</td>
             <td class="stock-col">${fmt(p.stockAlmacen2)}</td>
             <td class="stock-col fw-bold">${fmt(p.stockTotal)}</td>
@@ -671,26 +676,27 @@ function trasladarStock() {
         return;
     }
 
-    const stockAlmacen1Actual = Number(productoTrasladoSeleccionado.stockAlmacen1 || 0);
-    const stockAlmacen2Actual = Number(productoTrasladoSeleccionado.stockAlmacen2 || 0);
-    const nuevoStock1 = origen === "1" ? stockAlmacen1Actual - cantidad : stockAlmacen1Actual + cantidad;
-    const nuevoStock2 = origen === "2" ? stockAlmacen2Actual - cantidad : stockAlmacen2Actual + cantidad;
+    const prodId = productoTrasladoSeleccionado.id;
+    const detalleSalida = `Traslado de almacén ${origen} a ${destino} - ${detalleMovimiento}`;
+    const detalleEntrada = `Recepción traslado desde almacén ${origen} - ${detalleMovimiento}`;
 
-    const payload = {
-        codigoInventario: productoTrasladoSeleccionado.codigoInventario,
-        nombre: productoTrasladoSeleccionado.nombre,
-        detalle: productoTrasladoSeleccionado.detalle,
-        categoriaId: productoTrasladoSeleccionado.categoriaId,
-        precioUnitario: Number(productoTrasladoSeleccionado.precioUnitario ?? 0),
-        precioCompra: Number(productoTrasladoSeleccionado.precioCompra ?? 0),
-        precioMayor: Number(productoTrasladoSeleccionado.precioMayor ?? 0),
-        precioPreferencial: Number(productoTrasladoSeleccionado.precioPreferencial ?? 0),
-        stockAlmacen1: nuevoStock1,
-        stockAlmacen2: nuevoStock2,
-        detalleMovimiento
-    };
-
-    http.put(`/api/productos/${productoTrasladoSeleccionado.id}`, payload)
+    registrarMovimientoStock({
+        productoId: prodId,
+        almacenId: Number(origen),
+        cantidad,
+        tipoMovimientoId: MOVIMIENTO_IDS.traslado,
+        motivo: detalleMovimiento,
+        detalle: detalleSalida,
+        salida: true
+    }).then(() => registrarMovimientoStock({
+        productoId: prodId,
+        almacenId: Number(destino),
+        cantidad,
+        tipoMovimientoId: MOVIMIENTO_IDS.traslado,
+        motivo: detalleMovimiento,
+        detalle: detalleEntrada,
+        salida: false
+    }))
         .then(() => {
             trasladoModal.hide();
             cargarProductos();
@@ -725,24 +731,14 @@ function ingresarStock() {
 
     const stockAlmacen1Actual = Number(productoIngresoSeleccionado.stockAlmacen1 || 0);
     const stockAlmacen2Actual = Number(productoIngresoSeleccionado.stockAlmacen2 || 0);
-    const nuevoStock1 = almacen === "1" ? stockAlmacen1Actual + cantidad : stockAlmacen1Actual;
-    const nuevoStock2 = almacen === "2" ? stockAlmacen2Actual + cantidad : stockAlmacen2Actual;
-
-    const payload = {
-        codigoInventario: productoIngresoSeleccionado.codigoInventario,
-        nombre: productoIngresoSeleccionado.nombre,
-        detalle: productoIngresoSeleccionado.detalle,
-        categoriaId: productoIngresoSeleccionado.categoriaId,
-        precioUnitario: Number(productoIngresoSeleccionado.precioUnitario ?? 0),
-        precioCompra: Number(productoIngresoSeleccionado.precioCompra ?? 0),
-        precioMayor: Number(productoIngresoSeleccionado.precioMayor ?? 0),
-        precioPreferencial: Number(productoIngresoSeleccionado.precioPreferencial ?? 0),
-        stockAlmacen1: nuevoStock1,
-        stockAlmacen2: nuevoStock2,
-        detalleMovimiento
-    };
-
-    http.put(`/api/productos/${productoIngresoSeleccionado.id}`, payload)
+    registrarMovimientoStock({
+        productoId: productoIngresoSeleccionado.id,
+        almacenId: Number(almacen),
+        cantidad,
+        tipoMovimientoId: MOVIMIENTO_IDS.entrada,
+        motivo: detalleMovimiento,
+        detalle: `Ingreso al almacén ${almacen} - ${detalleMovimiento}`
+    })
         .then(() => {
             ingresoStockModal.hide();
             cargarProductos();
@@ -781,6 +777,7 @@ function guardarProducto() {
     const detalleMovimientoSelect = document.getElementById("detalleMovimientoSelect");
     const detalleMovimientoInput = document.getElementById("detalleMovimientoInput");
     const detalleMovimiento = obtenerDetalleConOpcional(detalleMovimientoSelect, detalleMovimientoInput);
+    const esNuevo = !document.getElementById("productoId").value;
 
     const payload = {
         codigoInventario: document.getElementById("codigoInput").value.trim(),
@@ -826,11 +823,11 @@ function guardarProducto() {
             resetBtn();
             return;
         }
-        payload.stockAlmacen1 = almacenSeleccionado === "1" ? stockAjustado : stockAlmacen1Actual;
-        payload.stockAlmacen2 = almacenSeleccionado === "2" ? stockAjustado : stockAlmacen2Actual;
+        payload.stockAlmacen1 = stockAlmacen1Actual;
+        payload.stockAlmacen2 = stockAlmacen2Actual;
     } else if (!esTraslado) {
-        payload.stockAlmacen1 = almacenSeleccionado === "1" ? (stockInicial ?? 0) : stockAlmacen1Actual;
-        payload.stockAlmacen2 = almacenSeleccionado === "2" ? (stockInicial ?? 0) : stockAlmacen2Actual;
+        payload.stockAlmacen1 = almacenSeleccionado === "1" ? (esNuevo ? 0 : stockAlmacen1Actual) : stockAlmacen1Actual;
+        payload.stockAlmacen2 = almacenSeleccionado === "2" ? (esNuevo ? 0 : stockAlmacen2Actual) : stockAlmacen2Actual;
     }
     if (esTraslado) {
         if (!almacenOrigen || !almacenDestino || almacenOrigen === almacenDestino) {
@@ -849,9 +846,42 @@ function guardarProducto() {
     const method = id ? "put" : "post";
     const url = id ? `/api/productos/${id}` : "/api/productos";
     http[method](url, payload)
-        .then(() => {
-            productoModal.hide();
-            cargarProductos();
+        .then((res) => {
+            const productoResp = res?.data || {};
+            const prodId = productoResp.id || id;
+            const movimientos = [];
+
+            if (esNuevo && !esTraslado && !esAjuste && stockInicial) {
+                movimientos.push(registrarMovimientoStock({
+                    productoId: prodId,
+                    almacenId: Number(almacenSeleccionado || "1"),
+                    cantidad: stockInicial,
+                    tipoMovimientoId: MOVIMIENTO_IDS.entrada,
+                    motivo: detalleMovimiento,
+                    detalle: `Ingreso inicial almacén ${almacenSeleccionado || "1"} - ${detalleMovimiento}`,
+                    salida: false
+                }));
+            }
+
+            if (!esNuevo && esAjuste && stockAjustado != null && stockActualSeleccionado != null) {
+                const delta = stockAjustado - stockActualSeleccionado;
+                if (delta !== 0) {
+                    movimientos.push(registrarMovimientoStock({
+                        productoId: prodId,
+                        almacenId: Number(almacenSeleccionado || "1"),
+                        cantidad: Math.abs(delta),
+                        tipoMovimientoId: MOVIMIENTO_IDS.ajuste,
+                        motivo: detalleMovimiento,
+                        detalle: `Ajuste almacén ${almacenSeleccionado || "1"} - ${detalleMovimiento}`,
+                        salida: delta < 0
+                    }));
+                }
+            }
+
+            return (movimientos.length ? Promise.all(movimientos) : Promise.resolve()).then(() => {
+                productoModal.hide();
+                cargarProductos();
+            });
         })
         .catch((err) => {
             const msg = err?.response?.data?.message || "Error al guardar el producto";
@@ -1190,13 +1220,20 @@ function toggleProducto(id, estadoActual) {
 function renderError(msg) {
     const tbody = document.getElementById("productosBody");
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="13" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
     }
 }
 
 function fmt(value) {
     const n = Number(value);
     return isNaN(n) ? "-" : n.toLocaleString("es-PE");
+}
+
+function fmtPrecio(value) {
+    const n = Number(value);
+    return isNaN(n)
+        ? "-"
+        : n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function fmtFecha(date) {
@@ -1238,8 +1275,12 @@ function exportarPDF() {
         <tr>
             <td>${esc(p.codigoInventario || p.codInventario || "")}</td>
             <td>${esc(p.nombre || "")}</td>
-            <td>${esc(p.categoriaNombre || p.categoria || "")}</td>
+            <td>${esc(p.detalle || "")}</td>
             <td>${esc(p.estado || "")}</td>
+            <td>${fmtPrecio(p.precioUnitario)}</td>
+            <td>${fmtPrecio(p.precioCompra)}</td>
+            <td>${fmtPrecio(p.precioMayor)}</td>
+            <td>${fmtPrecio(p.precioPreferencial)}</td>
             <td>${fmt(p.stockAlmacen1)}</td>
             <td>${fmt(p.stockAlmacen2)}</td>
             <td>${fmt(p.stockTotal)}</td>
@@ -1288,12 +1329,16 @@ function exportarExcelWindows() {
         notificar("No hay datos para exportar");
         return;
     }
-    const headers = ["Código","Producto","Categoría","Estado","Almacén 1","Almacén 2","Total","F. Creación"];
+    const headers = ["Código","Producto","Detalle","Estado","P. Unit","P. Compra","P. Mayor","P. Preferencial","Almacén 1","Almacén 2","Total","F. Creación"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
         p.nombre || "",
-        p.categoriaNombre || p.categoria || "",
+        p.detalle || "",
         p.estado || "",
+        fmtPrecio(p.precioUnitario),
+        fmtPrecio(p.precioCompra),
+        fmtPrecio(p.precioMayor),
+        fmtPrecio(p.precioPreferencial),
         fmt(p.stockAlmacen1),
         fmt(p.stockAlmacen2),
         fmt(p.stockTotal),
@@ -1324,12 +1369,16 @@ function exportarExcelMac() {
         notificar("No hay datos para exportar");
         return;
     }
-    const headers = ["Código","Producto","Categoría","Estado","Almacén 1","Almacén 2","Total","F. Creación"];
+    const headers = ["Código","Producto","Detalle","Estado","P. Unit","P. Compra","P. Mayor","P. Preferencial","Almacén 1","Almacén 2","Total","F. Creación"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
         p.nombre || "",
-        p.categoriaNombre || p.categoria || "",
+        p.detalle || "",
         p.estado || "",
+        fmtPrecio(p.precioUnitario),
+        fmtPrecio(p.precioCompra),
+        fmtPrecio(p.precioMayor),
+        fmtPrecio(p.precioPreferencial),
         fmt(p.stockAlmacen1),
         fmt(p.stockAlmacen2),
         fmt(p.stockTotal),
@@ -1386,6 +1435,19 @@ function sanitizeEnteroInput(element, permitirCero) {
     });
 }
 
+function registrarMovimientoStock({ productoId, almacenId, cantidad, tipoMovimientoId, motivo, detalle, salida }) {
+    const payload = {
+        productoId,
+        almacenId,
+        tipoMovimientoId,
+        cantidad,
+        motivo,
+        detalle,
+        salida,
+    };
+    return http.post("/api/movimientos", payload);
+}
+
 function mostrarError(msg, errorEl) {
     if (errorEl) errorEl.textContent = msg || "";
     if (msg && errorModal && errorModalMessage) {
@@ -1415,13 +1477,15 @@ function setRangoRapidoFecha(rango) {
 
     const hoy = new Date();
     const inicio = new Date();
+    const manana = new Date();
+    manana.setDate(hoy.getDate() + 1);
     if (rango === "hoy") {
         filtrosAvanzados.fechaInicio = hoy.toISOString().slice(0, 10);
-        filtrosAvanzados.fechaFin = hoy.toISOString().slice(0, 10);
+        filtrosAvanzados.fechaFin = manana.toISOString().slice(0, 10);
     } else if (rango === "30") {
         inicio.setDate(hoy.getDate() - 29);
         filtrosAvanzados.fechaInicio = inicio.toISOString().slice(0, 10);
-        filtrosAvanzados.fechaFin = hoy.toISOString().slice(0, 10);
+        filtrosAvanzados.fechaFin = manana.toISOString().slice(0, 10);
     } else {
         filtrosAvanzados.fechaInicio = null;
         filtrosAvanzados.fechaFin = null;

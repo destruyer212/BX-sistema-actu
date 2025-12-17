@@ -16,6 +16,8 @@
 <body class="bg-light">
 
 <div class="d-flex bx-wrapper"> 
+    <div th:replace="fragments/header :: header"></div>
+    <div th:replace="fragments/sidebar :: sidebar"></div>
     
     <main class="bx-content flex-grow-1 p-3 p-md-4"> 
 
@@ -30,114 +32,104 @@
                 <div class="row g-3 mb-4 align-items-end">
 
                     <div class="col-12 col-md-4 col-lg-3">
-                        <label class="form-label small fw-semibold">PRODUCTO:</label>
+                        <label class="form-label small fw-semibold">PRODUCTO / CÓDIGO:</label>
                         <div class="input-group">
-                            <input type="text" class="form-control form-control-sm" placeholder="Buscar producto...">
-                            <button class="btn btn-outline-secondary btn-sm" type="button"><i class="bi bi-search"></i></button>
+                            <input type="text" class="form-control form-control-sm" placeholder="Buscar producto..." id="filtroTexto" autocomplete="off">
                         </div>
                     </div>
                     
                     <div class="col-12 col-md-4 col-lg-2">
                         <label class="form-label small fw-semibold">ALMACÉN:</label>
-                        <select class="form-select form-select-sm">
+                        <select class="form-select form-select-sm" id="filtroAlmacen">
                             <option value="">Todos</option>
-                            <option>ALMACEN 1</option>
-                            <option>ALMACEN 2</option>
                         </select>
                     </div>
 
                     <div class="col-12 col-md-3 col-lg-2">
                         <label class="form-label small fw-semibold">FECHA DESDE:</label>
-                        <input type="date" class="form-control form-control-sm" value="2025-12-01">
+                        <input type="date" class="form-control form-control-sm" id="filtroFechaInicio">
                     </div>
 
                     <div class="col-12 col-md-3 col-lg-2">
                         <label class="form-label small fw-semibold">FECHA HASTA:</label>
-                        <input type="date" class="form-control form-control-sm" value="2025-12-31">
+                        <input type="date" class="form-control form-control-sm" id="filtroFechaFin">
                     </div>
                     
-                    <div class="col-12 col-lg-3 d-flex justify-content-end gap-2">
-                        <button class="btn btn-primary btn-sm px-3"><i class="bi bi-search me-1"></i> BUSCAR</button>
-                        <button class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> EXCEL</button>
+                    <div class="col-12 col-lg-3 d-flex justify-content-end gap-2 align-items-center flex-wrap">
+                        <div class="btn-group btn-group-sm me-auto" role="group" aria-label="Rangos rápidos">
+                            <button class="btn btn-outline-secondary btn-sm" type="button" id="filtroFechaHoy">Hoy</button>
+                            <button class="btn btn-outline-secondary btn-sm" type="button" id="filtroFecha30">Últimos 30 días</button>
+                        </div>
+                        <button class="btn btn-outline-secondary btn-sm" id="btnLimpiarFiltros"><i class="bi bi-eraser"></i> LIMPIAR</button>
+                        <button class="btn btn-outline-success btn-sm" id="btnExcel"><i class="bi bi-file-earmark-excel me-1"></i> EXCEL</button>
                     </div>
 
                 </div>
                 
+                <div class="kardex-legend card border-0 shadow-sm mb-4">
+                    <div class="card-body py-3">
+                        <div class="d-flex flex-column flex-lg-row gap-2 align-items-lg-center">
+                            <span class="legend-title text-secondary fw-semibold text-uppercase small">Tipos de movimiento</span>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="mov-type-badge mov-in mov-type-toggle" data-type="mov-in">
+                                    <i class="bi bi-arrow-down-circle-fill"></i>
+                                    <span class="mov-type-text">
+                                        <span class="mov-type-name">Entrada</span>
+                                        <small>Entrante</small>
+                                    </span>
+                                </button>
+                                <button type="button" class="mov-type-badge mov-sale mov-type-toggle" data-type="mov-sale">
+                                    <i class="bi bi-bag-check-fill"></i>
+                                    <span class="mov-type-text">
+                                        <span class="mov-type-name">Venta</span>
+                                        <small>Saliente</small>
+                                    </span>
+                                </button>
+                                <button type="button" class="mov-type-badge mov-out mov-type-toggle" data-type="mov-out">
+                                    <i class="bi bi-arrow-up-circle-fill"></i>
+                                    <span class="mov-type-text">
+                                        <span class="mov-type-name">Salida</span>
+                                        <small>Saliente</small>
+                                    </span>
+                                </button>
+                                <button type="button" class="mov-type-badge mov-transfer mov-type-toggle" data-type="mov-transfer">
+                                    <i class="bi bi-arrow-left-right"></i>
+                                    <span class="mov-type-text">
+                                        <span class="mov-type-name">Traslado</span>
+                                        <small>Movimiento interno</small>
+                                    </span>
+                                </button>
+                                <button type="button" class="mov-type-badge mov-adjust mov-type-toggle" data-type="mov-adjust">
+                                    <i class="bi bi-sliders"></i>
+                                    <span class="mov-type-text">
+                                        <span class="mov-type-name">Ajuste</span>
+                                        <small>Regularización</small>
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="table-responsive">
                     <table class="table table-striped table-hover align-middle bx-data-table">
                         <thead class="table-dark">
                             <tr>
-                                <th class="text-center" style="width: 70px;">ID</th>
-                                <th>PRODUCTO</th>
-                                <th style="width: 100px;">MOVIMIENTO</th>
-                                <th style="width: 100px;">ALMACÉN</th>
-                                <th style="width: 100px;">FECHA</th>
-                                <th style="width: 120px;">TIPO MOV.</th>
+                                <th style="width: 240px;">PRODUCTO</th>
+                                <th style="width: 220px;">MOVIMIENTO</th>
+                                <th style="width: 110px;">ALMACÉN</th>
+                                <th style="width: 110px;">FECHA</th>
+                                <th style="width: 150px;">TIPO MOV.</th>
                                 <th class="text-center" style="width: 80px;">ENTRADA</th>
                                 <th class="text-center text-danger" style="width: 80px;">SALIDA</th>
-                                <th class="text-center" style="width: 100px;">STOCK ACUM.</th>
+                                <th class="text-center" style="width: 110px;">STOCK ANT.</th>
+                                <th class="text-center" style="width: 110px;">STOCK ACUM.</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            <tr>
-                                <td class="text-center">1206</td>
-                                <td>871139-535201S - FILTRO DE CABINA TOYOPOWER S/MALLA</td>
-                                <td><a href="#" class="btn btn-sm btn-link p-0 text-decoration-none">2122 <i class="bi bi-search-heart"></i></a></td>
-                                <td>ALMACEN 1</td>
-                                <td>13/12/2025</td>
-                                <td>VENTA</td>
-                                <td class="text-center">20</td>
-                                <td class="text-center text-danger">-</td>
-                                <td class="text-center fw-bold text-success">100</td>
-                            </tr>
-                            <tr>
-                                <td class="text-center">941</td>
-                                <td>23104-91150 - FILTRO DE PETROLEO TOYOPOWER</td>
-                                <td><a href="#" class="btn btn-sm btn-link p-0 text-decoration-none">2121 <i class="bi bi-search-heart"></i></a></td>
-                                <td>ALMACEN 1</td>
-                                <td>13/12/2025</td>
-                                <td>VENTA</td>
-                                <td class="text-center">-</td>
-                                <td class="text-center text-danger">6</td>
-                                <td class="text-center fw-bold text-danger">-6</td>
-                            </tr>
-                            <tr>
-                                <td class="text-center">1108</td>
-                                <td>15601-82000 - FILTRO DE ACEITE TOYOPOWER</td>
-                                <td><a href="#" class="btn btn-sm btn-link p-0 text-decoration-none">2120 <i class="bi bi-search-heart"></i></a></td>
-                                <td>ALMACEN 1</td>
-                                <td>13/12/2025</td>
-                                <td>VENTA</td>
-                                <td class="text-center">24</td>
-                                <td class="text-center text-danger">-</td>
-                                <td class="text-center fw-bold text-success">152</td>
-                            </tr>
-                             <tr>
-                                <td class="text-center">1201</td>
-                                <td>31920-4F600 - FILTRO DE PETROLEO U.S.A. PARTS</td>
-                                <td><a href="#" class="btn btn-sm btn-link p-0 text-decoration-none">2002 <i class="bi bi-search-heart"></i></a></td>
-                                <td>ALMACEN 2</td>
-                                <td>11/12/2025</td>
-                                <td>INVENTARIO</td>
-                                <td class="text-center fw-bold text-primary">12</td>
-                                <td class="text-center text-danger">-</td>
-                                <td class="text-center fw-bold text-success">485</td>
-                            </tr>
+                        <tbody id="kardexBody">
+                            <tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>
                         </tbody>
                     </table>
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center mt-3">
-                    <small class="text-muted">Página 1 / 528</small>
-                    <nav>
-                        <ul class="pagination pagination-sm mb-0">
-                            <li class="page-item disabled"><a class="page-link" href="#"><i class="bi bi-chevron-left"></i></a></li>
-                            <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                            <li class="page-item"><a class="page-link" href="#">2</a></li>
-                            <li class="page-item"><a class="page-link" href="#">3</a></li>
-                            <li class="page-item"><a class="page-link" href="#"><i class="bi bi-chevron-right"></i></a></li>
-                        </ul>
-                    </nav>
                 </div>
 
             </div>
@@ -146,7 +138,9 @@
     </main>
 </div>
 
-<script src="/frontend/assets/js/layout.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/frontend/assets/js/http.js"></script>
+<script src="/frontend/assets/js/layout.js"></script>
+<script src="/frontend/assets/js/KardexProductos.js"></script>
 </body>
 </html>

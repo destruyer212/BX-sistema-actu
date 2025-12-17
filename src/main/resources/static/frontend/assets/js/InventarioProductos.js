@@ -97,7 +97,14 @@ function guardarAjuste() {
         return;
     }
 
-    const payload = { productoId, tipoMovimientoId, almacenId, cantidad, motivo: "AJUSTE", detalleVenta: detalle };
+    const payload = {
+        productoId,
+        tipoMovimientoId,
+        almacenId,
+        cantidad,
+        motivo: detalle || "AJUSTE",
+        detalle: detalle || "Ajuste de stock",
+    };
     const btn = document.getElementById("ajusteGuardarBtn");
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';

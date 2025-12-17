@@ -5,7 +5,8 @@
 .estado-badge { font-size: 0.8rem; padding: 0.18rem 0.5rem; }
 .estado-activo { background-color: #198754; color: #fff; }
 .estado-inactivo { background-color: #dc3545; color: #fff; }
-.stock-col { text-align: right; }
+.stock-col { text-align: center; }
+.numeric-col { text-align: center; }
 .filtros-fecha-stock { row-gap: 0.5rem; }
 .fechas-rango { column-gap: 0.5rem; row-gap: 0.25rem; }
 .fechas-rango input[type="date"] { min-width: 140px; }

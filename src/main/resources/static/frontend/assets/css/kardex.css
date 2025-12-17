@@ -14,6 +14,143 @@
 }
 
 /* ====================================
+   1.1. Leyenda de tipos de movimiento
+   ==================================== */
+.kardex-legend {
+    background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+    border: 1px dashed #d7e0f0;
+    border-radius: 12px;
+}
+
+.legend-title {
+    letter-spacing: 0.08em;
+}
+
+.mov-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 0.82rem;
+    letter-spacing: 0.01em;
+    border: 1px solid transparent;
+    box-shadow: 0 6px 12px rgba(16, 24, 40, 0.05);
+    background: transparent;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.08s ease;
+}
+
+.mov-type-badge i {
+    font-size: 1.1rem;
+}
+
+.mov-type-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+}
+
+.mov-type-name {
+    font-size: 0.88rem;
+}
+
+.mov-type-badge small {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.85;
+}
+
+.mov-type-badge.mov-in {
+    background: #e6f6ed;
+    border-color: #c9e9d6;
+    color: #1b7c44;
+}
+
+.mov-type-badge.mov-out {
+    background: #ffe9e5;
+    border-color: #f6cfc7;
+    color: #c43424;
+}
+
+.mov-type-badge.mov-sale {
+    background: #fcefe3;
+    border-color: #f5d9b9;
+    color: #c26c1c;
+}
+
+.mov-type-badge.mov-transfer {
+    background: #e9f1ff;
+    border-color: #ccddff;
+    color: #1f63c4;
+}
+
+.mov-type-badge.mov-inventory {
+    background: #e8f3ff;
+    border-color: #c8defc;
+    color: #0f6cbf;
+}
+
+.mov-type-badge.mov-adjust {
+    background: #f3ecff;
+    border-color: #e2d5ff;
+    color: #6f42c1;
+}
+
+.mov-type-badge.active {
+    box-shadow: 0 10px 20px rgba(0,0,0,0.06);
+    transform: translateY(-1px);
+    border-color: currentColor;
+}
+
+.almacen-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-size: 0.82rem;
+    border: 1px solid transparent;
+    box-shadow: 0 6px 12px rgba(16,24,40,0.05);
+}
+.almacen-badge.almacen-1 {
+    background: #e8f3ff;
+    color: #0f6cbf;
+    border-color: #c8defc;
+}
+.almacen-badge.almacen-2 {
+    background: #e6f6ed;
+    color: #1b7c44;
+    border-color: #c9e9d6;
+}
+
+.rol-traslado {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    width: fit-content;
+}
+.rol-origen {
+    background: #ffe9e5;
+    color: #c43424;
+    border-color: #f6cfc7;
+}
+.rol-destino {
+    background: #e6f6ed;
+    color: #1b7c44;
+    border-color: #c9e9d6;
+}
+
+/* ====================================
    2. Tablas de Datos (Kardex)
    ==================================== */
 
