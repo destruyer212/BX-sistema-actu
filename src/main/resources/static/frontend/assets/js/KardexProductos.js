@@ -156,7 +156,7 @@ function renderTabla() {
                     <div class="small text-muted">${esc(mov.codigoInventario || "")}</div>
                 </td>
                 <td>${renderMovimientoDetalle(mov)}</td>
-                <td class="text-center">
+                <td class="text-start">
                     <span class="almacen-badge ${mov.almacenId === 2 ? "almacen-2" : "almacen-1"}">
                         ${esc(mov.almacen || "-")}
                     </span>
