@@ -27,9 +27,6 @@ public class Producto {
     @Column(nullable = false, length = 255)
     private String nombre;
 
-    @Column(columnDefinition = "TEXT")
-    private String descripcion;
-
     @Column(length = 255)
     private String detalle;
 
@@ -98,14 +95,6 @@ public class Producto {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
-    }
-
-    public String getDescripcion() {
-        return descripcion;
-    }
-
-    public void setDescripcion(String descripcion) {
-        this.descripcion = descripcion;
     }
 
     public String getDetalle() {

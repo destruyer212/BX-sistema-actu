@@ -8,4 +8,5 @@ import java.util.Optional;
 
 public interface ProductoRepository extends JpaRepository<Producto, Long>, JpaSpecificationExecutor<Producto> {
     Optional<Producto> findByCodigoInventarioIgnoreCase(String codigoInventario);
+    Optional<Producto> findByNombreIgnoreCase(String nombre);
 }

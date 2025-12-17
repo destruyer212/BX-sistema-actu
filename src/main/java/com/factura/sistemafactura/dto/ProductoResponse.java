@@ -109,6 +109,30 @@ public class ProductoResponse {
         this.precioUnitario = precioUnitario;
     }
 
+    public BigDecimal getPrecioCompra() {
+        return precioCompra;
+    }
+
+    public void setPrecioCompra(BigDecimal precioCompra) {
+        this.precioCompra = precioCompra;
+    }
+
+    public BigDecimal getPrecioMayor() {
+        return precioMayor;
+    }
+
+    public void setPrecioMayor(BigDecimal precioMayor) {
+        this.precioMayor = precioMayor;
+    }
+
+    public BigDecimal getPrecioPreferencial() {
+        return precioPreferencial;
+    }
+
+    public void setPrecioPreferencial(BigDecimal precioPreferencial) {
+        this.precioPreferencial = precioPreferencial;
+    }
+
     public Integer getStockAlmacen1() {
         return stockAlmacen1;
     }

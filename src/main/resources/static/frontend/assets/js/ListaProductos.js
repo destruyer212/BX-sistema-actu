@@ -1,10 +1,61 @@
 let productos = [];
 let categorias = [];
 let productoModal;
+let productoActual = null;
+let ingresoStockModal;
+let productoIngresoSeleccionado = null;
+let ocultarResultadosTimeout = null;
+let trasladoModal;
+let productoTrasladoSeleccionado = null;
+let ocultarResultadosTrasladoTimeout = null;
+let categoriaRapidaModal;
+let categoriaPendienteSeleccion = null;
+let errorModal;
+let errorModalMessage;
 const filtros = { texto: "", categoria: "", estado: "" };
+const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
+const opcionesTipoMovimientoEntrada = '<option value="entrada">Entrada</option>';
+const opcionesTipoMovimientoAjuste = '<option value="ajuste">Ajuste</option>';
+const opcionesTipoMovimientoCompleto = `
+    <option value="entrada">Entrada</option>
+    <option value="traslado">Traslado</option>
+    <option value="ajuste">Ajuste</option>
+`;
+const opcionesDetalleMovimientoCreacion = {
+    entrada: [
+        "Ingreso inicial",
+        "Compra a proveedor"
+    ]
+};
+const opcionesDetalleMovimiento = {
+    entrada: [
+        "Ingreso inicial",
+        "Compra a proveedor",
+        "Devolución de cliente",
+        "Reposición de stock"
+    ],
+    traslado: [
+        "Traslado entre almacenes",
+        "Reubicación interna",
+        "Transferencia logística"
+    ],
+    ajuste: [
+        "Ajuste por conteo físico",
+        "Ajuste por daño",
+        "Ajuste por vencimiento",
+        "Ajuste por error ortográfico",
+        "Ajuste por selección incorrecta",
+        "Ajuste de precio"
+    ]
+};
 
 document.addEventListener("DOMContentLoaded", async () => {
     productoModal = new bootstrap.Modal(document.getElementById("productoModal"));
+    ingresoStockModal = new bootstrap.Modal(document.getElementById("ingresoStockModal"));
+    trasladoModal = new bootstrap.Modal(document.getElementById("trasladoModal"));
+    categoriaRapidaModal = new bootstrap.Modal(document.getElementById("categoriaRapidaModal"));
+    errorModal = new bootstrap.Modal(document.getElementById("errorModal"));
+    errorModalMessage = document.getElementById("errorModalMessage");
     await cargarCategorias();
     await cargarProductos();
     inicializarFiltros();
@@ -21,6 +72,30 @@ function inicializarFiltros() {
     const tipoMovimiento = document.getElementById("tipoMovimientoSelect");
     const almacenOrigen = document.getElementById("almacenOrigenSelect");
     const almacenDestino = document.getElementById("almacenDestinoSelect");
+    const almacenStockSelect = document.getElementById("almacenStockSelect");
+    const detalleMovimientoSelect = document.getElementById("detalleMovimientoSelect");
+    const busquedaIngresoInput = document.getElementById("busquedaIngresoInput");
+    const almacenIngresoSelect = document.getElementById("almacenIngresoSelect");
+    const busquedaResultados = document.getElementById("busquedaIngresoResultados");
+    const detalleIngresoSelect = document.getElementById("detalleIngresoSelect");
+    const detallePresetSelect = document.getElementById("detallePresetSelect");
+    const detalleNumeroInput = document.getElementById("detalleNumeroInput");
+    const busquedaTrasladoInput = document.getElementById("busquedaTrasladoInput");
+    const busquedaTrasladoResultados = document.getElementById("busquedaTrasladoResultados");
+    const almacenTrasladoOrigenSelect = document.getElementById("almacenTrasladoOrigenSelect");
+    const almacenTrasladoDestinoSelect = document.getElementById("almacenTrasladoDestinoSelect");
+    const detalleTrasladoSelect = document.getElementById("detalleTrasladoSelect");
+    const stockInicialInput = document.getElementById("stockInicialInput");
+    const stockNuevoInput = document.getElementById("stockNuevoInput");
+    const cantidadIngresoInput = document.getElementById("cantidadIngresoInput");
+    const cantidadTrasladoInput = document.getElementById("cantidadTrasladoInput");
+    const errorModalEl = document.getElementById("errorModal");
+    const filtroFechaInicio = document.getElementById("filtroFechaInicio");
+    const filtroFechaFin = document.getElementById("filtroFechaFin");
+    const filtroFechaHoy = document.getElementById("filtroFechaHoy");
+    const filtroFecha30 = document.getElementById("filtroFecha30");
+    const filtroStockOperador = document.getElementById("filtroStockOperador");
+    const filtroStockValor = document.getElementById("filtroStockValor");
 
     inputTexto?.addEventListener("input", () => {
         filtros.texto = (inputTexto.value || "").trim().toLowerCase();
@@ -39,8 +114,82 @@ function inicializarFiltros() {
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
     btnExcelMac?.addEventListener("click", exportarExcelMac);
     tipoMovimiento?.addEventListener("change", toggleTrasladoCampos);
+    almacenStockSelect?.addEventListener("change", () => {
+        if (document.getElementById("tipoMovimientoSelect")?.value === "ajuste") {
+            syncStockAjuste();
+        }
+    });
     almacenOrigen?.addEventListener("change", () => syncAlmacenes("origen"));
     almacenDestino?.addEventListener("change", () => syncAlmacenes("destino"));
+    detalleMovimientoSelect?.addEventListener("change", handleDetalleMovimientoChange);
+    busquedaIngresoInput?.addEventListener("input", () => renderResultadosBusqueda(busquedaIngresoInput.value));
+    busquedaIngresoInput?.addEventListener("focus", () => renderResultadosBusqueda(busquedaIngresoInput.value));
+    busquedaIngresoInput?.addEventListener("blur", () => {
+        ocultarResultadosTimeout = setTimeout(() => toggleResultadosBusqueda(true), 150);
+    });
+    busquedaResultados?.addEventListener("mousedown", (e) => {
+        const btn = e.target?.closest?.("[data-id]");
+        if (btn?.dataset?.id) {
+            e.preventDefault();
+            e.stopPropagation();
+            seleccionarProductoIngreso(Number(btn.dataset.id));
+        }
+    });
+    almacenIngresoSelect?.addEventListener("change", actualizarStockIngresoActual);
+    detalleIngresoSelect?.addEventListener("change", handleDetalleIngresoChange);
+    detallePresetSelect?.addEventListener("change", handleDetalleProductoPresetChange);
+    detalleNumeroInput?.addEventListener("input", handleDetalleProductoNumeroChange);
+    busquedaTrasladoInput?.addEventListener("input", () => renderResultadosTraslado(busquedaTrasladoInput.value));
+    busquedaTrasladoInput?.addEventListener("focus", () => renderResultadosTraslado(busquedaTrasladoInput.value));
+    busquedaTrasladoInput?.addEventListener("blur", () => {
+        ocultarResultadosTrasladoTimeout = setTimeout(() => toggleResultadosTraslado(true), 150);
+    });
+    busquedaTrasladoResultados?.addEventListener("mousedown", (e) => {
+        const btn = e.target?.closest?.("[data-id]");
+        if (btn?.dataset?.id) {
+            e.preventDefault();
+            e.stopPropagation();
+            seleccionarProductoTraslado(Number(btn.dataset.id));
+        }
+    });
+    almacenTrasladoOrigenSelect?.addEventListener("change", actualizarStockTrasladoActual);
+    almacenTrasladoDestinoSelect?.addEventListener("change", actualizarStockTrasladoActual);
+    detalleTrasladoSelect?.addEventListener("change", handleDetalleTrasladoChange);
+    filtroFechaInicio?.addEventListener("change", () => {
+        filtrosAvanzados.fechaInicio = filtroFechaInicio.value || null;
+        renderTabla();
+    });
+    filtroFechaFin?.addEventListener("change", () => {
+        filtrosAvanzados.fechaFin = filtroFechaFin.value || null;
+        validarRangoFechas();
+        renderTabla();
+    });
+    filtroFechaHoy?.addEventListener("click", () => setRangoRapidoFecha("hoy"));
+    filtroFecha30?.addEventListener("click", () => setRangoRapidoFecha("30"));
+    filtroStockOperador?.addEventListener("change", () => {
+        filtrosAvanzados.stockOperador = filtroStockOperador.value || null;
+        renderTabla();
+    });
+    filtroStockValor?.addEventListener("input", () => {
+        filtrosAvanzados.stockValor = filtroStockValor.value ? Number(filtroStockValor.value) : null;
+        renderTabla();
+    });
+    sanitizeEnteroInput(stockInicialInput, true);
+    sanitizeEnteroInput(stockNuevoInput, true);
+    sanitizeEnteroInput(cantidadIngresoInput, false);
+    sanitizeEnteroInput(cantidadTrasladoInput, false);
+    sanitizeEnteroInput(detalleNumeroInput, false);
+
+    if (errorModalEl) {
+        errorModalEl.addEventListener("show.bs.modal", () => {
+            errorModalEl.style.zIndex = "2000";
+        });
+        errorModalEl.addEventListener("shown.bs.modal", () => {
+            const backdrops = document.querySelectorAll(".modal-backdrop");
+            const lastBackdrop = backdrops[backdrops.length - 1];
+            if (lastBackdrop) lastBackdrop.style.zIndex = "1999";
+        });
+    }
 }
 
 function cargarCategorias() {
@@ -66,6 +215,10 @@ function renderCategoriasSelects() {
     const modalSelect = document.getElementById("categoriaInput");
     if (modalSelect) {
         modalSelect.innerHTML = categorias.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("");
+        if (categoriaPendienteSeleccion) {
+            modalSelect.value = categoriaPendienteSeleccion;
+            categoriaPendienteSeleccion = null;
+        }
     }
 }
 
@@ -90,7 +243,7 @@ function renderTabla() {
     tbody.innerHTML = lista.map(p => `
         <tr>
             <td>${esc(p.codigoInventario || p.codInventario || "-")}</td>
-            <td>${esc(p.nombre || p.descripcion || "-")}</td>
+            <td>${esc(p.nombre || "-")}</td>
             <td>${esc(p.categoriaNombre || p.categoria || "-")}</td>
             <td><span class="badge estado-badge ${normalize(p.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(p.estado || "-")}</span></td>
             <td class="stock-col">${fmt(p.stockAlmacen1)}</td>
@@ -113,11 +266,19 @@ function getProductosFiltrados() {
         const texto = filtros.texto;
         const matchTexto = !texto
             || (p.nombre || "").toLowerCase().includes(texto)
-            || (p.descripcion || "").toLowerCase().includes(texto)
             || (p.codigoInventario || p.codInventario || "").toLowerCase().includes(texto);
         const matchCategoria = !filtros.categoria || normalize(p.categoriaNombre || p.categoria) === filtros.categoria;
         const matchEstado = !filtros.estado || normalize(p.estado) === filtros.estado;
-        return matchTexto && matchCategoria && matchEstado;
+        const fechaCreacion = p.fechaCreacion ? new Date(p.fechaCreacion) : null;
+        const desde = filtrosAvanzados.fechaInicio ? new Date(filtrosAvanzados.fechaInicio) : null;
+        const hasta = filtrosAvanzados.fechaFin ? new Date(filtrosAvanzados.fechaFin) : null;
+        const matchFecha = (!desde || (fechaCreacion && fechaCreacion >= desde))
+            && (!hasta || (fechaCreacion && fechaCreacion <= ajustarFinDia(hasta)));
+        const stockTotal = Number(p.stockTotal ?? 0);
+        const stockVal = filtrosAvanzados.stockValor;
+        const op = filtrosAvanzados.stockOperador;
+        const matchStock = !stockVal || (op === "menor" ? stockTotal < stockVal : op === "mayor" ? stockTotal > stockVal : true);
+        return matchTexto && matchCategoria && matchEstado && matchFecha && matchStock;
     });
 }
 
@@ -125,35 +286,472 @@ function limpiarFiltros() {
     const inputTexto = document.getElementById("filtroTexto");
     const selectCategoria = document.getElementById("filtroCategoria");
     const selectEstado = document.getElementById("filtroEstado");
+    const filtroFechaInicio = document.getElementById("filtroFechaInicio");
+    const filtroFechaFin = document.getElementById("filtroFechaFin");
+    const filtroFechaHoy = document.getElementById("filtroFechaHoy");
+    const filtroFecha30 = document.getElementById("filtroFecha30");
     if (inputTexto) inputTexto.value = "";
     if (selectCategoria) selectCategoria.value = "";
     if (selectEstado) selectEstado.value = "";
+    if (filtroFechaInicio) filtroFechaInicio.value = "";
+    if (filtroFechaFin) filtroFechaFin.value = "";
+    const filtroStockOperador = document.getElementById("filtroStockOperador");
+    const filtroStockValor = document.getElementById("filtroStockValor");
+    if (filtroStockOperador) filtroStockOperador.value = "";
+    if (filtroStockValor) filtroStockValor.value = "";
+    if (filtroFechaHoy) filtroFechaHoy.classList.remove("active");
+    if (filtroFecha30) filtroFecha30.classList.remove("active");
     filtros.texto = "";
     filtros.categoria = "";
     filtros.estado = "";
+    filtrosAvanzados.fechaInicio = null;
+    filtrosAvanzados.fechaFin = null;
+    filtrosAvanzados.stockOperador = null;
+    filtrosAvanzados.stockValor = null;
     renderTabla();
 }
 
 function openProductoModal(producto) {
+    productoActual = producto || null;
     document.getElementById("productoModalError").textContent = "";
     document.getElementById("productoForm").reset();
     document.getElementById("productoId").value = producto?.id || "";
     document.getElementById("codigoInput").value = producto?.codigoInventario || producto?.codInventario || "";
-    document.getElementById("nombreInput").value = producto?.nombre || producto?.descripcion || "";
-    document.getElementById("detalleInput").value = producto?.detalle || "";
+    document.getElementById("nombreInput").value = producto?.nombre || "";
+    inicializarDetalleProducto(producto?.detalle || "");
     document.getElementById("categoriaInput").value = producto?.categoriaId || "";
     document.getElementById("precioUnitarioInput").value = producto?.precioUnitario ?? "";
     document.getElementById("precioCompraInput").value = producto?.precioCompra ?? "";
     document.getElementById("precioMayorInput").value = producto?.precioMayor ?? "";
     document.getElementById("precioPreferencialInput").value = producto?.precioPreferencial ?? "";
-    document.getElementById("almacenStockSelect").value = "1";
+    const almacenes = {
+        "1": Number(producto?.stockAlmacen1 ?? 0),
+        "2": Number(producto?.stockAlmacen2 ?? 0)
+    };
+    const almacenConMasStock = almacenes["1"] >= almacenes["2"] ? "1" : "2";
+    document.getElementById("almacenStockSelect").value = almacenConMasStock;
     document.getElementById("stockInicialInput").value = "";
-    document.getElementById("tipoMovimientoSelect").value = "ajuste";
+    const tipoMovimientoSelect = document.getElementById("tipoMovimientoSelect");
+    if (tipoMovimientoSelect) {
+        if (producto) {
+            tipoMovimientoSelect.innerHTML = opcionesTipoMovimientoAjuste;
+            tipoMovimientoSelect.disabled = true;
+            tipoMovimientoSelect.value = "ajuste";
+        } else {
+            tipoMovimientoSelect.innerHTML = opcionesTipoMovimientoEntrada;
+            tipoMovimientoSelect.value = "entrada";
+            tipoMovimientoSelect.disabled = true;
+        }
+    }
+    renderDetalleMovimientoOpciones(tipoMovimientoSelect?.value, !producto);
     document.getElementById("almacenOrigenSelect").value = "";
     document.getElementById("almacenDestinoSelect").value = "";
+    document.getElementById("stockNuevoInput").value = "";
+    document.getElementById("stockActualInput").value = obtenerStockActualSeleccionado(almacenConMasStock);
     toggleTrasladoCampos();
     document.getElementById("productoModalTitle").textContent = producto ? "Editar Producto" : "Crear Producto";
     productoModal.show();
+}
+
+function openIngresoStockModal() {
+    productoIngresoSeleccionado = null;
+    document.getElementById("ingresoStockError").textContent = "";
+    const buscador = document.getElementById("busquedaIngresoInput");
+    const productoSelect = document.getElementById("productoIngresoSeleccion");
+    const codigo = document.getElementById("ingresoCodigo");
+    const nombre = document.getElementById("ingresoNombre");
+    const categoria = document.getElementById("ingresoCategoria");
+    const stockActual = document.getElementById("ingresoStockActual");
+    const cantidad = document.getElementById("cantidadIngresoInput");
+    const detalle = document.getElementById("detalleIngresoInput");
+    const detalleSelect = document.getElementById("detalleIngresoSelect");
+    const almacenSelect = document.getElementById("almacenIngresoSelect");
+    if (buscador) {
+        buscador.value = "";
+        buscador.readOnly = false;
+    }
+    if (productoSelect) productoSelect.value = "";
+    if (codigo) codigo.value = "";
+    if (nombre) nombre.value = "";
+    if (categoria) categoria.value = "";
+    if (stockActual) stockActual.value = "";
+    if (cantidad) {
+        cantidad.value = "";
+        cantidad.disabled = true;
+    }
+    if (detalle) detalle.value = "";
+    if (detalleSelect) detalleSelect.value = "";
+    if (almacenSelect) almacenSelect.value = "1";
+    renderResultadosBusqueda("");
+    ingresoStockModal.show();
+}
+
+function limpiarBusquedaIngreso() {
+    resetIngresoForm(false);
+    renderResultadosBusqueda("");
+}
+
+function resetIngresoForm(keepModalOpen) {
+    productoIngresoSeleccionado = null;
+    const buscador = document.getElementById("busquedaIngresoInput");
+    const productoSelect = document.getElementById("productoIngresoSeleccion");
+    const codigo = document.getElementById("ingresoCodigo");
+    const nombre = document.getElementById("ingresoNombre");
+    const categoria = document.getElementById("ingresoCategoria");
+    const stockActual = document.getElementById("ingresoStockActual");
+    const cantidad = document.getElementById("cantidadIngresoInput");
+    const detalle = document.getElementById("detalleIngresoInput");
+    const detalleSelect = document.getElementById("detalleIngresoSelect");
+    const almacenSelect = document.getElementById("almacenIngresoSelect");
+    if (buscador) {
+        buscador.value = "";
+        buscador.readOnly = false;
+    }
+    if (productoSelect) productoSelect.value = "";
+    if (codigo) codigo.value = "";
+    if (nombre) nombre.value = "";
+    if (categoria) categoria.value = "";
+    if (stockActual) stockActual.value = "";
+    if (cantidad) {
+        cantidad.value = "";
+        cantidad.disabled = true;
+    }
+    if (detalle) {
+        detalle.value = "";
+        detalle.disabled = true;
+        detalle.placeholder = "Escribe otro detalle";
+    }
+    if (detalleSelect) detalleSelect.value = "";
+    if (almacenSelect) almacenSelect.value = "1";
+    if (keepModalOpen === false) {
+        toggleResultadosBusqueda(true);
+    }
+}
+
+function openTrasladoModal() {
+    productoTrasladoSeleccionado = null;
+    const error = document.getElementById("trasladoModalError");
+    if (error) error.textContent = "";
+    const buscador = document.getElementById("busquedaTrasladoInput");
+    const productoSel = document.getElementById("productoTrasladoSeleccion");
+    const stockOrigen = document.getElementById("trasladoStockOrigen");
+    const cantidad = document.getElementById("cantidadTrasladoInput");
+    const detalle = document.getElementById("detalleTrasladoInput");
+    const detalleSelect = document.getElementById("detalleTrasladoSelect");
+    const origenSelect = document.getElementById("almacenTrasladoOrigenSelect");
+    const destinoSelect = document.getElementById("almacenTrasladoDestinoSelect");
+    if (buscador) {
+        buscador.value = "";
+        buscador.readOnly = false;
+    }
+    if (productoSel) productoSel.value = "";
+    if (stockOrigen) stockOrigen.value = "";
+    if (cantidad) {
+        cantidad.value = "";
+        cantidad.disabled = true;
+    }
+    if (detalle) {
+        detalle.value = "";
+        detalle.disabled = true;
+    }
+    if (detalleSelect) detalleSelect.value = "";
+    if (origenSelect) origenSelect.value = "1";
+    if (destinoSelect) destinoSelect.value = "2";
+    renderResultadosTraslado("");
+    trasladoModal.show();
+}
+
+function renderResultadosBusqueda(filtro) {
+    clearTimeout(ocultarResultadosTimeout);
+    const contenedor = document.getElementById("busquedaIngresoResultados");
+    const input = document.getElementById("busquedaIngresoInput");
+    if (!contenedor) return;
+    const texto = (filtro || "").toLowerCase().trim();
+    const lista = productos.filter(p => {
+        const nombre = (p.nombre || "").toLowerCase();
+        const codigo = (p.codigoInventario || p.codInventario || "").toLowerCase();
+        return !texto || nombre.includes(texto) || codigo.includes(texto);
+    }).slice(0, 20);
+    if (!lista.length) {
+        contenedor.innerHTML = '<div class="list-group-item text-muted small">Sin resultados</div>';
+    } else {
+        contenedor.innerHTML = lista.map(p => `
+            <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
+                <div class="fw-semibold">${esc(p.nombre || "")}</div>
+                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")}</div>
+            </button>
+        `).join("");
+    }
+    toggleResultadosBusqueda(false);
+    if (input) {
+        input.setAttribute("aria-expanded", "true");
+    }
+}
+
+function toggleResultadosBusqueda(ocultar) {
+    const contenedor = document.getElementById("busquedaIngresoResultados");
+    if (!contenedor) return;
+    contenedor.classList.toggle("d-none", !!ocultar);
+}
+
+function seleccionarProductoIngreso(id) {
+    const inputBusqueda = document.getElementById("busquedaIngresoInput");
+    clearTimeout(ocultarResultadosTimeout);
+    const seleccionado = productos.find(p => p.id === id);
+    if (!seleccionado) return;
+    productoIngresoSeleccionado = seleccionado;
+    if (inputBusqueda) {
+        inputBusqueda.value = "";
+        inputBusqueda.readOnly = true;
+        inputBusqueda.blur();
+    }
+    rellenarDatosProductoIngreso();
+    toggleResultadosBusqueda(true);
+}
+
+function rellenarDatosProductoIngreso() {
+    const codigo = document.getElementById("ingresoCodigo");
+    const nombre = document.getElementById("ingresoNombre");
+    const categoria = document.getElementById("ingresoCategoria");
+    const cantidad = document.getElementById("cantidadIngresoInput");
+    const productoSelect = document.getElementById("productoIngresoSeleccion");
+    if (!productoIngresoSeleccionado) {
+        if (codigo) codigo.value = "";
+        if (nombre) nombre.value = "";
+        if (categoria) categoria.value = "";
+        if (productoSelect) productoSelect.value = "";
+        if (cantidad) {
+            cantidad.value = "";
+            cantidad.disabled = true;
+        }
+        return;
+    }
+    if (codigo) codigo.value = productoIngresoSeleccionado.codigoInventario || productoIngresoSeleccionado.codInventario || "";
+    if (nombre) nombre.value = productoIngresoSeleccionado.nombre || "";
+    if (categoria) categoria.value = productoIngresoSeleccionado.categoriaNombre || "";
+    if (productoSelect) productoSelect.value = `${productoIngresoSeleccionado.codigoInventario || productoIngresoSeleccionado.codInventario || ""} - ${productoIngresoSeleccionado.nombre || ""}`;
+    if (cantidad) {
+        cantidad.value = "";
+        cantidad.disabled = false;
+    }
+    actualizarStockIngresoActual();
+}
+
+function actualizarStockIngresoActual() {
+    const stockActual = document.getElementById("ingresoStockActual");
+    const almacenSelect = document.getElementById("almacenIngresoSelect");
+    if (!stockActual || !almacenSelect || !productoIngresoSeleccionado) return;
+    const almacen = almacenSelect.value === "2" ? "2" : "1";
+    const stock = almacen === "2" ? productoIngresoSeleccionado.stockAlmacen2 : productoIngresoSeleccionado.stockAlmacen1;
+    stockActual.value = fmt(stock);
+}
+
+function renderResultadosTraslado(filtro) {
+    clearTimeout(ocultarResultadosTrasladoTimeout);
+    const contenedor = document.getElementById("busquedaTrasladoResultados");
+    const input = document.getElementById("busquedaTrasladoInput");
+    if (!contenedor) return;
+    const texto = (filtro || "").toLowerCase().trim();
+    const lista = productos.filter(p => {
+        const nombre = (p.nombre || "").toLowerCase();
+        const codigo = (p.codigoInventario || p.codInventario || "").toLowerCase();
+        return !texto || nombre.includes(texto) || codigo.includes(texto);
+    }).slice(0, 20);
+    if (!lista.length) {
+        contenedor.innerHTML = '<div class="list-group-item text-muted small">Sin resultados</div>';
+    } else {
+        contenedor.innerHTML = lista.map(p => `
+            <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
+                <div class="fw-semibold">${esc(p.nombre || "")}</div>
+                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")}</div>
+            </button>
+        `).join("");
+    }
+    toggleResultadosTraslado(false);
+    if (input) {
+        input.setAttribute("aria-expanded", "true");
+    }
+}
+
+function toggleResultadosTraslado(ocultar) {
+    const contenedor = document.getElementById("busquedaTrasladoResultados");
+    if (!contenedor) return;
+    contenedor.classList.toggle("d-none", !!ocultar);
+}
+
+function seleccionarProductoTraslado(id) {
+    const inputBusqueda = document.getElementById("busquedaTrasladoInput");
+    clearTimeout(ocultarResultadosTrasladoTimeout);
+    const seleccionado = productos.find(p => p.id === id);
+    if (!seleccionado) return;
+    productoTrasladoSeleccionado = seleccionado;
+    if (inputBusqueda) {
+        inputBusqueda.value = "";
+        inputBusqueda.readOnly = true;
+        inputBusqueda.blur();
+    }
+    rellenarDatosProductoTraslado();
+    toggleResultadosTraslado(true);
+}
+
+function rellenarDatosProductoTraslado() {
+    const productoSel = document.getElementById("productoTrasladoSeleccion");
+    const cantidad = document.getElementById("cantidadTrasladoInput");
+    if (!productoTrasladoSeleccionado) {
+        if (productoSel) productoSel.value = "";
+        if (cantidad) {
+            cantidad.value = "";
+            cantidad.disabled = true;
+        }
+        const stockOrigen = document.getElementById("trasladoStockOrigen");
+        if (stockOrigen) stockOrigen.value = "";
+        return;
+    }
+    if (productoSel) {
+        productoSel.value = `${productoTrasladoSeleccionado.codigoInventario || productoTrasladoSeleccionado.codInventario || ""} - ${productoTrasladoSeleccionado.nombre || ""}`;
+    }
+    if (cantidad) {
+        cantidad.value = "";
+        cantidad.disabled = false;
+    }
+    actualizarStockTrasladoActual();
+}
+
+function actualizarStockTrasladoActual() {
+    const stockOrigen = document.getElementById("trasladoStockOrigen");
+    const origenSelect = document.getElementById("almacenTrasladoOrigenSelect");
+    const destinoSelect = document.getElementById("almacenTrasladoDestinoSelect");
+    if (!stockOrigen || !origenSelect || !destinoSelect) return;
+    if (destinoSelect && origenSelect && destinoSelect.value === origenSelect.value) {
+        destinoSelect.value = origenSelect.value === "1" ? "2" : "1";
+    }
+    if (destinoSelect) destinoSelect.disabled = true;
+    if (!productoTrasladoSeleccionado) {
+        stockOrigen.value = "";
+        return;
+    }
+    const origen = origenSelect.value === "2" ? "2" : "1";
+    const stock = origen === "2" ? productoTrasladoSeleccionado.stockAlmacen2 : productoTrasladoSeleccionado.stockAlmacen1;
+    stockOrigen.value = fmt(stock);
+}
+
+function trasladarStock() {
+    const error = document.getElementById("trasladoModalError");
+    mostrarError("", error);
+    if (!productoTrasladoSeleccionado) {
+        mostrarError("Selecciona un producto", error);
+        return;
+    }
+    const origenSelect = document.getElementById("almacenTrasladoOrigenSelect");
+    const destinoSelect = document.getElementById("almacenTrasladoDestinoSelect");
+    const cantidadInput = document.getElementById("cantidadTrasladoInput");
+    const detalleInput = document.getElementById("detalleTrasladoInput");
+    const detalleSelect = document.getElementById("detalleTrasladoSelect");
+    const cantidad = parseEntero(cantidadInput?.value, false);
+    const origen = origenSelect?.value === "2" ? "2" : "1";
+    const destino = destinoSelect?.value === "2" ? "2" : "1";
+
+    if (origen === destino) {
+        mostrarError("Origen y destino deben ser distintos", error);
+        return;
+    }
+    if (cantidad == null || cantidad <= 0) {
+        mostrarError("Ingresa una cantidad válida", error);
+        return;
+    }
+
+    const stockOrigenActual = origen === "2"
+        ? Number(productoTrasladoSeleccionado.stockAlmacen2 || 0)
+        : Number(productoTrasladoSeleccionado.stockAlmacen1 || 0);
+    if (cantidad > stockOrigenActual) {
+        mostrarError("No puedes trasladar más del stock disponible en origen", error);
+        return;
+    }
+    const detalleMovimiento = obtenerDetalleConOpcional(detalleSelect, detalleInput);
+    if (!detalleMovimiento) {
+        mostrarError("Selecciona o escribe un detalle", error);
+        return;
+    }
+
+    const stockAlmacen1Actual = Number(productoTrasladoSeleccionado.stockAlmacen1 || 0);
+    const stockAlmacen2Actual = Number(productoTrasladoSeleccionado.stockAlmacen2 || 0);
+    const nuevoStock1 = origen === "1" ? stockAlmacen1Actual - cantidad : stockAlmacen1Actual + cantidad;
+    const nuevoStock2 = origen === "2" ? stockAlmacen2Actual - cantidad : stockAlmacen2Actual + cantidad;
+
+    const payload = {
+        codigoInventario: productoTrasladoSeleccionado.codigoInventario,
+        nombre: productoTrasladoSeleccionado.nombre,
+        detalle: productoTrasladoSeleccionado.detalle,
+        categoriaId: productoTrasladoSeleccionado.categoriaId,
+        precioUnitario: Number(productoTrasladoSeleccionado.precioUnitario ?? 0),
+        precioCompra: Number(productoTrasladoSeleccionado.precioCompra ?? 0),
+        precioMayor: Number(productoTrasladoSeleccionado.precioMayor ?? 0),
+        precioPreferencial: Number(productoTrasladoSeleccionado.precioPreferencial ?? 0),
+        stockAlmacen1: nuevoStock1,
+        stockAlmacen2: nuevoStock2,
+        detalleMovimiento
+    };
+
+    http.put(`/api/productos/${productoTrasladoSeleccionado.id}`, payload)
+        .then(() => {
+            trasladoModal.hide();
+            cargarProductos();
+        })
+        .catch(() => {
+            mostrarError("Error al trasladar stock", error);
+        });
+}
+
+function ingresarStock() {
+    const error = document.getElementById("ingresoStockError");
+    mostrarError("", error);
+    if (!productoIngresoSeleccionado) {
+        mostrarError("Selecciona un producto", error);
+        return;
+    }
+    const almacenSelect = document.getElementById("almacenIngresoSelect");
+    const cantidadInput = document.getElementById("cantidadIngresoInput");
+    const detalleInput = document.getElementById("detalleIngresoInput");
+    const detalleSelect = document.getElementById("detalleIngresoSelect");
+    const cantidad = parseEntero(cantidadInput?.value, false);
+    const almacen = almacenSelect?.value === "2" ? "2" : "1";
+    if (cantidad == null || cantidad <= 0) {
+        mostrarError("Ingresa una cantidad válida", error);
+        return;
+    }
+    const detalleMovimiento = obtenerDetalleConOpcional(detalleSelect, detalleInput);
+    if (!detalleMovimiento) {
+        mostrarError("Selecciona o escribe un detalle", error);
+        return;
+    }
+
+    const stockAlmacen1Actual = Number(productoIngresoSeleccionado.stockAlmacen1 || 0);
+    const stockAlmacen2Actual = Number(productoIngresoSeleccionado.stockAlmacen2 || 0);
+    const nuevoStock1 = almacen === "1" ? stockAlmacen1Actual + cantidad : stockAlmacen1Actual;
+    const nuevoStock2 = almacen === "2" ? stockAlmacen2Actual + cantidad : stockAlmacen2Actual;
+
+    const payload = {
+        codigoInventario: productoIngresoSeleccionado.codigoInventario,
+        nombre: productoIngresoSeleccionado.nombre,
+        detalle: productoIngresoSeleccionado.detalle,
+        categoriaId: productoIngresoSeleccionado.categoriaId,
+        precioUnitario: Number(productoIngresoSeleccionado.precioUnitario ?? 0),
+        precioCompra: Number(productoIngresoSeleccionado.precioCompra ?? 0),
+        precioMayor: Number(productoIngresoSeleccionado.precioMayor ?? 0),
+        precioPreferencial: Number(productoIngresoSeleccionado.precioPreferencial ?? 0),
+        stockAlmacen1: nuevoStock1,
+        stockAlmacen2: nuevoStock2,
+        detalleMovimiento
+    };
+
+    http.put(`/api/productos/${productoIngresoSeleccionado.id}`, payload)
+        .then(() => {
+            ingresoStockModal.hide();
+            cargarProductos();
+        })
+        .catch(() => {
+            mostrarError("Error al ingresar stock", error);
+        });
 }
 
 function editarProducto(id) {
@@ -164,16 +762,27 @@ function editarProducto(id) {
 
 function guardarProducto() {
     const error = document.getElementById("productoModalError");
-    error.textContent = "";
+    mostrarError("", error);
     const btnGuardar = document.querySelector("#productoModal .btn-warning");
     btnGuardar.disabled = true;
     btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
 
     const almacenSeleccionado = document.getElementById("almacenStockSelect").value;
-    const stockInicial = Number(document.getElementById("stockInicialInput").value) || 0;
-    const esTraslado = document.getElementById("tipoMovimientoSelect").value === "traslado";
+    const stockInicialVal = document.getElementById("stockInicialInput").value;
+    const stockInicial = parseEntero(stockInicialVal, true);
+    const tipoMovimiento = document.getElementById("tipoMovimientoSelect").value;
+    const esTraslado = tipoMovimiento === "traslado";
+    const esAjuste = tipoMovimiento === "ajuste";
     const almacenOrigen = document.getElementById("almacenOrigenSelect").value;
     const almacenDestino = document.getElementById("almacenDestinoSelect").value;
+    const stockAjustado = esAjuste ? parseEntero(document.getElementById("stockNuevoInput").value, true) : null;
+    const stockActualSeleccionado = obtenerStockActualSeleccionado(almacenSeleccionado);
+    const stockAlmacen1Actual = Number(productoActual?.stockAlmacen1 ?? 0);
+    const stockAlmacen2Actual = Number(productoActual?.stockAlmacen2 ?? 0);
+    const detalleProducto = document.getElementById("detalleInput").value.trim();
+    const detalleMovimientoSelect = document.getElementById("detalleMovimientoSelect");
+    const detalleMovimientoInput = document.getElementById("detalleMovimientoInput");
+    const detalleMovimiento = obtenerDetalleConOpcional(detalleMovimientoSelect, detalleMovimientoInput);
 
     const payload = {
         codigoInventario: document.getElementById("codigoInput").value.trim(),
@@ -184,24 +793,58 @@ function guardarProducto() {
         precioCompra: Number(document.getElementById("precioCompraInput").value) || 0,
         precioMayor: Number(document.getElementById("precioMayorInput").value) || 0,
         precioPreferencial: Number(document.getElementById("precioPreferencialInput").value) || 0,
-        stockAlmacen1: esTraslado ? 0 : (almacenSeleccionado === "1" ? stockInicial : 0),
-        stockAlmacen2: esTraslado ? 0 : (almacenSeleccionado === "2" ? stockInicial : 0),
-        tipoMovimiento: document.getElementById("tipoMovimientoSelect").value,
-        almacenOrigen: esTraslado ? almacenOrigen : null,
-        almacenDestino: esTraslado ? almacenDestino : null
+        stockAlmacen1: esTraslado ? 0 : stockAlmacen1Actual,
+        stockAlmacen2: esTraslado ? 0 : stockAlmacen2Actual
     };
 
     if (!payload.codigoInventario || !payload.nombre || !payload.categoriaId || payload.precioUnitario == null || isNaN(payload.precioUnitario)) {
-        error.textContent = "Completa los campos obligatorios";
+        mostrarError("Completa los campos obligatorios", error);
         resetBtn();
         return;
     }
-    if (esTraslado) {
-        if (!almacenOrigen || !almacenDestino || almacenOrigen === almacenDestino) {
-            error.textContent = "Selecciona origen y destino distintos para traslado";
+    if (!detalleProducto) {
+        mostrarError("Ingresa el detalle del producto", error);
+        resetBtn();
+        return;
+    }
+    if (!detalleMovimiento) {
+        mostrarError("Selecciona o escribe el detalle del movimiento", error);
+        resetBtn();
+        return;
+    }
+    if (!detalleProducto) {
+        mostrarError("Ingresa el detalle del producto", error);
+        resetBtn();
+        return;
+    }
+    if (!esTraslado && !esAjuste && stockInicialVal !== "" && stockInicial == null) {
+        mostrarError("El stock inicial debe ser un número entero", error);
+        resetBtn();
+        return;
+    }
+    if (esAjuste) {
+        if (stockAjustado == null || stockAjustado < 0) {
+            mostrarError("Ingresa el stock ajustado", error);
             resetBtn();
             return;
         }
+        payload.stockAlmacen1 = almacenSeleccionado === "1" ? stockAjustado : stockAlmacen1Actual;
+        payload.stockAlmacen2 = almacenSeleccionado === "2" ? stockAjustado : stockAlmacen2Actual;
+    } else if (!esTraslado) {
+        payload.stockAlmacen1 = almacenSeleccionado === "1" ? (stockInicial ?? 0) : stockAlmacen1Actual;
+        payload.stockAlmacen2 = almacenSeleccionado === "2" ? (stockInicial ?? 0) : stockAlmacen2Actual;
+    }
+    if (esTraslado) {
+        if (!almacenOrigen || !almacenDestino || almacenOrigen === almacenDestino) {
+            mostrarError("Selecciona origen y destino distintos para traslado", error);
+            resetBtn();
+            return;
+        }
+    }
+    if (esAjuste && stockAjustado === stockActualSeleccionado) {
+        mostrarError("El stock ajustado debe ser distinto al stock inicial", error);
+        resetBtn();
+        return;
     }
 
     const id = document.getElementById("productoId").value;
@@ -212,8 +855,9 @@ function guardarProducto() {
             productoModal.hide();
             cargarProductos();
         })
-        .catch(() => {
-            error.textContent = "Error al guardar el producto";
+        .catch((err) => {
+            const msg = err?.response?.data?.message || "Error al guardar el producto";
+            mostrarError(msg, error);
         })
         .finally(resetBtn);
 
@@ -224,18 +868,32 @@ function guardarProducto() {
 }
 
 function toggleTrasladoCampos() {
-    const esTraslado = document.getElementById("tipoMovimientoSelect")?.value === "traslado";
+    const tipoMovimiento = document.getElementById("tipoMovimientoSelect")?.value;
+    const esTraslado = tipoMovimiento === "traslado";
+    const esAjuste = tipoMovimiento === "ajuste";
     const origenGroup = document.getElementById("origenGroup");
     const destinoGroup = document.getElementById("destinoGroup");
     const grupoAlmacenInicial = document.getElementById("grupoAlmacenInicial");
     const grupoStockInicial = document.getElementById("grupoStockInicial");
+    const stockActualGroup = document.getElementById("stockActualGroup");
+    const stockNuevoGroup = document.getElementById("stockNuevoGroup");
     if (origenGroup) origenGroup.classList.toggle("d-none", !esTraslado);
     if (destinoGroup) destinoGroup.classList.toggle("d-none", !esTraslado);
     if (grupoAlmacenInicial) grupoAlmacenInicial.classList.toggle("d-none", esTraslado);
-    if (grupoStockInicial) grupoStockInicial.classList.toggle("d-none", esTraslado);
+    if (grupoStockInicial) grupoStockInicial.classList.toggle("d-none", esTraslado || esAjuste);
+    if (stockActualGroup) stockActualGroup.classList.toggle("d-none", !esAjuste);
+    if (stockNuevoGroup) stockNuevoGroup.classList.toggle("d-none", !esAjuste);
     if (esTraslado) {
         syncAlmacenes();
     }
+    if (esAjuste) {
+        syncStockAjuste();
+    } else {
+        const stockNuevo = document.getElementById("stockNuevoInput");
+        if (stockNuevo) stockNuevo.value = "";
+    }
+    renderDetalleMovimientoOpciones(tipoMovimiento, !productoActual);
+    actualizarPlaceholderDetalleMovimiento(tipoMovimiento);
 }
 
 function syncAlmacenes(changed) {
@@ -268,6 +926,258 @@ function syncAlmacenes(changed) {
         const firstEnabled = [...origen.options].find(o => !o.disabled);
         origen.value = firstEnabled ? firstEnabled.value : "";
     }
+}
+
+function obtenerStockActualSeleccionado(almacenSeleccionado) {
+    if (almacenSeleccionado === "2") {
+        return Number(productoActual?.stockAlmacen2 ?? 0);
+    }
+    return Number(productoActual?.stockAlmacen1 ?? 0);
+}
+
+function syncStockAjuste() {
+    const almacenSeleccionado = document.getElementById("almacenStockSelect")?.value || "1";
+    const stockActualInput = document.getElementById("stockActualInput");
+    const stockNuevoInput = document.getElementById("stockNuevoInput");
+    if (!stockActualInput) return;
+    const stockActual = obtenerStockActualSeleccionado(almacenSeleccionado);
+    stockActualInput.value = stockActual;
+    if (stockNuevoInput && !stockNuevoInput.value) {
+        stockNuevoInput.placeholder = `Nuevo stock para almacén ${almacenSeleccionado}`;
+    }
+}
+
+function renderDetalleMovimientoOpciones(tipoMovimiento, esCreacionProducto) {
+    const select = document.getElementById("detalleMovimientoSelect");
+    const textarea = document.getElementById("detalleMovimientoInput");
+    if (!select) return;
+    const source = esCreacionProducto ? opcionesDetalleMovimientoCreacion : opcionesDetalleMovimiento;
+    const opciones = source[tipoMovimiento] || [];
+    const html = ['<option value="">Selecciona detalle</option>']
+        .concat(opciones.map(o => `<option value="${esc(o)}">${esc(o)}</option>`))
+        .concat(['<option value="otro">Escribir otro</option>'])
+        .join("");
+    select.innerHTML = html;
+    select.value = "";
+    if (textarea) {
+        textarea.value = "";
+        textarea.disabled = true;
+        textarea.placeholder = "Selecciona un detalle o elige 'Escribir otro'";
+    }
+}
+
+function handleDetalleMovimientoChange() {
+    const select = document.getElementById("detalleMovimientoSelect");
+    const textarea = document.getElementById("detalleMovimientoInput");
+    if (!select || !textarea) return;
+    const value = select.value;
+    if (value === "otro") {
+        textarea.disabled = false;
+        textarea.value = "";
+        textarea.placeholder = "Escribe el detalle del movimiento";
+        textarea.focus();
+    } else if (value) {
+        textarea.disabled = true;
+        const text = select.options[select.selectedIndex]?.text || value;
+        textarea.value = text;
+        textarea.placeholder = "Selecciona un detalle o elige 'Escribir otro'";
+    } else {
+        textarea.disabled = true;
+        textarea.value = "";
+        textarea.placeholder = "Selecciona un detalle o elige 'Escribir otro'";
+    }
+}
+
+function actualizarPlaceholderDetalleMovimiento(tipoMovimiento) {
+    const detalleMovimiento = document.getElementById("detalleMovimientoInput");
+    if (!detalleMovimiento) return;
+    const placeholders = {
+        entrada: "Ej: Ingreso inicial / recepción de mercadería",
+        traslado: "Ej: Traslado entre almacenes",
+        ajuste: "Ej: Ajuste por conteo físico"
+    };
+    detalleMovimiento.placeholder = placeholders[tipoMovimiento] || "Detalle del movimiento";
+}
+
+function obtenerDetalleConOpcional(select, input) {
+    if (!select || !input) return null;
+    const val = select.value;
+    if (!val) return null;
+    if (val === "otro") {
+        const texto = (input.value || "").trim();
+        return texto || null;
+    }
+    return select.options[select.selectedIndex]?.text || val;
+}
+
+function handleDetalleIngresoChange() {
+    const select = document.getElementById("detalleIngresoSelect");
+    const input = document.getElementById("detalleIngresoInput");
+    if (!select || !input) return;
+    if (select.value === "otro") {
+        input.disabled = false;
+        input.value = "";
+        input.placeholder = "Escribe otro detalle";
+        input.focus();
+    } else if (select.value) {
+        input.disabled = true;
+        input.value = select.options[select.selectedIndex]?.text || select.value;
+        input.placeholder = "Escribe otro detalle";
+    } else {
+        input.disabled = true;
+        input.value = "";
+        input.placeholder = "Escribe otro detalle";
+    }
+}
+
+function handleDetalleTrasladoChange() {
+    const select = document.getElementById("detalleTrasladoSelect");
+    const input = document.getElementById("detalleTrasladoInput");
+    if (!select || !input) return;
+    if (select.value === "otro") {
+        input.disabled = false;
+        input.value = "";
+        input.placeholder = "Escribe otro detalle";
+        input.focus();
+    } else if (select.value) {
+        input.disabled = true;
+        input.value = select.options[select.selectedIndex]?.text || select.value;
+        input.placeholder = "Escribe otro detalle";
+    } else {
+        input.disabled = true;
+        input.value = "";
+        input.placeholder = "Escribe otro detalle";
+    }
+}
+
+function openCategoriaRapidaModal() {
+    const error = document.getElementById("categoriaRapidaError");
+    if (error) error.textContent = "";
+    const nombre = document.getElementById("categoriaRapidaNombre");
+    const detalle = document.getElementById("categoriaRapidaDetalle");
+    if (nombre) nombre.value = "";
+    if (detalle) detalle.value = "";
+    categoriaRapidaModal?.show();
+}
+
+function guardarCategoriaRapida() {
+    const error = document.getElementById("categoriaRapidaError");
+    if (error) error.textContent = "";
+    const nombre = document.getElementById("categoriaRapidaNombre")?.value?.trim();
+    const detalle = document.getElementById("categoriaRapidaDetalle")?.value?.trim();
+    const btnGuardar = document.querySelector("#categoriaRapidaModal .btn-primary");
+
+    if (!nombre) {
+        if (error) error.textContent = "Ingresa el nombre de la categoría";
+        return;
+    }
+    if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    }
+
+    const payload = { nombre, detalle, estado: "Activo" };
+    http.post("/api/categorias", payload)
+        .then(r => {
+            const data = r?.data || {};
+            categoriaPendienteSeleccion = data.id ? String(data.id) : null;
+            return cargarCategorias();
+        })
+        .then(() => {
+            categoriaRapidaModal?.hide();
+        })
+        .catch(err => {
+            if (error) error.textContent = err?.response?.data?.message || "Error al guardar la categoría";
+        })
+        .finally(() => {
+            if (btnGuardar) {
+                btnGuardar.disabled = false;
+                btnGuardar.innerHTML = '<i class="bi bi-save"></i> GUARDAR';
+            }
+        });
+}
+
+function inicializarDetalleProducto(detalle) {
+    const presetSelect = document.getElementById("detallePresetSelect");
+    const numeroInput = document.getElementById("detalleNumeroInput");
+    const detalleInput = document.getElementById("detalleInput");
+    if (!presetSelect || !numeroInput || !detalleInput) return;
+    const presets = ["100 x caja", "50 x caja", "20 x caja"];
+    presetSelect.value = "";
+    numeroInput.value = "";
+    numeroInput.disabled = true;
+    detalleInput.readOnly = true;
+    detalleInput.value = detalle || "";
+
+    const detalleNorm = (detalle || "").trim().toLowerCase();
+    const presetEncontrado = presets.find(p => p.toLowerCase() === detalleNorm);
+    if (presetEncontrado) {
+        presetSelect.value = presetEncontrado;
+        detalleInput.value = presetEncontrado;
+        return;
+    }
+    const matchNumero = (detalle || "").trim().match(/^(\d+)\s*x\s*caja$/i);
+    if (matchNumero) {
+        const num = matchNumero[1];
+        if (presets.includes(`${num} x caja`)) {
+            presetSelect.value = `${num} x caja`;
+            detalleInput.value = `${num} x caja`;
+            return;
+        }
+        presetSelect.value = "custom";
+        numeroInput.disabled = false;
+        numeroInput.value = num;
+        detalleInput.value = `${num} x caja`;
+        return;
+    }
+    if (detalle) {
+        presetSelect.value = "texto";
+        numeroInput.disabled = true;
+        detalleInput.readOnly = false;
+        detalleInput.value = detalle;
+        return;
+    }
+}
+
+function handleDetalleProductoPresetChange() {
+    const presetSelect = document.getElementById("detallePresetSelect");
+    const numeroInput = document.getElementById("detalleNumeroInput");
+    const detalleInput = document.getElementById("detalleInput");
+    if (!presetSelect || !numeroInput || !detalleInput) return;
+    const value = presetSelect.value;
+    if (value === "custom") {
+        numeroInput.disabled = false;
+        numeroInput.value = "";
+        detalleInput.value = "";
+        detalleInput.readOnly = true;
+        numeroInput.focus();
+        return;
+    }
+    if (value === "texto") {
+        numeroInput.disabled = true;
+        numeroInput.value = "";
+        detalleInput.readOnly = false;
+        detalleInput.value = "";
+        detalleInput.placeholder = "Escribe el detalle del producto";
+        detalleInput.focus();
+        return;
+    }
+    numeroInput.disabled = true;
+    numeroInput.value = "";
+    detalleInput.readOnly = true;
+    detalleInput.value = value || "";
+}
+
+function handleDetalleProductoNumeroChange() {
+    const numeroInput = document.getElementById("detalleNumeroInput");
+    const detalleInput = document.getElementById("detalleInput");
+    if (!numeroInput || !detalleInput) return;
+    const num = parseEntero(numeroInput.value, false);
+    if (num == null || num <= 0) {
+        detalleInput.value = "";
+        return;
+    }
+    detalleInput.value = `${num} x caja`;
 }
 
 function toggleProducto(id, estadoActual) {
@@ -329,7 +1239,7 @@ function exportarPDF() {
     const filas = data.map(p => `
         <tr>
             <td>${esc(p.codigoInventario || p.codInventario || "")}</td>
-            <td>${esc(p.nombre || p.descripcion || "")}</td>
+            <td>${esc(p.nombre || "")}</td>
             <td>${esc(p.categoriaNombre || p.categoria || "")}</td>
             <td>${esc(p.estado || "")}</td>
             <td>${fmt(p.stockAlmacen1)}</td>
@@ -383,7 +1293,7 @@ function exportarExcelWindows() {
     const headers = ["Código","Producto","Categoría","Estado","Almacén 1","Almacén 2","Total","F. Creación"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
-        p.nombre || p.descripcion || "",
+        p.nombre || "",
         p.categoriaNombre || p.categoria || "",
         p.estado || "",
         fmt(p.stockAlmacen1),
@@ -419,7 +1329,7 @@ function exportarExcelMac() {
     const headers = ["Código","Producto","Categoría","Estado","Almacén 1","Almacén 2","Total","F. Creación"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
-        p.nombre || p.descripcion || "",
+        p.nombre || "",
         p.categoriaNombre || p.categoria || "",
         p.estado || "",
         fmt(p.stockAlmacen1),
@@ -452,4 +1362,95 @@ function notificar(msg) {
     } else {
         alert(msg);
     }
+}
+
+function parseEntero(valor, permitirCero) {
+    if (valor === null || valor === undefined || valor === "") return permitirCero ? 0 : null;
+    const n = Number(valor);
+    if (!Number.isInteger(n)) return null;
+    if (permitirCero) {
+        return n >= 0 ? n : null;
+    }
+    return n > 0 ? n : null;
+}
+
+function sanitizeEnteroInput(element, permitirCero) {
+    if (!element) return;
+    element.addEventListener("input", () => {
+        const raw = element.value || "";
+        let digits = (raw.match(/^\d+/) || [""])[0];
+        if (!permitirCero && digits === "0") {
+            digits = "";
+        }
+        if (digits !== raw) {
+            element.value = digits;
+        }
+    });
+}
+
+function mostrarError(msg, errorEl) {
+    if (errorEl) errorEl.textContent = msg || "";
+    if (msg && errorModal && errorModalMessage) {
+        errorModalMessage.textContent = msg;
+        errorModal.show();
+    }
+}
+
+function setRangoRapidoFecha(rango) {
+    const filtroFechaInicio = document.getElementById("filtroFechaInicio");
+    const filtroFechaFin = document.getElementById("filtroFechaFin");
+    const filtroFechaHoy = document.getElementById("filtroFechaHoy");
+    const filtroFecha30 = document.getElementById("filtroFecha30");
+    const wasActive = (rango === "hoy" && filtroFechaHoy?.classList.contains("active"))
+        || (rango === "30" && filtroFecha30?.classList.contains("active"));
+
+    if (wasActive) {
+        filtrosAvanzados.fechaInicio = null;
+        filtrosAvanzados.fechaFin = null;
+        if (filtroFechaInicio) filtroFechaInicio.value = "";
+        if (filtroFechaFin) filtroFechaFin.value = "";
+        if (filtroFechaHoy) filtroFechaHoy.classList.remove("active");
+        if (filtroFecha30) filtroFecha30.classList.remove("active");
+        renderTabla();
+        return;
+    }
+
+    const hoy = new Date();
+    const inicio = new Date();
+    if (rango === "hoy") {
+        filtrosAvanzados.fechaInicio = hoy.toISOString().slice(0, 10);
+        filtrosAvanzados.fechaFin = hoy.toISOString().slice(0, 10);
+    } else if (rango === "30") {
+        inicio.setDate(hoy.getDate() - 29);
+        filtrosAvanzados.fechaInicio = inicio.toISOString().slice(0, 10);
+        filtrosAvanzados.fechaFin = hoy.toISOString().slice(0, 10);
+    } else {
+        filtrosAvanzados.fechaInicio = null;
+        filtrosAvanzados.fechaFin = null;
+    }
+    if (filtroFechaInicio) filtroFechaInicio.value = filtrosAvanzados.fechaInicio || "";
+    if (filtroFechaFin) filtroFechaFin.value = filtrosAvanzados.fechaFin || "";
+    if (filtroFechaHoy) filtroFechaHoy.classList.toggle("active", rango === "hoy");
+    if (filtroFecha30) filtroFecha30.classList.toggle("active", rango === "30");
+    renderTabla();
+}
+
+function ajustarFinDia(date) {
+    const fin = new Date(date);
+    fin.setHours(23, 59, 59, 999);
+    return fin;
+}
+
+function validarRangoFechas() {
+    const inicioInput = document.getElementById("filtroFechaInicio");
+    const finInput = document.getElementById("filtroFechaFin");
+    if (!inicioInput || !finInput) return;
+    const inicioVal = inicioInput.value;
+    const finVal = finInput.value;
+    if (inicioVal && finVal && new Date(inicioVal) > new Date(finVal)) {
+        finInput.value = inicioVal;
+        filtrosAvanzados.fechaFin = inicioVal;
+    }
+    if (inicioVal) finInput.min = inicioVal;
+    if (finVal) inicioInput.max = finVal;
 }

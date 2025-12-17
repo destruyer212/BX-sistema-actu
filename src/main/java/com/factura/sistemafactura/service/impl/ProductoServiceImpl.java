@@ -3,16 +3,21 @@ package com.factura.sistemafactura.service.impl;
 import com.factura.sistemafactura.dto.ProductoRequest;
 import com.factura.sistemafactura.dto.ProductoResponse;
 import com.factura.sistemafactura.entity.Categoria;
+import com.factura.sistemafactura.config.CustomUserDetails;
 import com.factura.sistemafactura.entity.EstadoRegistro;
 import com.factura.sistemafactura.entity.Producto;
 import com.factura.sistemafactura.entity.StockAlmacen;
+import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.repository.AlmacenRepository;
 import com.factura.sistemafactura.repository.CategoriaRepository;
 import com.factura.sistemafactura.repository.ProductoRepository;
 import com.factura.sistemafactura.repository.StockAlmacenRepository;
+import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.ProductoService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,15 +30,18 @@ public class ProductoServiceImpl implements ProductoService {
     private final CategoriaRepository categoriaRepository;
     private final StockAlmacenRepository stockAlmacenRepository;
     private final AlmacenRepository almacenRepository;
+    private final UsuarioRepository usuarioRepository;
 
     public ProductoServiceImpl(ProductoRepository productoRepository,
                                CategoriaRepository categoriaRepository,
                                StockAlmacenRepository stockAlmacenRepository,
-                               AlmacenRepository almacenRepository) {
+                               AlmacenRepository almacenRepository,
+                               UsuarioRepository usuarioRepository) {
         this.productoRepository = productoRepository;
         this.categoriaRepository = categoriaRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
         this.almacenRepository = almacenRepository;
+        this.usuarioRepository = usuarioRepository;
     }
 
     @Override
@@ -55,6 +63,8 @@ public class ProductoServiceImpl implements ProductoService {
 
         productoRepository.findByCodigoInventarioIgnoreCase(request.getCodigoInventario())
                 .ifPresent(p -> { throw new IllegalArgumentException("Código inventario ya existe"); });
+        productoRepository.findByNombreIgnoreCase(request.getNombre())
+                .ifPresent(p -> { throw new IllegalArgumentException("Nombre de producto ya existe"); });
 
         Producto p = new Producto();
         asignarValoresProducto(p, request, categoria);
@@ -77,6 +87,9 @@ public class ProductoServiceImpl implements ProductoService {
         productoRepository.findByCodigoInventarioIgnoreCase(request.getCodigoInventario())
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> { throw new IllegalArgumentException("Código inventario ya existe"); });
+        productoRepository.findByNombreIgnoreCase(request.getNombre())
+                .filter(other -> !other.getId().equals(id))
+                .ifPresent(other -> { throw new IllegalArgumentException("Nombre de producto ya existe"); });
 
         asignarValoresProducto(p, request, categoria);
         Producto saved = productoRepository.save(p);
@@ -113,12 +126,34 @@ public class ProductoServiceImpl implements ProductoService {
         p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor() != null ? request.getPrecioMayor() : 0));
         p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial() != null ? request.getPrecioPreferencial() : 0));
         p.setEstado(EstadoRegistro.ACTIVO);
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario != null && usuario.getId() != null) {
+            Usuario ref = new Usuario();
+            ref.setId(usuario.getId());
+            p.setUsuario(ref);
+        } else if (p.getUsuario() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado para registrar el producto");
+        }
     }
 
     private int obtenerStock(Long productoId, Long almacenId) {
         return stockAlmacenRepository.findByProductoIdAndAlmacenId(productoId, almacenId)
                 .map(StockAlmacen::getStock)
                 .orElse(0);
+    }
+
+    private Usuario obtenerUsuarioActual() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return null;
+        Object principal = auth.getPrincipal();
+        if (principal instanceof CustomUserDetails) {
+            Usuario usuario = ((CustomUserDetails) principal).getUsuario();
+            if (usuario != null && usuario.getId() != null) {
+                return usuarioRepository.findById(usuario.getId()).orElse(usuario);
+            }
+            return usuario;
+        }
+        return null;
     }
 
     private void actualizarStockInicial(Long productoId, Integer valor, Long almacenId) {
