@@ -1,0 +1,18 @@
+html, body { height: 100%; margin: 0; padding: 0; }
+.bx-wrapper { min-height: 100vh; }
+
+.form-label.small { font-size: 0.82rem; margin-bottom: 0.2rem; }
+
+.bx-data-table, #funcionariosTable {
+    font-size: 0.9rem;
+    border: 1px solid #e4e7ec;
+    border-radius: 8px;
+    overflow: hidden;
+}
+#funcionariosTable th, #funcionariosTable td { vertical-align: middle; }
+#funcionariosTable th { font-size: 0.82rem; letter-spacing: 0.03em; }
+#funcionariosTable td { font-size: 0.9rem; }
+
+.badge { font-size: 0.75em; padding: 0.35em 0.6em; font-weight: 600; }
+
+.table-actions { white-space: nowrap; }
