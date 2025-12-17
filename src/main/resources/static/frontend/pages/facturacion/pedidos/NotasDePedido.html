@@ -56,7 +56,6 @@
               <button class="btn btn-primary btn-sm px-3"><i class="bi bi-search me-1"></i> BUSCAR</button>
               <button class="btn btn-secondary btn-sm"><i class="bi bi-x-circle me-1"></i> LIMPIAR</button>
 
-              <!-- Eliminamos el div w-100 que cortaba la fila -->
               <a href="../pedidos/nota_pedido_form.html" class="btn btn-success btn-sm" title="Crear nueva nota de pedido" id="btnNuevo"><i
                   class="bi bi-plus-lg me-1"></i> NUEVO</a>
               <button class="btn btn-info btn-sm text-dark" title="Ver detalle sin abrir el formulario"><i
@@ -70,7 +69,7 @@
           </div>
 
           <div class="table-responsive">
-            <table class="table table-striped table-hover align-middle bx-data-table">
+            <table class="table table-striped table-hover align-middle bx-data-table" id="tablaPedidos">
               <thead class="table-dark">
                 <tr>
                   <th class="text-center" style="width: 50px;">ID</th>
@@ -93,8 +92,9 @@
                   <td class="text-center"><span class="badge text-bg-success">APROBADO</span></td>
                   <td>2025-12-15 09:40:59</td>
                   <td class="text-center">
-                    <button class="btn btn-sm btn-info" title="Editar pedido"><i
-                        class="bi bi-pencil-square"></i></button>
+                    <button class="btn btn-sm btn-info btn-editar-modal" title="Editar pedido" data-bs-toggle="modal" data-bs-target="#modalEditarPedido">
+                      <i class="bi bi-pencil-square"></i>
+                    </button>
                   </td>
                 </tr>
                 <tr class="bx-row-highlight">
@@ -106,50 +106,12 @@
                   <td class="text-center"><span class="badge text-bg-success">APROBADO</span></td>
                   <td>2025-12-15 08:50:01</td>
                   <td class="text-center">
-                    <button class="btn btn-sm btn-info" title="Editar pedido"><i
-                        class="bi bi-pencil-square"></i></button>
+                    <button class="btn btn-sm btn-info btn-editar-modal" title="Editar pedido" data-bs-toggle="modal" data-bs-target="#modalEditarPedido">
+                      <i class="bi bi-pencil-square"></i>
+                    </button>
                   </td>
                 </tr>
-                <tr>
-                  <td class="text-center">1049</td>
-                  <td class="fw-bold">C001 - 00011047</td>
-                  <td>NEGOCIACIONES NORY E.I.R.L</td>
-                  <td>20608488805</td>
-                  <td class="text-end">S/. 150.00</td>
-                  <td class="text-center"><span class="badge text-bg-warning text-dark">PENDIENTE</span></td>
-                  <td>2025-12-15 09:40:35</td>
-                  <td class="text-center">
-                    <button class="btn btn-sm btn-info" title="Editar pedido"><i
-                        class="bi bi-pencil-square"></i></button>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="text-center">1048</td>
-                  <td class="fw-bold">C001 - 00011046</td>
-                  <td>MULTIMARCA Y SERVICIOS C & G E.I.R.L</td>
-                  <td>20533824067</td>
-                  <td class="text-end">S/. 297.20</td>
-                  <td class="text-center"><span class="badge text-bg-warning text-dark">PENDIENTE</span></td>
-                  <td>2025-12-15 09:11:51</td>
-                  <td class="text-center">
-                    <button class="btn btn-sm btn-info" title="Editar pedido"><i
-                        class="bi bi-pencil-square"></i></button>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="text-center">1046</td>
-                  <td class="fw-bold">C001 - 00011044</td>
-                  <td>ANGELES CÁCERES JORDI ANDRE</td>
-                  <td>10757132104</td>
-                  <td class="text-end">S/. 153.00</td>
-                  <td class="text-center"><span class="badge text-bg-warning text-dark">PENDIENTE</span></td>
-                  <td>2025-12-13 12:43:54</td>
-                  <td class="text-center">
-                    <button class="btn btn-sm btn-info" title="Editar pedido"><i
-                        class="bi bi-pencil-square"></i></button>
-                  </td>
-                </tr>
-              </tbody>
+                </tbody>
             </table>
           </div>
 
@@ -172,9 +134,100 @@
     </main>
   </div>
 
+  <div class="modal fade" id="modalEditarPedido" tabindex="-1" aria-labelledby="modalEditarPedidoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header bg-dark text-white">
+          <h5 class="modal-title" id="modalEditarPedidoLabel"><i class="bi bi-pencil-square me-2"></i>EDITAR NOTA DE PEDIDO</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <form id="formEditarPedido">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label small fw-bold">ID:</label>
+                <input type="text" id="modal-id" class="form-control form-control-sm" readonly>
+              </div>
+              <div class="col-md-8">
+                <label class="form-label small fw-bold">NÚMERO PEDIDO:</label>
+                <input type="text" id="modal-pedido" class="form-control form-control-sm" readonly>
+              </div>
+              <div class="col-12">
+                <label class="form-label small fw-bold">CLIENTE:</label>
+                <input type="text" id="modal-cliente" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">RUC / DNI:</label>
+                <input type="text" id="modal-doc" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">TOTAL (S/.):</label>
+                <input type="text" id="modal-total" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">ESTADO:</label>
+                <select id="modal-estado" class="form-select form-select-sm">
+                  <option value="APROBADO">APROBADO</option>
+                  <option value="PENDIENTE">PENDIENTE</option>
+                </select>
+              </div>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">CANCELAR</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveChanges()"><i class="bi bi-save me-1"></i> GUARDAR CAMBIOS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/frontend/assets/js/layout.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/frontend/assets/js/listado_pedidos_logic.js"></script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const editModal = document.getElementById('modalEditarPedido');
+      
+      // Escuchar cuando el modal se vaya a abrir
+      editModal.addEventListener('show.bs.modal', function (event) {
+        // El botón que activó el modal
+        const button = event.relatedTarget;
+        
+        // Obtener la fila (tr) padre del botón
+        const row = button.closest('tr');
+        
+        // Extraer la información de las celdas
+        const id = row.cells[0].innerText;
+        const pedido = row.cells[1].innerText;
+        const cliente = row.cells[2].innerText;
+        const documento = row.cells[3].innerText;
+        const total = row.cells[4].innerText.replace('S/. ', '').trim();
+        const estado = row.cells[5].innerText.trim();
+
+        // Cargar los datos en los inputs del modal
+        document.getElementById('modal-id').value = id;
+        document.getElementById('modal-pedido').value = pedido;
+        document.getElementById('modal-cliente').value = cliente;
+        document.getElementById('modal-doc').value = documento;
+        document.getElementById('modal-total').value = total;
+        document.getElementById('modal-estado').value = estado;
+      });
+    });
+
+    function saveChanges() {
+      // Aquí puedes añadir la lógica para enviar los datos a tu backend
+      const id = document.getElementById('modal-id').value;
+      console.log("Guardando cambios para ID:", id);
+      
+      // Ejemplo: cerrar modal tras guardar
+      const modalInstance = bootstrap.Modal.getInstance(document.getElementById('modalEditarPedido'));
+      modalInstance.hide();
+      
+      alert('Cambios guardados correctamente (Simulado)');
+    }
+  </script>
 
 </body>
 
