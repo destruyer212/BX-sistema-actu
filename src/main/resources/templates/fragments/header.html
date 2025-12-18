@@ -1,5 +1,6 @@
-<nav class="navbar navbar-dark bx-navbar sticky-top" xmlns:th="http://www.thymeleaf.org" th:fragment="header">
-  <div class="container-fluid px-4 d-flex align-items-center flex-wrap gap-3">
+<div class="bx-header-wrapper" xmlns:th="http://www.thymeleaf.org" th:fragment="header">
+  <nav class="navbar navbar-dark bx-navbar sticky-top">
+    <div class="container-fluid px-4 d-flex align-items-center flex-wrap gap-3">
 
     <!-- HAMBURGUESA (MÓVIL) -->
     <button class="btn btn-outline-light d-lg-none me-2" onclick="toggleSidebar()" aria-label="Menú">
@@ -66,14 +67,185 @@
       </div>
     </div>
 
-    <!-- SALIR + MENÚ (MÓVIL) -->
-    <div class="ms-auto d-lg-none d-flex align-items-center gap-2">
-      <button class="btn btn-outline-light btn-sm" onclick="logout()">Salir</button>
-    </div>
-
-    <div class="ms-auto d-none d-lg-flex align-items-center gap-3">
-      <span class="text-white fw-semibold">Administrador</span>
+    <div class="ms-auto d-flex align-items-center gap-3 bx-header-actions">
+      <div class="dropdown">
+        <button id="notificationBell" class="btn bx-notification-btn position-relative" type="button"
+          data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notificaciones">
+          <img src="/frontend/assets/img/bell.svg" alt="Notificaciones" class="bx-notification-icon">
+          <span id="badge-total-alertas"
+            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+            style="font-size: 0.6rem; display: none;">0</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 dropdown-menu-notifications mt-3">
+          <li class="p-3 border-bottom">
+            <h6 class="mb-0 fw-bold">Alertas Recientes (&lt; 10 uds)</h6>
+          </li>
+          <div id="lista-alertas-container">
+            <li class="p-3 text-center text-muted">No hay alertas de stock</li>
+          </div>
+        </ul>
+      </div>
+      <span class="text-white fw-semibold bx-user-label">Administrador</span>
       <button class="btn btn-logout btn-sm" onclick="logout()">Salir</button>
     </div>
+    </div>
+  </nav>
+  <div class="modal fade" id="bxMovimientoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title fw-bold"><i class="bi bi-arrow-left-right me-2"></i>Movimiento rápido</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Producto</label>
+            <input type="text" class="form-control form-control-sm bx-mov-producto" id="bxMovProductoNombre" disabled>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold">Código</label>
+            <input type="text" class="form-control form-control-sm" id="bxMovProductoCodigo" disabled>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold">Tipo de movimiento</label>
+            <select class="form-select form-select-sm" id="bxMovTipoSelect">
+              <option value="ingreso">Ingreso</option>
+              <option value="traslado">Traslado</option>
+              <option value="ajuste">Ajuste (nuevo stock)</option>
+            </select>
+          </div>
+
+          <div class="col-12 bx-mov-section" id="bxMovIngresoSection">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Almacén destino</label>
+                <select class="form-select form-select-sm" id="bxIngresoAlmacenSelect">
+                  <option value="1">Almacén 1</option>
+                  <option value="2">Almacén 2</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Stock actual</label>
+                <input type="text" class="form-control form-control-sm" id="bxIngresoStockActual" disabled>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Cantidad a ingresar *</label>
+                <input type="number" class="form-control form-control-sm" id="bxIngresoCantidad" min="1" step="1">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Stock final</label>
+                <input type="text" class="form-control form-control-sm" id="bxIngresoStockFinal" disabled>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Detalle *</label>
+                <select class="form-select form-select-sm" id="bxIngresoDetalleSelect">
+                  <option value="">Selecciona detalle</option>
+                  <option value="Compra a proveedor">Compra a proveedor</option>
+                  <option value="Devolución de cliente">Devolución de cliente</option>
+                  <option value="Reposición de stock">Reposición de stock</option>
+                  <option value="Ingreso inicial">Ingreso inicial</option>
+                  <option value="otro">Escribir otro</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Detalle (otro)</label>
+                <input type="text" class="form-control form-control-sm" id="bxIngresoDetalleInput" disabled>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12 bx-mov-section d-none" id="bxMovTrasladoSection">
+            <div class="row g-3">
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Almacén origen</label>
+                <select class="form-select form-select-sm" id="bxTrasladoOrigenSelect">
+                  <option value="1">Almacén 1</option>
+                  <option value="2">Almacén 2</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Almacén destino</label>
+                <select class="form-select form-select-sm" id="bxTrasladoDestinoSelect" disabled>
+                  <option value="2">Almacén 2</option>
+                  <option value="1">Almacén 1</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Stock origen</label>
+                <input type="text" class="form-control form-control-sm" id="bxTrasladoStockOrigen" disabled>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Stock destino</label>
+                <input type="text" class="form-control form-control-sm" id="bxTrasladoStockDestino" disabled>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Cantidad a trasladar *</label>
+                <input type="number" class="form-control form-control-sm" id="bxTrasladoCantidad" min="1" step="1">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Stock final destino</label>
+                <input type="text" class="form-control form-control-sm" id="bxTrasladoStockFinal" disabled>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Detalle *</label>
+                <select class="form-select form-select-sm" id="bxTrasladoDetalleSelect">
+                  <option value="">Selecciona detalle</option>
+                  <option value="Traslado entre almacenes">Traslado entre almacenes</option>
+                  <option value="Reubicación interna">Reubicación interna</option>
+                  <option value="Transferencia logística">Transferencia logística</option>
+                  <option value="otro">Escribir otro</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold">Detalle (otro)</label>
+                <input type="text" class="form-control form-control-sm" id="bxTrasladoDetalleInput" disabled>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12 bx-mov-section d-none" id="bxMovAjusteSection">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Almacén</label>
+                <select class="form-select form-select-sm" id="bxAjusteAlmacenSelect">
+                  <option value="1">Almacén 1</option>
+                  <option value="2">Almacén 2</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Stock actual</label>
+                <input type="text" class="form-control form-control-sm" id="bxAjusteStockActual" disabled>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Nuevo stock *</label>
+                <input type="number" class="form-control form-control-sm" id="bxAjusteStockNuevo" min="0" step="1">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Detalle *</label>
+                <select class="form-select form-select-sm" id="bxAjusteDetalleSelect">
+                  <option value="">Selecciona detalle</option>
+                  <option value="Ajuste por conteo físico">Ajuste por conteo físico</option>
+                  <option value="Ajuste por daño">Ajuste por daño</option>
+                  <option value="Ajuste por vencimiento">Ajuste por vencimiento</option>
+                  <option value="Ajuste por error">Ajuste por error</option>
+                  <option value="otro">Escribir otro</option>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Detalle (otro)</label>
+                <input type="text" class="form-control form-control-sm" id="bxAjusteDetalleInput" disabled>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div class="text-danger me-auto small" id="bxMovError"></div>
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="bxMovGuardarBtn">Guardar</button>
+      </div>
+    </div>
   </div>
-</nav>
+  </div>
+</div>
