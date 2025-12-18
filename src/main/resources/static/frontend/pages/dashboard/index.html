@@ -1,165 +1,236 @@
 <!DOCTYPE html>
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <meta charset="UTF-8">
-  <title>Dashboard | Importaciones BX</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <title>Dashboard | Importaciones BX</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" th:href="@{/frontend/assets/css/main.css}" href="/frontend/assets/css/main.css">
-  <link rel="stylesheet" href="/frontend/assets/css/index.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    
+    <link rel="stylesheet" th:href="@{/frontend/assets/css/main.css}" href="/frontend/assets/css/main.css">
+    <link rel="stylesheet" href="/frontend/assets/css/index.css">
+
+    <style>
+        .bx-card { border-radius: 12px; transition: transform 0.2s; }
+        .bx-card:hover { transform: translateY(-5px); }
+        .timeline-bx { border-left: 2px solid #e9ecef; padding-left: 20px; position: relative; }
+        .summary-card h2 { font-size: 2rem; font-weight: 800; }
+        canvas { width: 100% !important; }
+    </style>
 </head>
 
 <body class="bg-light">
-<div th:replace="fragments/header :: header"></div>
+    <div th:replace="fragments/header :: header"></div>
 
-<div class="d-flex bx-wrapper">
-  <div th:replace="fragments/sidebar :: sidebar"></div>
+    <div class="d-flex bx-wrapper">
+        <div th:replace="fragments/sidebar :: sidebar"></div>
 
-  <main class="bx-content flex-grow-1 p-4 p-md-4">
+        <main class="bx-content flex-grow-1 p-4 p-md-4">
+            
+            <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+                <div>
+                    <p class="text-muted mb-1">Panel de Control Estratégico</p>
+                    <h4 class="fw-bold mb-0 text-dark">Bienvenido a Importaciones BX</h4>
+                </div>
+                <button class="btn btn-primary d-flex align-items-center gap-2 shadow-sm" onclick="location.reload()">
+                    <i class="bi bi-arrow-clockwise"></i> Actualizar Tiempo Real
+                </button>
+            </div>
 
-    <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
-      <div>
-        <p class="text-muted mb-1">Panel general</p>
-        <h4 class="fw-bold mb-0">Bienvenido a Importaciones BX</h4>
-      </div>
+            <div class="row g-3 mb-4">
+                <div class="col-xl-3 col-sm-6">
+                    <div class="card bx-card bg-primary text-white h-100 shadow-sm border-0">
+                        <div class="card-body">
+                            <small class="text-white-50">Notas de Pedido</small>
+                            <h2 class="mt-2 mb-1">12</h2>
+                            <p class="mb-0 small"><i class="bi bi-graph-up"></i> +3 nuevos hoy</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-sm-6">
+                    <div class="card bx-card bg-success text-white h-100 shadow-sm border-0">
+                        <div class="card-body">
+                            <small class="text-white-50">Ventas del Mes</small>
+                            <h2 class="mt-2 mb-1">S/ 45.9k</h2>
+                            <p class="mb-0 small"><i class="bi bi-check-circle"></i> 8% más que nov.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-sm-6">
+                    <div class="card bx-card bg-danger text-white h-100 shadow-sm border-0">
+                        <div class="card-body">
+                            <small class="text-white-50">Alertas SUNAT</small>
+                            <h2 class="mt-2 mb-1">2</h2>
+                            <p class="mb-0 small">Requieren atención</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-sm-6">
+                    <div class="card bx-card bg-dark text-white h-100 shadow-sm border-0">
+                        <div class="card-body">
+                            <small class="text-white-50">Productos en Stock</small>
+                            <h2 class="mt-2 mb-1">245</h2>
+                            <p class="mb-0 small">5 bajo el mínimo</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-lg-8">
+                    <div class="card bx-card shadow-sm border-0 h-100">
+                        <div class="card-header bg-white border-0 pt-4 px-4 d-flex justify-content-between">
+                            <h5 class="fw-bold mb-0">Rendimiento Mensual (Ventas vs Compras)</h5>
+                        </div>
+                        <div class="card-body px-4">
+                            <canvas id="monthlyPerformanceChart" height="300"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="card bx-card shadow-sm border-0 h-100">
+                        <div class="card-header bg-white border-0 pt-4 px-4 text-center">
+                            <h5 class="fw-bold mb-0">Estado Comprobantes</h5>
+                        </div>
+                        <div class="card-body d-flex align-items-center">
+                            <canvas id="sunatStatusChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-lg-6">
+                    <div class="card bx-card shadow-sm border-0">
+                        <div class="card-header bg-white border-0 pt-4 px-4 d-flex justify-content-between">
+                            <h5 class="fw-bold mb-0">Simulación: Proyección de Ingresos</h5>
+                            <span class="badge bg-dark">Algoritmo Predictivo</span>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="netIncomeProjectionChart" height="250"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card bx-card shadow-sm border-0">
+                        <div class="card-header bg-white border-0 pt-4 px-4">
+                            <h5 class="fw-bold mb-0">Riesgo de Liquidez (30 días)</h5>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="liquidityRiskChart" height="250"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <div class="card bx-card shadow-sm border-0">
+                        <div class="card-header bg-white border-0 pt-4 px-4">
+                            <h5 class="fw-bold mb-0">Actividad Reciente del Sistema</h5>
+                        </div>
+                        <div class="card-body px-4">
+                            <div class="timeline-bx">
+                                <div class="mb-3 d-flex">
+                                    <div class="text-danger me-3"><i class="bi bi-x-circle-fill"></i></div>
+                                    <div>
+                                        <strong>SUNAT: Factura F001-2234 Rechazada</strong><br>
+                                        <small class="text-muted">Hace 5 minutos - Error de validación RUC.</small>
+                                    </div>
+                                </div>
+                                <div class="mb-3 d-flex">
+                                    <div class="text-success me-3"><i class="bi bi-plus-circle-fill"></i></div>
+                                    <div>
+                                        <strong>Nueva Nota de Pedido #1024</strong><br>
+                                        <small class="text-muted">Hace 2 horas - Cliente: Distribuidora Lima.</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="card bx-card shadow-sm border-0 bg-primary text-white">
+                        <div class="card-body p-4">
+                            <h5 class="fw-bold">Cross-Selling Inteligente</h5>
+                            <p class="small opacity-75">Basado en el historial de ventas, el 40% de clientes que compran Monitores también compran:</p>
+                            <ul class="list-unstyled mb-0">
+                                <li><i class="bi bi-arrow-right-short"></i> Soportes de Monitor Hidráulicos</li>
+                                <li><i class="bi bi-arrow-right-short"></i> Cables HDMI 2.1 Certificados</li>
+                            </ul>
+                            <button class="btn btn-light btn-sm mt-3 w-100 fw-bold text-primary">Ver Oportunidades</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
     </div>
 
-    <!-- RESUMEN -->
-    <div class="row g-3 mb-4">
-      <div class="col-xl-3 col-sm-6">
-        <div class="card bx-card bg-primary text-white h-100 shadow-sm summary-card">
-          <div class="card-body">
-            <small>Notas de Pedido</small>
-            <h2 class="mt-2 mb-1">12</h2>
-            <p class="opacity-75">Pendientes de aprobación</p>
-          </div>
-        </div>
-      </div>
-      <div class="col-xl-3 col-sm-6">
-        <div class="card bx-card bg-success text-white h-100 shadow-sm summary-card">
-          <div class="card-body">
-            <small>Facturas</small>
-            <h2 class="mt-2 mb-1">8</h2>
-            <p class="opacity-75">Emitidas este mes</p>
-          </div>
-        </div>
-      </div>
-      <div class="col-xl-3 col-sm-6">
-        <div class="card bx-card bg-danger text-white h-100 shadow-sm summary-card">
-          <div class="card-body">
-            <small>Notas de Crédito</small>
-            <h2 class="mt-2 mb-1">2</h2>
-            <p class="opacity-75">Últimos 30 días</p>
-          </div>
-        </div>
-      </div>
-      <div class="col-xl-3 col-sm-6">
-        <div class="card bx-card bg-dark text-white h-100 shadow-sm summary-card">
-          <div class="card-body">
-            <small>Almacén</small>
-            <h2 class="mt-2 mb-1">245</h2>
-            <p class="opacity-75">Productos registrados</p>
-          </div>
-        </div>
-      </div>
-    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/frontend/assets/js/layout.js"></script>
 
-    <!-- NAVEGACIÓN RÁPIDA -->
-    <div class="row g-3">
-      <div class="col-lg-6">
-        <div class="card h-100 shadow-sm">
-          <div class="card-body">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-              <h5 class="mb-0">Facturación y Ventas</h5>
-              <span class="badge bg-primary">Principal</span>
-            </div>
-            <div class="list-group list-group-flush">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/facturacion/pedidos/NotasDePedido.html">
-                Notas de Pedido
-                <span class="text-primary">Ir</span>
-              </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/facturacion/comprobantes/FacturasBoletas.html">
-                Comprobantes
-                <span class="text-primary">Ir</span>
-              </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/facturacion/notas-credito/NotasCredito.html">
-                Notas de Crédito
-                <span class="text-primary">Ir</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
+    <script>
+        // --- 1. Gráfico de Rendimiento Mensual (Ventas vs Compras) ---
+        new Chart(document.getElementById('monthlyPerformanceChart'), {
+            type: 'bar',
+            data: {
+                labels: ['Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
+                datasets: [{
+                    label: 'Ventas (S/)',
+                    data: [35000, 42000, 38000, 50000, 48000, 55000],
+                    backgroundColor: '#0d6efd'
+                }, {
+                    label: 'Compras (S/)',
+                    data: [20000, 25000, 22000, 30000, 28000, 32000],
+                    backgroundColor: '#198754'
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
 
-      <div class="col-lg-6">
-        <div class="card h-100 shadow-sm">
-          <div class="card-body">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-              <h5 class="mb-0">Almacén</h5>
-              <span class="badge bg-secondary">Stock</span>
-            </div>
-            <div class="list-group list-group-flush">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/almacen/productos/ListaProductos.html">
-                Productos
-                <span class="text-primary">Ir</span>
-              </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/almacen/kardex/KardexProductos.html">
-                Movimientos
-                <span class="text-primary">Ir</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
+        // --- 2. Gráfico de Estado de Comprobantes SUNAT ---
+        new Chart(document.getElementById('sunatStatusChart'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Aceptados', 'Rechazados', 'Pendientes'],
+                datasets: [{
+                    data: [75, 5, 20],
+                    backgroundColor: ['#198754', '#dc3545', '#ffc107']
+                }]
+            },
+            options: { cutout: '70%', plugins: { legend: { position: 'bottom' } } }
+        });
 
-      <div class="col-lg-6">
-        <div class="card h-100 shadow-sm">
-          <div class="card-body">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-              <h5 class="mb-0">Personas</h5>
-              <span class="badge bg-info text-dark">Gestión</span>
-            </div>
-            <div class="list-group list-group-flush">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/personas/clientes/ListaClientes.html">
-                Clientes
-                <span class="text-primary">Ir</span>
-              </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/personas/funcionarios/ListaFuncionarios.html">
-                Funcionarios
-                <span class="text-primary">Ir</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
+        // --- 3. Gráfico de Proyección de Ingresos ---
+        new Chart(document.getElementById('netIncomeProjectionChart'), {
+            type: 'line',
+            data: {
+                labels: ['Ene', 'Feb', 'Mar'],
+                datasets: [{
+                    label: 'Ingresos Proyectados',
+                    data: [55000, 62000, 70000],
+                    borderColor: '#0d6efd',
+                    tension: 0.4,
+                    fill: true,
+                    backgroundColor: 'rgba(13, 110, 253, 0.1)'
+                }]
+            }
+        });
 
-      <div class="col-lg-6">
-        <div class="card h-100 shadow-sm">
-          <div class="card-body">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-              <h5 class="mb-0">Mantenimiento</h5>
-              <span class="badge bg-warning text-dark">Catálogos</span>
-            </div>
-            <div class="list-group list-group-flush">
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/mantenimiento/marcas/ListaMarcas.html">
-                Marcas
-                <span class="text-primary">Ir</span>
-              </a>
-              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-1 quick-link" href="/frontend/pages/mantenimiento/categorias/ListaCategorias.html">
-                Categorías
-                <span class="text-primary">Ir</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-  </main>
-</div>
-
-<script src="/frontend/assets/js/layout.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+        // --- 4. Gráfico de Riesgo y Liquidez ---
+        new Chart(document.getElementById('liquidityRiskChart'), {
+            type: 'bar',
+            data: {
+                labels: ['Hoy', '15 días', '30 días'],
+                datasets: [{
+                    label: 'Ratio Liquidez',
+                    data: [0.8, 0.75, 0.6],
+                    backgroundColor: ['#198754', '#ffc107', '#dc3545']
+                }]
+            }
+        });
+    </script>
 </body>
 </html>
