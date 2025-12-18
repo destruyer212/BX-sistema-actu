@@ -33,6 +33,8 @@ public class InventarioServiceImpl implements InventarioService {
                     .map(s -> s.getStock() == null ? 0 : s.getStock()).orElse(0);
             int stock2 = stockAlmacenRepository.findByProductoIdAndAlmacenId(p.getId(), 2L)
                     .map(s -> s.getStock() == null ? 0 : s.getStock()).orElse(0);
+            int stock3 = stockAlmacenRepository.findByProductoIdAndAlmacenId(p.getId(), 3L)
+                    .map(s -> s.getStock() == null ? 0 : s.getStock()).orElse(0);
             InventarioProductoResponse dto = new InventarioProductoResponse();
             dto.setId(p.getId());
             dto.setCodigoInventario(p.getCodigoInventario());
@@ -41,7 +43,8 @@ public class InventarioServiceImpl implements InventarioService {
             dto.setEstado(p.getEstado() == EstadoRegistro.ACTIVO ? "Activo" : "Inactivo");
             dto.setStockAlmacen1(stock1);
             dto.setStockAlmacen2(stock2);
-            dto.setStockTotal(stock1 + stock2);
+            dto.setStockAlmacen3(stock3);
+            dto.setStockTotal(stock1 + stock2 + stock3);
             dto.setFechaCreacion(p.getFechaCreacion());
             return dto;
         }).collect(Collectors.toList());

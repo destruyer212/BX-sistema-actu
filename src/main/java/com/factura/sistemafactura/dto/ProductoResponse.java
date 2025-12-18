@@ -18,13 +18,15 @@ public class ProductoResponse {
     private BigDecimal precioCompra;
     private BigDecimal precioMayor;
     private BigDecimal precioPreferencial;
+    private BigDecimal precioOferta;
     private Integer stockAlmacen1;
     private Integer stockAlmacen2;
+    private Integer stockAlmacen3;
     private Integer stockTotal;
     private LocalDateTime fechaCreacion;
     private String foto;
 
-    public static ProductoResponse from(Producto producto, Integer stock1, Integer stock2) {
+    public static ProductoResponse from(Producto producto, Integer stock1, Integer stock2, Integer stock3) {
         ProductoResponse dto = new ProductoResponse();
         dto.id = producto.getId();
         dto.codigoInventario = producto.getCodigoInventario();
@@ -37,11 +39,14 @@ public class ProductoResponse {
         dto.precioCompra = producto.getPrecioCompra();
         dto.precioMayor = producto.getPrecioMayor();
         dto.precioPreferencial = producto.getPrecioPreferencial();
+        dto.precioOferta = producto.getPrecioOferta();
         dto.stockAlmacen1 = stock1;
         dto.stockAlmacen2 = stock2;
+        dto.stockAlmacen3 = stock3;
         int s1 = stock1 != null ? stock1 : 0;
         int s2 = stock2 != null ? stock2 : 0;
-        dto.stockTotal = s1 + s2;
+        int s3 = stock3 != null ? stock3 : 0;
+        dto.stockTotal = s1 + s2 + s3;
         dto.fechaCreacion = producto.getFechaCreacion();
         dto.foto = producto.getFoto();
         return dto;
@@ -135,6 +140,14 @@ public class ProductoResponse {
         this.precioPreferencial = precioPreferencial;
     }
 
+    public BigDecimal getPrecioOferta() {
+        return precioOferta;
+    }
+
+    public void setPrecioOferta(BigDecimal precioOferta) {
+        this.precioOferta = precioOferta;
+    }
+
     public Integer getStockAlmacen1() {
         return stockAlmacen1;
     }
@@ -149,6 +162,14 @@ public class ProductoResponse {
 
     public void setStockAlmacen2(Integer stockAlmacen2) {
         this.stockAlmacen2 = stockAlmacen2;
+    }
+
+    public Integer getStockAlmacen3() {
+        return stockAlmacen3;
+    }
+
+    public void setStockAlmacen3(Integer stockAlmacen3) {
+        this.stockAlmacen3 = stockAlmacen3;
     }
 
     public Integer getStockTotal() {

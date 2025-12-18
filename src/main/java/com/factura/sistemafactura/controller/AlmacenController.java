@@ -1,28 +1,47 @@
 package com.factura.sistemafactura.controller;
 
-import com.factura.sistemafactura.entity.Almacen;
-import com.factura.sistemafactura.repository.AlmacenRepository;
+import com.factura.sistemafactura.dto.AlmacenRequest;
+import com.factura.sistemafactura.dto.AlmacenResponse;
+import com.factura.sistemafactura.service.AlmacenService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/almacenes")
 @PreAuthorize("hasAuthority('Administrador')")
 public class AlmacenController {
 
-    private final AlmacenRepository almacenRepository;
+    private final AlmacenService almacenService;
 
-    public AlmacenController(AlmacenRepository almacenRepository) {
-        this.almacenRepository = almacenRepository;
+    public AlmacenController(AlmacenService almacenService) {
+        this.almacenService = almacenService;
     }
 
     @GetMapping
-    public ResponseEntity<List<Almacen>> listar() {
-        return ResponseEntity.ok(almacenRepository.findAll());
+    public ResponseEntity<Page<AlmacenResponse>> listar(@RequestParam(value = "nombre", required = false) String nombre,
+                                                       @RequestParam(value = "ubicacion", required = false) String ubicacion,
+                                                       @RequestParam(value = "estado", required = false) String estado,
+                                                       Pageable pageable) {
+        return ResponseEntity.ok(almacenService.listar(nombre, ubicacion, estado, pageable));
+    }
+
+    @PostMapping
+    public ResponseEntity<AlmacenResponse> crear(@Validated @RequestBody AlmacenRequest request) {
+        return ResponseEntity.ok(almacenService.crear(request));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<AlmacenResponse> actualizar(@PathVariable Long id,
+                                                      @Validated @RequestBody AlmacenRequest request) {
+        return ResponseEntity.ok(almacenService.actualizar(id, request));
+    }
+
+    @PostMapping("/{id}/toggle-estado")
+    public ResponseEntity<AlmacenResponse> toggleEstado(@PathVariable Long id) {
+        return ResponseEntity.ok(almacenService.toggleEstado(id));
     }
 }

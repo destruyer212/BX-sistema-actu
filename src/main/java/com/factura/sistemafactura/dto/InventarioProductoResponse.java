@@ -10,6 +10,7 @@ public class InventarioProductoResponse {
     private String estado;
     private Integer stockAlmacen1;
     private Integer stockAlmacen2;
+    private Integer stockAlmacen3;
     private Integer stockTotal;
     private LocalDateTime fechaCreacion;
 
@@ -67,6 +68,14 @@ public class InventarioProductoResponse {
 
     public void setStockAlmacen2(Integer stockAlmacen2) {
         this.stockAlmacen2 = stockAlmacen2;
+    }
+
+    public Integer getStockAlmacen3() {
+        return stockAlmacen3;
+    }
+
+    public void setStockAlmacen3(Integer stockAlmacen3) {
+        this.stockAlmacen3 = stockAlmacen3;
     }
 
     public Integer getStockTotal() {

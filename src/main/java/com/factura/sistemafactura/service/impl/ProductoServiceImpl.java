@@ -51,7 +51,8 @@ public class ProductoServiceImpl implements ProductoService {
                 .map(p -> {
                     int stock1 = obtenerStock(p.getId(), 1L);
                     int stock2 = obtenerStock(p.getId(), 2L);
-                    return ProductoResponse.from(p, stock1, stock2);
+                    int stock3 = obtenerStock(p.getId(), 3L);
+                    return ProductoResponse.from(p, stock1, stock2, stock3);
                 });
     }
 
@@ -72,8 +73,9 @@ public class ProductoServiceImpl implements ProductoService {
 
         actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
         actualizarStockInicial(saved.getId(), request.getStockAlmacen2(), 2L);
+        actualizarStockInicial(saved.getId(), request.getStockAlmacen3(), 3L);
 
-        return ProductoResponse.from(saved, request.getStockAlmacen1(), request.getStockAlmacen2());
+        return ProductoResponse.from(saved, request.getStockAlmacen1(), request.getStockAlmacen2(), request.getStockAlmacen3());
     }
 
     @Override
@@ -96,10 +98,12 @@ public class ProductoServiceImpl implements ProductoService {
 
         actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
         actualizarStockInicial(saved.getId(), request.getStockAlmacen2(), 2L);
+        actualizarStockInicial(saved.getId(), request.getStockAlmacen3(), 3L);
 
         int stock1 = obtenerStock(saved.getId(), 1L);
         int stock2 = obtenerStock(saved.getId(), 2L);
-        return ProductoResponse.from(saved, stock1, stock2);
+        int stock3 = obtenerStock(saved.getId(), 3L);
+        return ProductoResponse.from(saved, stock1, stock2, stock3);
     }
 
     @Override
@@ -113,7 +117,8 @@ public class ProductoServiceImpl implements ProductoService {
         Producto saved = productoRepository.save(p);
         int stock1 = obtenerStock(saved.getId(), 1L);
         int stock2 = obtenerStock(saved.getId(), 2L);
-        return ProductoResponse.from(saved, stock1, stock2);
+        int stock3 = obtenerStock(saved.getId(), 3L);
+        return ProductoResponse.from(saved, stock1, stock2, stock3);
     }
 
     private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria) {
@@ -125,6 +130,7 @@ public class ProductoServiceImpl implements ProductoService {
         p.setPrecioCompra(BigDecimal.valueOf(request.getPrecioCompra() != null ? request.getPrecioCompra() : 0));
         p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor() != null ? request.getPrecioMayor() : 0));
         p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial() != null ? request.getPrecioPreferencial() : 0));
+        p.setPrecioOferta(BigDecimal.valueOf(request.getPrecioOferta() != null ? request.getPrecioOferta() : 0));
         p.setEstado(EstadoRegistro.ACTIVO);
         p.setFoto(request.getFoto());
         Usuario usuario = obtenerUsuarioActual();

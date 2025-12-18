@@ -2,9 +2,19 @@ package com.factura.sistemafactura.repository;
 
 import com.factura.sistemafactura.entity.StockAlmacen;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface StockAlmacenRepository extends JpaRepository<StockAlmacen, Long> {
+
     Optional<StockAlmacen> findByProductoIdAndAlmacenId(Long productoId, Long almacenId);
+
+    @Query("SELECT COALESCE(SUM(sa.stock), 0) FROM StockAlmacen sa WHERE sa.almacen.id = :almacenId")
+    Integer sumStockByAlmacenId(@Param("almacenId") Long almacenId);
+
+    @Query("SELECT sa.almacen.id, COALESCE(SUM(sa.stock), 0) FROM StockAlmacen sa WHERE sa.almacen.id IN :almacenIds GROUP BY sa.almacen.id")
+    List<Object[]> sumStockByAlmacenes(@Param("almacenIds") List<Long> almacenIds);
 }

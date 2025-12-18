@@ -257,7 +257,7 @@ function renderTabla() {
     const enCooldownTabla = Date.now() < verTablaCooldownUntil;
     const lista = getProductosFiltrados();
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted">No hay productos</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted">No hay productos</td></tr>';
         renderPaginacionProductos(0);
         return;
     }
@@ -272,13 +272,14 @@ function renderTabla() {
             <td>${esc(p.codigoInventario || p.codInventario || "-")}</td>
             <td>${esc(p.nombre || "-")}</td>
             <td>${esc(p.detalle || "-")}</td>
-            <td><span class="badge estado-badge ${normalize(p.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(p.estado || "-")}</span></td>
             <td class="numeric-col">${fmtPrecio(p.precioUnitario)}</td>
             <td class="numeric-col">${fmtPrecio(p.precioCompra)}</td>
             <td class="numeric-col">${fmtPrecio(p.precioMayor)}</td>
             <td class="numeric-col">${fmtPrecio(p.precioPreferencial)}</td>
+            <td class="numeric-col">${fmtPrecio(p.precioOferta)}</td>
             <td class="stock-col">${fmt(p.stockAlmacen1)}</td>
             <td class="stock-col">${fmt(p.stockAlmacen2)}</td>
+            <td class="stock-col">${fmt(p.stockAlmacen3)}</td>
             <td class="stock-col fw-bold">${fmt(p.stockTotal)}</td>
             <td class="d-flex bx-card-actions">
               <button class="btn btn-sm btn-outline-primary btn-accion-table ${enCooldownTabla ? "disabled" : ""}"
@@ -400,15 +401,19 @@ function openProductoModal(producto) {
     document.getElementById("precioCompraInput").value = producto?.precioCompra ?? "";
     document.getElementById("precioMayorInput").value = producto?.precioMayor ?? "";
     document.getElementById("precioPreferencialInput").value = producto?.precioPreferencial ?? "";
+    document.getElementById("precioOfertaInput").value = producto?.precioOferta ?? "";
     resetFotoSeleccion();
     const fotoInput = document.getElementById("fotoInput");
     if (fotoInput) fotoInput.value = "";
     fotoSeleccionada = producto?.foto || null;
     const almacenes = {
         "1": Number(producto?.stockAlmacen1 ?? 0),
-        "2": Number(producto?.stockAlmacen2 ?? 0)
+        "2": Number(producto?.stockAlmacen2 ?? 0),
+        "3": Number(producto?.stockAlmacen3 ?? 0)
     };
-    const almacenConMasStock = almacenes["1"] >= almacenes["2"] ? "1" : "2";
+    const almacenConMasStock = Object.keys(almacenes).reduce((max, key) => {
+        return almacenes[key] >= almacenes[max] ? key : max;
+    }, "1");
     document.getElementById("almacenStockSelect").value = almacenConMasStock;
     document.getElementById("stockInicialInput").value = "";
     const tipoMovimientoSelect = document.getElementById("tipoMovimientoSelect");
@@ -647,8 +652,8 @@ function actualizarStockIngresoActual() {
     const stockActual = document.getElementById("ingresoStockActual");
     const almacenSelect = document.getElementById("almacenIngresoSelect");
     if (!stockActual || !almacenSelect || !productoIngresoSeleccionado) return;
-    const almacen = almacenSelect.value === "2" ? "2" : "1";
-    const stock = almacen === "2" ? productoIngresoSeleccionado.stockAlmacen2 : productoIngresoSeleccionado.stockAlmacen1;
+    const almacen = almacenSelect.value || "1";
+    const stock = obtenerStockPorAlmacen(productoIngresoSeleccionado, almacen);
     stockActual.value = fmt(stock);
     actualizarResumenIngreso();
     actualizarValidacionIngreso();
@@ -663,10 +668,8 @@ function actualizarResumenIngreso() {
         stockFinal.value = "";
         return;
     }
-    const almacen = almacenSelect.value === "2" ? "2" : "1";
-    const stockActual = almacen === "2"
-        ? productoIngresoSeleccionado.stockAlmacen2
-        : productoIngresoSeleccionado.stockAlmacen1;
+    const almacen = almacenSelect.value || "1";
+    const stockActual = obtenerStockPorAlmacen(productoIngresoSeleccionado, almacen);
     const cantidadRaw = cantidadInput?.value ?? "";
     if (!cantidadRaw) {
         stockFinal.value = "";
@@ -792,16 +795,17 @@ function actualizarStockTrasladoActual() {
     const destinoSelect = document.getElementById("almacenTrasladoDestinoSelect");
     if (!stockOrigen || !origenSelect || !destinoSelect) return;
     if (destinoSelect && origenSelect && destinoSelect.value === origenSelect.value) {
-        destinoSelect.value = origenSelect.value === "1" ? "2" : "1";
+        const opciones = [...destinoSelect.options].map(o => o.value).filter(v => v && v !== origenSelect.value);
+        destinoSelect.value = opciones[0] || "";
     }
-    if (destinoSelect) destinoSelect.disabled = true;
+    if (destinoSelect) destinoSelect.disabled = false;
     if (!productoTrasladoSeleccionado) {
         stockOrigen.value = "";
         actualizarResumenTraslado();
         return;
     }
-    const origen = origenSelect.value === "2" ? "2" : "1";
-    const stock = origen === "2" ? productoTrasladoSeleccionado.stockAlmacen2 : productoTrasladoSeleccionado.stockAlmacen1;
+    const origen = origenSelect.value || "1";
+    const stock = obtenerStockPorAlmacen(productoTrasladoSeleccionado, origen);
     stockOrigen.value = fmt(stock);
     actualizarResumenTraslado();
 }
@@ -818,10 +822,8 @@ function actualizarResumenTraslado() {
         actualizarValidacionTraslado();
         return;
     }
-    const destino = destinoSelect.value === "2" ? "2" : "1";
-    const stockActual = destino === "2"
-        ? productoTrasladoSeleccionado.stockAlmacen2
-        : productoTrasladoSeleccionado.stockAlmacen1;
+    const destino = destinoSelect.value || "1";
+    const stockActual = obtenerStockPorAlmacen(productoTrasladoSeleccionado, destino);
     stockDestino.value = fmt(stockActual);
     const cantidadRaw = cantidadInput?.value ?? "";
     if (!cantidadRaw) {
@@ -855,8 +857,8 @@ function actualizarValidacionTraslado() {
     if (!productoTrasladoSeleccionado) {
         disabled = true;
     } else {
-        const origen = origenSelect?.value === "2" ? "2" : "1";
-        const destino = destinoSelect?.value === "2" ? "2" : "1";
+        const origen = origenSelect?.value || "1";
+        const destino = destinoSelect?.value || "1";
         if (origen === destino) {
             mensaje = "Origen y destino deben ser distintos.";
             disabled = true;
@@ -869,9 +871,7 @@ function actualizarValidacionTraslado() {
             mensaje = "Ingresa una cantidad válida.";
             disabled = true;
         } else {
-            const stockOrigenActual = origen === "2"
-                ? Number(productoTrasladoSeleccionado.stockAlmacen2 || 0)
-                : Number(productoTrasladoSeleccionado.stockAlmacen1 || 0);
+            const stockOrigenActual = obtenerStockPorAlmacen(productoTrasladoSeleccionado, origen);
             if (cantidad > stockOrigenActual) {
                 mensaje = "No hay stock suficiente en el almacén origen.";
                 disabled = true;
@@ -902,8 +902,8 @@ function trasladarStock() {
     const detalleInput = document.getElementById("detalleTrasladoInput");
     const detalleSelect = document.getElementById("detalleTrasladoSelect");
     const cantidad = parseEntero(cantidadInput?.value, false);
-    const origen = origenSelect?.value === "2" ? "2" : "1";
-    const destino = destinoSelect?.value === "2" ? "2" : "1";
+    const origen = origenSelect?.value || "1";
+    const destino = destinoSelect?.value || "1";
 
     if (origen === destino) {
         mostrarError("Origen y destino deben ser distintos", error);
@@ -914,9 +914,7 @@ function trasladarStock() {
         return;
     }
 
-    const stockOrigenActual = origen === "2"
-        ? Number(productoTrasladoSeleccionado.stockAlmacen2 || 0)
-        : Number(productoTrasladoSeleccionado.stockAlmacen1 || 0);
+    const stockOrigenActual = obtenerStockPorAlmacen(productoTrasladoSeleccionado, origen);
     if (cantidad > stockOrigenActual) {
         mostrarError("No puedes trasladar más del stock disponible en origen", error);
         return;
@@ -970,7 +968,7 @@ function ingresarStock() {
     const detalleInput = document.getElementById("detalleIngresoInput");
     const detalleSelect = document.getElementById("detalleIngresoSelect");
     const cantidad = parseEntero(cantidadInput?.value, false);
-    const almacen = almacenSelect?.value === "2" ? "2" : "1";
+    const almacen = almacenSelect?.value || "1";
     if (cantidad == null || cantidad <= 0) {
         mostrarError("Ingresa una cantidad válida", error);
         return;
@@ -980,9 +978,6 @@ function ingresarStock() {
         mostrarError("Selecciona o escribe un detalle", error);
         return;
     }
-
-    const stockAlmacen1Actual = Number(productoIngresoSeleccionado.stockAlmacen1 || 0);
-    const stockAlmacen2Actual = Number(productoIngresoSeleccionado.stockAlmacen2 || 0);
     registrarMovimientoStock({
         productoId: productoIngresoSeleccionado.id,
         almacenId: Number(almacen),
@@ -1029,6 +1024,7 @@ function guardarProducto() {
         : null;
     const stockAlmacen1Actual = Number(productoActual?.stockAlmacen1 ?? 0);
     const stockAlmacen2Actual = Number(productoActual?.stockAlmacen2 ?? 0);
+    const stockAlmacen3Actual = Number(productoActual?.stockAlmacen3 ?? 0);
     const detalleProducto = document.getElementById("detalleInput").value.trim();
     const detalleMovimientoSelect = document.getElementById("detalleMovimientoSelect");
     const detalleMovimientoInput = document.getElementById("detalleMovimientoInput");
@@ -1044,8 +1040,10 @@ function guardarProducto() {
         precioCompra: Number(document.getElementById("precioCompraInput").value) || 0,
         precioMayor: Number(document.getElementById("precioMayorInput").value) || 0,
         precioPreferencial: Number(document.getElementById("precioPreferencialInput").value) || 0,
+        precioOferta: Number(document.getElementById("precioOfertaInput").value) || 0,
         stockAlmacen1: esTraslado ? 0 : stockAlmacen1Actual,
         stockAlmacen2: esTraslado ? 0 : stockAlmacen2Actual,
+        stockAlmacen3: esTraslado ? 0 : stockAlmacen3Actual,
         foto: ""
     };
 
@@ -1082,9 +1080,11 @@ function guardarProducto() {
         }
         payload.stockAlmacen1 = stockAlmacen1Actual;
         payload.stockAlmacen2 = stockAlmacen2Actual;
+        payload.stockAlmacen3 = stockAlmacen3Actual;
     } else if (!esTraslado) {
         payload.stockAlmacen1 = almacenSeleccionado === "1" ? (esNuevo ? 0 : stockAlmacen1Actual) : stockAlmacen1Actual;
         payload.stockAlmacen2 = almacenSeleccionado === "2" ? (esNuevo ? 0 : stockAlmacen2Actual) : stockAlmacen2Actual;
+        payload.stockAlmacen3 = almacenSeleccionado === "3" ? (esNuevo ? 0 : stockAlmacen3Actual) : stockAlmacen3Actual;
     }
     if (esTraslado) {
         if (!almacenOrigen || !almacenDestino || almacenOrigen === almacenDestino) {
@@ -1222,11 +1222,18 @@ function syncAlmacenes(changed) {
     }
 }
 
-function obtenerStockActualSeleccionado(almacenSeleccionado) {
+function obtenerStockPorAlmacen(producto, almacenSeleccionado) {
     if (almacenSeleccionado === "2") {
-        return Number(productoActual?.stockAlmacen2 ?? 0);
+        return Number(producto?.stockAlmacen2 ?? 0);
     }
-    return Number(productoActual?.stockAlmacen1 ?? 0);
+    if (almacenSeleccionado === "3") {
+        return Number(producto?.stockAlmacen3 ?? 0);
+    }
+    return Number(producto?.stockAlmacen1 ?? 0);
+}
+
+function obtenerStockActualSeleccionado(almacenSeleccionado) {
+    return obtenerStockPorAlmacen(productoActual, almacenSeleccionado);
 }
 
 function syncStockAjuste() {
@@ -1489,7 +1496,7 @@ function toggleProducto(id, estadoActual) {
 function renderError(msg) {
     const tbody = document.getElementById("productosBody");
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="12" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="13" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
     }
 }
 
@@ -1703,13 +1710,14 @@ function exportarPDF() {
             <td>${esc(p.codigoInventario || p.codInventario || "")}</td>
             <td>${esc(p.nombre || "")}</td>
             <td>${esc(p.detalle || "")}</td>
-            <td>${esc(p.estado || "")}</td>
             <td>${fmtPrecio(p.precioUnitario)}</td>
             <td>${fmtPrecio(p.precioCompra)}</td>
             <td>${fmtPrecio(p.precioMayor)}</td>
             <td>${fmtPrecio(p.precioPreferencial)}</td>
+            <td>${fmtPrecio(p.precioOferta)}</td>
             <td>${fmt(p.stockAlmacen1)}</td>
             <td>${fmt(p.stockAlmacen2)}</td>
+            <td>${fmt(p.stockAlmacen3)}</td>
             <td>${fmt(p.stockTotal)}</td>
         </tr>
     `).join("");
@@ -1730,7 +1738,7 @@ function exportarPDF() {
             <table>
                 <thead>
                     <tr>
-                        <th>Código</th><th>Producto</th><th>Categoría</th><th>Estado</th><th>Almacén 1</th><th>Almacén 2</th><th>Total</th><th>F. Creación</th>
+                        <th>Código</th><th>Producto</th><th>Detalle</th><th>P. Unit</th><th>P. Compra</th><th>P. Mayor</th><th>P. Preferencial</th><th>P. Oferta</th><th>Almacén 1</th><th>Almacén 2</th><th>Almacén 3</th><th>Total</th>
                     </tr>
                 </thead>
                 <tbody>${filas}</tbody>
@@ -1755,18 +1763,19 @@ function exportarExcelWindows() {
         notificar("No hay datos para exportar");
         return;
     }
-    const headers = ["Código","Producto","Detalle","Estado","P. Unit","P. Compra","P. Mayor","P. Preferencial","Almacén 1","Almacén 2","Total"];
+    const headers = ["Código","Producto","Detalle","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
         p.nombre || "",
         p.detalle || "",
-        p.estado || "",
         fmtPrecio(p.precioUnitario),
         fmtPrecio(p.precioCompra),
         fmtPrecio(p.precioMayor),
         fmtPrecio(p.precioPreferencial),
+        fmtPrecio(p.precioOferta),
         fmt(p.stockAlmacen1),
         fmt(p.stockAlmacen2),
+        fmt(p.stockAlmacen3),
         fmt(p.stockTotal)
     ]);
 
@@ -1794,18 +1803,19 @@ function exportarExcelMac() {
         notificar("No hay datos para exportar");
         return;
     }
-    const headers = ["Código","Producto","Detalle","Estado","P. Unit","P. Compra","P. Mayor","P. Preferencial","Almacén 1","Almacén 2","Total"];
+    const headers = ["Código","Producto","Detalle","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
         p.nombre || "",
         p.detalle || "",
-        p.estado || "",
         fmtPrecio(p.precioUnitario),
         fmtPrecio(p.precioCompra),
         fmtPrecio(p.precioMayor),
         fmtPrecio(p.precioPreferencial),
+        fmtPrecio(p.precioOferta),
         fmt(p.stockAlmacen1),
         fmt(p.stockAlmacen2),
+        fmt(p.stockAlmacen3),
         fmt(p.stockTotal)
     ]);
 

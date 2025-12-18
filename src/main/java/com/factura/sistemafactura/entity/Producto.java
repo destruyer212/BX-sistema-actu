@@ -50,6 +50,9 @@ public class Producto {
     @Column(name = "precio_preferencial", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioPreferencial;
 
+    @Column(name = "precio_oferta", precision = 10, scale = 2)
+    private BigDecimal precioOferta;
+
     @Column(name = "precio_unitario", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioUnitario;
 
@@ -154,6 +157,14 @@ public class Producto {
 
     public void setPrecioPreferencial(BigDecimal precioPreferencial) {
         this.precioPreferencial = precioPreferencial;
+    }
+
+    public BigDecimal getPrecioOferta() {
+        return precioOferta;
+    }
+
+    public void setPrecioOferta(BigDecimal precioOferta) {
+        this.precioOferta = precioOferta;
     }
 
     public BigDecimal getPrecioUnitario() {

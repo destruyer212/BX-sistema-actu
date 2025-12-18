@@ -32,6 +32,11 @@ public class PageRoutingController {
         return "forward:/frontend/pages/mantenimiento/categorias/ListaCategorias.html";
     }
 
+    @GetMapping("/mantenimiento/almacenes")
+    public String almacenes() {
+        return "forward:/frontend/pages/mantenimiento/almacenes/GestionAlmacenes.html";
+    }
+
     @GetMapping("/mantenimiento/marcas")
     public String marcas() {
         return "forward:/frontend/pages/mantenimiento/marcas/ListaMarcas.html";
