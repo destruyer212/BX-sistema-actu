@@ -1,3 +1,5 @@
+const BX_LAYOUT_CACHE_VERSION = "2";
+
 document.addEventListener("DOMContentLoaded", () => {
   showFlashIfAny();
   loadLayoutFragments()
@@ -7,8 +9,15 @@ document.addEventListener("DOMContentLoaded", () => {
         ensureOverlay();
         ensureActiveMenuOpen();
       }
+      initHeaderNotifications();
     });
 });
+
+const UMBRAL_STOCK_ALERTA = 10;
+const MAX_ALERTAS_HEADER = 20;
+const headerProductosMap = new Map();
+let movimientoRapidoModal = null;
+let productoMovimientoSeleccionado = null;
 
 
 /* ================= LOGOUT ================= */
@@ -39,7 +48,12 @@ function toggleMenu(btn) {
 function getLayoutCache() {
   try {
     const raw = sessionStorage.getItem("bxLayoutCache");
-    return raw ? JSON.parse(raw) : null;
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed || parsed.version !== BX_LAYOUT_CACHE_VERSION) {
+      sessionStorage.removeItem("bxLayoutCache");
+      return null;
+    }
+    return parsed;
   } catch (e) {
     console.warn("No se pudo leer el cache del layout", e);
     return null;
@@ -48,7 +62,11 @@ function getLayoutCache() {
 
 function setLayoutCache(headerHtml, sidebarHtml) {
   try {
-    sessionStorage.setItem("bxLayoutCache", JSON.stringify({ headerHtml, sidebarHtml }));
+    sessionStorage.setItem("bxLayoutCache", JSON.stringify({
+      version: BX_LAYOUT_CACHE_VERSION,
+      headerHtml,
+      sidebarHtml
+    }));
   } catch (e) {
     console.warn("No se pudo guardar el cache del layout", e);
   }
@@ -129,6 +147,599 @@ function showFlashIfAny() {
   if (!msg) return;
   sessionStorage.removeItem("flashMessage");
   showToast(msg, 5000);
+}
+
+async function initHeaderNotifications() {
+  const bell = document.getElementById("notificationBell");
+  const list = document.getElementById("lista-alertas-container");
+  const badge = document.getElementById("badge-total-alertas");
+  if (!bell || !list || !badge) return;
+  if (bell.dataset.alertasCargadas === "true") return;
+  bell.dataset.alertasCargadas = "true";
+  window.__bxHeaderNotificationsManaged = true;
+
+  if (window.httpReady) {
+    try {
+      await window.httpReady;
+    } catch (_) {
+      // ignorar
+    }
+  }
+
+  cargarAlertasHeader();
+  initMovimientoRapido();
+}
+
+async function cargarAlertasHeader() {
+  const list = document.getElementById("lista-alertas-container");
+  const badge = document.getElementById("badge-total-alertas");
+  if (!list || !badge) return;
+
+  try {
+    const data = await fetchInventarioProductos();
+    const productos = Array.isArray(data) ? data : (data?.content || []);
+    headerProductosMap.clear();
+    productos.forEach((p) => {
+      if (p?.id != null) {
+        headerProductosMap.set(String(p.id), p);
+      }
+    });
+    const alertas = construirAlertasBajoStock(productos);
+
+    if (!alertas.length) {
+      badge.style.display = "none";
+      list.innerHTML = '<li class="p-3 text-center text-muted">No hay stock bajo</li>';
+      return;
+    }
+
+    badge.innerText = alertas.length;
+    badge.style.display = "block";
+
+    const items = alertas.slice(0, MAX_ALERTAS_HEADER).map((a) => `
+      <li>
+        <button type="button" class="dropdown-item p-3 border-bottom d-flex align-items-center gap-3 bx-alert-item"
+          data-product-id="${bxEscAttr(a.id)}">
+          <div class="bg-danger text-white rounded px-2 py-1">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+          </div>
+          <div>
+            <span class="fw-bold d-block text-truncate" style="max-width: 200px;">${bxEsc(a.nombre)}</span>
+            <small class="text-muted d-block">SKU: ${bxEsc(a.codigo)}</small>
+            ${a.almacenes.map((alm) => `
+              <span class="${alm.bajo ? "text-danger" : "text-muted"} small fw-bold d-block">
+                ${bxEsc(alm.label)}: ${bxFmtStock(alm.stock)} unidades
+              </span>
+            `).join("")}
+          </div>
+        </button>
+      </li>
+    `).join("");
+
+    const extra = alertas.length > MAX_ALERTAS_HEADER
+      ? `<li class="p-2 text-center text-muted small">+ ${alertas.length - MAX_ALERTAS_HEADER} más...</li>`
+      : "";
+
+    list.innerHTML = items + extra;
+    bindAlertasHeader(list);
+  } catch (error) {
+    badge.style.display = "none";
+    list.innerHTML = '<li class="p-3 text-center text-muted">No se pudieron cargar alertas</li>';
+    console.error("Error cargando alertas de stock:", error);
+  }
+}
+
+function construirAlertasBajoStock(productos) {
+  const almacenesConfig = [
+    { key: "stockAlmacen1", label: "Almacén 1" },
+    { key: "stockAlmacen2", label: "Almacén 2" },
+  ];
+
+  return productos.map((p) => {
+    if (p?.id == null) return null;
+    const almacenes = almacenesConfig.map((alm) => {
+      const stock = bxToNumber(p[alm.key]);
+      return { label: alm.label, stock, bajo: stock < UMBRAL_STOCK_ALERTA };
+    });
+    const tieneBajoStock = almacenes.some((alm) => alm.bajo);
+    if (!tieneBajoStock) return null;
+    return {
+      id: p.id,
+      nombre: p.nombre || p.producto || "-",
+      codigo: p.codigoInventario || p.codInventario || "-",
+      almacenes,
+    };
+  }).filter(Boolean);
+}
+
+async function fetchInventarioProductos() {
+  if (window.http?.get) {
+    const res = await window.http.get("/api/inventario/productos");
+    return res.data;
+  }
+
+  const response = await fetch("/api/inventario/productos", {
+    method: "GET",
+    credentials: "include",
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  });
+
+  if (response.status === 401) {
+    try {
+      sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
+    } catch (_) {
+      // ignorar
+    }
+    window.location.href = "/login";
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error("No se pudo cargar el inventario");
+  }
+
+  return response.json();
+}
+
+function bxToNumber(value) {
+  const n = Number(value);
+  return Number.isNaN(n) ? 0 : n;
+}
+
+function bxFmtStock(value) {
+  const n = Number(value);
+  return Number.isNaN(n) ? "-" : n.toLocaleString("es-PE");
+}
+
+function bxEsc(value) {
+  const str = value == null ? "" : String(value);
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function bxEscAttr(value) {
+  const str = value == null ? "" : String(value);
+  return str.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function bxManejarClickAlerta(event) {
+  const btn = event.target?.closest?.("[data-product-id]");
+  if (!btn) return;
+  const id = btn.dataset.productId;
+  abrirMovimientoRapido(id);
+}
+
+function bindAlertasHeader(list) {
+  if (!list || list.dataset.boundAlerts === "true") return;
+  list.dataset.boundAlerts = "true";
+  list.addEventListener("click", bxManejarClickAlerta);
+}
+
+function initMovimientoRapido() {
+  const modalEl = document.getElementById("bxMovimientoModal");
+  if (!modalEl || !window.bootstrap?.Modal) return;
+  movimientoRapidoModal = new bootstrap.Modal(modalEl);
+
+  const tipoSelect = document.getElementById("bxMovTipoSelect");
+  const guardarBtn = document.getElementById("bxMovGuardarBtn");
+  const ingresoAlmacen = document.getElementById("bxIngresoAlmacenSelect");
+  const ingresoCantidad = document.getElementById("bxIngresoCantidad");
+  const ingresoDetalleSelect = document.getElementById("bxIngresoDetalleSelect");
+  const ingresoDetalleInput = document.getElementById("bxIngresoDetalleInput");
+  const trasladoOrigen = document.getElementById("bxTrasladoOrigenSelect");
+  const trasladoCantidad = document.getElementById("bxTrasladoCantidad");
+  const trasladoDetalleSelect = document.getElementById("bxTrasladoDetalleSelect");
+  const trasladoDetalleInput = document.getElementById("bxTrasladoDetalleInput");
+  const ajusteAlmacen = document.getElementById("bxAjusteAlmacenSelect");
+  const ajusteStockNuevo = document.getElementById("bxAjusteStockNuevo");
+  const ajusteDetalleSelect = document.getElementById("bxAjusteDetalleSelect");
+  const ajusteDetalleInput = document.getElementById("bxAjusteDetalleInput");
+
+  tipoSelect?.addEventListener("change", () => {
+    toggleSeccionMovimiento(tipoSelect.value);
+    actualizarEstadoMovimiento();
+  });
+  ingresoAlmacen?.addEventListener("change", () => {
+    actualizarIngresoStocks();
+    actualizarEstadoMovimiento();
+  });
+  ingresoCantidad?.addEventListener("input", () => {
+    actualizarIngresoStocks();
+    actualizarEstadoMovimiento();
+  });
+  ingresoDetalleSelect?.addEventListener("change", () => {
+    bxManejarDetalleOpcional(ingresoDetalleSelect, ingresoDetalleInput);
+    actualizarEstadoMovimiento();
+  });
+  ingresoDetalleInput?.addEventListener("input", actualizarEstadoMovimiento);
+
+  trasladoOrigen?.addEventListener("change", () => {
+    actualizarTrasladoStocks();
+    actualizarEstadoMovimiento();
+  });
+  trasladoCantidad?.addEventListener("input", () => {
+    actualizarTrasladoStocks();
+    actualizarEstadoMovimiento();
+  });
+  trasladoDetalleSelect?.addEventListener("change", () => {
+    bxManejarDetalleOpcional(trasladoDetalleSelect, trasladoDetalleInput);
+    actualizarEstadoMovimiento();
+  });
+  trasladoDetalleInput?.addEventListener("input", actualizarEstadoMovimiento);
+
+  ajusteAlmacen?.addEventListener("change", () => {
+    actualizarAjusteStock();
+    actualizarEstadoMovimiento();
+  });
+  ajusteStockNuevo?.addEventListener("input", actualizarEstadoMovimiento);
+  ajusteDetalleSelect?.addEventListener("change", () => {
+    bxManejarDetalleOpcional(ajusteDetalleSelect, ajusteDetalleInput);
+    actualizarEstadoMovimiento();
+  });
+  ajusteDetalleInput?.addEventListener("input", actualizarEstadoMovimiento);
+
+  guardarBtn?.addEventListener("click", guardarMovimientoRapido);
+}
+
+function abrirMovimientoRapido(id) {
+  if (!movimientoRapidoModal && window.bootstrap?.Modal) {
+    initMovimientoRapido();
+  }
+  const producto = headerProductosMap.get(String(id));
+  if (!producto || !movimientoRapidoModal) return;
+  productoMovimientoSeleccionado = producto;
+
+  const nombre = document.getElementById("bxMovProductoNombre");
+  const codigo = document.getElementById("bxMovProductoCodigo");
+  const tipoSelect = document.getElementById("bxMovTipoSelect");
+  if (nombre) nombre.value = producto.nombre || "-";
+  if (codigo) codigo.value = producto.codigoInventario || producto.codInventario || "-";
+  if (tipoSelect) tipoSelect.value = "ingreso";
+
+  resetMovimientoForm();
+  toggleSeccionMovimiento("ingreso");
+  actualizarIngresoStocks();
+  actualizarTrasladoStocks();
+  actualizarAjusteStock();
+  actualizarEstadoMovimiento();
+  movimientoRapidoModal.show();
+}
+
+function resetMovimientoForm() {
+  const error = document.getElementById("bxMovError");
+  if (error) error.textContent = "";
+
+  const ingresoAlmacen = document.getElementById("bxIngresoAlmacenSelect");
+  const trasladoOrigen = document.getElementById("bxTrasladoOrigenSelect");
+  const trasladoDestino = document.getElementById("bxTrasladoDestinoSelect");
+  const ajusteAlmacen = document.getElementById("bxAjusteAlmacenSelect");
+  const ingresoCantidad = document.getElementById("bxIngresoCantidad");
+  const ingresoDetalleSelect = document.getElementById("bxIngresoDetalleSelect");
+  const ingresoDetalleInput = document.getElementById("bxIngresoDetalleInput");
+  const trasladoCantidad = document.getElementById("bxTrasladoCantidad");
+  const trasladoDetalleSelect = document.getElementById("bxTrasladoDetalleSelect");
+  const trasladoDetalleInput = document.getElementById("bxTrasladoDetalleInput");
+  const ajusteStockNuevo = document.getElementById("bxAjusteStockNuevo");
+  const ajusteDetalleSelect = document.getElementById("bxAjusteDetalleSelect");
+  const ajusteDetalleInput = document.getElementById("bxAjusteDetalleInput");
+
+  if (ingresoAlmacen) ingresoAlmacen.value = "1";
+  if (trasladoOrigen) trasladoOrigen.value = "1";
+  if (trasladoDestino) trasladoDestino.value = "2";
+  if (ajusteAlmacen) ajusteAlmacen.value = "1";
+  if (ingresoCantidad) ingresoCantidad.value = "";
+  if (ingresoDetalleSelect) ingresoDetalleSelect.value = "";
+  if (ingresoDetalleInput) {
+    ingresoDetalleInput.value = "";
+    ingresoDetalleInput.disabled = true;
+  }
+  if (trasladoCantidad) trasladoCantidad.value = "";
+  if (trasladoDetalleSelect) trasladoDetalleSelect.value = "";
+  if (trasladoDetalleInput) {
+    trasladoDetalleInput.value = "";
+    trasladoDetalleInput.disabled = true;
+  }
+  if (ajusteStockNuevo) ajusteStockNuevo.value = "";
+  if (ajusteDetalleSelect) ajusteDetalleSelect.value = "";
+  if (ajusteDetalleInput) {
+    ajusteDetalleInput.value = "";
+    ajusteDetalleInput.disabled = true;
+  }
+}
+
+function toggleSeccionMovimiento(tipo) {
+  const ingreso = document.getElementById("bxMovIngresoSection");
+  const traslado = document.getElementById("bxMovTrasladoSection");
+  const ajuste = document.getElementById("bxMovAjusteSection");
+  if (ingreso) ingreso.classList.toggle("d-none", tipo !== "ingreso");
+  if (traslado) traslado.classList.toggle("d-none", tipo !== "traslado");
+  if (ajuste) ajuste.classList.toggle("d-none", tipo !== "ajuste");
+}
+
+function actualizarIngresoStocks() {
+  const almacenSelect = document.getElementById("bxIngresoAlmacenSelect");
+  const stockActual = document.getElementById("bxIngresoStockActual");
+  const stockFinal = document.getElementById("bxIngresoStockFinal");
+  const cantidadInput = document.getElementById("bxIngresoCantidad");
+  if (!almacenSelect || !stockActual || !stockFinal || !productoMovimientoSeleccionado) return;
+  const almacen = almacenSelect.value === "2" ? "2" : "1";
+  const stock = almacen === "2"
+    ? Number(productoMovimientoSeleccionado.stockAlmacen2 || 0)
+    : Number(productoMovimientoSeleccionado.stockAlmacen1 || 0);
+  stockActual.value = bxFmtStock(stock);
+
+  const cantidad = bxParseEntero(cantidadInput?.value, false);
+  if (cantidad == null) {
+    stockFinal.value = "";
+  } else {
+    stockFinal.value = bxFmtStock(stock + cantidad);
+  }
+}
+
+function actualizarTrasladoStocks() {
+  const origenSelect = document.getElementById("bxTrasladoOrigenSelect");
+  const destinoSelect = document.getElementById("bxTrasladoDestinoSelect");
+  const stockOrigen = document.getElementById("bxTrasladoStockOrigen");
+  const stockDestino = document.getElementById("bxTrasladoStockDestino");
+  const stockFinal = document.getElementById("bxTrasladoStockFinal");
+  const cantidadInput = document.getElementById("bxTrasladoCantidad");
+  if (!origenSelect || !destinoSelect || !stockOrigen || !stockDestino || !stockFinal || !productoMovimientoSeleccionado) return;
+
+  if (destinoSelect.value === origenSelect.value) {
+    destinoSelect.value = origenSelect.value === "1" ? "2" : "1";
+  }
+  destinoSelect.disabled = true;
+
+  const origen = origenSelect.value === "2" ? "2" : "1";
+  const destino = destinoSelect.value === "2" ? "2" : "1";
+  const stockOrigenVal = origen === "2"
+    ? Number(productoMovimientoSeleccionado.stockAlmacen2 || 0)
+    : Number(productoMovimientoSeleccionado.stockAlmacen1 || 0);
+  const stockDestinoVal = destino === "2"
+    ? Number(productoMovimientoSeleccionado.stockAlmacen2 || 0)
+    : Number(productoMovimientoSeleccionado.stockAlmacen1 || 0);
+
+  stockOrigen.value = bxFmtStock(stockOrigenVal);
+  stockDestino.value = bxFmtStock(stockDestinoVal);
+
+  const cantidad = bxParseEntero(cantidadInput?.value, false);
+  if (cantidad == null) {
+    stockFinal.value = "";
+  } else {
+    stockFinal.value = bxFmtStock(stockDestinoVal + cantidad);
+  }
+}
+
+function actualizarAjusteStock() {
+  const almacenSelect = document.getElementById("bxAjusteAlmacenSelect");
+  const stockActual = document.getElementById("bxAjusteStockActual");
+  if (!almacenSelect || !stockActual || !productoMovimientoSeleccionado) return;
+  const almacen = almacenSelect.value === "2" ? "2" : "1";
+  const stock = almacen === "2"
+    ? Number(productoMovimientoSeleccionado.stockAlmacen2 || 0)
+    : Number(productoMovimientoSeleccionado.stockAlmacen1 || 0);
+  stockActual.value = bxFmtStock(stock);
+}
+
+function actualizarEstadoMovimiento() {
+  const btn = document.getElementById("bxMovGuardarBtn");
+  const error = document.getElementById("bxMovError");
+  const tipo = document.getElementById("bxMovTipoSelect")?.value || "ingreso";
+  let msg = "";
+
+  if (!productoMovimientoSeleccionado) {
+    msg = "Selecciona un producto.";
+  } else if (tipo === "ingreso") {
+    const cantidad = bxParseEntero(document.getElementById("bxIngresoCantidad")?.value, false);
+    const detalle = bxObtenerDetalleConOpcional(
+      document.getElementById("bxIngresoDetalleSelect"),
+      document.getElementById("bxIngresoDetalleInput")
+    );
+    if (cantidad == null || cantidad <= 0) {
+      msg = "Ingresa una cantidad válida.";
+    } else if (!detalle) {
+      msg = "Selecciona el detalle.";
+    }
+  } else if (tipo === "traslado") {
+    const origen = document.getElementById("bxTrasladoOrigenSelect")?.value === "2" ? "2" : "1";
+    const destino = document.getElementById("bxTrasladoDestinoSelect")?.value === "2" ? "2" : "1";
+    const cantidad = bxParseEntero(document.getElementById("bxTrasladoCantidad")?.value, false);
+    const detalle = bxObtenerDetalleConOpcional(
+      document.getElementById("bxTrasladoDetalleSelect"),
+      document.getElementById("bxTrasladoDetalleInput")
+    );
+    if (origen === destino) {
+      msg = "Origen y destino deben ser distintos.";
+    } else if (cantidad == null || cantidad <= 0) {
+      msg = "Ingresa una cantidad válida.";
+    } else {
+      const stockOrigen = origen === "2"
+        ? Number(productoMovimientoSeleccionado.stockAlmacen2 || 0)
+        : Number(productoMovimientoSeleccionado.stockAlmacen1 || 0);
+      if (cantidad > stockOrigen) {
+        msg = "No hay stock suficiente en el origen.";
+      } else if (!detalle) {
+        msg = "Selecciona el detalle.";
+      }
+    }
+  } else {
+    const almacen = document.getElementById("bxAjusteAlmacenSelect")?.value === "2" ? "2" : "1";
+    const stockActual = almacen === "2"
+      ? Number(productoMovimientoSeleccionado.stockAlmacen2 || 0)
+      : Number(productoMovimientoSeleccionado.stockAlmacen1 || 0);
+    const nuevoStockRaw = document.getElementById("bxAjusteStockNuevo")?.value ?? "";
+    const nuevoStock = nuevoStockRaw === "" ? null : bxParseEntero(nuevoStockRaw, true);
+    const detalle = bxObtenerDetalleConOpcional(
+      document.getElementById("bxAjusteDetalleSelect"),
+      document.getElementById("bxAjusteDetalleInput")
+    );
+    if (nuevoStock == null || nuevoStock < 0) {
+      msg = "Ingresa un stock válido.";
+    } else if (Number.isFinite(stockActual) && nuevoStock === stockActual) {
+      msg = "El stock nuevo debe ser distinto.";
+    } else if (!detalle) {
+      msg = "Selecciona el detalle.";
+    }
+  }
+
+  if (error) error.textContent = msg;
+  if (btn) btn.disabled = !!msg;
+}
+
+async function guardarMovimientoRapido() {
+  const tipo = document.getElementById("bxMovTipoSelect")?.value || "ingreso";
+  if (!productoMovimientoSeleccionado) return;
+  actualizarEstadoMovimiento();
+  const error = document.getElementById("bxMovError");
+  if (error?.textContent) return;
+
+  try {
+    if (tipo === "ingreso") {
+      await bxRegistrarMovimientoStock(buildPayloadIngreso());
+      showToast("Ingreso registrado.", 3500, "success");
+    } else if (tipo === "traslado") {
+      await registrarMovimientoTraslado();
+      showToast("Traslado registrado.", 3500, "success");
+    } else {
+      await registrarMovimientoAjuste();
+      showToast("Ajuste registrado.", 3500, "success");
+    }
+    movimientoRapidoModal?.hide();
+    await cargarAlertasHeader();
+  } catch (e) {
+    if (error) error.textContent = "No se pudo guardar el movimiento.";
+  }
+}
+
+function buildPayloadIngreso() {
+  const almacen = document.getElementById("bxIngresoAlmacenSelect")?.value === "2" ? 2 : 1;
+  const cantidad = bxParseEntero(document.getElementById("bxIngresoCantidad")?.value, false);
+  const detalle = bxObtenerDetalleConOpcional(
+    document.getElementById("bxIngresoDetalleSelect"),
+    document.getElementById("bxIngresoDetalleInput")
+  );
+  return {
+    productoId: productoMovimientoSeleccionado.id,
+    almacenId: almacen,
+    cantidad,
+    tipoMovimientoId: 4,
+    motivo: detalle,
+    detalle: `Ingreso al almacén ${almacen} - ${detalle}`,
+    salida: false,
+  };
+}
+
+async function registrarMovimientoTraslado() {
+  const origen = document.getElementById("bxTrasladoOrigenSelect")?.value === "2" ? 2 : 1;
+  const destino = document.getElementById("bxTrasladoDestinoSelect")?.value === "2" ? 2 : 1;
+  const cantidad = bxParseEntero(document.getElementById("bxTrasladoCantidad")?.value, false);
+  const detalle = bxObtenerDetalleConOpcional(
+    document.getElementById("bxTrasladoDetalleSelect"),
+    document.getElementById("bxTrasladoDetalleInput")
+  );
+  const detalleSalida = `Traslado de almacén ${origen} a ${destino} - ${detalle}`;
+  const detalleEntrada = `Recepción traslado desde almacén ${origen} - ${detalle}`;
+  await bxRegistrarMovimientoStock({
+    productoId: productoMovimientoSeleccionado.id,
+    almacenId: origen,
+    cantidad,
+    tipoMovimientoId: 3,
+    motivo: detalle,
+    detalle: detalleSalida,
+    salida: true,
+  });
+  await bxRegistrarMovimientoStock({
+    productoId: productoMovimientoSeleccionado.id,
+    almacenId: destino,
+    cantidad,
+    tipoMovimientoId: 3,
+    motivo: detalle,
+    detalle: detalleEntrada,
+    salida: false,
+  });
+}
+
+async function registrarMovimientoAjuste() {
+  const almacen = document.getElementById("bxAjusteAlmacenSelect")?.value === "2" ? 2 : 1;
+  const nuevoStock = bxParseEntero(document.getElementById("bxAjusteStockNuevo")?.value, true);
+  const detalle = bxObtenerDetalleConOpcional(
+    document.getElementById("bxAjusteDetalleSelect"),
+    document.getElementById("bxAjusteDetalleInput")
+  );
+  const stockActual = almacen === 2
+    ? Number(productoMovimientoSeleccionado.stockAlmacen2 || 0)
+    : Number(productoMovimientoSeleccionado.stockAlmacen1 || 0);
+  const delta = nuevoStock - stockActual;
+  if (!delta) return;
+  await bxRegistrarMovimientoStock({
+    productoId: productoMovimientoSeleccionado.id,
+    almacenId: almacen,
+    cantidad: Math.abs(delta),
+    tipoMovimientoId: 2,
+    motivo: detalle,
+    detalle: `Ajuste de stock - ${detalle}`,
+    salida: delta < 0,
+  });
+}
+
+function bxRegistrarMovimientoStock(payload) {
+  if (window.http?.post) {
+    return window.http.post("/api/movimientos", payload);
+  }
+  return fetch("/api/movimientos", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: JSON.stringify(payload),
+  }).then((res) => {
+    if (!res.ok) throw new Error("Error al guardar movimiento");
+    return res.json();
+  });
+}
+
+function bxObtenerDetalleConOpcional(select, input) {
+  if (!select || !input) return null;
+  const val = select.value;
+  if (!val) return null;
+  if (val === "otro") {
+    const texto = (input.value || "").trim();
+    return texto || null;
+  }
+  return select.options[select.selectedIndex]?.text || val;
+}
+
+function bxManejarDetalleOpcional(select, input) {
+  if (!select || !input) return;
+  if (select.value === "otro") {
+    input.disabled = false;
+    input.value = "";
+    input.placeholder = "Escribe otro detalle";
+    input.focus();
+  } else if (select.value) {
+    input.disabled = true;
+    input.value = select.options[select.selectedIndex]?.text || select.value;
+    input.placeholder = "Escribe otro detalle";
+  } else {
+    input.disabled = true;
+    input.value = "";
+    input.placeholder = "Escribe otro detalle";
+  }
+}
+
+function bxParseEntero(valor, permitirCero) {
+  if (valor === null || valor === undefined || valor === "") return permitirCero ? 0 : null;
+  const n = Number(valor);
+  if (!Number.isInteger(n)) return null;
+  if (permitirCero) {
+    return n >= 0 ? n : null;
+  }
+  return n > 0 ? n : null;
 }
 
 function showToast(message, duration, type) {

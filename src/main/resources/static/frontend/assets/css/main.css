@@ -80,6 +80,99 @@ body {
   border-color: #b02a37;
 }
 
+.bx-header-actions {
+  flex-wrap: nowrap;
+}
+
+.bx-user-label {
+  white-space: nowrap;
+}
+
+.bx-notification-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border-radius: 10px;
+  padding: 6px 8px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.bx-notification-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+.bx-notification-btn:hover,
+.bx-notification-btn:focus {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.55);
+  transform: translateY(-1px);
+}
+
+.bx-navbar .dropdown-menu.dropdown-menu-notifications {
+  background: #fff;
+  color: #212529;
+  width: min(320px, 92vw);
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.bx-navbar .dropdown-menu.dropdown-menu-notifications .dropdown-item {
+  color: #212529;
+  font-weight: 600;
+}
+
+.bx-navbar .dropdown-menu.dropdown-menu-notifications .dropdown-item:hover,
+.bx-navbar .dropdown-menu.dropdown-menu-notifications .dropdown-item:focus {
+  background: #f1f3f5;
+  color: #0d6efd;
+}
+
+.bx-mov-section {
+  background: #f8f9fb;
+  border: 1px solid #e3e8ef;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.bx-mov-producto {
+  font-weight: 700;
+  color: #198754;
+}
+.bx-mov-producto:disabled {
+  color: #198754;
+  opacity: 1;
+}
+
+@media (max-width: 575.98px) {
+  .bx-header-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .bx-user-label {
+    font-size: 0.85rem;
+  }
+  .bx-notification-btn {
+    padding: 4px 6px;
+  }
+  .bx-notification-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .bx-navbar .container-fluid {
+    row-gap: 0.6rem;
+  }
+}
+
 .btn-toggle-estado {
   min-width: 110px;
   display: inline-flex;

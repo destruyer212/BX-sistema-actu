@@ -39,21 +39,6 @@
             border: 1px solid #f6cfc7;
         }
 
-        #notificationBell {
-            border: none;
-            background: transparent;
-            font-size: 1.4rem;
-            color: #444;
-            transition: transform 0.2s;
-        }
-        #notificationBell:hover { transform: scale(1.1); }
-        
-        .dropdown-menu-notifications {
-            width: 320px;
-            max-height: 400px;
-            overflow-y: auto;
-            border: none;
-        }
     </style>
 </head>
 <body class="bg-light">
@@ -65,21 +50,6 @@
     <main class="bx-content flex-grow-1 p-3 p-md-4">
         <div class="d-flex justify-content-between align-items-center mb-4 bg-white p-3 rounded shadow-sm">
             <h4 class="mb-0 fw-bold text-secondary">Panel de Inventario</h4>
-            
-            <div class="dropdown">
-                <button id="notificationBell" class="position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="bi bi-bell-fill"></i>
-                    <span id="badge-total-alertas" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.6rem; display: none;">
-                        0
-                    </span>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 dropdown-menu-notifications mt-3">
-                    <li class="p-3 border-bottom"><h6 class="mb-0 fw-bold">Alertas Recientes (< 10 uds)</h6></li>
-                    <div id="lista-alertas-container">
-                        <li class="p-3 text-center text-muted">No hay alertas de stock</li>
-                    </div>
-                </ul>
-            </div>
         </div>
 
 

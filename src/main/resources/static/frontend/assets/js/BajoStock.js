@@ -39,8 +39,10 @@ function cargarBajoStock() {
             // Primera renderización (sin filtro)
             aplicarFiltro("");
             
-            // Actualizar campanita con todos los datos
-            actualizarCampanita(PRODUCTOS_DATA);
+            // Actualizar campanita solo si no está gestionada por el header global
+            if (!window.__bxHeaderNotificationsManaged) {
+                actualizarCampanita(PRODUCTOS_DATA);
+            }
         })
         .catch(() => {
             Object.values(bodies).forEach(b => {
