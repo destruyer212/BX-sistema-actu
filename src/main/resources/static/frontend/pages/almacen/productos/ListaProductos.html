@@ -367,7 +367,8 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Producto seleccionado</label>
-                            <input type="text" class="form-control form-control-sm" id="productoIngresoSeleccion"
+                            <input type="text" class="form-control form-control-sm producto-seleccionado"
+                                id="productoIngresoSeleccion"
                                 placeholder="Selecciona un producto" disabled>
                         </div>
 
@@ -393,16 +394,26 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Stock actual</label>
-                            <input type="text" class="form-control form-control-sm" id="ingresoStockActual" disabled>
+                            <input type="text" class="form-control form-control-sm stock-actual" id="ingresoStockActual"
+                                disabled>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Cantidad a ingresar *</label>
                             <input type="number" class="form-control form-control-sm" id="cantidadIngresoInput" min="1"
                                 step="1" disabled>
+                            <div class="form-text text-danger" id="ingresoCantidadHint"></div>
+                            <div class="mt-2">
+                                <label class="form-label small fw-semibold mb-1">Stock final</label>
+                                <input type="text" class="form-control form-control-sm stock-final"
+                                    id="ingresoStockFinal" disabled>
+                            </div>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Detalle de movimiento</label>
+                            <div class="d-flex align-items-center justify-content-between">
+                                <label class="form-label small fw-semibold mb-0">Detalle *</label>
+                                <span class="text-danger small" id="ingresoDetalleHint"></span>
+                            </div>
                             <select class="form-select form-select-sm" id="detalleIngresoSelect">
                                 <option value="">Selecciona detalle</option>
                                 <option value="Compra a proveedor">Compra a proveedor</option>
@@ -423,7 +434,8 @@
                     <div class="text-danger me-auto small" id="ingresoStockError"></div>
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
                             class="bi bi-x-lg"></i> CANCELAR</button>
-                    <button type="button" class="btn btn-success btn-sm" onclick="ingresarStock()"><i
+                    <button type="button" class="btn btn-success btn-sm" id="btnIngresarStock"
+                        onclick="ingresarStock()"><i
                             class="bi bi-box-arrow-in-down"></i> INGRESAR</button>
                 </div>
             </div>
@@ -450,7 +462,8 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Producto seleccionado</label>
-                            <input type="text" class="form-control form-control-sm" id="productoTrasladoSeleccion"
+                            <input type="text" class="form-control form-control-sm producto-seleccionado"
+                                id="productoTrasladoSeleccion"
                                 placeholder="Selecciona un producto" disabled>
                         </div>
 
@@ -470,25 +483,31 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Stock en origen</label>
-                            <input type="text" class="form-control form-control-sm" id="trasladoStockOrigen" disabled>
+                            <input type="text" class="form-control form-control-sm stock-origen"
+                                id="trasladoStockOrigen" disabled>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Stock en destino</label>
-                            <input type="text" class="form-control form-control-sm" id="trasladoStockDestino" disabled>
+                            <input type="text" class="form-control form-control-sm stock-destino"
+                                id="trasladoStockDestino" disabled>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Cantidad a trasladar *</label>
                             <input type="number" class="form-control form-control-sm" id="cantidadTrasladoInput" min="1"
                                 step="1" disabled>
+                            <div class="form-text text-danger" id="trasladoCantidadHint"></div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Stock final destino</label>
-                            <input type="text" class="form-control form-control-sm" id="trasladoStockDestinoFinal"
-                                disabled>
+                            <input type="text" class="form-control form-control-sm stock-final"
+                                id="trasladoStockDestinoFinal" disabled>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Detalle (opcional)</label>
+                            <div class="d-flex align-items-center justify-content-between">
+                                <label class="form-label small fw-semibold mb-0">Detalle *</label>
+                                <span class="text-danger small" id="trasladoDetalleHint"></span>
+                            </div>
                             <select class="form-select form-select-sm mb-2" id="detalleTrasladoSelect">
                                 <option value="">Selecciona detalle</option>
                                 <option value="Traslado entre almacenes">Traslado entre almacenes</option>
@@ -505,7 +524,8 @@
                     <div class="text-danger me-auto small" id="trasladoModalError"></div>
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
                             class="bi bi-x-lg"></i> CANCELAR</button>
-                    <button type="button" class="btn btn-warning btn-sm" onclick="trasladarStock()"><i
+                    <button type="button" class="btn btn-warning btn-sm" id="btnTrasladarStock"
+                        onclick="trasladarStock()"><i
                             class="bi bi-arrow-left-right"></i> TRASLADAR</button>
                 </div>
             </div>

@@ -131,13 +131,14 @@ function showFlashIfAny() {
   showToast(msg, 5000);
 }
 
-function showToast(message, duration) {
+function showToast(message, duration, type) {
   ensureToastStyles();
   const existing = document.querySelector(".bx-toast");
   if (existing) existing.remove();
 
   const toast = document.createElement("div");
-  toast.className = "bx-toast";
+  const toastType = (type || "danger").toLowerCase();
+  toast.className = `bx-toast bx-toast-${toastType}`;
   toast.textContent = message;
   document.body.appendChild(toast);
 
@@ -168,6 +169,17 @@ function ensureToastStyles() {
       transition: all 0.3s ease;
       z-index: 1050;
       font-weight: 600;
+    }
+    .bx-toast.bx-toast-success {
+      background: rgba(25, 135, 84, 0.95);
+    }
+    .bx-toast.bx-toast-warning {
+      background: rgba(255, 193, 7, 0.95);
+      color: #111;
+    }
+    .bx-toast.bx-toast-info {
+      background: rgba(13, 202, 240, 0.95);
+      color: #111;
     }
     .bx-toast.show {
       opacity: 1;

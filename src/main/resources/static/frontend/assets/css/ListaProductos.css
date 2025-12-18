@@ -20,6 +20,48 @@
 .fechas-rango span { white-space: nowrap; }
 .stock-alert-group .form-select,
 .stock-alert-group .form-control { min-width: 110px; }
+.producto-seleccionado {
+    color: #198754;
+    font-weight: 700 !important;
+    font-size: 0.95rem;
+}
+.producto-seleccionado.form-control:disabled,
+.producto-seleccionado.form-control[readonly] {
+    color: #198754;
+    font-weight: 700 !important;
+    font-size: 0.95rem;
+    opacity: 1;
+}
+.stock-actual {
+    color: #0d6efd;
+    font-weight: 700 !important;
+    font-size: 0.95rem;
+}
+.stock-origen {
+    color: #fd7e14;
+    font-weight: 700 !important;
+    font-size: 0.95rem;
+}
+.stock-destino {
+    color: #0f766e;
+    font-weight: 700 !important;
+    font-size: 0.95rem;
+}
+.stock-final {
+    color: #198754;
+    font-weight: 700 !important;
+    font-size: 0.95rem;
+}
+.stock-actual.form-control:disabled,
+.stock-actual.form-control[readonly],
+.stock-origen.form-control:disabled,
+.stock-origen.form-control[readonly],
+.stock-destino.form-control:disabled,
+.stock-destino.form-control[readonly],
+.stock-final.form-control:disabled,
+.stock-final.form-control[readonly] {
+    opacity: 1;
+}
 @media (max-width: 767.98px) {
     .filtros-fecha-stock { flex-direction: column; align-items: stretch; gap: 0.75rem; }
     .fechas-rango { width: 100%; justify-content: flex-start; }
