@@ -80,6 +80,14 @@ body {
   border-color: #b02a37;
 }
 
+.btn-toggle-estado {
+  min-width: 110px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0 auto;
+}
+
 .logo-mini {
   background: var(--bx-primary);
   color: white;

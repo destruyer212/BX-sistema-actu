@@ -6,9 +6,12 @@ import com.factura.sistemafactura.service.UsuarioService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/usuarios")
@@ -40,5 +43,13 @@ public class UsuarioController {
     @PostMapping("/{id}/toggle-estado")
     public ResponseEntity<UsuarioResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(usuarioService.toggleEstado(id));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<?> current(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            return ResponseEntity.status(401).body(Map.of("message", "No autenticado"));
+        }
+        return ResponseEntity.ok(Map.of("usuario", authentication.getName()));
     }
 }

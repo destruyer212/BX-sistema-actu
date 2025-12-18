@@ -37,6 +37,9 @@ public class UsuarioServiceImpl implements UsuarioService {
     public UsuarioResponse crearUsuario(UsuarioRequest request) {
         Usuario usuario = new Usuario();
         UsuarioMapper.updateEntityFromRequest(request, usuario);
+        if (usuario.getEstado() == null) {
+            usuario.setEstado(EstadoRegistro.ACTIVO);
+        }
         usuario.setPassword(passwordEncoder.encode(request.getPassword()));
         LocalDateTime now = LocalDateTime.now();
         usuario.setFechaCreacion(now);

@@ -57,7 +57,7 @@ function renderTabla() {
             <td>${esc(fmt(c.fechaBaja))}</td>
             <td class="d-flex bx-card-actions">
               <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarCategoria(${c.id})">EDITAR</button>
-              <button class="btn btn-sm ${c.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'} btn-accion-table"
+              <button class="btn btn-sm btn-toggle-estado ${c.estado === 'Activo' ? 'btn-danger' : 'btn-success'}"
                       onclick="toggleCategoria(${c.id}, '${c.estado}')">
                 ${c.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
               </button>
@@ -144,10 +144,11 @@ function guardarCategoria() {
 function toggleCategoria(id, estadoActual) {
     const activar = estadoActual === "Inactivo";
     const msg = activar ? "¿Activar esta categoría?" : "¿Inactivar esta categoría?";
-    if (!confirm(msg)) return;
-    http.post(`/api/categorias/${id}/toggle-estado`)
-        .then(() => cargarCategorias())
-        .catch(() => alert("Error al actualizar estado"));
+    mostrarConfirmacionCategoria(msg, () => {
+        http.post(`/api/categorias/${id}/toggle-estado`)
+            .then(() => cargarCategorias())
+            .catch(() => alert("Error al actualizar estado"));
+    });
 }
 
 function renderError(msg) {
@@ -180,6 +181,45 @@ function esc(value) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+}
+
+function mostrarConfirmacionCategoria(mensaje, onConfirm) {
+    let modalEl = document.getElementById("confirmModalCategoria");
+    if (!modalEl) {
+        const html = `
+        <div class="modal fade" id="confirmModalCategoria" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header bg-warning-subtle">
+                <h6 class="modal-title fw-bold text-dark mb-0">Confirmar acción</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body">
+                <p id="confirmModalCategoriaMsg" class="mb-0"></p>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger btn-sm" id="confirmModalCategoriaAceptar">Sí, continuar</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+        document.body.insertAdjacentHTML("beforeend", html);
+        modalEl = document.getElementById("confirmModalCategoria");
+    }
+    const msgEl = document.getElementById("confirmModalCategoriaMsg");
+    if (msgEl) msgEl.textContent = mensaje || "¿Confirmar acción?";
+    const btnAceptar = document.getElementById("confirmModalCategoriaAceptar");
+    const modal = new bootstrap.Modal(modalEl);
+    if (btnAceptar) {
+        const handler = () => {
+            if (typeof onConfirm === "function") onConfirm();
+            modal.hide();
+            btnAceptar.removeEventListener("click", handler);
+        };
+        btnAceptar.addEventListener("click", handler);
+    }
+    modal.show();
 }
 
 function normalize(value) {

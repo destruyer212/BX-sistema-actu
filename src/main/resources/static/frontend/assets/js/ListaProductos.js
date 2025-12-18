@@ -168,6 +168,7 @@ function inicializarFiltros() {
     almacenTrasladoOrigenSelect?.addEventListener("change", actualizarStockTrasladoActual);
     almacenTrasladoDestinoSelect?.addEventListener("change", actualizarStockTrasladoActual);
     detalleTrasladoSelect?.addEventListener("change", handleDetalleTrasladoChange);
+    cantidadTrasladoInput?.addEventListener("input", actualizarResumenTraslado);
     filtroFechaInicio?.addEventListener("change", () => {
         filtrosAvanzados.fechaInicio = filtroFechaInicio.value || null;
         renderTabla();
@@ -280,7 +281,7 @@ function renderTabla() {
                       onclick="verFotoDesdeTabla('${escAttr(p.foto || "")}')"
                       title="${enCooldownTabla ? "Espera unos segundos para ver la imagen" : "Ver foto"}">VER</button>
               <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarProducto(${p.id})">EDITAR</button>
-              <button class="btn btn-sm ${normalize(p.estado) === 'activo' ? 'btn-outline-danger' : 'btn-outline-success'} btn-accion-table"
+              <button class="btn btn-sm btn-toggle-estado ${normalize(p.estado) === 'activo' ? 'btn-danger' : 'btn-success'}"
                       onclick="toggleProducto(${p.id}, '${p.estado}')">
                 ${normalize(p.estado) === 'activo' ? 'INACTIVAR' : 'ACTIVAR'}
               </button>
@@ -509,6 +510,8 @@ function openTrasladoModal() {
     const buscador = document.getElementById("busquedaTrasladoInput");
     const productoSel = document.getElementById("productoTrasladoSeleccion");
     const stockOrigen = document.getElementById("trasladoStockOrigen");
+    const stockDestino = document.getElementById("trasladoStockDestino");
+    const stockDestinoFinal = document.getElementById("trasladoStockDestinoFinal");
     const cantidad = document.getElementById("cantidadTrasladoInput");
     const detalle = document.getElementById("detalleTrasladoInput");
     const detalleSelect = document.getElementById("detalleTrasladoSelect");
@@ -520,6 +523,8 @@ function openTrasladoModal() {
     }
     if (productoSel) productoSel.value = "";
     if (stockOrigen) stockOrigen.value = "";
+    if (stockDestino) stockDestino.value = "";
+    if (stockDestinoFinal) stockDestinoFinal.value = "";
     if (cantidad) {
         cantidad.value = "";
         cantidad.disabled = true;
@@ -677,6 +682,7 @@ function rellenarDatosProductoTraslado() {
         }
         const stockOrigen = document.getElementById("trasladoStockOrigen");
         if (stockOrigen) stockOrigen.value = "";
+        actualizarResumenTraslado();
         return;
     }
     if (productoSel) {
@@ -700,11 +706,42 @@ function actualizarStockTrasladoActual() {
     if (destinoSelect) destinoSelect.disabled = true;
     if (!productoTrasladoSeleccionado) {
         stockOrigen.value = "";
+        actualizarResumenTraslado();
         return;
     }
     const origen = origenSelect.value === "2" ? "2" : "1";
     const stock = origen === "2" ? productoTrasladoSeleccionado.stockAlmacen2 : productoTrasladoSeleccionado.stockAlmacen1;
     stockOrigen.value = fmt(stock);
+    actualizarResumenTraslado();
+}
+
+function actualizarResumenTraslado() {
+    const stockDestino = document.getElementById("trasladoStockDestino");
+    const stockDestinoFinal = document.getElementById("trasladoStockDestinoFinal");
+    const cantidadInput = document.getElementById("cantidadTrasladoInput");
+    const destinoSelect = document.getElementById("almacenTrasladoDestinoSelect");
+    if (!stockDestino || !stockDestinoFinal || !destinoSelect) return;
+    if (!productoTrasladoSeleccionado) {
+        stockDestino.value = "";
+        stockDestinoFinal.value = "";
+        return;
+    }
+    const destino = destinoSelect.value === "2" ? "2" : "1";
+    const stockActual = destino === "2"
+        ? productoTrasladoSeleccionado.stockAlmacen2
+        : productoTrasladoSeleccionado.stockAlmacen1;
+    stockDestino.value = fmt(stockActual);
+    const cantidadRaw = cantidadInput?.value ?? "";
+    if (!cantidadRaw) {
+        stockDestinoFinal.value = "";
+        return;
+    }
+    const cantidad = parseEntero(cantidadRaw, true);
+    if (cantidad == null) {
+        stockDestinoFinal.value = "";
+        return;
+    }
+    stockDestinoFinal.value = fmt(Number(stockActual || 0) + cantidad);
 }
 
 function trasladarStock() {
@@ -1294,10 +1331,11 @@ function handleDetalleProductoNumeroChange() {
 function toggleProducto(id, estadoActual) {
     const activar = normalize(estadoActual) === "inactivo";
     const msg = activar ? "¿Activar este producto?" : "¿Inactivar este producto?";
-    if (!confirm(msg)) return;
-    http.post(`/api/productos/${id}/toggle-estado`)
-        .then(() => cargarProductos())
-        .catch(() => alert("Error al actualizar estado"));
+    mostrarConfirmacionEstado(msg, () => {
+        http.post(`/api/productos/${id}/toggle-estado`)
+            .then(() => cargarProductos())
+            .catch(() => alert("Error al actualizar estado"));
+    });
 }
 
 function renderError(msg) {
@@ -1317,6 +1355,45 @@ function fmtPrecio(value) {
     return isNaN(n)
         ? "-"
         : n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function mostrarConfirmacionEstado(mensaje, onConfirm) {
+    let modalEl = document.getElementById("confirmModalEstado");
+    if (!modalEl) {
+        const html = `
+        <div class="modal fade" id="confirmModalEstado" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header bg-warning-subtle">
+                <h6 class="modal-title fw-bold text-dark mb-0">Confirmar acción</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body">
+                <p id="confirmModalEstadoMsg" class="mb-0"></p>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger btn-sm" id="confirmModalEstadoAceptar">Sí, continuar</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+        document.body.insertAdjacentHTML("beforeend", html);
+        modalEl = document.getElementById("confirmModalEstado");
+    }
+    const msgEl = document.getElementById("confirmModalEstadoMsg");
+    if (msgEl) msgEl.textContent = mensaje || "¿Confirmar acción?";
+    const btnAceptar = document.getElementById("confirmModalEstadoAceptar");
+    const modal = new bootstrap.Modal(modalEl);
+    if (btnAceptar) {
+        const handler = () => {
+            if (typeof onConfirm === "function") onConfirm();
+            modal.hide();
+            btnAceptar.removeEventListener("click", handler);
+        };
+        btnAceptar.addEventListener("click", handler);
+    }
+    modal.show();
 }
 
 function fmtFecha(date) {

@@ -1,12 +1,23 @@
 let usuarios = [];
 let usuarioModal;
+let usuarioActual = null;
 const filtros = { usuario: "", estado: "", rol: "" };
 
 document.addEventListener("DOMContentLoaded", () => {
     usuarioModal = new bootstrap.Modal(document.getElementById("usuarioModal"));
-    cargarUsuarios();
+    cargarUsuarioActual().then(() => cargarUsuarios());
     inicializarFiltros();
 });
+
+function cargarUsuarioActual() {
+    return http.get("/api/usuarios/me")
+        .then(r => {
+            usuarioActual = r?.data?.usuario || null;
+        })
+        .catch(() => {
+            usuarioActual = null;
+        });
+}
 
 function inicializarFiltros() {
     const inputUsuario = document.getElementById("filtroUsuario");
@@ -63,8 +74,9 @@ function renderTabla() {
             <td>${esc(fmt(u.fechaBaja))}</td>
             <td class="d-flex bx-card-actions">
               <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
-              <button class="btn btn-sm ${u.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'} btn-accion-table"
-                      onclick="toggleUsuario(${u.id}, '${u.estado}')">
+              <button class="btn btn-sm btn-toggle-estado ${u.estado === 'Activo' ? 'btn-danger' : 'btn-success'} ${u.usuario === usuarioActual ? "disabled" : ""}"
+                      ${u.usuario === usuarioActual ? "disabled aria-disabled=\"true\" title=\"No puedes cambiar tu propio estado\"" : ""}
+                      onclick="toggleUsuario(${u.id}, '${u.estado}', '${escAttr(u.usuario)}')">
                 ${u.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
               </button>
             </td>
@@ -160,13 +172,18 @@ function guardarUsuario() {
     }
 }
 
-function toggleUsuario(id, estadoActual) {
+function toggleUsuario(id, estadoActual, usuarioNombre) {
+    if (usuarioNombre && usuarioNombre === usuarioActual) {
+        notificar("No puedes cambiar tu propio estado.");
+        return;
+    }
     const activar = estadoActual === "Inactivo";
-    const msg = activar ? "¿Activar este usuario?" : "¿Inactivar este usuario?";
-    if (!confirm(msg)) return;
-    http.post(`/api/usuarios/${id}/toggle-estado`)
-        .then(() => cargarUsuarios())
-        .catch(() => alert("Error al actualizar estado"));
+    const msg = activar ? "¿Deseas activar este usuario?" : "¿Deseas inactivar este usuario?";
+    mostrarConfirmacionCentro(msg, () => {
+        http.post(`/api/usuarios/${id}/toggle-estado`)
+            .then(() => cargarUsuarios())
+            .catch(() => alert("Error al actualizar estado"));
+    });
 }
 
 function renderError(msg) {
@@ -201,8 +218,52 @@ function esc(value) {
         .replace(/'/g, "&#39;");
 }
 
+function escAttr(value) {
+    const str = value == null ? "" : String(value);
+    return str.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 function normalize(value) {
     return (value || "").toString().trim().toLowerCase();
+}
+
+function mostrarConfirmacionCentro(mensaje, onConfirm) {
+    let modalEl = document.getElementById("confirmModalUsuarios");
+    if (!modalEl) {
+        const html = `
+        <div class="modal fade" id="confirmModalUsuarios" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header bg-warning-subtle">
+                <h6 class="modal-title fw-bold text-dark mb-0">Confirmar acción</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body">
+                <p id="confirmModalUsuariosMsg" class="mb-0"></p>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger btn-sm" id="confirmModalUsuariosAceptar">Sí, continuar</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+        document.body.insertAdjacentHTML("beforeend", html);
+        modalEl = document.getElementById("confirmModalUsuarios");
+    }
+    const msgEl = document.getElementById("confirmModalUsuariosMsg");
+    if (msgEl) msgEl.textContent = mensaje || "¿Confirmar acción?";
+    const btnAceptar = document.getElementById("confirmModalUsuariosAceptar");
+    if (btnAceptar) {
+        const handler = () => {
+            if (typeof onConfirm === "function") onConfirm();
+            confirmModal.hide();
+            btnAceptar.removeEventListener("click", handler);
+        };
+        btnAceptar.addEventListener("click", handler);
+    }
+    const confirmModal = new bootstrap.Modal(modalEl);
+    confirmModal.show();
 }
 
 function exportarPDF() {
