@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
     <meta charset="UTF-8">
     <title>Nota de Pedido Form - IMPORTACIONES BX</title>
@@ -11,492 +10,536 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <link rel="stylesheet" href="../../assets/css/main.css">
-    <link rel="stylesheet" href="../../assets/css/nota_pedido.css">
-    <link rel="stylesheet" href="../../assets/css/nota_pedido_form.css">
+    <link rel="stylesheet" href="../../assets/css/nota_pedido.css"> 
+
+    <style>
+        /* * ESTILOS CRUCIALES PARA RESPONSIVE DE LAYOUT * */
+        html, body {
+            height: 100%; 
+            margin: 0;
+            padding: 0;
+        }
+
+        .bx-wrapper {
+            min-height: 100vh; 
+        }
+
+        /* * ESTILOS ESPECÍFICOS DEL FORMULARIO * */
+        .form-label, .form-control, .form-select {
+            font-size: 0.9rem;
+        }
+        .table-responsive table {
+            font-size: 0.85rem;
+        }
+        .table-totales th, .table-totales td {
+            font-size: 0.9rem;
+        }
+        .table-totales .table-info th, .table-totales .table-info td {
+            font-weight: bold;
+        }
+
+        /* Estilos específicos para inputs y selects dentro del modal */
+        .modal-body .form-control-sm, .modal-body .form-select-sm {
+            font-size: 0.85rem; 
+        }
+
+        /* Asegurar que la tabla en el modal se vea bien */
+        #formularioNombre table th, #formularioNombre table td {
+            font-size: 0.75rem; /* Fuente más pequeña para la tabla de resultados */
+        }
+        
+        /* Estilos para el modal de productos */
+        #buscarProductosModal .modal-dialog {
+            max-width: 900px; /* Un poco más ancho que el de clientes si es necesario */
+        }
+        #buscarProductosModal table th, #buscarProductosModal table td {
+            font-size: 0.8rem;
+        }
+        #buscarProductosModal .card-body {
+            padding: 0.5rem; /* Reducir padding en las tarjetas dentro del modal */
+        }
+    </style>
 </head>
 
 <body class="bg-light">
 
-    <div class="d-flex bx-wrapper">
+<div class="d-flex bx-wrapper"> 
+    
+    <main class="bx-content flex-grow-1 p-3 p-md-4"> 
 
-        <main class="bx-content flex-grow-1 p-3 p-md-4">
+        <div class="card shadow-lg border-0">
 
-            <div class="card shadow-lg border-0">
-
-                <div class="card-header bg-white">
-                    <h5 class="mb-0 fw-bold text-center">NOTA PEDIDO FORM</h5>
-                </div>
-
-                <div class="card-body p-4">
-
-                    <div class="row g-3 mb-4">
-
-                        <div class="col-lg-2 col-md-4 col-12">
-                            <label class="form-label small fw-semibold mb-1">ID</label>
-                            <input class="form-control form-control-sm" value="0" readonly>
-                        </div>
-
-                        <div class="col-lg-3 col-md-4 col-12">
-                            <label class="form-label small fw-semibold mb-1">TIPO COMPROB.</label>
-                            <select class="form-select form-select-sm">
-                                <option selected>NOTAPEDIDO</option>
-                                <option>...otro...</option>
-                            </select>
-                        </div>
-
-                        <div class="col-lg-3 col-md-4 col-12">
-                            <label class="form-label small fw-semibold mb-1">SERIE</label>
-                            <input class="form-control form-control-sm" value="C001" readonly>
-                        </div>
-
-                        <div class="col-lg-4 col-md-6 col-12">
-                            <label class="form-label small fw-semibold mb-1">NUM. COMPROBANTE</label>
-                            <input class="form-control form-control-sm" placeholder="[Auto generado]">
-                        </div>
-                    </div>
-
-                    <div class="row g-3 mb-4">
-
-                        <div class="col-lg-6 col-12">
-                            <label class="form-label small fw-semibold mb-1">CLIENTE:</label>
-                            <div class="input-group input-group-sm">
-                                <input class="form-control" placeholder="Escriba el nombre o razón social">
-                                <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal"
-                                    data-bs-target="#buscarClienteModal">
-                                    <i class="bi bi-search"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="col-lg-3 col-md-6 col-12 offset-lg-3">
-                            <label class="form-label small fw-semibold mb-1">NUM. DOCUMENTO:</label>
-                            <input class="form-control form-control-sm" readonly>
-                        </div>
-
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold mb-1">DIRECCIÓN:</label>
-                            <input class="form-control form-control-sm" readonly>
-                        </div>
-                    </div>
-
-                    <div class="d-flex flex-wrap gap-2 mb-3">
-                        <button class="btn btn-outline-dark btn-sm fw-semibold" type="button" data-bs-toggle="modal"
-                            data-bs-target="#buscarProductosModal">STOCK PRODUCTOS</button>
-                        <button class="btn btn-outline-dark btn-sm fw-semibold" type="button">IMPORTAR EXCEL</button>
-                        <button class="btn btn-outline-dark btn-sm fw-semibold" type="button">DESCUENTO</button>
-                        <button class="btn btn-outline-dark btn-sm fw-semibold" type="button">INCREMENTO</button>
-                    </div>
-
-                    <div class="row mb-4">
-
-                        <div class="col-12 col-lg-8">
-                            <div class="table-responsive">
-                                <table class="table table-bordered table-sm align-middle">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th style="width: 80px">CANT</th>
-                                            <th>DESCRIPCIÓN</th>
-                                            <th style="width: 120px">P. UNIT</th>
-                                            <th style="width: 120px" class="text-end">TOTAL ITEM</th>
-                                            <th style="width: 50px">SKU</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td><input type="number" class="form-control form-control-sm" value="1"
-                                                    min="1"></td>
-                                            <td><input type="text" class="form-control form-control-sm"
-                                                    placeholder="Descripción del producto"></td>
-                                            <td><input type="number" class="form-control form-control-sm" value="0.00"
-                                                    min="0" step="0.01"></td>
-                                            <td class="text-end fw-bold">S/. 0.00</td>
-                                            <td><button class="btn btn-danger btn-sm p-1">✕</button></td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <div class="col-12 col-lg-4">
-                            <table class="table table-sm table-borderless table-totales">
-                                <tbody>
-                                    <tr>
-                                        <td class="text-end fw-semibold">SubTotal</td>
-                                        <td class="text-end" style="width: 80px;">S/. 0.00</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="text-end fw-semibold">I.G.V.</td>
-                                        <td class="text-end" style="width: 80px;">S/. 0.00</td>
-                                    </tr>
-                                    <tr class="table-info">
-                                        <th class="text-end">Total</th>
-                                        <th class="text-end" style="width: 80px;">S/. 0.00</th>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="row g-3 mb-4">
-
-                        <div class="col-lg-3 col-md-6 col-12">
-                            <label class="form-label small fw-semibold mb-1">ESTADO:</label>
-                            <select class="form-select form-select-sm">
-                                <option selected>PENDIENTE</option>
-                                <option>APROBADO</option>
-                            </select>
-                        </div>
-
-                        <div class="col-lg-3 col-md-6 col-12">
-                            <label class="form-label small fw-semibold mb-1">RETIRAR DE:</label>
-                            <select class="form-select form-select-sm">
-                                <option selected>ALMACEN 2</option>
-                                <option>ALMACEN 1</option>
-                            </select>
-                        </div>
-
-                        <div class="col-lg-6 col-12">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-semibold mb-1">CREADO POR:</label>
-                                    <input class="form-control form-control-sm" readonly>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-semibold mb-1">MODIFICADO POR:</label>
-                                    <input class="form-control form-control-sm" readonly>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-lg-6 col-12">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-semibold mb-1">FECHA CREA:</label>
-                                    <input type="text" class="form-control form-control-sm" readonly>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-semibold mb-1">FECHA MODIF:</label>
-                                    <input type="text" class="form-control form-control-sm" readonly>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <div class="d-flex flex-wrap gap-2 justify-content-start mt-4">
-                        <button class="btn btn-warning fw-bold px-4">GUARDAR</button>
-                        <button class="btn btn-secondary px-4">CANCELAR</button>
-                        <button class="btn btn-info fw-bold px-4 text-white">APROBAR</button>
-                        <button class="btn btn-outline-info px-4">COTI</button>
-                        <button class="btn btn-outline-info px-4">DESPACHO</button>
-                    </div>
-
-                </div>
+            <div class="card-header bg-white">
+                <h5 class="mb-0 fw-bold text-center">NOTA PEDIDO FORM</h5>
             </div>
 
-        </main>
-    </div>
+            <div class="card-body p-4">
 
-    <div class="modal fade" id="buscarClienteModal" tabindex="-1" aria-labelledby="buscarClienteModalLabel"
-        aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
+                <div class="row g-3 mb-4">
+                    
+                    <div class="col-lg-2 col-md-4 col-12">
+                        <label class="form-label small fw-semibold mb-1">ID</label>
+                        <input class="form-control form-control-sm" value="0" readonly>
+                    </div>
+                    
+                    <div class="col-lg-3 col-md-4 col-12">
+                        <label class="form-label small fw-semibold mb-1">TIPO COMPROB.</label>
+                        <select class="form-select form-select-sm">
+                            <option selected>NOTAPEDIDO</option>
+                            <option>...otro...</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-lg-3 col-md-4 col-12">
+                        <label class="form-label small fw-semibold mb-1">SERIE</label>
+                        <input class="form-control form-control-sm" value="C001" readonly>
+                    </div>
 
-                <div class="modal-header">
-                    <h5 class="modal-title" id="buscarClienteModalLabel">Buscar Cliente</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="col-lg-4 col-md-6 col-12">
+                        <label class="form-label small fw-semibold mb-1">NUM. COMPROBANTE</label>
+                        <input class="form-control form-control-sm" placeholder="[Auto generado]">
+                    </div>
                 </div>
 
-                <div class="modal-body">
+                <div class="row g-3 mb-4">
 
-                    <div class="mb-3 d-flex flex-wrap gap-3">
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="opcionBusqueda" id="radioNumDocumento"
-                                value="num_documento" checked>
-                            <label class="form-check-label" for="radioNumDocumento">CREAR CLIENTE</label>
-                        </div>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="opcionBusqueda" id="radioNombre"
-                                value="nombre">
-                            <label class="form-check-label" for="radioNombre">BUSCAR CLIENTE POR NOMBRE</label>
+                    <div class="col-lg-6 col-12">
+                        <label class="form-label small fw-semibold mb-1">CLIENTE:</label>
+                        <div class="input-group input-group-sm">
+                            <input class="form-control" placeholder="Escriba el nombre o razón social">
+                            <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#buscarClienteModal">
+                                <i class="bi bi-search"></i>
+                            </button>
                         </div>
                     </div>
-
-                    <div id="formularioDocumento">
-                        <div class="row g-3">
-
-                            <div class="col-md-6">
-                                <label for="num_documento_modal" class="form-label small">Num Documento:</label>
-                                <div class="input-group input-group-sm">
-                                    <input type="text" class="form-control" id="num_documento_modal">
-                                    <button class="btn btn-outline-primary btn-sm" type="button">
-                                        <i class="bi bi-search"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <label for="telefono_modal" class="form-label small">Telefono Com:</label>
-                                <input type="text" class="form-control form-control-sm" id="telefono_modal">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="tipo_doc_modal" class="form-label small">Tipo Documento:</label>
-                                <select class="form-select form-select-sm" id="tipo_doc_modal">
-                                    <option>DNI</option>
-                                    <option>RUC</option>
-                                </select>
-                            </div>
-                            <div class="col-md-6">
-                                <label for="tipo_persona_modal" class="form-label small">Tipo Persona:</label>
-                                <select class="form-select form-select-sm" id="tipo_persona_modal">
-                                    <option>P. NATURAL</option>
-                                    <option>P. JURÍDICA</option>
-                                </select>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="ape_paterno_modal" class="form-label small">Ape. Paterno</label>
-                                <input type="text" class="form-control form-control-sm" id="ape_paterno_modal">
-                            </div>
-                            <div class="col-md-6">
-                                <label for="ape_materno_modal" class="form-label small">Ape. Materno</label>
-                                <input type="text" class="form-control form-control-sm" id="ape_materno_modal">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="nombres_modal" class="form-label small">Nombres</label>
-                                <input type="text" class="form-control form-control-sm" id="nombres_modal">
-                            </div>
-                            <div class="col-md-6">
-                                <label for="ruc_modal" class="form-label small">Ruc</label>
-                                <input type="text" class="form-control form-control-sm" id="ruc_modal">
-                            </div>
-
-                            <div class="col-12">
-                                <label for="direccion_modal" class="form-label small">Dirección</label>
-                                <input type="text" class="form-control form-control-sm" id="direccion_modal">
-                            </div>
-
-                            <div class="col-md-4">
-                                <label for="departamento_modal" class="form-label small">Departamento(*):</label>
-                                <select class="form-select form-select-sm" id="departamento_modal">
-                                    <option>Lima</option>
-                                </select>
-                            </div>
-                            <div class="col-md-4">
-                                <label for="provincial_modal" class="form-label small">Provincia(*):</label>
-                                <select class="form-select form-select-sm" id="provincial_modal">
-                                    <option>Lima</option>
-                                </select>
-                            </div>
-                            <div class="col-md-4">
-                                <label for="distrito_modal" class="form-label small">Distrito(*):</label>
-                                <select class="form-select form-select-sm" id="distrito_modal">
-                                    <option>-- Seleccione --</option>
-                                </select>
-                            </div>
-
-                        </div>
+                    
+                    <div class="col-lg-3 col-md-6 col-12 offset-lg-3">
+                        <label class="form-label small fw-semibold mb-1">NUM. DOCUMENTO:</label>
+                        <input class="form-control form-control-sm" readonly>
                     </div>
 
-                    <div id="formularioNombre" style="display: none;">
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1">DIRECCIÓN:</label>
+                        <input class="form-control form-control-sm" readonly>
+                    </div>
+                </div>
 
-                        <div class="row g-3 mb-3 align-items-end">
-                            <div class="col-md-4">
-                                <label for="nombre_busqueda" class="form-label small">Raz. Social/Nombres</label>
-                                <div class="input-group input-group-sm">
-                                    <input type="text" class="form-control" id="nombre_busqueda"
-                                        placeholder="Ingrese un nombre, apellido">
-                                    <button class="btn btn-outline-primary btn-sm" type="button">
-                                        <i class="bi bi-search"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <label for="dni_ruc_busqueda" class="form-label small">DNI o RUC</label>
-                                <div class="input-group input-group-sm">
-                                    <input type="text" class="form-control" id="dni_ruc_busqueda"
-                                        placeholder="Ingrese un dni o ruc">
-                                    <button class="btn btn-outline-primary btn-sm" type="button">
-                                        <i class="bi bi-search"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <label for="telefono_busqueda" class="form-label small">Teléfono</label>
-                                <div class="input-group input-group-sm">
-                                    <input type="text" class="form-control" id="telefono_busqueda"
-                                        placeholder="Ingrese un telefono">
-                                    <button class="btn btn-outline-primary btn-sm" type="button">
-                                        <i class="bi bi-search"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button class="btn btn-outline-dark btn-sm fw-semibold" type="button" data-bs-toggle="modal" data-bs-target="#buscarProductosModal">STOCK PRODUCTOS</button>
+                    <button class="btn btn-outline-dark btn-sm fw-semibold" type="button">IMPORTAR EXCEL</button>
+                    <button class="btn btn-outline-dark btn-sm fw-semibold" type="button">DESCUENTO</button>
+                    <button class="btn btn-outline-dark btn-sm fw-semibold" type="button">INCREMENTO</button>
+                </div>
+                
+                <div class="row mb-4">
+                    
+                    <div class="col-12 col-lg-8">
                         <div class="table-responsive">
                             <table class="table table-bordered table-sm align-middle">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>Id</th>
-                                        <th>Tipo Persona</th>
-                                        <th>Raz. Social/Nombres</th>
-                                        <th>Tipo Doc</th>
-                                        <th>Num. Doc</th>
-                                        <th>Teléfono</th>
-                                        <th>RUC</th>
-                                        <th>TIPO C.</th>
-                                        <th>Estado</th>
+                                        <th style="width: 80px">CANT</th>
+                                        <th>DESCRIPCIÓN</th>
+                                        <th style="width: 120px">P. UNIT</th>
+                                        <th style="width: 120px" class="text-end">TOTAL ITEM</th>
+                                        <th style="width: 50px">SKU</th> 
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr>
-                                        <td colspan="9" class="text-center text-muted">No hay resultados. Realice una
-                                            búsqueda.</td>
+                                        <td><input type="number" class="form-control form-control-sm" value="1" min="1"></td>
+                                        <td><input type="text" class="form-control form-control-sm" placeholder="Descripción del producto"></td>
+                                        <td><input type="number" class="form-control form-control-sm" value="0.00" min="0" step="0.01"></td>
+                                        <td class="text-end fw-bold">S/. 0.00</td>
+                                        <td><button class="btn btn-danger btn-sm p-1">✕</button></td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
                     </div>
 
-                </div>
-
-                <div class="modal-footer d-flex justify-content-end">
-                    <button id="btnGuardarAgregar" type="button" class="btn btn-warning btn-sm fw-bold">GUARDAR Y
-                        AGREGAR</button>
-                    <button id="btnAgregar" type="button" class="btn btn-warning btn-sm fw-bold"
-                        style="display: none;">AGREGAR</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                </div>
-
-            </div>
-        </div>
-    </div>
-
-    <div class="modal fade" id="buscarProductosModal" tabindex="-1" aria-labelledby="buscarProductosModalLabel"
-        aria-hidden="true">
-        <div class="modal-dialog modal-xl">
-            <div class="modal-content">
-
-                <div class="modal-header">
-                    <h5 class="modal-title" id="buscarProductosModalLabel">BUSCAR PRODUCTOS</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-
-                <div class="modal-body">
-
-                    <div class="row g-2 mb-3 align-items-end">
-                        <div class="col-md-4 col-lg-3">
-                            <label for="busqueda_producto" class="form-label small visually-hidden">Buscar Producto por
-                                ID</label>
-                            <div class="input-group input-group-sm">
-                                <input type="text" class="form-control" id="busqueda_producto" placeholder="3001">
-                                <button class="btn btn-outline-primary btn-sm" type="button">
-                                    <i class="bi bi-search"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="col-md-5 col-lg-6">
-                            <label for="descripcion_producto"
-                                class="form-label small visually-hidden">Descripción</label>
-                            <div class="input-group input-group-sm">
-                                <input type="text" class="form-control" id="descripcion_producto"
-                                    placeholder="Descripción">
-                                <button class="btn btn-outline-primary btn-sm" type="button">
-                                    <i class="bi bi-search"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="col-md-3 col-lg-3 text-end d-flex justify-content-end gap-2">
-                            <button class="btn btn-outline-primary btn-sm fw-bold" type="button">NUEVO</button>
-                            <button class="btn btn-outline-secondary btn-sm" type="button">Limpiar</button>
-                        </div>
-                    </div>
-
-                    <p class="small text-muted mb-2"><i class="bi bi-info-circle-fill"></i> Haga clic en cualquier
-                        precio para seleccionar el producto con ese precio específico</p>
-
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover table-sm align-middle">
-                            <thead class="table-light">
-                                <tr>
-                                    <th style="width: 50px;">Id</th>
-                                    <th>Descripción</th>
-                                    <th style="width: 80px;">P. Uni</th>
-                                    <th style="width: 80px;">P. Compra</th>
-                                    <th style="width: 80px;">P. Mayor</th>
-                                    <th style="width: 80px;">P. Pref</th>
-                                    <th style="width: 140px;">Stock</th>
-                                </tr>
-                            </thead>
+                    <div class="col-12 col-lg-4">
+                        <table class="table table-sm table-borderless table-totales">
                             <tbody>
                                 <tr>
-                                    <td>1496</td>
-                                    <td>FILTRO DE ACEITE USA PARTS 90915-YZZJ1/LF3001. <i
-                                            class="bi bi-info-circle text-info"></i></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            4.50</button></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            3.50</button></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            3.80</button></td>
-                                    <td><button class="btn btn-sm btn-success py-0" style="font-size: 0.8rem;">S/.
-                                            3.25</button></td>
-                                    <td>ALM1: 200.00 ALM2: 220.00</td>
+                                    <td class="text-end fw-semibold">SubTotal</td>
+                                    <td class="text-end" style="width: 80px;">S/. 0.00</td>
                                 </tr>
                                 <tr>
-                                    <td>1071</td>
-                                    <td>FILTRO DE ACEITE TOYOPOWER 90915-YZZJ1 / LF3001</td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            4.50</button></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            3.50</button></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            3.80</button></td>
-                                    <td><button class="btn btn-sm btn-success py-0" style="font-size: 0.8rem;">S/.
-                                            3.25</button></td>
-                                    <td>ALM1: 411.00 ALM2: 1169.00</td>
+                                    <td class="text-end fw-semibold">I.G.V.</td>
+                                    <td class="text-end" style="width: 80px;">S/. 0.00</td>
                                 </tr>
-                                <tr>
-                                    <td>1041</td>
-                                    <td>FILTRO DE ACEITE 16510-73001 <i class="bi bi-info-circle text-info"></i></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            5.00</button></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            4.00</button></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            4.50</button></td>
-                                    <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/.
-                                            0</button></td>
-                                    <td>ALM1: 0.00 ALM2: 0.00</td>
+                                <tr class="table-info">
+                                    <th class="text-end">Total</th>
+                                    <th class="text-end" style="width: 80px;">S/. 0.00</th>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    
+                    <div class="col-lg-3 col-md-6 col-12">
+                        <label class="form-label small fw-semibold mb-1">ESTADO:</label>
+                        <select class="form-select form-select-sm">
+                            <option selected>PENDIENTE</option>
+                            <option>APROBADO</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-lg-3 col-md-6 col-12">
+                        <label class="form-label small fw-semibold mb-1">RETIRAR DE:</label>
+                        <select class="form-select form-select-sm">
+                            <option selected>ALMACEN 2</option>
+                            <option>ALMACEN 1</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-6 col-12">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">CREADO POR:</label>
+                                <input class="form-control form-control-sm" readonly>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">MODIFICADO POR:</label>
+                                <input class="form-control form-control-sm" readonly>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-lg-6 col-12">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">FECHA CREA:</label>
+                                <input type="text" class="form-control form-control-sm" readonly>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">FECHA MODIF:</label>
+                                <input type="text" class="form-control form-control-sm" readonly>
+                            </div>
+                        </div>
+                    </div>
 
                 </div>
 
-                <div class="modal-footer d-flex justify-content-between align-items-center">
-                    <span class="small">Página 1 / 1</span>
-
-                    <div class="d-flex gap-2">
-                        <button class="btn btn-light btn-sm" disabled><i class="bi bi-chevron-left"></i></button>
-                        <button class="btn btn-light btn-sm" disabled><i class="bi bi-chevron-right"></i></button>
-                        <button type="button" class="btn btn-warning btn-sm fw-bold">Agregar</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                    </div>
+                <div class="d-flex flex-wrap gap-2 justify-content-start mt-4">
+                    <button class="btn btn-warning fw-bold px-4">GUARDAR</button>
+                    <button class="btn btn-secondary px-4">CANCELAR</button>
+                    <button class="btn btn-info fw-bold px-4 text-white">APROBAR</button>
+                    <button class="btn btn-outline-info px-4">COTI</button>
+                    <button class="btn btn-outline-info px-4">DESPACHO</button>
                 </div>
 
             </div>
         </div>
-    </div>
 
-    <script src="../../assets/js/layout.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/nota_pedido_form.js"></script>
+    </main>
+</div>
+
+<div class="modal fade" id="buscarClienteModal" tabindex="-1" aria-labelledby="buscarClienteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            
+            <div class="modal-header">
+                <h5 class="modal-title" id="buscarClienteModalLabel">Buscar Cliente</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            
+            <div class="modal-body">
+                
+                <div class="mb-3 d-flex flex-wrap gap-3">
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="opcionBusqueda" id="radioNumDocumento" value="num_documento" checked>
+                        <label class="form-check-label" for="radioNumDocumento">CREAR CLIENTE</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="opcionBusqueda" id="radioNombre" value="nombre">
+                        <label class="form-check-label" for="radioNombre">BUSCAR CLIENTE POR NOMBRE</label>
+                    </div>
+                </div>
+
+                <div id="formularioDocumento">
+                    <div class="row g-3">
+                        
+                        <div class="col-md-6">
+                            <label for="num_documento_modal" class="form-label small">Num Documento:</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="num_documento_modal">
+                                <button class="btn btn-outline-primary btn-sm" type="button">
+                                    <i class="bi bi-search"></i> 
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="telefono_modal" class="form-label small">Telefono Com:</label>
+                            <input type="text" class="form-control form-control-sm" id="telefono_modal">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="tipo_doc_modal" class="form-label small">Tipo Documento:</label>
+                            <select class="form-select form-select-sm" id="tipo_doc_modal">
+                                <option>DNI</option>
+                                <option>RUC</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="tipo_persona_modal" class="form-label small">Tipo Persona:</label>
+                            <select class="form-select form-select-sm" id="tipo_persona_modal">
+                                <option>P. NATURAL</option>
+                                <option>P. JURÍDICA</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="ape_paterno_modal" class="form-label small">Ape. Paterno</label>
+                            <input type="text" class="form-control form-control-sm" id="ape_paterno_modal">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="ape_materno_modal" class="form-label small">Ape. Materno</label>
+                            <input type="text" class="form-control form-control-sm" id="ape_materno_modal">
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <label for="nombres_modal" class="form-label small">Nombres</label>
+                            <input type="text" class="form-control form-control-sm" id="nombres_modal">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="ruc_modal" class="form-label small">Ruc</label>
+                            <input type="text" class="form-control form-control-sm" id="ruc_modal">
+                        </div>
+                        
+                        <div class="col-12">
+                            <label for="direccion_modal" class="form-label small">Dirección</label>
+                            <input type="text" class="form-control form-control-sm" id="direccion_modal">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="departamento_modal" class="form-label small">Departamento(*):</label>
+                            <select class="form-select form-select-sm" id="departamento_modal">
+                                <option>Lima</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="provincial_modal" class="form-label small">Provincia(*):</label>
+                            <select class="form-select form-select-sm" id="provincial_modal">
+                                <option>Lima</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="distrito_modal" class="form-label small">Distrito(*):</label>
+                            <select class="form-select form-select-sm" id="distrito_modal">
+                                <option>-- Seleccione --</option>
+                            </select>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div id="formularioNombre" style="display: none;">
+                    
+                    <div class="row g-3 mb-3 align-items-end">
+                        <div class="col-md-4">
+                            <label for="nombre_busqueda" class="form-label small">Raz. Social/Nombres</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="nombre_busqueda" placeholder="Ingrese un nombre, apellido">
+                                <button class="btn btn-outline-primary btn-sm" type="button">
+                                    <i class="bi bi-search"></i> 
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="dni_ruc_busqueda" class="form-label small">DNI o RUC</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="dni_ruc_busqueda" placeholder="Ingrese un dni o ruc">
+                                <button class="btn btn-outline-primary btn-sm" type="button">
+                                    <i class="bi bi-search"></i> 
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="telefono_busqueda" class="form-label small">Teléfono</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="telefono_busqueda" placeholder="Ingrese un telefono">
+                                <button class="btn btn-outline-primary btn-sm" type="button">
+                                    <i class="bi bi-search"></i> 
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Id</th>
+                                    <th>Tipo Persona</th>
+                                    <th>Raz. Social/Nombres</th>
+                                    <th>Tipo Doc</th>
+                                    <th>Num. Doc</th>
+                                    <th>Teléfono</th>
+                                    <th>RUC</th>
+                                    <th>TIPO C.</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="9" class="text-center text-muted">No hay resultados. Realice una búsqueda.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+            
+            <div class="modal-footer d-flex justify-content-end">
+                <button id="btnGuardarAgregar" type="button" class="btn btn-warning btn-sm fw-bold">GUARDAR Y AGREGAR</button>
+                <button id="btnAgregar" type="button" class="btn btn-warning btn-sm fw-bold" style="display: none;">AGREGAR</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            </div>
+            
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="buscarProductosModal" tabindex="-1" aria-labelledby="buscarProductosModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            
+            <div class="modal-header">
+                <h5 class="modal-title" id="buscarProductosModalLabel">BUSCAR PRODUCTOS</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            
+            <div class="modal-body">
+                
+                <div class="row g-2 mb-3 align-items-end">
+                    <div class="col-md-4 col-lg-3">
+                        <label for="busqueda_producto" class="form-label small visually-hidden">Buscar Producto por ID</label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" class="form-control" id="busqueda_producto" placeholder="3001">
+                            <button class="btn btn-outline-primary btn-sm" type="button">
+                                <i class="bi bi-search"></i> 
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-5 col-lg-6">
+                        <label for="descripcion_producto" class="form-label small visually-hidden">Descripción</label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" class="form-control" id="descripcion_producto" placeholder="Descripción">
+                            <button class="btn btn-outline-primary btn-sm" type="button">
+                                <i class="bi bi-search"></i> 
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 col-lg-3 text-end d-flex justify-content-end gap-2">
+                        <button class="btn btn-outline-primary btn-sm fw-bold" type="button">NUEVO</button>
+                        <button class="btn btn-outline-secondary btn-sm" type="button">Limpiar</button>
+                    </div>
+                </div>
+
+                <p class="small text-muted mb-2"><i class="bi bi-info-circle-fill"></i> Haga clic en cualquier precio para seleccionar el producto con ese precio específico</p>
+
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover table-sm align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 50px;">Id</th>
+                                <th>Descripción</th>
+                                <th style="width: 80px;">P. Uni</th>
+                                <th style="width: 80px;">P. Compra</th>
+                                <th style="width: 80px;">P. Mayor</th>
+                                <th style="width: 80px;">P. Pref</th>
+                                <th style="width: 140px;">Stock</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>1496</td>
+                                <td>FILTRO DE ACEITE USA PARTS 90915-YZZJ1/LF3001. <i class="bi bi-info-circle text-info"></i></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 4.50</button></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 3.50</button></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 3.80</button></td>
+                                <td><button class="btn btn-sm btn-success py-0" style="font-size: 0.8rem;">S/. 3.25</button></td>
+                                <td>ALM1: 200.00 ALM2: 220.00</td>
+                            </tr>
+                            <tr>
+                                <td>1071</td>
+                                <td>FILTRO DE ACEITE TOYOPOWER 90915-YZZJ1 / LF3001</td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 4.50</button></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 3.50</button></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 3.80</button></td>
+                                <td><button class="btn btn-sm btn-success py-0" style="font-size: 0.8rem;">S/. 3.25</button></td>
+                                <td>ALM1: 411.00 ALM2: 1169.00</td>
+                            </tr>
+                            <tr>
+                                <td>1041</td>
+                                <td>FILTRO DE ACEITE 16510-73001 <i class="bi bi-info-circle text-info"></i></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 5.00</button></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 4.00</button></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 4.50</button></td>
+                                <td><button class="btn btn-sm btn-outline-dark py-0" style="font-size: 0.8rem;">S/. 0</button></td>
+                                <td>ALM1: 0.00 ALM2: 0.00</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+            
+            <div class="modal-footer d-flex justify-content-between align-items-center">
+                <span class="small">Página 1 / 1</span>
+                
+                <div class="d-flex gap-2">
+                    <button class="btn btn-light btn-sm" disabled><i class="bi bi-chevron-left"></i></button>
+                    <button class="btn btn-light btn-sm" disabled><i class="bi bi-chevron-right"></i></button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold">Agregar</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</div>
+
+<script src="../../assets/js/layout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    // Lógica para cambiar entre los formularios del modal de Clientes
+    document.addEventListener('DOMContentLoaded', function() {
+        const radioNumDocumento = document.getElementById('radioNumDocumento');
+        const radioNombre = document.getElementById('radioNombre');
+        const formularioDocumento = document.getElementById('formularioDocumento');
+        const formularioNombre = document.getElementById('formularioNombre');
+        const btnGuardarAgregar = document.getElementById('btnGuardarAgregar');
+        const btnAgregar = document.getElementById('btnAgregar');
+
+        function toggleFormulario() {
+            if (radioNumDocumento.checked) {
+                // Mostrar formulario de Documento (Creación/Edición)
+                formularioDocumento.style.display = 'block';
+                formularioNombre.style.display = 'none';
+                btnGuardarAgregar.style.display = 'inline-block'; // Botón para crear/guardar
+                btnAgregar.style.display = 'none';
+            } else if (radioNombre.checked) {
+                // Mostrar formulario de Búsqueda por Nombre (Tabla)
+                formularioDocumento.style.display = 'none';
+                formularioNombre.style.display = 'block';
+                btnGuardarAgregar.style.display = 'none';
+                btnAgregar.style.display = 'inline-block'; // Botón para agregar (desde la tabla)
+            }
+        }
+
+        // Ejecutar al cargar y al cambiar los radios
+        toggleFormulario(); 
+        radioNumDocumento.addEventListener('change', toggleFormulario);
+        radioNombre.addEventListener('change', toggleFormulario);
+    });
+</script>
 
 </body>
-
 </html>
