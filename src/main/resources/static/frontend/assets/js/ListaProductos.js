@@ -211,6 +211,7 @@ function inicializarFiltros() {
     }
 }
 
+
 function cargarCategorias() {
     return http.get("/api/categorias")
         .then(r => {
@@ -269,19 +270,19 @@ function renderTabla() {
 
     tbody.innerHTML = pageData.map(p => `
         <tr>
-            <td>${esc(p.codigoInventario || p.codInventario || "-")}</td>
-            <td>${esc(p.nombre || "-")}</td>
-            <td>${esc(p.detalle || "-")}</td>
-            <td class="numeric-col">${fmtPrecio(p.precioUnitario)}</td>
-            <td class="numeric-col">${fmtPrecio(p.precioCompra)}</td>
-            <td class="numeric-col">${fmtPrecio(p.precioMayor)}</td>
-            <td class="numeric-col">${fmtPrecio(p.precioPreferencial)}</td>
-            <td class="numeric-col">${fmtPrecio(p.precioOferta)}</td>
-            <td class="stock-col">${fmt(p.stockAlmacen1)}</td>
-            <td class="stock-col">${fmt(p.stockAlmacen2)}</td>
-            <td class="stock-col">${fmt(p.stockAlmacen3)}</td>
-            <td class="stock-col fw-bold">${fmt(p.stockTotal)}</td>
-            <td class="d-flex bx-card-actions">
+            <td data-label="Código">${esc(p.codigoInventario || p.codInventario || "-")}</td>
+            <td data-label="Producto">${esc(p.nombre || "-")}</td>
+            <td data-label="Detalle">${esc(p.detalle || "-")}</td>
+            <td data-label="P. Unit" class="numeric-col">${fmtPrecio(p.precioUnitario)}</td>
+            <td data-label="P. Compra" class="numeric-col">${fmtPrecio(p.precioCompra)}</td>
+            <td data-label="P. Mayor" class="numeric-col">${fmtPrecio(p.precioMayor)}</td>
+            <td data-label="P. Preferencial" class="numeric-col">${fmtPrecio(p.precioPreferencial)}</td>
+            <td data-label="P. Oferta" class="numeric-col">${fmtPrecio(p.precioOferta)}</td>
+            <td data-label="Almacén 1" class="stock-col">${fmt(p.stockAlmacen1)}</td>
+            <td data-label="Almacén 2" class="stock-col">${fmt(p.stockAlmacen2)}</td>
+            <td data-label="Almacén 3" class="stock-col">${fmt(p.stockAlmacen3)}</td>
+            <td data-label="Total" class="stock-col fw-bold">${fmt(p.stockTotal)}</td>
+            <td data-label="Acciones" class="d-flex bx-card-actions">
               <button class="btn btn-sm btn-outline-primary btn-accion-table ${enCooldownTabla ? "disabled" : ""}"
                       ${enCooldownTabla ? "disabled aria-disabled=\"true\"" : ""}
                       onclick="verFotoDesdeTabla('${escAttr(p.foto || "")}')"

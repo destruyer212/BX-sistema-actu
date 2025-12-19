@@ -62,8 +62,27 @@
 .stock-final.form-control[readonly] {
     opacity: 1;
 }
+.productos-filtros-fixed {
+    position: sticky;
+    top: 78px;
+    z-index: 10;
+    background: #fff;
+    padding-bottom: 1rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 1px 15px rgba(0, 0, 0, 0.06);
+}
+.productos-controls {
+    justify-content: flex-start;
+}
 .productos-pagination-wrapper {
-    position: relative;
+    position: sticky;
+    top: 150px;
+    z-index: 9;
+    background: #fff;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+    box-shadow: 0 1px 12px rgba(0, 0, 0, 0.07);
+    width: 100%;
 }
 .productos-pagination-nav {
     display: flex;
@@ -102,5 +121,74 @@
     .stock-alert-group { flex-shrink: 0; flex-grow: 0; }
     .fechas-rango { flex-wrap: nowrap; align-items: center; }
     .fechas-rango input[type="date"] { width: 140px; }
-    .stock-alert-group { flex-wrap: nowrap; }
+.stock-alert-group { flex-wrap: nowrap; }
+}
+
+@media (max-width: 991.98px) {
+    .style-productos thead {
+        display: none;
+    }
+
+    .style-productos tbody {
+        display: block;
+    }
+
+    .style-productos tbody tr {
+        display: block;
+        margin-bottom: 1rem;
+        border: 1px solid #dee2e6;
+        border-radius: 0.75rem;
+        padding: 0.75rem;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+        background: #fff;
+    }
+
+.style-productos tbody tr td {
+    display: flex;
+        justify-content: space-between;
+        padding: 0.35rem 0.5rem;
+        border: none;
+        white-space: normal;
+    }
+
+    .style-productos tbody tr td::before {
+        content: attr(data-label);
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #6c757d;
+        margin-right: 0.5rem;
+        flex: 0 0 auto;
+    }
+
+    .style-productos tbody tr td .bx-card-actions {
+        width: 100%;
+        justify-content: flex-end;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+    }
+
+    .style-productos tbody tr td .bx-card-actions button {
+        flex: 1;
+    }
+
+    .style-productos tbody tr td[data-label="Acciones"] {
+        justify-content: flex-end;
+        border-top: 1px solid #f1f3f5;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .productos-filtros-fixed {
+        padding-bottom: 0.5rem;
+        margin-bottom: 0.5rem;
+    }
+    .productos-filtros-fixed .filtros-fecha-stock,
+    .productos-filtros-fixed .stock-alert-group,
+    .productos-filtros-fixed .fechas-rango,
+    .productos-filtros-fixed .col-12.col-md-3,
+    .productos-filtros-fixed .col-12.col-md-4:nth-child(n+2) {
+        display: none !important;
+    }
 }

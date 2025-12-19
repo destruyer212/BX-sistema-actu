@@ -20,7 +20,7 @@ body {
   box-shadow: 0 2px 8px rgba(0,0,0,.15);
   position: sticky;
   top: 0;
-  z-index: 1100;
+  z-index: 1000;
 }
 
 .bx-header-wrapper {
@@ -439,4 +439,26 @@ body {
 .bx-dropdown.open .bx-arrow {
   transform: rotate(90deg);
   opacity: 1;
+}
+
+.modal .modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 1055;
+  background: #0d6efd;
+  border-bottom: 1px solid rgba(255,255,255,0.3);
+}
+
+.modal .modal-body {
+  max-height: calc(85vh - 3rem);
+  overflow-y: auto;
+}
+
+@media (max-width: 991.98px) {
+  .modal-dialog {
+    margin: 4rem auto;
+  }
+}
+.modal {
+  z-index: 1200;
 }

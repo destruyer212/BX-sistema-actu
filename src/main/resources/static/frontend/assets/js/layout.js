@@ -228,6 +228,25 @@ async function cargarAlertasHeader() {
   }
 }
 
+function bloquearArrastrarModal() {
+    const modals = document.querySelectorAll(".modal");
+    modals.forEach(modal => {
+        modal.addEventListener("touchmove", event => {
+            if (event.target.closest(".modal-content")) {
+                event.stopPropagation();
+            }
+        }, { passive: false });
+        const header = modal.querySelector(".modal-header");
+        if (header) {
+            header.addEventListener("touchmove", event => {
+                event.preventDefault();
+            }, { passive: false });
+        }
+    });
+}
+
+document.addEventListener("DOMContentLoaded", bloquearArrastrarModal);
+
 function construirAlertasBajoStock(productos) {
   const almacenesConfig = [
     { key: "stockAlmacen1", label: "Almacén 1" },
