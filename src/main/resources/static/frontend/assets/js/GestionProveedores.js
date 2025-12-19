@@ -155,23 +155,23 @@ function renderTabla() {
     }
     tbody.innerHTML = pagina.map(p => `
         <tr>
-            <td>
+            <td data-label="Proveedor">
                 <div class="fw-semibold">${esc(p.nombre)}</div>
                 <div class="small text-muted">${esc(p.tipoProveedorNombre || "")}</div>
             </td>
-            <td>
+            <td data-label="Documento">
                 <div class="fw-semibold">${esc(p.numeroDocumento)}</div>
                 <div class="small text-muted">${esc(p.tipoDocumentoNombre || "")}</div>
             </td>
-            <td>
+            <td data-label="Dirección">
                 <div class="small text-muted">${esc(p.direccion)}</div>
             </td>
-            <td>${esc(p.telefono)}</td>
-            <td>${esc(p.celular)}</td>
-            <td>${esc(p.correo)}</td>
-            <td>${renderCuentaNumero(p.cuentas)}</td>
-            <td>${renderCuentaCci(p.cuentas)}</td>
-            <td class="acciones-col d-flex gap-2">
+            <td data-label="Teléfono fijo">${esc(p.telefono)}</td>
+            <td data-label="Celular">${esc(p.celular)}</td>
+            <td data-label="Correo">${esc(p.correo)}</td>
+            <td data-label="Nro. cuenta">${renderCuentaNumero(p.cuentas)}</td>
+            <td data-label="CCI">${renderCuentaCci(p.cuentas)}</td>
+            <td class="acciones-col d-flex gap-2" data-label="Acciones">
                 <button class="btn btn-sm btn-outline-info" type="button" onclick="editarProveedor(${p.id})">
                     EDITAR
                 </button>

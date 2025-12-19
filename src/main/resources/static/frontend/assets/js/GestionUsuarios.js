@@ -65,14 +65,14 @@ function renderTabla() {
     }
     tbody.innerHTML = lista.map(u => `
         <tr>
-            <td>${esc(u.usuario)}</td>
-            <td>${esc(u.persona)}</td>
-            <td><span class="badge role-badge ${normalize(u.rol) === 'administrador' ? 'role-admin' : 'role-vendedor'}">${esc(u.rol)}</span></td>
-            <td><span class="badge estado-badge ${normalize(u.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(u.estado)}</span></td>
-            <td>${esc(fmt(u.fechaCreacion))}</td>
-            <td>${esc(fmt(u.fechaActualizacion))}</td>
-            <td>${esc(fmt(u.fechaBaja))}</td>
-            <td class="d-flex bx-card-actions">
+            <td data-label="Usuario">${esc(u.usuario)}</td>
+            <td data-label="Persona">${esc(u.persona)}</td>
+            <td data-label="Rol"><span class="badge role-badge ${normalize(u.rol) === 'administrador' ? 'role-admin' : 'role-vendedor'}">${esc(u.rol)}</span></td>
+            <td data-label="Estado"><span class="badge estado-badge ${normalize(u.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(u.estado)}</span></td>
+            <td data-label="F. creación">${esc(fmt(u.fechaCreacion))}</td>
+            <td data-label="F. actualización">${esc(fmt(u.fechaActualizacion))}</td>
+            <td data-label="F. baja">${esc(fmt(u.fechaBaja))}</td>
+            <td data-label="Acciones" class="d-flex bx-card-actions">
               <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
               <button class="btn btn-sm btn-toggle-estado ${u.estado === 'Activo' ? 'btn-danger' : 'btn-success'} ${u.usuario === usuarioActual ? "disabled" : ""}"
                       ${u.usuario === usuarioActual ? "disabled aria-disabled=\"true\" title=\"No puedes cambiar tu propio estado\"" : ""}

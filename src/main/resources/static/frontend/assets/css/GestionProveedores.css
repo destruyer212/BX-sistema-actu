@@ -131,3 +131,64 @@
 .modal-backdrop.show {
   z-index: 2045;
 }
+
+@media (max-width: 991.98px) {
+  .style-proveedores thead {
+    display: none;
+  }
+
+  .style-proveedores tbody {
+    display: block;
+  }
+
+  .style-proveedores tbody tr {
+    display: block;
+    margin-bottom: 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.65rem;
+    padding: 0.75rem 0.75rem 0.5rem;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  }
+
+  .style-proveedores tbody tr td {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.35rem 0.5rem;
+    border: none;
+    white-space: normal;
+  }
+
+  .style-proveedores tbody tr td + td {
+    border-top: 1px solid #f1f3f5;
+  }
+
+  .style-proveedores tbody tr td strong,
+  .style-proveedores tbody tr td .fw-semibold {
+    font-size: 0.95rem;
+  }
+
+  .style-proveedores tbody tr td::before {
+    content: attr(data-label);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #6c757d;
+    margin-right: 0.5rem;
+    flex: 0 0 auto;
+  }
+
+  .style-proveedores tbody tr td .acciones-col {
+    justify-content: flex-end;
+  }
+
+  .acciones-col > button {
+    flex: 1;
+    margin-bottom: 0.35rem;
+  }
+
+  .proveedores-pagination-nav {
+    justify-content: center;
+  }
+}

@@ -11,3 +11,55 @@
 .role-vendedor { background-color: #20c997; color: #ffffff; }
 .estado-activo { background-color: #198754; color: #fff; }
 .estado-inactivo { background-color: #dc3545; color: #fff; }
+
+@media (max-width: 991.98px) {
+  .style-usuarios thead {
+    display: none;
+  }
+
+  .style-usuarios tbody {
+    display: block;
+  }
+
+  .style-usuarios tbody tr {
+    display: block;
+    margin-bottom: 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    background: #fff;
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.04);
+  }
+
+  .style-usuarios tbody tr td {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.4rem 0.25rem;
+    border: none;
+    white-space: normal;
+  }
+
+  .style-usuarios tbody tr td + td {
+    border-top: 1px solid #f1f3f5;
+  }
+
+  .style-usuarios tbody tr td::before {
+    content: attr(data-label);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6c757d;
+    margin-right: 0.4rem;
+    flex: 0 0 auto;
+  }
+
+  .bx-card-actions {
+    flex-wrap: wrap;
+  }
+
+  .bx-card-actions button {
+    flex: 1;
+    margin-bottom: 0.35rem;
+  }
+}
