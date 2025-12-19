@@ -1,0 +1,133 @@
+.style-proveedores th,
+.style-proveedores td {
+  font-size: 0.9rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.card-header-proveedores {
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #dee2e6;
+  padding: 1rem 1.5rem;
+}
+
+.estado-col .badge {
+  min-width: 80px;
+  display: inline-block;
+}
+
+.badge-estado-activo {
+  background-color: #198754;
+  color: #fff;
+}
+
+.badge-estado-inactivo {
+  background-color: #dc3545;
+  color: #fff;
+}
+
+.style-proveedores td .small {
+  color: #6c757d;
+}
+
+.style-proveedores th:nth-child(1) {
+  width: 230px;
+}
+
+.style-proveedores th:nth-child(2) {
+  width: 150px;
+}
+
+.style-proveedores th:nth-child(3) {
+  width: 260px;
+}
+
+.style-proveedores th:nth-child(4),
+.style-proveedores th:nth-child(5),
+.style-proveedores th:nth-child(6) {
+  width: 120px;
+}
+
+.style-proveedores th:nth-child(7),
+.style-proveedores th:nth-child(8) {
+  width: 170px;
+}
+
+.style-proveedores td:nth-child(3) {
+  white-space: normal;
+}
+
+.cuenta-dropdown .dropdown-menu {
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 2055;
+}
+
+.cuenta-dropdown .dropdown-item-text {
+  display: block;
+  white-space: normal;
+  font-size: 0.85rem;
+}
+
+.copy-account-btn {
+  flex-shrink: 0;
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cuenta-dropdown--single button {
+  flex: 1;
+}
+
+.proveedores-pagination-wrapper {
+  position: relative;
+}
+
+.proveedores-pagination-nav {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.proveedores-pagination-nav .page-link {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.82rem;
+}
+
+.proveedores-pagination-nav .page-item {
+  margin: 0 1px;
+}
+
+@media (max-width: 767.98px) {
+  .proveedores-pagination-nav {
+    justify-content: flex-start;
+  }
+  .proveedores-pagination-wrapper {
+    position: sticky;
+    top: 0.75rem;
+    z-index: 5;
+    background: #fff;
+    padding-left: 0.6rem;
+    padding-top: 0.45rem;
+    padding-bottom: 0.2rem;
+    border-radius: 0.35rem;
+    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.tabla-proveedores-scroll {
+  overflow: visible !important;
+  position: relative;
+}
+
+#proveedorModal {
+  z-index: 2050;
+}
+
+.modal-backdrop.show {
+  z-index: 2045;
+}

@@ -59,7 +59,7 @@ public class PageRoutingController {
 
     @GetMapping("/personas/proveedores")
     public String proveedores() {
-        return "forward:/frontend/pages/personas/proveedores/ListaProveedores.html";
+        return "forward:/frontend/pages/personas/proveedores/GestionProveedores.html";
     }
 
     @GetMapping("/almacen/productos")
