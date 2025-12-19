@@ -199,6 +199,7 @@ public class FuncionarioServiceImpl implements FuncionarioService {
         if (funcionario.getTipoFuncionario() != null) {
             response.setTipoFuncionarioId(funcionario.getTipoFuncionario().getId());
             response.setTipoFuncionarioNombre(funcionario.getTipoFuncionario().getNombre());
+            response.setTipoFuncionarioCodigo(funcionario.getTipoFuncionario().getCodigo());
         }
         if (funcionario.getTipoPersona() != null) {
             response.setTipoPersonaId(funcionario.getTipoPersona().getId());

@@ -4,6 +4,7 @@ let filtros = { termino: "", estado: "" };
 let proveedorModal;
 let catalogosPromise;
 let guardarProveedorBtn;
+const MAX_CUENTAS = 4;
 const camposObligatorios = ["provTipoDocumento", "provNumeroDocumento", "provTipoPersona", "provNombre", "provDireccion", "provTipoProveedor"];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PAGE_SIZE = 8;
@@ -1057,6 +1058,7 @@ function limpiarCuentasForm() {
     if (container) {
         container.innerHTML = "";
     }
+    actualizarBotonAgregarCuenta();
 }
 
 function renderCuentasEnFormulario(cuentas = []) {
@@ -1073,6 +1075,10 @@ function renderCuentasEnFormulario(cuentas = []) {
 function agregarCuentaRow(cuenta = {}) {
     const container = document.getElementById("cuentasContainer");
     if (!container) return;
+    const existente = container.querySelectorAll(".cuenta-row").length;
+    if (existente >= MAX_CUENTAS) {
+        return;
+    }
     const row = document.createElement("div");
     row.className = "cuenta-row row g-2 align-items-end border rounded-3 p-2 mb-2";
     const options = generarOptionsBancos(cuenta.bancoId);
@@ -1109,6 +1115,7 @@ function agregarCuentaRow(cuenta = {}) {
     bancoSelect?.addEventListener("change", actualizarEstadoGuardar);
     actualizarOpcionesCuentas();
     actualizarEstadoGuardar();
+    actualizarBotonAgregarCuenta();
 }
 
 function removerCuentaRow(btn) {
@@ -1120,6 +1127,17 @@ function removerCuentaRow(btn) {
         agregarCuentaRow();
     }
     actualizarEstadoGuardar();
+    actualizarBotonAgregarCuenta();
+}
+
+function actualizarBotonAgregarCuenta() {
+    const container = document.getElementById("cuentasContainer");
+    const btn = document.getElementById("btnAgregarCuenta");
+    if (!btn) {
+        return;
+    }
+    const cantidad = container ? container.querySelectorAll(".cuenta-row").length : 0;
+    btn.disabled = cantidad >= MAX_CUENTAS;
 }
 
 function generarOptionsBancos(seleccionado) {

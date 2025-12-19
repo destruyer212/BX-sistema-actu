@@ -8,6 +8,7 @@ public class FuncionarioResponse {
     private Long id;
     private Long tipoFuncionarioId;
     private String tipoFuncionarioNombre;
+    private String tipoFuncionarioCodigo;
     private Long tipoPersonaId;
     private String tipoPersonaNombre;
     private Long tipoDocumentoId;
@@ -52,6 +53,14 @@ public class FuncionarioResponse {
 
     public void setTipoFuncionarioNombre(String tipoFuncionarioNombre) {
         this.tipoFuncionarioNombre = tipoFuncionarioNombre;
+    }
+
+    public String getTipoFuncionarioCodigo() {
+        return tipoFuncionarioCodigo;
+    }
+
+    public void setTipoFuncionarioCodigo(String tipoFuncionarioCodigo) {
+        this.tipoFuncionarioCodigo = tipoFuncionarioCodigo;
     }
 
     public Long getTipoPersonaId() {
