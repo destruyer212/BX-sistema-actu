@@ -1,13 +1,16 @@
 package com.factura.sistemafactura.entity;
 
 import javax.persistence.Column;
-import javax.persistence.Entity;
 import javax.persistence.Convert;
+import javax.persistence.Entity;
+import javax.persistence.EnumType;
+import javax.persistence.Enumerated;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
+import javax.persistence.PrePersist;
 import javax.persistence.Table;
 import java.time.LocalDateTime;
 
@@ -50,12 +53,36 @@ public class MovimientoStock {
     @Column(name = "stock_acumulado", nullable = false)
     private Integer stockAcumulado;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private EstadoMovimiento estado;
+
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "usuario_id", nullable = false)
+    private Usuario creadoPor;
+
     @ManyToOne
-    @JoinColumn(name = "usuario_id")
-    private Usuario usuario;
+    @JoinColumn(name = "aprobado_por")
+    private Usuario aprobadoPor;
+
+    @ManyToOne
+    @JoinColumn(name = "cancelado_por")
+    private Usuario canceladoPor;
 
     @Column(name = "fecha_movimiento", nullable = false)
     private LocalDateTime fechaMovimiento;
+
+    @Column(name = "fecha_aprobacion")
+    private LocalDateTime fechaAprobacion;
+
+    @Column(name = "motivo_aprobacion", length = 255)
+    private String motivoAprobacion;
+
+    @Column(name = "fecha_cancelacion")
+    private LocalDateTime fechaCancelacion;
+
+    @Column(name = "motivo_cancelacion", length = 255)
+    private String motivoCancelacion;
 
     public Long getId() {
         return id;
@@ -137,19 +164,91 @@ public class MovimientoStock {
         this.stockAcumulado = stockAcumulado;
     }
 
-    public Usuario getUsuario() {
-        return usuario;
-    }
-
-    public void setUsuario(Usuario usuario) {
-        this.usuario = usuario;
-    }
-
     public LocalDateTime getFechaMovimiento() {
         return fechaMovimiento;
     }
 
     public void setFechaMovimiento(LocalDateTime fechaMovimiento) {
         this.fechaMovimiento = fechaMovimiento;
+    }
+
+    public EstadoMovimiento getEstado() {
+        return estado;
+    }
+
+    public void setEstado(EstadoMovimiento estado) {
+        this.estado = estado;
+    }
+
+    public Usuario getCreadoPor() {
+        return creadoPor;
+    }
+
+    public void setCreadoPor(Usuario creadoPor) {
+        this.creadoPor = creadoPor;
+    }
+
+    public Usuario getAprobadoPor() {
+        return aprobadoPor;
+    }
+
+    public void setAprobadoPor(Usuario aprobadoPor) {
+        this.aprobadoPor = aprobadoPor;
+    }
+
+    public Usuario getCanceladoPor() {
+        return canceladoPor;
+    }
+
+    public void setCanceladoPor(Usuario canceladoPor) {
+        this.canceladoPor = canceladoPor;
+    }
+
+    public LocalDateTime getFechaAprobacion() {
+        return fechaAprobacion;
+    }
+
+    public void setFechaAprobacion(LocalDateTime fechaAprobacion) {
+        this.fechaAprobacion = fechaAprobacion;
+    }
+
+    public String getMotivoAprobacion() {
+        return motivoAprobacion;
+    }
+
+    public void setMotivoAprobacion(String motivoAprobacion) {
+        this.motivoAprobacion = motivoAprobacion;
+    }
+
+    public LocalDateTime getFechaCancelacion() {
+        return fechaCancelacion;
+    }
+
+    public void setFechaCancelacion(LocalDateTime fechaCancelacion) {
+        this.fechaCancelacion = fechaCancelacion;
+    }
+
+    public String getMotivoCancelacion() {
+        return motivoCancelacion;
+    }
+
+    public void setMotivoCancelacion(String motivoCancelacion) {
+        this.motivoCancelacion = motivoCancelacion;
+    }
+
+    @PrePersist
+    public void prePersist() {
+        if (fechaMovimiento == null) {
+            fechaMovimiento = LocalDateTime.now();
+        }
+        if (estado == null) {
+            estado = EstadoMovimiento.PENDIENTE;
+        }
+        if (stockAnterior == null) {
+            stockAnterior = 0;
+        }
+        if (stockAcumulado == null) {
+            stockAcumulado = 0;
+        }
     }
 }

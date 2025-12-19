@@ -2,6 +2,8 @@ package com.factura.sistemafactura.dto;
 
 import javax.validation.constraints.Min;
 import javax.validation.constraints.NotNull;
+import java.math.BigDecimal;
+import java.util.List;
 
 public class MovimientoRequest {
     @NotNull
@@ -16,6 +18,10 @@ public class MovimientoRequest {
     private String motivo;
     private String detalle;
     private Boolean salida; // true si descuenta stock (para traslados/ajustes negativos)
+    private Long proveedorId;
+    private BigDecimal costoUnitario;
+    private List<String> comprobantes;
+    private String fotoProducto;
 
     public Long getProductoId() {
         return productoId;
@@ -72,4 +78,37 @@ public class MovimientoRequest {
     public void setSalida(Boolean salida) {
         this.salida = salida;
     }
+
+    public Long getProveedorId() {
+        return proveedorId;
+    }
+
+    public void setProveedorId(Long proveedorId) {
+        this.proveedorId = proveedorId;
+    }
+
+    public BigDecimal getCostoUnitario() {
+        return costoUnitario;
+    }
+
+    public void setCostoUnitario(BigDecimal costoUnitario) {
+        this.costoUnitario = costoUnitario;
+    }
+
+    public List<String> getComprobantes() {
+        return comprobantes;
+    }
+
+    public void setComprobantes(List<String> comprobantes) {
+        this.comprobantes = comprobantes;
+    }
+
+    public String getFotoProducto() {
+        return fotoProducto;
+    }
+
+    public void setFotoProducto(String fotoProducto) {
+        this.fotoProducto = fotoProducto;
+    }
+
 }

@@ -1,6 +1,7 @@
 package com.factura.sistemafactura.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class KardexMovimientoResponse {
     private Long id;
@@ -16,8 +17,17 @@ public class KardexMovimientoResponse {
     private String detalle;
     private String direccion;
     private LocalDateTime fechaMovimiento;
+    private String estado;
+    private String creadoPor;
+    private String aprobadoPor;
+    private String canceladoPor;
+    private LocalDateTime fechaAprobacion;
+    private LocalDateTime fechaCancelacion;
+    private String motivoCancelacion;
+    private String motivoAprobacion;
     private Integer stockAnterior;
     private Integer stockResultante;
+    private List<String> comprobantes;
 
     public Long getId() {
         return id;
@@ -131,11 +141,83 @@ public class KardexMovimientoResponse {
         this.fechaMovimiento = fechaMovimiento;
     }
 
+    public String getEstado() {
+        return estado;
+    }
+
+    public void setEstado(String estado) {
+        this.estado = estado;
+    }
+
+    public String getCreadoPor() {
+        return creadoPor;
+    }
+
+    public void setCreadoPor(String creadoPor) {
+        this.creadoPor = creadoPor;
+    }
+
+    public String getAprobadoPor() {
+        return aprobadoPor;
+    }
+
+    public void setAprobadoPor(String aprobadoPor) {
+        this.aprobadoPor = aprobadoPor;
+    }
+
+    public String getCanceladoPor() {
+        return canceladoPor;
+    }
+
+    public void setCanceladoPor(String canceladoPor) {
+        this.canceladoPor = canceladoPor;
+    }
+
+    public LocalDateTime getFechaAprobacion() {
+        return fechaAprobacion;
+    }
+
+    public void setFechaAprobacion(LocalDateTime fechaAprobacion) {
+        this.fechaAprobacion = fechaAprobacion;
+    }
+
+    public LocalDateTime getFechaCancelacion() {
+        return fechaCancelacion;
+    }
+
+    public void setFechaCancelacion(LocalDateTime fechaCancelacion) {
+        this.fechaCancelacion = fechaCancelacion;
+    }
+
+    public String getMotivoCancelacion() {
+        return motivoCancelacion;
+    }
+
+    public void setMotivoCancelacion(String motivoCancelacion) {
+        this.motivoCancelacion = motivoCancelacion;
+    }
+
+    public String getMotivoAprobacion() {
+        return motivoAprobacion;
+    }
+
+    public void setMotivoAprobacion(String motivoAprobacion) {
+        this.motivoAprobacion = motivoAprobacion;
+    }
+
     public Integer getStockResultante() {
         return stockResultante;
     }
 
     public void setStockResultante(Integer stockResultante) {
         this.stockResultante = stockResultante;
+    }
+
+    public List<String> getComprobantes() {
+        return comprobantes;
+    }
+
+    public void setComprobantes(List<String> comprobantes) {
+        this.comprobantes = comprobantes;
     }
 }

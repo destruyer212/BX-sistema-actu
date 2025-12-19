@@ -10,16 +10,16 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <link rel="stylesheet" href="/frontend/assets/css/main.css">
-    <link rel="stylesheet" href="/frontend/assets/css/kardex.css"> 
+    <link rel="stylesheet" href="/frontend/assets/css/kardex.css">
 </head>
 
 <body class="bg-light">
 
-<div class="d-flex bx-wrapper"> 
+<div class="d-flex bx-wrapper">
     <div th:replace="fragments/header :: header"></div>
     <div th:replace="fragments/sidebar :: sidebar"></div>
-    
-    <main class="bx-content flex-grow-1 p-3 p-md-4"> 
+
+    <main class="bx-content flex-grow-1 p-3 p-md-4">
 
         <div class="card shadow-lg border-0">
 
@@ -37,7 +37,7 @@
                             <input type="text" class="form-control form-control-sm" placeholder="Buscar producto..." id="filtroTexto" autocomplete="off">
                         </div>
                     </div>
-                    
+
                     <div class="col-12 col-md-4 col-lg-2">
                         <label class="form-label small fw-semibold">ALMACÉN:</label>
                         <select class="form-select form-select-sm" id="filtroAlmacen">
@@ -54,7 +54,7 @@
                         <label class="form-label small fw-semibold">FECHA HASTA:</label>
                         <input type="date" class="form-control form-control-sm" id="filtroFechaFin">
                     </div>
-                    
+
                     <div class="col-12 col-lg-3 d-flex justify-content-end gap-2 align-items-center flex-wrap">
                         <div class="btn-group btn-group-sm me-auto" role="group" aria-label="Rangos rápidos">
                             <button class="btn btn-outline-secondary btn-sm" type="button" id="filtroFechaHoy">Hoy</button>
@@ -65,8 +65,8 @@
                     </div>
 
                 </div>
-                
-                <div class="kardex-legend card border-0 shadow-sm mb-4">
+
+                <div class="kardex-legend card border-0 shadow-sm mb-3">
                     <div class="card-body py-3">
                         <div class="d-flex flex-column flex-lg-row gap-2 align-items-lg-center">
                             <span class="legend-title text-secondary fw-semibold text-uppercase small">Tipos de movimiento</span>
@@ -111,7 +111,19 @@
                     </div>
                 </div>
 
-                <div class="table-responsive">
+                <ul class="nav nav-tabs flex-wrap" id="movimientoEstadoTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" type="button" data-estado-tab="PENDIENTE" role="tab">Pendientes</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" type="button" data-estado-tab="APROBADO" role="tab">Aprobados</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" type="button" data-estado-tab="CANCELADO" role="tab">Cancelados</button>
+                    </li>
+                </ul>
+
+                <div class="table-responsive mt-3">
                     <div class="d-flex justify-content-end mb-2">
                         <nav aria-label="Paginación movimientos">
                             <ul class="pagination pagination-sm mb-0 kardex-pagination" id="kardexPagination"></ul>
@@ -120,18 +132,18 @@
                     <table class="table table-striped table-hover align-middle bx-data-table">
                         <thead class="table-dark">
                             <tr>
+                                <th style="width: 140px;">ID</th>
                                 <th style="width: 240px;">PRODUCTO</th>
                                 <th style="width: 220px;">MOVIMIENTO</th>
                                 <th style="width: 110px;">ALMACÉN</th>
                                 <th style="width: 110px;">FECHA</th>
-                                <th style="width: 150px;">TIPO MOV.</th>
-                                <th class="text-center" style="width: 80px;">ENTRADA</th>
-                                <th class="text-center text-danger" style="width: 80px;">SALIDA</th>
-                                <th class="text-center" style="width: 110px;">STOCK ANT.</th>
-                                <th class="text-center" style="width: 110px;">STOCK ACUM.</th>
+                                <th style="width: 110px;">CANTIDAD</th>
+                                <th style="width: 120px;">TIPO MOV.</th>
+                                <th style="width: 140px;">ESTADO</th>
+                                <th style="width: 200px;">ACCIONES</th>
                             </tr>
                         </thead>
-                        <tbody id="kardexBody">
+                        <tbody id="movimientosTableBody">
                             <tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>
                         </tbody>
                     </table>
@@ -141,6 +153,62 @@
         </div>
 
     </main>
+</div>
+
+<!-- Modales -->
+<div class="modal fade" id="comprobantesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h6 class="modal-title" id="comprobantesModalLabel"><i class="bi bi-card-image me-2"></i> Comprobantes</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="comprobantesLoader" class="text-center py-4 text-muted">Cargando comprobantes...</div>
+                <div id="comprobantesGallery" class="d-flex flex-column gap-3"></div>
+                <p id="comprobantesEmpty" class="text-center text-muted d-none">No hay comprobantes para este movimiento.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="aprobarModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h6 class="modal-title"><i class="bi bi-check2-circle me-2"></i> Aprobar movimiento</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <textarea class="form-control form-control-sm" id="motivoAprobacion" rows="3" placeholder="Escribe un comentario opcional"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success btn-sm" id="btnAprobarConfirmar">Confirmar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="cancelarModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h6 class="modal-title"><i class="bi bi-x-circle me-2"></i> Cancelar movimiento</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <textarea class="form-control form-control-sm" id="motivoCancelacion" rows="3" placeholder="Describe la razón"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btnCancelarConfirmar">Confirmar</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

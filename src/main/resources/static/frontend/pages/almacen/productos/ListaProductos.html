@@ -26,6 +26,8 @@
 
                 <div class="card-header-productos d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h5 class="mb-0 fw-bold">Lista de Productos</h5>
+                    <button id="btnNuevoProducto" type="button" class="btn btn-success btn-sm fw-bold"
+                        onclick="openProductoModal()"><i class="bi bi-plus-lg"></i> NUEVO PRODUCTO</button>
                 </div>
 
                 <div class="card-body p-4">
@@ -83,8 +85,6 @@
                         </div>
 
                         <div class="productos-controls d-flex flex-wrap gap-2 mt-3">
-                            <button class="btn btn-success btn-sm fw-bold" onclick="openProductoModal()"><i
-                                    class="bi bi-plus-lg"></i> NUEVO</button>
                             <button class="btn btn-primary btn-sm fw-bold" onclick="openIngresoStockModal()"><i
                                     class="bi bi-box-arrow-in-down"></i> INGRESAR STOCK</button>
                             <button class="btn btn-warning btn-sm fw-bold" onclick="openTrasladoModal()"><i
@@ -165,6 +165,12 @@
                                 <textarea class="form-control form-control-sm" id="detalleMovimientoInput" rows="1"
                                     placeholder="Selecciona un detalle o elige 'Escribir otro'" disabled></textarea>
                             </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Proveedor de la compra</label>
+                            <select class="form-select form-select-sm" id="productoProveedorSelect">
+                                <option value="">Selecciona proveedor</option>
+                            </select>
                         </div>
 
                         <div class="col-md-4">
@@ -364,57 +370,73 @@
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
-                        <div class="col-md-6 position-relative">
-                            <label class="form-label small fw-semibold">Buscar producto (nombre o código)</label>
-                            <input type="text" class="form-control form-control-sm" id="busquedaIngresoInput"
-                                placeholder="Escribe para filtrar productos" autocomplete="off" autocapitalize="off"
-                                spellcheck="false">
-                            <div id="busquedaIngresoResultados"
-                                class="list-group position-absolute w-100 shadow-sm d-none"
-                                style="z-index: 1056; max-height: 220px; overflow-y: auto;"></div>
-                        </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Producto seleccionado</label>
-                            <input type="text" class="form-control form-control-sm producto-seleccionado"
-                                id="productoIngresoSeleccion"
-                                placeholder="Selecciona un producto" disabled>
-                        </div>
-
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Código</label>
-                            <input type="text" class="form-control form-control-sm" id="ingresoCodigo" disabled>
-                        </div>
-                        <div class="col-md-5">
-                            <label class="form-label small fw-semibold">Producto</label>
-                            <input type="text" class="form-control form-control-sm" id="ingresoNombre" disabled>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Categoría</label>
-                            <input type="text" class="form-control form-control-sm" id="ingresoCategoria" disabled>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Almacén destino</label>
-                            <select class="form-select form-select-sm" id="almacenIngresoSelect">
-                                <option value="1">Almacén 1</option>
-                                <option value="2">Almacén 2</option>
-                                <option value="3">Almacén 3</option>
+                            <label class="form-label small fw-semibold">Proveedor de la compra</label>
+                            <select class="form-select form-select-sm" id="ingresoProveedorSelect">
+                                <option value="">Selecciona proveedor</option>
                             </select>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Stock actual</label>
-                            <input type="text" class="form-control form-control-sm stock-actual" id="ingresoStockActual"
-                                disabled>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Precio Compra Unitario (S/.)</label>
+                            <input type="number" step="0.01" min="0" class="form-control form-control-sm"
+                                id="ingresoCostoUnitario" placeholder="Ej: 15.50">
+                            <div class="form-text small text-muted">Este valor alimenta el precio de compra del producto y se copia automáticamente.</div>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Cantidad a ingresar *</label>
-                            <input type="number" class="form-control form-control-sm" id="cantidadIngresoInput" min="1"
-                                step="1" disabled>
-                            <div class="form-text text-danger" id="ingresoCantidadHint"></div>
-                            <div class="mt-2">
-                                <label class="form-label small fw-semibold mb-1">Stock final</label>
-                                <input type="text" class="form-control form-control-sm stock-final"
-                                    id="ingresoStockFinal" disabled>
+
+                        <div class="col-12" id="ingresoModoStock">
+                            <div class="row g-3">
+                                <div class="col-md-6 position-relative">
+                                    <label class="form-label small fw-semibold">Buscar producto (nombre o código)</label>
+                                    <input type="text" class="form-control form-control-sm" id="busquedaIngresoInput"
+                                        placeholder="Escribe para filtrar productos" autocomplete="off"
+                                        autocapitalize="off" spellcheck="false">
+                                    <div id="busquedaIngresoResultados"
+                                        class="list-group position-absolute w-100 shadow-sm d-none"
+                                        style="z-index: 1056; max-height: 220px; overflow-y: auto;"></div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold">Producto seleccionado</label>
+                                    <input type="text" class="form-control form-control-sm producto-seleccionado"
+                                        id="productoIngresoSeleccion"
+                                        placeholder="Selecciona un producto" disabled>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Código</label>
+                                    <input type="text" class="form-control form-control-sm" id="ingresoCodigo" disabled>
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-semibold">Producto</label>
+                                    <input type="text" class="form-control form-control-sm" id="ingresoNombre" disabled>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold">Categoría</label>
+                                    <input type="text" class="form-control form-control-sm" id="ingresoCategoria" disabled>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold">Almacén destino</label>
+                                    <select class="form-select form-select-sm" id="almacenIngresoSelect">
+                                        <option value="1">Almacén 1</option>
+                                        <option value="2">Almacén 2</option>
+                                        <option value="3">Almacén 3</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold">Stock actual</label>
+                                    <input type="text" class="form-control form-control-sm stock-actual" id="ingresoStockActual"
+                                        disabled>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold">Cantidad a ingresar *</label>
+                                    <input type="number" class="form-control form-control-sm" id="cantidadIngresoInput" min="1"
+                                        step="1" disabled>
+                                    <div class="form-text text-danger" id="ingresoCantidadHint"></div>
+                                    <div class="mt-2">
+                                        <label class="form-label small fw-semibold mb-1">Stock final</label>
+                                        <input type="text" class="form-control form-control-sm stock-final"
+                                            id="ingresoStockFinal" disabled>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 

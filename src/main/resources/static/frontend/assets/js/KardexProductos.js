@@ -1,435 +1,432 @@
 let movimientos = [];
-let movimientosFiltrados = [];
-let almacenes = [];
-let movimientosCargados = false;
-const filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
-let paginaActual = 1;
-const pageSize = 7;
+let filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
+let estadoActual = "PENDIENTE";
+let filtroTimer = null;
+let modalComprobantes;
+let modalAprobar;
+let modalCancelar;
+let movimientoSeleccionadoId = null;
+const API_MOVIMIENTOS = "/api/movimientos";
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
         await window.httpReady;
     }
+    modalComprobantes = new bootstrap.Modal(document.getElementById("comprobantesModal"));
+    modalAprobar = new bootstrap.Modal(document.getElementById("aprobarModal"));
+    modalCancelar = new bootstrap.Modal(document.getElementById("cancelarModal"));
     inicializarFiltros();
-    await Promise.all([cargarAlmacenes(), cargarMovimientos(true)]);
+    document.getElementById("movimientosTableBody")?.addEventListener("click", handleActionClick);
+    await Promise.all([cargarAlmacenes(), cargarMovimientos()]);
 });
 
 function inicializarFiltros() {
-    const filtroTexto = document.getElementById("filtroTexto");
-    const filtroAlmacen = document.getElementById("filtroAlmacen");
-    const filtroFechaInicio = document.getElementById("filtroFechaInicio");
-    const filtroFechaFin = document.getElementById("filtroFechaFin");
-    const filtroFechaHoy = document.getElementById("filtroFechaHoy");
-    const filtroFecha30 = document.getElementById("filtroFecha30");
-    const btnExcel = document.getElementById("btnExcel");
+    const texto = document.getElementById("filtroTexto");
+    const almacen = document.getElementById("filtroAlmacen");
+    const fechaInicio = document.getElementById("filtroFechaInicio");
+    const fechaFin = document.getElementById("filtroFechaFin");
+    const fechaHoy = document.getElementById("filtroFechaHoy");
+    const fecha30 = document.getElementById("filtroFecha30");
     const btnLimpiar = document.getElementById("btnLimpiarFiltros");
+    const btnExcel = document.getElementById("btnExcel");
+
+    texto?.addEventListener("input", () => {
+        filtros.texto = (texto.value || "").trim();
+        programarRecarga();
+    });
+    almacen?.addEventListener("change", () => {
+        filtros.almacenId = almacen.value || "";
+        cargarMovimientos();
+    });
+    fechaInicio?.addEventListener("change", () => {
+        filtros.fechaInicio = fechaInicio.value || null;
+        validarRangoFechas();
+        cargarMovimientos();
+    });
+    fechaFin?.addEventListener("change", () => {
+        filtros.fechaFin = fechaFin.value || null;
+        validarRangoFechas();
+        cargarMovimientos();
+    });
+    fechaHoy?.addEventListener("click", () => setRangoRapidoFecha("hoy"));
+    fecha30?.addEventListener("click", () => setRangoRapidoFecha("30"));
+    btnLimpiar?.addEventListener("click", limpiarFiltros);
+    btnExcel?.addEventListener("click", exportarExcel);
+
+    document.querySelectorAll("[data-estado-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const estado = btn.dataset.estadoTab;
+            if (!estado) return;
+            estadoActual = estado;
+            actualizarPestanias();
+            cargarMovimientos();
+        });
+    });
 
     document.querySelectorAll(".mov-type-toggle").forEach(btn => {
-        btn.addEventListener("click", () => toggleTipoMovimiento(btn.dataset.type));
+        btn.addEventListener("click", () => {
+            const tipo = btn.dataset.type;
+            if (!tipo) return;
+            const activar = filtros.tipo !== tipo;
+            filtros.tipo = activar ? tipo : "";
+            document.querySelectorAll(".mov-type-toggle").forEach(b => b.classList.toggle("active", activar && b === btn));
+            renderTabla();
+        });
     });
 
-    filtroTexto?.addEventListener("input", () => {
-        filtros.texto = (filtroTexto.value || "").trim();
-        aplicarFiltrosLocales();
-    });
+    document.getElementById("btnAprobarConfirmar").addEventListener("click", () => confirmarEstado("aprobar"));
+    document.getElementById("btnCancelarConfirmar").addEventListener("click", () => confirmarEstado("cancelar"));
 
-    filtroAlmacen?.addEventListener("change", () => {
-        filtros.almacenId = filtroAlmacen.value || "";
-        aplicarFiltrosLocales();
-    });
+    actualizarPestanias();
+}
 
-    filtroFechaInicio?.addEventListener("change", () => {
-        filtros.fechaInicio = filtroFechaInicio.value || null;
-        validarRangoFechas();
-        aplicarFiltrosLocales();
-    });
+function programarRecarga() {
+    if (filtroTimer) {
+        clearTimeout(filtroTimer);
+    }
+    filtroTimer = setTimeout(() => cargarMovimientos(), 350);
+}
 
-    filtroFechaFin?.addEventListener("change", () => {
-        filtros.fechaFin = filtroFechaFin.value || null;
-        validarRangoFechas();
-        aplicarFiltrosLocales();
-    });
+async function cargarMovimientos() {
+    const tbody = document.getElementById("movimientosTableBody");
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>';
+    }
+    const params = {};
+    if (estadoActual) params.estado = estadoActual;
+    if (filtros.texto) params.texto = filtros.texto;
+    if (filtros.almacenId) params.almacenId = filtros.almacenId;
+    if (filtros.fechaInicio) params.fechaInicio = filtros.fechaInicio;
+    if (filtros.fechaFin) params.fechaFin = filtros.fechaFin;
 
-    filtroFechaHoy?.addEventListener("click", () => setRangoRapidoFecha("hoy"));
-    filtroFecha30?.addEventListener("click", () => setRangoRapidoFecha("30"));
-    btnExcel?.addEventListener("click", exportarExcel);
-    btnLimpiar?.addEventListener("click", limpiarFiltros);
+    try {
+        const respuesta = await window.http.get(API_MOVIMIENTOS, { params });
+        movimientos = Array.isArray(respuesta.data) ? respuesta.data : (respuesta.data?.content || []);
+        renderTabla();
+    } catch (error) {
+        console.error("Error al cargar movimientos", error);
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">No se pudieron cargar los movimientos.</td></tr>';
+        }
+    }
+}
+
+function renderTabla() {
+    const tbody = document.getElementById("movimientosTableBody");
+    if (!tbody) return;
+    const lista = getMovimientosFiltrados();
+    if (!lista.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin movimientos para los filtros seleccionados.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = lista.map(mov => crearFilaMovimiento(mov)).join("");
+}
+
+function getMovimientosFiltrados() {
+    return movimientos.filter(mov => {
+        if (!filtros.tipo) return true;
+        const slug = obtenerSlugTipo(mov.tipoMovimiento);
+        return slug === filtros.tipo;
+    });
+}
+
+function crearFilaMovimiento(mov) {
+    const tipoSlug = obtenerSlugTipo(mov.tipoMovimiento);
+    const detalles = renderMovimientoDetalle(mov);
+    const estadoBadge = renderEstadoBadge(mov.estado);
+    const cantidad = mov.cantidad != null ? mov.cantidad.toLocaleString("es-PE") : "-";
+    const acciones = renderAcciones(mov);
+    const nombreProducto = `
+        <div class="fw-semibold">${esc(mov.producto || "-")}</div>
+        <div class="small text-muted">${esc(mov.codigoInventario || "-")}</div>
+    `;
+    return `
+        <tr>
+            <td>${mov.id || "-"}</td>
+            <td>${nombreProducto}</td>
+            <td>${detalles}</td>
+            <td>${esc(mov.almacen || "-")}</td>
+            <td>${fmtFecha(mov.fechaMovimiento)}</td>
+            <td>${cantidad}</td>
+            <td><span class="mov-type-badge ${tipoSlug}">${iconoTipo(tipoSlug)}<span class="mov-type-text"><span class="mov-type-name">${esc(mov.tipoMovimiento || "-")}</span></span></span></td>
+            <td>${estadoBadge}</td>
+            <td>${acciones}</td>
+        </tr>
+    `;
+}
+
+function renderAcciones(mov) {
+    const acciones = [];
+    if (mov.estado === "PENDIENTE") {
+        acciones.push(`<button class="btn btn-sm btn-success" data-action="aprobar" data-id="${mov.id}"><i class="bi bi-check-lg"></i> Aprobar</button>`);
+        acciones.push(`<button class="btn btn-sm btn-warning" data-action="cancelar" data-id="${mov.id}"><i class="bi bi-x-lg"></i> Cancelar</button>`);
+    }
+    acciones.push(`<button class="btn btn-sm btn-outline-secondary" data-action="comprobantes" data-id="${mov.id}"><i class="bi bi-card-image"></i> Ver comprobantes</button>`);
+    return `<div class="d-flex flex-wrap gap-1">${acciones.join("")}</div>`;
+}
+
+function renderMovimientoDetalle(mov) {
+    const detalle = mov.detalle || mov.motivo || "-";
+    const esTraslado = obtenerSlugTipo(mov.tipoMovimiento).includes("transfer");
+    if (!esTraslado) {
+        return `<div>${esc(detalle)}</div>`;
+    }
+    const rol = (mov.direccion || "").toLowerCase() === "salida" ? "ORIGEN" : "DESTINO";
+    const rolClass = rol === "ORIGEN" ? "rol-traslado rol-origen" : "rol-traslado rol-destino";
+    return `
+        <div class="d-flex flex-column">
+            <span class="${rolClass}">${rol}</span>
+            <span>${esc(detalle)}</span>
+        </div>
+    `;
+}
+
+function renderEstadoBadge(estado) {
+    if (!estado) return "<span class=\"badge bg-secondary\">-</span>";
+    switch (estado.toUpperCase()) {
+        case "PENDIENTE":
+            return "<span class=\"badge bg-warning text-dark\">Pendiente</span>";
+        case "APROBADO":
+            return "<span class=\"badge bg-success\">Aprobado</span>";
+        case "CANCELADO":
+            return "<span class=\"badge bg-danger\">Cancelado</span>";
+        default:
+            return `<span class=\"badge bg-secondary\">${esc(estado)}</span>`;
+    }
+}
+
+function obtenerSlugTipo(tipo) {
+    const nombre = (tipo || "").toString().toLowerCase();
+    if (nombre.includes("venta")) return "mov-sale";
+    if (nombre.includes("traslado") || nombre.includes("transfer")) return "mov-transfer";
+    if (nombre.includes("ajuste")) return "mov-adjust";
+    if (nombre.includes("inventario")) return "mov-inventory";
+    if (nombre.includes("salida") || nombre.includes("egreso")) return "mov-out";
+    return "mov-in";
+}
+
+function iconoTipo(slug) {
+    switch (slug) {
+        case "mov-sale": return "<i class=\"bi bi-bag-check-fill\"></i> ";
+        case "mov-transfer": return "<i class=\"bi bi-arrow-left-right\"></i> ";
+        case "mov-adjust": return "<i class=\"bi bi-sliders\"></i> ";
+        case "mov-inventory": return "<i class=\"bi bi-clipboard-check-fill\"></i> ";
+        case "mov-out": return "<i class=\"bi bi-arrow-up-circle-fill\"></i> ";
+        default: return "<i class=\"bi bi-arrow-down-circle-fill\"></i> ";
+    }
+}
+
+function abrirModalComprobantes(id) {
+    movimientoSeleccionadoId = id;
+    modalComprobantes.show();
+    const loader = document.getElementById("comprobantesLoader");
+    const gallery = document.getElementById("comprobantesGallery");
+    const empty = document.getElementById("comprobantesEmpty");
+    if (loader) loader.classList.remove("d-none");
+    if (gallery) gallery.innerHTML = "";
+    if (empty) empty.classList.add("d-none");
+
+    window.http.get(`${API_MOVIMIENTOS}/${id}/comprobantes`)
+        .then(r => {
+            const lista = Array.isArray(r.data) ? r.data : [];
+            if (gallery) {
+                gallery.innerHTML = lista.map(archivo => `
+                    <div class="ratio ratio-4x3">
+                        <img src="${esc(archivo)}" alt="Comprobante" class="img-fluid rounded" loading="lazy">
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <small class="text-muted">${esc(archivo)}</small>
+                        <a href="${esc(archivo)}" target="_blank" class="small text-primary">Abrir</a>
+                    </div>
+                `).join("");
+            }
+            if (!lista.length && empty) {
+                empty.classList.remove("d-none");
+            }
+        })
+        .catch(() => {
+            if (empty) {
+                empty.textContent = "No se pudieron cargar los comprobantes.";
+                empty.classList.remove("d-none");
+            }
+        })
+        .finally(() => {
+            if (loader) loader.classList.add("d-none");
+        });
+}
+
+function abrirModalAprobar(id) {
+    movimientoSeleccionadoId = id;
+    document.getElementById("motivoAprobacion").value = "";
+    modalAprobar.show();
+}
+
+function abrirModalCancelar(id) {
+    movimientoSeleccionadoId = id;
+    document.getElementById("motivoCancelacion").value = "";
+    modalCancelar.show();
+}
+
+function confirmarEstado(tipoAccion) {
+    if (!movimientoSeleccionadoId) return;
+    const motivo = tipoAccion === "aprobar"
+        ? document.getElementById("motivoAprobacion").value.trim()
+        : document.getElementById("motivoCancelacion").value.trim();
+    const endpoint = `${API_MOVIMIENTOS}/${movimientoSeleccionadoId}/${tipoAccion === "aprobar" ? "aprobar" : "cancelar"}`;
+    const payload = tipoAccion === "aprobar"
+        ? { motivoAprobacion: motivo || null }
+        : { motivoCancelacion: motivo || null };
+    window.http.post(endpoint, payload)
+        .then(() => {
+            mostrarToast(`Movimiento ${tipoAccion === "aprobar" ? "aprobado" : "cancelado"} correctamente.`, "success");
+            cargarMovimientos();
+        })
+        .catch(() => {
+            mostrarToast("No se pudo actualizar el estado del movimiento.", "danger");
+        })
+        .finally(() => {
+            if (tipoAccion === "aprobar") {
+                modalAprobar.hide();
+            } else {
+                modalCancelar.hide();
+            }
+            movimientoSeleccionadoId = null;
+        });
+}
+
+function handleActionClick(event) {
+    const btn = event.target.closest("button[data-action]");
+    if (!btn) return;
+    const id = Number(btn.dataset.id);
+    const accion = btn.dataset.action;
+    if (!id || !accion) return;
+    if (accion === "aprobar") {
+        abrirModalAprobar(id);
+    } else if (accion === "cancelar") {
+        abrirModalCancelar(id);
+    } else if (accion === "comprobantes") {
+        abrirModalComprobantes(id);
+    }
+}
+
+function actualizarPestanias() {
+    document.querySelectorAll("[data-estado-tab]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.estadoTab === estadoActual);
+    });
 }
 
 function cargarAlmacenes() {
-    return http.get("/api/almacenes")
+    return window.http.get("/api/almacenes")
         .then(r => {
-            almacenes = r.data || [];
             const select = document.getElementById("filtroAlmacen");
             if (!select) return;
-            select.innerHTML = '<option value="">Todos</option>' + almacenes.map(a =>
-                `<option value="${esc(a.id)}">${esc(a.nombre || ("Almacén " + a.id))}</option>`
-            ).join("");
+            const almacenes = r.data || [];
+            select.innerHTML = '<option value="">Todos</option>' + almacenes.map(a => `<option value="${esc(a.id)}">${esc(a.nombre || `Almacén ${a.id}`)}</option>`).join("");
         })
         .catch(() => {
             // mantener opción por defecto
         });
 }
 
-function cargarMovimientos(force) {
-    if (movimientosCargados && !force) {
-        aplicarFiltrosLocales();
-        return Promise.resolve();
-    }
-
-    const tbody = document.getElementById("kardexBody");
-    if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>';
-    }
-
-    const params = {};
-
-    return http.get("/api/movimientos", { params })
-        .then(r => {
-            movimientos = Array.isArray(r.data) ? r.data : (r.data?.content || []);
-            movimientosCargados = true;
-            aplicarFiltrosLocales();
-        })
-        .catch(() => renderError("No se pudieron cargar los movimientos"));
-}
-
-function aplicarFiltrosLocales() {
-    const texto = (filtros.texto || "").toLowerCase();
-    movimientosFiltrados = movimientos.filter(mov => {
-        if (filtros.almacenId && String(mov.almacenId || "") !== String(filtros.almacenId)) {
-            return false;
-        }
-        if (filtros.tipo) {
-            const slug = obtenerSlugTipo(mov.tipoMovimiento);
-            if (slug !== filtros.tipo) return false;
-        }
-        if (filtros.fechaInicio) {
-            const movDate = mov.fechaMovimiento ? new Date(mov.fechaMovimiento) : null;
-            if (!movDate || movDate < new Date(filtros.fechaInicio)) return false;
-        }
-        if (filtros.fechaFin) {
-            const movDate = mov.fechaMovimiento ? new Date(mov.fechaMovimiento) : null;
-            if (!movDate || movDate > ajustarFinDia(new Date(filtros.fechaFin))) return false;
-        }
-        if (!texto) return true;
-        const campos = [
-            mov.producto,
-            mov.codigoInventario,
-            mov.detalle,
-            mov.motivo,
-            mov.tipoMovimiento,
-            mov.almacen
-        ].map(v => (v || "").toString().toLowerCase());
-        return campos.some(c => c.includes(texto));
-    });
-    paginaActual = 1;
-    renderTabla();
-}
-
-function renderTabla() {
-    const tbody = document.getElementById("kardexBody");
-    if (!tbody) return;
-    if (!movimientosFiltrados.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin movimientos para los filtros seleccionados.</td></tr>';
-        renderPaginacion(0);
+function mostrarToast(mensaje, tipo = "info") {
+    if (typeof window.showToast === "function") {
+        window.showToast(mensaje, 4000, tipo);
         return;
     }
-
-    const totalPaginas = Math.max(1, Math.ceil(movimientosFiltrados.length / pageSize));
-    if (paginaActual > totalPaginas) paginaActual = totalPaginas;
-    const start = (paginaActual - 1) * pageSize;
-    const pageData = movimientosFiltrados.slice(start, start + pageSize);
-
-    tbody.innerHTML = pageData.map(mov => {
-        const tipoSlug = obtenerSlugTipo(mov.tipoMovimiento);
-        const entrada = mov.direccion ? mov.direccion.toLowerCase() === "entrada" : !!mov.entrada;
-        const entradaCantidad = entrada ? fmtNumero(mov.cantidad) : "-";
-        const salidaCantidad = entrada ? "-" : fmtNumero(mov.cantidad);
-        const stockClass = mov.stockResultante == null ? "" :
-            mov.stockResultante > 0 ? "text-success fw-bold" :
-            mov.stockResultante < 0 ? "text-danger fw-bold" : "text-warning fw-bold";
-
-        return `
-            <tr>
-                <td>
-                    <div class="fw-semibold">${esc(mov.producto || "-")}</div>
-                    <div class="small text-muted">${esc(mov.codigoInventario || "")}</div>
-                </td>
-                <td>${renderMovimientoDetalle(mov)}</td>
-                <td class="text-start">
-                    <span class="almacen-badge ${mov.almacenId === 2 ? "almacen-2" : "almacen-1"}">
-                        ${esc(mov.almacen || "-")}
-                    </span>
-                </td>
-                <td>${fmtFecha(mov.fechaMovimiento)}</td>
-                <td>
-                    <span class="mov-type-badge ${tipoSlug}">
-                        ${iconoTipo(tipoSlug)}
-                        <span class="mov-type-text">
-                            <span class="mov-type-name">${esc(mov.tipoMovimiento || "-")}</span>
-                            <small>${entrada ? "Entrante" : "Saliente"}</small>
-                        </span>
-                    </span>
-                </td>
-                <td class="text-center ${entrada ? "fw-bold text-success" : ""}">${entradaCantidad}</td>
-                <td class="text-center ${entrada ? "" : "fw-bold text-danger"}">${salidaCantidad}</td>
-                <td class="text-center text-muted">${mov.stockAnterior == null ? "-" : fmtNumero(mov.stockAnterior)}</td>
-                <td class="text-center ${stockClass}">${mov.stockResultante == null ? "-" : fmtNumero(mov.stockResultante)}</td>
-            </tr>
-        `;
-    }).join("");
-
-    renderPaginacion(totalPaginas);
-}
-
-function renderError(msg) {
-    const tbody = document.getElementById("kardexBody");
-    if (!tbody) return;
-    tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-4">${esc(msg || "Error")}</td></tr>`;
-}
-
-function obtenerSlugTipo(tipo) {
-    const t = (tipo || "").toString().toLowerCase();
-    if (t.includes("venta")) return "mov-sale";
-    if (t.includes("traslado") || t.includes("transfer")) return "mov-transfer";
-    if (t.includes("ajuste")) return "mov-adjust";
-    if (t.includes("inventario")) return "mov-inventory";
-    if (t.includes("salida") || t.includes("egreso")) return "mov-out";
-    return "mov-in";
-}
-
-function iconoTipo(slug) {
-    switch (slug) {
-        case "mov-sale": return '<i class="bi bi-bag-check-fill"></i>';
-        case "mov-transfer": return '<i class="bi bi-arrow-left-right"></i>';
-        case "mov-adjust": return '<i class="bi bi-sliders"></i>';
-        case "mov-inventory": return '<i class="bi bi-clipboard-check-fill"></i>';
-        case "mov-out": return '<i class="bi bi-arrow-up-circle-fill"></i>';
-        default: return '<i class="bi bi-arrow-down-circle-fill"></i>';
-    }
-}
-
-function fmtFecha(fechaIso) {
-    if (!fechaIso) return "-";
-    const d = new Date(fechaIso);
-    if (Number.isNaN(d.getTime())) return "-";
-    return d.toLocaleDateString("es-PE");
-}
-
-function fmtNumero(valor) {
-    const n = Number(valor);
-    if (Number.isNaN(n)) return "-";
-    return n.toLocaleString("es-PE");
-}
-
-function esc(value) {
-    const str = value == null ? "" : String(value);
-    return str
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
-
-function setRangoRapidoFecha(rango) {
-    const filtroFechaInicio = document.getElementById("filtroFechaInicio");
-    const filtroFechaFin = document.getElementById("filtroFechaFin");
-    const filtroFechaHoy = document.getElementById("filtroFechaHoy");
-    const filtroFecha30 = document.getElementById("filtroFecha30");
-
-    const yaActivo = (rango === "hoy" && filtroFechaHoy?.classList.contains("active"))
-        || (rango === "30" && filtroFecha30?.classList.contains("active"));
-
-    if (yaActivo) {
-        filtros.fechaInicio = null;
-        filtros.fechaFin = null;
-        if (filtroFechaInicio) filtroFechaInicio.value = "";
-        if (filtroFechaFin) filtroFechaFin.value = "";
-        filtroFechaHoy?.classList.remove("active");
-        filtroFecha30?.classList.remove("active");
-        cargarMovimientos();
-        return;
-    }
-
-    const hoy = new Date();
-    const inicio = new Date();
-    const manana = new Date();
-    manana.setDate(hoy.getDate() + 1);
-    if (rango === "hoy") {
-        filtros.fechaInicio = hoy.toISOString().slice(0, 10);
-        filtros.fechaFin = manana.toISOString().slice(0, 10);
-    } else {
-        inicio.setDate(hoy.getDate() - 29);
-        filtros.fechaInicio = inicio.toISOString().slice(0, 10);
-        filtros.fechaFin = manana.toISOString().slice(0, 10);
-    }
-
-    if (filtroFechaInicio) filtroFechaInicio.value = filtros.fechaInicio;
-    if (filtroFechaFin) filtroFechaFin.value = filtros.fechaFin;
-    filtroFechaHoy?.classList.toggle("active", rango === "hoy");
-    filtroFecha30?.classList.toggle("active", rango === "30");
-    validarRangoFechas();
-    aplicarFiltrosLocales();
+    alert(mensaje);
 }
 
 function limpiarFiltros() {
-    filtros.texto = "";
-    filtros.almacenId = "";
-    filtros.fechaInicio = null;
-    filtros.fechaFin = null;
-    filtros.tipo = "";
-
-    const filtroTexto = document.getElementById("filtroTexto");
-    const filtroAlmacen = document.getElementById("filtroAlmacen");
-    const filtroFechaInicio = document.getElementById("filtroFechaInicio");
-    const filtroFechaFin = document.getElementById("filtroFechaFin");
-    const filtroFechaHoy = document.getElementById("filtroFechaHoy");
-    const filtroFecha30 = document.getElementById("filtroFecha30");
-
-    if (filtroTexto) filtroTexto.value = "";
-    if (filtroAlmacen) filtroAlmacen.value = "";
-    if (filtroFechaInicio) filtroFechaInicio.value = "";
-    if (filtroFechaFin) filtroFechaFin.value = "";
-    if (filtroFechaHoy) filtroFechaHoy.classList.remove("active");
-    if (filtroFecha30) filtroFecha30.classList.remove("active");
-
+    document.getElementById("filtroTexto").value = "";
+    document.getElementById("filtroAlmacen").value = "";
+    document.getElementById("filtroFechaInicio").value = "";
+    document.getElementById("filtroFechaFin").value = "";
+    document.getElementById("filtroFechaHoy")?.classList.remove("active");
+    document.getElementById("filtroFecha30")?.classList.remove("active");
+    filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
     document.querySelectorAll(".mov-type-toggle").forEach(btn => btn.classList.remove("active"));
-    aplicarFiltrosLocales();
+    cargarMovimientos();
+}
+
+function setRangoRapidoFecha(opcion) {
+    const hoy = new Date();
+    const inicio = new Date();
+    const fin = new Date();
+    fin.setDate(hoy.getDate() + 1);
+    if (opcion === "hoy") {
+        filtros.fechaInicio = hoy.toISOString().slice(0, 10);
+        filtros.fechaFin = fin.toISOString().slice(0, 10);
+    } else {
+        inicio.setDate(hoy.getDate() - 29);
+        filtros.fechaInicio = inicio.toISOString().slice(0, 10);
+        filtros.fechaFin = fin.toISOString().slice(0, 10);
+    }
+    document.getElementById("filtroFechaInicio").value = filtros.fechaInicio;
+    document.getElementById("filtroFechaFin").value = filtros.fechaFin;
+    document.getElementById("filtroFechaHoy").classList.toggle("active", opcion === "hoy");
+    document.getElementById("filtroFecha30").classList.toggle("active", opcion === "30");
+    cargarMovimientos();
 }
 
 function validarRangoFechas() {
-    const inicioInput = document.getElementById("filtroFechaInicio");
-    const finInput = document.getElementById("filtroFechaFin");
-    if (!inicioInput || !finInput) return;
-    const inicioVal = inicioInput.value;
-    const finVal = finInput.value;
-    if (inicioVal && finVal && new Date(inicioVal) > new Date(finVal)) {
-        finInput.value = inicioVal;
-        filtros.fechaFin = inicioVal;
+    const inicio = document.getElementById("filtroFechaInicio");
+    const fin = document.getElementById("filtroFechaFin");
+    if (!inicio || !fin) return;
+    if (inicio.value && fin.value && new Date(inicio.value) > new Date(fin.value)) {
+        fin.value = inicio.value;
+        filtros.fechaFin = inicio.value;
     }
-    if (inicioVal) finInput.min = inicioVal;
-    if (finVal) inicioInput.max = finVal;
-}
-
-function ajustarFinDia(date) {
-    const d = new Date(date);
-    d.setHours(23, 59, 59, 999);
-    return d;
+    if (inicio.value) fin.min = inicio.value;
+    if (fin.value) inicio.max = fin.value;
 }
 
 function exportarExcel() {
-    if (!movimientosFiltrados.length) {
-        notificar("No hay datos para exportar");
+    if (!movimientos.length) {
+        mostrarToast("No hay datos para exportar", "warning");
         return;
     }
-
-    const headers = ["Producto", "Código", "Movimiento", "Almacén", "Fecha", "Tipo", "Entrada", "Salida", "Stock Anterior", "Stock"];
-    const filas = movimientosFiltrados.map(m => [
-        m.producto || "",
-        m.codigoInventario || "",
-        buildMovimientoTextoExport(m),
-        m.almacen || "",
-        fmtFecha(m.fechaMovimiento),
-        m.tipoMovimiento || "",
-        m.entrada ? fmtNumero(m.cantidad) : "",
-        m.entrada ? "" : fmtNumero(m.cantidad),
-        m.stockAnterior == null ? "" : fmtNumero(m.stockAnterior),
-        m.stockResultante == null ? "" : fmtNumero(m.stockResultante)
+    const headers = ["ID", "Producto", "Movimiento", "Almacén", "Fecha", "Tipo", "Cantidad", "Estado"];
+    const filas = getMovimientosFiltrados().map(mov => [
+        mov.id || "",
+        mov.producto || mov.codigoInventario || "",
+        mov.detalle || mov.motivo || "",
+        mov.almacen || "",
+        fmtFecha(mov.fechaMovimiento),
+        mov.tipoMovimiento || "",
+        mov.cantidad == null ? "" : mov.cantidad,
+        mov.estado || ""
     ]);
-
-    const tablaHtml = `
+    const tabla = `
         <table border="1">
             <tr>${headers.map(h => `<th>${esc(h)}</th>`).join("")}</tr>
-            ${filas.map(row => `<tr>${row.map(col => `<td>${esc(col ?? "")}</td>`).join("")}</tr>`).join("")}
+            ${filas.map(fila => `<tr>${fila.map(col => `<td>${esc(col)}</td>`).join("")}</tr>`).join("")}
         </table>
     `;
-
-    const blob = new Blob(
-        [`<html><head><meta charset="UTF-8"></head><body>${tablaHtml}</body></html>`],
-        { type: "application/vnd.ms-excel" }
-    );
+    const blob = new Blob([`<html><head><meta charset="UTF-8"></head><body>${tabla}</body></html>`], { type: "application/vnd.ms-excel" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "kardex.xls";
+    link.download = "kardex.movimientos.xls";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 }
 
-function toggleTipoMovimiento(slug) {
-    filtros.tipo = filtros.tipo === slug ? "" : slug;
-    document.querySelectorAll(".mov-type-toggle").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.type === filtros.tipo);
-    });
-    paginaActual = 1;
-    aplicarFiltrosLocales();
+function fmtFecha(valor) {
+    if (!valor) return "-";
+    const fecha = new Date(valor);
+    if (Number.isNaN(fecha.getTime())) return "-";
+    return fecha.toLocaleDateString("es-PE");
 }
 
-function renderMovimientoDetalle(mov) {
-    const base = esc(mov.detalle || mov.motivo || "-");
-    const isTraslado = obtenerSlugTipo(mov.tipoMovimiento) === "mov-transfer";
-    if (!isTraslado) return `<div>${base}</div>`;
-    const rol = (mov.direccion || "").toLowerCase() === "salida" ? "ORIGEN" : "DESTINO";
-    const rolClass = rol === "ORIGEN" ? "rol-traslado rol-origen" : "rol-traslado rol-destino";
-    return `
-        <div class="d-flex flex-column gap-1">
-            <span class="${rolClass}">${rol}</span>
-            <span>${base}</span>
-        </div>
-    `;
-}
-
-function buildMovimientoTextoExport(mov) {
-    const base = mov.detalle || mov.motivo || "";
-    if (obtenerSlugTipo(mov.tipoMovimiento) !== "mov-transfer") return base;
-    const rol = (mov.direccion || "").toLowerCase() === "salida" ? "ORIGEN" : "DESTINO";
-    return `${rol}: ${base}`;
-}
-
-function renderPaginacion(totalPaginas) {
-    const pag = document.getElementById("kardexPagination");
-    if (!pag) return;
-    if (totalPaginas <= 1) {
-        pag.innerHTML = "";
-        return;
-    }
-
-    const prevDisabled = paginaActual === 1 ? "disabled" : "";
-    const nextDisabled = paginaActual === totalPaginas ? "disabled" : "";
-
-    const pageItems = [];
-    for (let i = 1; i <= totalPaginas; i++) {
-        pageItems.push(`
-            <li class="page-item ${i === paginaActual ? "active" : ""}">
-                <a class="page-link" href="#" data-page="${i}">${i}</a>
-            </li>
-        `);
-    }
-
-    pag.innerHTML = `
-        <li class="page-item ${prevDisabled}"><a class="page-link" href="#" data-page="${paginaActual - 1}">&laquo;</a></li>
-        ${pageItems.join("")}
-        <li class="page-item ${nextDisabled}"><a class="page-link" href="#" data-page="${paginaActual + 1}">&raquo;</a></li>
-    `;
-
-    pag.querySelectorAll("a[data-page]").forEach(a => {
-        a.addEventListener("click", (e) => {
-            e.preventDefault();
-            const target = Number(a.dataset.page);
-            if (isNaN(target) || target < 1 || target > totalPaginas || target === paginaActual) return;
-            paginaActual = target;
-            renderTabla();
-        });
-    });
-}
-
-function notificar(msg) {
-    if (typeof window.showToast === "function") {
-        window.showToast(msg, 4000);
-    } else {
-        alert(msg);
-    }
+function esc(valor) {
+    if (valor == null) return "";
+    return String(valor)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
