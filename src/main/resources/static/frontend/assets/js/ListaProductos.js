@@ -79,7 +79,6 @@ function inicializarFiltros() {
     const btnLimpiar = document.getElementById("btnLimpiar");
     const btnPdf = document.getElementById("btnPdf");
     const btnExcelWin = document.getElementById("btnExcelWin");
-    const btnExcelMac = document.getElementById("btnExcelMac");
     const tipoMovimiento = document.getElementById("tipoMovimientoSelect");
     const almacenOrigen = document.getElementById("almacenOrigenSelect");
     const almacenDestino = document.getElementById("almacenDestinoSelect");
@@ -126,7 +125,6 @@ function inicializarFiltros() {
     btnLimpiar?.addEventListener("click", limpiarFiltros);
     btnPdf?.addEventListener("click", exportarPDF);
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
-    btnExcelMac?.addEventListener("click", exportarExcelMac);
     fotoInput?.addEventListener("change", handleFotoSeleccion);
     tipoMovimiento?.addEventListener("change", toggleTrasladoCampos);
     almacenStockSelect?.addEventListener("change", () => {
@@ -1792,46 +1790,6 @@ function exportarExcelWindows() {
     const link = document.createElement("a");
     link.href = url;
     link.download = "productos_windows.xls";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
-
-function exportarExcelMac() {
-    const data = getProductosFiltrados();
-    if (!data.length) {
-        notificar("No hay datos para exportar");
-        return;
-    }
-    const headers = ["Código","Producto","Detalle","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
-    const filas = data.map(p => [
-        p.codigoInventario || p.codInventario || "",
-        p.nombre || "",
-        p.detalle || "",
-        fmtPrecio(p.precioUnitario),
-        fmtPrecio(p.precioCompra),
-        fmtPrecio(p.precioMayor),
-        fmtPrecio(p.precioPreferencial),
-        fmtPrecio(p.precioOferta),
-        fmt(p.stockAlmacen1),
-        fmt(p.stockAlmacen2),
-        fmt(p.stockAlmacen3),
-        fmt(p.stockTotal)
-    ]);
-
-    const tablaHtml = `
-        <table border="1">
-            <tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>
-            ${filas.map(row => `<tr>${row.map(col => `<td>${(col ?? "").toString()}</td>`).join("")}</tr>`).join("")}
-        </table>
-    `;
-
-    const blob = new Blob([`<html><head><meta charset="UTF-8"></head><body>${tablaHtml}</body></html>`], { type: "application/vnd.ms-excel" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "productos_macos.xls";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

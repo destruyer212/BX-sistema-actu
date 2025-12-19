@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Gestión de Funcionarios - IMPORTACIONES BX</title>
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+  <link rel="stylesheet" href="/frontend/assets/css/main.css">
+  <link rel="stylesheet" href="/frontend/assets/css/funcionarios.css">
+</head>
+
+<body class="bg-light">
+
+  <div class="d-flex bx-wrapper">
+    <div th:replace="fragments/header :: header"></div>
+    <div th:replace="fragments/sidebar :: sidebar"></div>
+
+    <main class="bx-content flex-grow-1 p-3 p-md-4">
+
+      <div class="card shadow-lg border-0">
+
+        <div class="card-header-funcionarios d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <h5 class="mb-0 fw-bold">Gestión de Funcionarios</h5>
+            <p class="small text-muted mb-0">Administra cargos, identificación y contacto de tus funcionarios.</p>
+          </div>
+        </div>
+
+        <div class="card-body p-4">
+
+          <div class="row g-3 mb-3 align-items-end small">
+            <div class="col-12 col-md-5">
+              <label class="form-label small fw-semibold mb-1">Buscar funcionario</label>
+              <input type="text" id="filtroFuncionario" class="form-control form-control-sm"
+                placeholder="Nombre, documento o cargo">
+            </div>
+            <div class="col-12 col-md-3">
+              <label class="form-label small fw-semibold mb-1">Estado</label>
+              <select class="form-select form-select-sm" id="filtroEstado">
+                <option value="">Todos</option>
+                <option value="Activo">Activo</option>
+                <option value="Inactivo">Inactivo</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <button class="btn btn-success btn-sm fw-bold" id="btnNuevoFuncionario"><i class="bi bi-plus-lg"></i>
+              NUEVO</button>
+            <button class="btn btn-secondary btn-sm" id="btnLimpiarFiltros"><i class="bi bi-eraser"></i>
+              LIMPIAR</button>
+            <button class="btn btn-danger btn-sm" id="btnPdfFuncionarios"><i class="bi bi-file-pdf"></i> PDF</button>
+            <button class="btn btn-success btn-sm" id="btnExcelFuncionariosWin"><i class="bi bi-file-earmark-excel"></i> EXCEL
+              (Windows)</button>
+          </div>
+
+          <div class="funcionarios-pagination-wrapper mb-2">
+            <nav aria-label="Paginación funcionarios" class="funcionarios-pagination-nav">
+              <ul class="pagination pagination-sm mb-0 funcionarios-pagination" id="funcionariosPagination"></ul>
+            </nav>
+          </div>
+
+          <div class="table-responsive tabla-funcionarios-scroll">
+            <table class="table table-striped table-hover table-sm align-middle style-funcionarios">
+              <thead class="table-light">
+                <tr>
+                  <th>Funcionario</th>
+                  <th>Documento</th>
+                  <th>Cargo</th>
+                  <th>Sexo</th>
+                  <th>Fecha de nacimiento</th>
+                  <th>Estado</th>
+                  <th class="acciones-col" style="width: 200px;">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="funcionariosBody">
+                <tr>
+                  <td colspan="7" class="text-center text-muted">Cargando funcionarios...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <div class="modal fade" id="funcionarioModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable" style="margin: 0.5rem auto;">
+      <div class="modal-content">
+        <div class="modal-header bg-success text-white">
+          <h5 class="modal-title fw-bold" id="funcionarioModalTitle"><i class="bi bi-person-badge me-2"></i> Crear
+            funcionario</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+            aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <form id="funcionarioForm">
+            <input type="hidden" id="funcionarioId">
+            <div class="text-danger mt-2 small" id="funcionarioModalError"></div>
+            <ul class="nav nav-tabs mb-3 sticky-top bg-light border-bottom" id="funcionarioTabs" role="tablist" style="z-index: 10;">
+              <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="func-tab-generales" data-bs-toggle="tab" data-bs-target="#func-tab-generales-pane"
+                  type="button" role="tab" aria-controls="func-tab-generales-pane" aria-selected="true">
+                  DATOS GENERALES
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="func-tab-direcciones" data-bs-toggle="tab" data-bs-target="#func-tab-direcciones-pane"
+                  type="button" role="tab" aria-controls="func-tab-direcciones-pane" aria-selected="false">
+                  DIRECCIÓN
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="func-tab-contacto" data-bs-toggle="tab" data-bs-target="#func-tab-contacto-pane"
+                  type="button" role="tab" aria-controls="func-tab-contacto-pane" aria-selected="false">
+                  MEDIOS DE CONTACTO
+                </button>
+              </li>
+            </ul>
+            <div class="tab-content">
+              <div class="tab-pane fade show active" id="func-tab-generales-pane" role="tabpanel"
+                aria-labelledby="func-tab-generales">
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Tipo funcionario *</label>
+                    <select class="form-select form-select-sm" id="funcTipoFuncionario" required>
+                      <option value="">Cargando...</option>
+                    </select>
+                    <div class="field-error text-danger small mt-1" data-field="funcTipoFuncionario"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Tipo de documento *</label>
+                    <select class="form-select form-select-sm" id="funcTipoDocumento" required>
+                      <option value="">Cargando...</option>
+                    </select>
+                    <div class="field-error text-danger small mt-1" data-field="funcTipoDocumento"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Tipo de persona *</label>
+                    <select class="form-select form-select-sm" id="funcTipoPersona" required>
+                      <option value="">Cargando...</option>
+                    </select>
+                    <div class="field-error text-danger small mt-1" data-field="funcTipoPersona"></div>
+                  </div>
+
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Núm. documento *</label>
+                    <input type="text" class="form-control form-control-sm" id="funcNumeroDocumento" required
+                      inputmode="numeric">
+                    <div class="field-error text-danger small mt-1" data-field="funcNumeroDocumento"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">RUC (opcional)</label>
+                    <input type="text" class="form-control form-control-sm" id="funcRuc" inputmode="numeric">
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Sexo</label>
+                    <select class="form-select form-select-sm" id="funcSexo" required>
+                      <option value="">---</option>
+                      <option value="M">MASCULINO</option>
+                      <option value="F">FEMENINO</option>
+                      <option value="O">OTRO</option>
+                    </select>
+                    <div class="field-error text-danger small mt-1" data-field="funcSexo"></div>
+                  </div>
+
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Apellido paterno *</label>
+                    <input type="text" class="form-control form-control-sm" id="funcApellidoPaterno" required>
+                    <div class="field-error text-danger small mt-1" data-field="funcApellidoPaterno"></div>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Apellido materno *</label>
+                    <input type="text" class="form-control form-control-sm" id="funcApellidoMaterno" required>
+                    <div class="field-error text-danger small mt-1" data-field="funcApellidoMaterno"></div>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold">Nombres *</label>
+                    <input type="text" class="form-control form-control-sm" id="funcNombres" required>
+                    <div class="field-error text-danger small mt-1" data-field="funcNombres"></div>
+                  </div>
+
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Fecha nacimiento *</label>
+                    <div class="d-flex gap-2">
+                      <select class="form-select form-select-sm flex-fill" id="funcNacimientoDay">
+                        <option value="">Día</option>
+                      </select>
+                      <select class="form-select form-select-sm flex-fill" id="funcNacimientoMonth">
+                        <option value="">Mes</option>
+                      </select>
+                      <select class="form-select form-select-sm flex-fill" id="funcNacimientoYear">
+                        <option value="">Año</option>
+                      </select>
+                    </div>
+                    <input type="hidden" id="funcNacimiento">
+                    <div class="field-error text-danger small mt-1" data-field="funcNacimiento"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="tab-pane fade" id="func-tab-direcciones-pane" role="tabpanel"
+                aria-labelledby="func-tab-direcciones">
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Departamento</label>
+                    <select class="form-select form-select-sm" id="funcDepartamento">
+                      <option value="">Cargando...</option>
+                    </select>
+                    <div class="field-error text-danger small mt-1" data-field="funcDepartamento"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Provincia</label>
+                    <select class="form-select form-select-sm" id="funcProvincia">
+                      <option value="">Selecciona un departamento primero</option>
+                    </select>
+                    <div class="field-error text-danger small mt-1" data-field="funcProvincia"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Distrito</label>
+                    <select class="form-select form-select-sm" id="funcDistrito">
+                      <option value="">Selecciona una provincia primero</option>
+                    </select>
+                    <div class="field-error text-danger small mt-1" data-field="funcDistrito"></div>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold">Dirección</label>
+                    <input type="text" class="form-control form-control-sm" id="funcDireccion">
+                  </div>
+                </div>
+              </div>
+              <div class="tab-pane fade" id="func-tab-contacto-pane" role="tabpanel"
+                aria-labelledby="func-tab-contacto">
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Teléfono fijo</label>
+                    <input type="text" class="form-control form-control-sm" id="funcTelefono" inputmode="numeric" maxlength="7">
+                    <div class="field-error text-danger small mt-1" data-field="funcTelefono"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Celular</label>
+                    <input type="text" class="form-control form-control-sm" id="funcCelular" inputmode="numeric" maxlength="9">
+                    <div class="field-error text-danger small mt-1" data-field="funcCelular"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Correo electrónico</label>
+                    <input type="email" class="form-control form-control-sm" id="funcEmail">
+                    <div class="field-error text-danger small mt-1" data-field="funcEmail"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
+              class="bi bi-x-lg"></i> Cancelar</button>
+          <button type="button" class="btn btn-warning btn-sm" onclick="guardarFuncionario()"><i
+              class="bi bi-arrow-repeat"></i> Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/axios@1.6.8/dist/axios.min.js" crossorigin="anonymous"></script>
+  <script src="/frontend/assets/js/http.js"></script>
+  <script src="/frontend/assets/js/layout.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/frontend/assets/js/funcionarios.js"></script>
+</body>
+
+</html>

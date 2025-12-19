@@ -147,6 +147,9 @@ public class FuncionarioServiceImpl implements FuncionarioService {
         funcionario.setProvincia(obtenerProvincia(request.getProvinciaId()));
         funcionario.setDistrito(obtenerDistrito(request.getDistritoId()));
         funcionario.setDireccion(normalizarTexto(request.getDireccion()));
+        funcionario.setTelefono(normalizarTexto(request.getTelefono()));
+        funcionario.setCelular(normalizarTexto(request.getCelular()));
+        funcionario.setEmail(normalizarTexto(request.getEmail()));
         validarDatosObligatorios(funcionario, request.getFechaNacimiento(), request.getSexo(), funcionario.getTipoDocumento());
         if (request.getEstado() != null && !request.getEstado().isBlank()) {
             funcionario.setEstado(EstadoRegistro.from(request.getEstado()));
@@ -156,9 +159,6 @@ public class FuncionarioServiceImpl implements FuncionarioService {
     }
 
     private void validarDatosObligatorios(Funcionario funcionario, LocalDate fechaNacimiento, String sexo, TipoDocumento tipoDocumento) {
-        if (fechaNacimiento == null) {
-            throw new IllegalArgumentException("La fecha de nacimiento es obligatoria");
-        }
         if (sexo == null || sexo.isBlank()) {
             throw new IllegalArgumentException("El sexo es obligatorio");
         }
@@ -264,6 +264,9 @@ public class FuncionarioServiceImpl implements FuncionarioService {
             response.setDistritoNombre(funcionario.getDistrito().getNombre());
         }
         response.setDireccion(funcionario.getDireccion());
+        response.setTelefono(funcionario.getTelefono());
+        response.setCelular(funcionario.getCelular());
+        response.setEmail(funcionario.getEmail());
         response.setEstado(funcionario.getEstado() != null ? funcionario.getEstado().getValue() : null);
         response.setFechaCreacion(funcionario.getFechaCreacion());
         response.setFechaEdicion(funcionario.getFechaEdicion());

@@ -18,6 +18,9 @@ public class FuncionarioRequest {
     private Long provinciaId;
     private Long distritoId;
     private String direccion;
+    private String telefono;
+    private String celular;
+    private String email;
     private String estado;
 
     public Long getTipoFuncionarioId() {
@@ -130,6 +133,30 @@ public class FuncionarioRequest {
 
     public void setDireccion(String direccion) {
         this.direccion = direccion;
+    }
+
+    public String getTelefono() {
+        return telefono;
+    }
+
+    public void setTelefono(String telefono) {
+        this.telefono = telefono;
+    }
+
+    public String getCelular() {
+        return celular;
+    }
+
+    public void setCelular(String celular) {
+        this.celular = celular;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public String getEstado() {

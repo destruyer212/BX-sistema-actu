@@ -14,7 +14,6 @@ function inicializarFiltros() {
     const btnLimpiar = document.getElementById("btnLimpiar");
     const btnPdf = document.getElementById("btnPdf");
     const btnExcelWin = document.getElementById("btnExcelWin");
-    const btnExcelMac = document.getElementById("btnExcelMac");
 
     inputNombre?.addEventListener("input", () => {
         filtros.nombre = (inputNombre.value || "").trim().toLowerCase();
@@ -27,7 +26,6 @@ function inicializarFiltros() {
     btnLimpiar?.addEventListener("click", limpiarFiltros);
     btnPdf?.addEventListener("click", exportarPDF);
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
-    btnExcelMac?.addEventListener("click", exportarExcelMac);
 }
 
 function cargarCategorias() {
@@ -308,41 +306,6 @@ function exportarExcelWindows() {
     const link = document.createElement("a");
     link.href = url;
     link.download = "categorias_windows.xls";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
-
-function exportarExcelMac() {
-    const data = getCategoriasFiltradas();
-    if (!data.length) {
-        notificar("No hay datos para exportar");
-        return;
-    }
-    const headers = ["ID","Nombre","Detalle","Estado","F. Creación","F. Edición","F. Baja"];
-    const filas = data.map(c => [
-        c.id,
-        c.nombre || "",
-        c.detalle || "",
-        c.estado || "",
-        fmt(c.fechaCreacion),
-        fmt(c.fechaEdicion),
-        fmt(c.fechaBaja)
-    ]);
-
-    const tablaHtml = `
-        <table border="1">
-            <tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>
-            ${filas.map(row => `<tr>${row.map(col => `<td>${(col ?? "").toString()}</td>`).join("")}</tr>`).join("")}
-            </table>
-    `;
-
-    const blob = new Blob([`<html><head><meta charset="UTF-8"></head><body>${tablaHtml}</body></html>`], { type: "application/vnd.ms-excel" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "categorias_macos.xls";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

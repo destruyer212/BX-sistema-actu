@@ -37,7 +37,6 @@ function inicializarFiltros() {
     const btnLimpiar = document.getElementById("btnLimpiar");
     const btnPdf = document.getElementById("btnPdf");
     const btnExcelWin = document.getElementById("btnExcelWin");
-    const btnExcelMac = document.getElementById("btnExcelMac");
 
     inputNombre?.addEventListener("input", () => {
         filtros.nombre = (inputNombre.value || "").trim().toLowerCase();
@@ -59,7 +58,6 @@ function inicializarFiltros() {
 
     btnPdf?.addEventListener("click", exportarPDF);
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
-    btnExcelMac?.addEventListener("click", exportarExcelMac);
 }
 
 function cargarAlmacenes() {
@@ -361,14 +359,10 @@ function exportarPDF() {
 }
 
 function exportarExcelWindows() {
-    exportarExcel("windows");
+    exportarExcel();
 }
 
-function exportarExcelMac() {
-    exportarExcel("macos");
-}
-
-function exportarExcel(tipo) {
+function exportarExcel() {
     const data = getAlmacenesFiltrados();
     if (!data.length) {
         notificar("No hay datos para exportar");
@@ -392,7 +386,7 @@ function exportarExcel(tipo) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = tipo === "macos" ? "almacenes_macos.xls" : "almacenes_windows.xls";
+    link.download = "almacenes_windows.xls";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

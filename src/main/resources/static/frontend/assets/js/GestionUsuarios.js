@@ -26,7 +26,6 @@ function inicializarFiltros() {
     const btnLimpiar = document.getElementById("btnLimpiar");
     const btnPdf = document.getElementById("btnPdf");
     const btnExcelWin = document.getElementById("btnExcelWin");
-    const btnExcelMac = document.getElementById("btnExcelMac");
 
     inputUsuario?.addEventListener("input", () => {
         filtros.usuario = (inputUsuario.value || "").trim().toLowerCase();
@@ -43,7 +42,6 @@ function inicializarFiltros() {
     btnLimpiar?.addEventListener("click", limpiarFiltros);
     btnPdf?.addEventListener("click", exportarPDF);
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
-    btnExcelMac?.addEventListener("click", exportarExcelMac);
 }
 
 function cargarUsuarios() {
@@ -350,42 +348,6 @@ function exportarExcelWindows() {
     const link = document.createElement("a");
     link.href = url;
     link.download = "usuarios_windows.xls";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
-
-function exportarExcelMac() {
-    const data = getUsuariosFiltrados();
-    if (!data.length) {
-        notificar("No hay datos para exportar");
-        return;
-    }
-    const headers = ["ID","Usuario","Persona","Rol","Estado","F. Creación","F. Actualización","F. Baja"];
-    const filas = data.map(u => [
-        u.id,
-        u.usuario || "",
-        u.persona || "",
-        u.rol || "",
-        u.estado || "",
-        fmt(u.fechaCreacion),
-        fmt(u.fechaActualizacion),
-        fmt(u.fechaBaja)
-    ]);
-
-    const tablaHtml = `
-        <table border="1">
-            <tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>
-            ${filas.map(row => `<tr>${row.map(col => `<td>${(col ?? "").toString()}</td>`).join("")}</tr>`).join("")}
-        </table>
-    `;
-
-    const blob = new Blob([`<html><head><meta charset="UTF-8"></head><body>${tablaHtml}</body></html>`], { type: "application/vnd.ms-excel" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "usuarios_macos.xls";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

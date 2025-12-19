@@ -75,6 +75,15 @@ public class Funcionario {
     @Column(length = 255)
     private String direccion;
 
+    @Column(length = 30)
+    private String telefono;
+
+    @Column(length = 30)
+    private String celular;
+
+    @Column(length = 120)
+    private String email;
+
     @Column(length = 10)
     @Convert(converter = EstadoRegistroConverter.class)
     private EstadoRegistro estado;
@@ -226,6 +235,30 @@ public class Funcionario {
 
     public void setDireccion(String direccion) {
         this.direccion = direccion;
+    }
+
+    public String getTelefono() {
+        return telefono;
+    }
+
+    public void setTelefono(String telefono) {
+        this.telefono = telefono;
+    }
+
+    public String getCelular() {
+        return celular;
+    }
+
+    public void setCelular(String celular) {
+        this.celular = celular;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public EstadoRegistro getEstado() {

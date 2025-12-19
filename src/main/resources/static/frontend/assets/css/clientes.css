@@ -1,0 +1,159 @@
+.style-clientes th,
+.style-clientes td {
+  font-size: 0.9rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.card-header-clientes {
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #dee2e6;
+  padding: 1rem 1.5rem;
+}
+
+.estado-col .badge {
+  min-width: 80px;
+  display: inline-block;
+}
+
+.badge-estado-activo {
+  background-color: #198754;
+  color: #fff;
+}
+
+.badge-estado-inactivo {
+  background-color: #dc3545;
+  color: #fff;
+}
+
+.style-clientes td .small {
+  color: #6c757d;
+}
+
+.style-clientes th:nth-child(1) {
+  width: 230px;
+}
+
+.style-clientes th:nth-child(2) {
+  width: 150px;
+}
+
+.style-clientes th:nth-child(3) {
+  width: 180px;
+}
+
+.style-clientes th:nth-child(4) {
+  width: 120px;
+}
+
+.style-clientes th:nth-child(5) {
+  width: 180px;
+}
+
+.style-clientes th:nth-child(6) {
+  width: 140px;
+}
+
+.style-clientes td:nth-child(3) {
+  white-space: normal;
+}
+
+.clientes-pagination-wrapper {
+  position: relative;
+}
+
+.clientes-pagination-nav {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.clientes-pagination-nav .page-link {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.82rem;
+}
+
+.clientes-pagination-nav .page-item {
+  margin: 0 1px;
+}
+
+@media (max-width: 767.98px) {
+  .clientes-pagination-nav {
+    justify-content: flex-start;
+  }
+  .clientes-pagination-wrapper {
+    position: sticky;
+    top: 0.75rem;
+    z-index: 5;
+    background: #fff;
+    padding-left: 0.6rem;
+    padding-top: 0.45rem;
+    padding-bottom: 0.2rem;
+    border-radius: 0.35rem;
+    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.tabla-clientes-scroll {
+  overflow: visible !important;
+  position: relative;
+}
+
+#clienteModal {
+  z-index: 2050;
+}
+
+.modal-backdrop.show {
+  z-index: 2045;
+}
+
+@media (max-width: 991.98px) {
+  .style-clientes thead {
+    display: none;
+  }
+
+  .style-clientes tbody {
+    display: block;
+  }
+
+  .style-clientes tbody tr {
+    display: block;
+    margin-bottom: 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.65rem;
+    padding: 0.75rem 0.75rem 0.5rem;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  }
+
+  .style-clientes tbody tr td {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.35rem 0.5rem;
+    border: none;
+    white-space: normal;
+  }
+
+  .style-clientes tbody tr td + td {
+    border-top: 1px solid #f1f3f5;
+  }
+
+  .style-clientes tbody tr td::before {
+    content: attr(data-label);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #6c757d;
+    margin-right: 0.5rem;
+    flex: 0 0 auto;
+  }
+
+  .acciones-col > button {
+    flex: 1;
+    margin-bottom: 0.35rem;
+  }
+
+  .clientes-pagination-nav {
+    justify-content: center;
+  }
+}

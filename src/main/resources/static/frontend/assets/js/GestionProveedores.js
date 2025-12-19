@@ -33,7 +33,6 @@ function inicializarFiltros() {
     const btnLimpiar = document.getElementById("btnLimpiarFiltros");
     const btnPdf = document.getElementById("btnPdfProveedores");
     const btnExcelWin = document.getElementById("btnExcelProveedoresWin");
-    const btnExcelMac = document.getElementById("btnExcelProveedoresMac");
 
     inputTermino?.addEventListener("input", () => {
         filtros.termino = (inputTermino.value || "").trim().toLowerCase();
@@ -57,7 +56,6 @@ function inicializarFiltros() {
         actualizarEstadoGuardar();
     });
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
-    btnExcelMac?.addEventListener("click", exportarExcelMac);
     camposObligatorios.forEach(id => {
         const element = document.getElementById(id);
         const eventName = element?.tagName === "SELECT" ? "change" : "input";
@@ -877,10 +875,6 @@ function exportarPDF() {
 
 function exportarExcelWindows() {
     exportarExcelDenormalizado("proveedores_windows.xls");
-}
-
-function exportarExcelMac() {
-    exportarExcelDenormalizado("proveedores_macos.xls");
 }
 
 function exportarExcelDenormalizado(nombreArchivo) {

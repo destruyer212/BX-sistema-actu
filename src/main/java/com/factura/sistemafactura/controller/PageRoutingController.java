@@ -49,12 +49,12 @@ public class PageRoutingController {
 
     @GetMapping("/personas/funcionarios")
     public String funcionarios() {
-        return "forward:/frontend/pages/personas/funcionarios/ListaFuncionarios.html";
+        return "forward:/frontend/pages/personas/funcionarios/funcionarios.html";
     }
 
     @GetMapping("/personas/clientes")
     public String clientes() {
-        return "forward:/frontend/pages/personas/clientes/ListaClientes.html";
+        return "forward:/frontend/pages/personas/clientes/clientes.html";
     }
 
     @GetMapping("/personas/proveedores")
