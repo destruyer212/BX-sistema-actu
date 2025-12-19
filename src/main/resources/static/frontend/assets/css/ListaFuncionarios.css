@@ -16,3 +16,86 @@ html, body { height: 100%; margin: 0; padding: 0; }
 .badge { font-size: 0.75em; padding: 0.35em 0.6em; font-weight: 600; }
 
 .table-actions { white-space: nowrap; }
+
+.tabla-proveedores-scroll {
+    overflow: visible !important;
+    position: relative;
+}
+
+.style-proveedores th,
+.style-proveedores td {
+    font-size: 0.9rem;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.style-proveedores th:nth-child(1) { width: 220px; }
+.style-proveedores th:nth-child(2) { width: 140px; }
+.style-proveedores th:nth-child(3) { width: 140px; }
+.style-proveedores th:nth-child(4) { width: 90px; }
+.style-proveedores th:nth-child(5) { width: 120px; }
+.style-proveedores th:nth-child(6),
+.style-proveedores th:nth-child(7),
+.style-proveedores th:nth-child(8) { width: 130px; }
+
+.style-proveedores td:nth-child(1) {
+    white-space: normal;
+}
+
+.acciones-col {
+    min-width: 120px;
+    text-align: center;
+}
+
+.acciones-botonera {
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+}
+
+@media (max-width: 991.98px) {
+    .style-proveedores thead {
+        display: none;
+    }
+
+    .style-proveedores tbody {
+        display: block;
+    }
+
+    .style-proveedores tbody tr {
+        display: block;
+        margin-bottom: 1rem;
+        border: 1px solid #dee2e6;
+        border-radius: 0.65rem;
+        padding: 0.75rem;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+    }
+
+    .style-proveedores tbody tr td {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.35rem 0.5rem;
+        border: none;
+        white-space: normal;
+    }
+
+    .style-proveedores tbody tr td + td {
+        border-top: 1px solid #f1f3f5;
+    }
+
+    .style-proveedores tbody tr td::before {
+        content: attr(data-label);
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #6c757d;
+        margin-right: 0.5rem;
+        flex: 0 0 auto;
+    }
+
+    .style-proveedores tbody tr td .acciones-col {
+        justify-content: flex-end;
+    }
+}

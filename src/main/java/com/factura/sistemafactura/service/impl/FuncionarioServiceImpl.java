@@ -28,6 +28,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -123,6 +124,14 @@ public class FuncionarioServiceImpl implements FuncionarioService {
         return mapToResponse(funcionario);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public FuncionarioResponse obtenerPorId(Long id) {
+        Funcionario funcionario = funcionarioRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Funcionario no encontrado"));
+        return mapToResponse(funcionario);
+    }
+
     private void asignarValores(Funcionario funcionario, FuncionarioRequest request, Usuario auditor) {
         funcionario.setTipoFuncionario(obtenerTipoFuncionario(request.getTipoFuncionarioId()));
         funcionario.setTipoPersona(obtenerTipoPersona(request.getTipoPersonaId()));
@@ -138,10 +147,36 @@ public class FuncionarioServiceImpl implements FuncionarioService {
         funcionario.setProvincia(obtenerProvincia(request.getProvinciaId()));
         funcionario.setDistrito(obtenerDistrito(request.getDistritoId()));
         funcionario.setDireccion(normalizarTexto(request.getDireccion()));
+        validarDatosObligatorios(funcionario, request.getFechaNacimiento(), request.getSexo(), funcionario.getTipoDocumento());
         if (request.getEstado() != null && !request.getEstado().isBlank()) {
             funcionario.setEstado(EstadoRegistro.from(request.getEstado()));
         } else if (funcionario.getEstado() == null) {
             funcionario.setEstado(EstadoRegistro.ACTIVO);
+        }
+    }
+
+    private void validarDatosObligatorios(Funcionario funcionario, LocalDate fechaNacimiento, String sexo, TipoDocumento tipoDocumento) {
+        if (fechaNacimiento == null) {
+            throw new IllegalArgumentException("La fecha de nacimiento es obligatoria");
+        }
+        if (sexo == null || sexo.isBlank()) {
+            throw new IllegalArgumentException("El sexo es obligatorio");
+        }
+        if (tipoDocumento == null || tipoDocumento.getCodigo() == null) {
+            throw new IllegalArgumentException("Selecciona DNI o RUC como tipo de documento");
+        }
+        String codigo = tipoDocumento.getCodigo().toUpperCase();
+        String documento = funcionario.getNumeroDocumento();
+        if (codigo.contains("DNI")) {
+            if (documento == null || !documento.matches("\\d{8}")) {
+                throw new IllegalArgumentException("El número de documento debe contener 8 dígitos");
+            }
+        } else if (codigo.contains("RUC")) {
+            if (documento == null || !documento.matches("\\d{11}")) {
+                throw new IllegalArgumentException("El número de documento debe contener 11 dígitos");
+            }
+        } else {
+            throw new IllegalArgumentException("Solo se permite registrar con DNI o RUC");
         }
     }
 

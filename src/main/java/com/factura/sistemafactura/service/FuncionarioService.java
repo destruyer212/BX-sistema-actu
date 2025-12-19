@@ -16,4 +16,6 @@ public interface FuncionarioService {
     FuncionarioResponse actualizar(Long id, FuncionarioRequest request);
 
     FuncionarioResponse toggleEstado(Long id);
+
+    FuncionarioResponse obtenerPorId(Long id);
 }

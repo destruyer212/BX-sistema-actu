@@ -55,22 +55,24 @@
                             </div>
                         </div>
 
-                        <div class="table-responsive">
-                            <table class="table table-hover table-striped table-sm align-middle" id="funcionariosTable">
-                                <thead class="table-dark">
-                                    <tr>
-                                        <th>ID</th>
-                                        <th>PERSONA</th>
-                                        <th>CARGO</th>
-                                        <th>ESTADO</th>
-                                        <th>F. CREACION</th>
-                                        <th>F. ACTUALIZ.</th>
-                                        <th>ACCIONES</th>
-                                    </tr>
+                        <div class="table-responsive tabla-proveedores-scroll">
+                                <table class="table table-striped table-hover table-sm align-middle style-proveedores" id="funcionariosTable">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Persona</th>
+                                            <th>Nro. Documento</th>
+                                            <th>RUC</th>
+                                            <th>Sexo</th>
+                                            <th>Fecha Nacimiento</th>
+                                            <th>Cargo</th>
+                                            <th>Departamento</th>
+                                            <th>Provincia</th>
+                                            <th class="acciones-col" style="width: 120px;">Acciones</th>
+                                        </tr>
                                 </thead>
                                 <tbody id="funcionariosTableBody">
                                     <tr>
-                                        <td colspan="7" class="text-center text-muted small py-3">Cargando funcionarios...</td>
+                                        <td colspan="8" class="text-center text-muted small py-3">Cargando funcionarios...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -97,7 +99,7 @@
                 <form id="formFuncionario">
                     <input type="hidden" id="funcionarioId">
                     <div id="funcionarioModalError" class="text-danger small mt-2"></div>
-                    <ul class="nav nav-tabs mb-3" id="funcionarioTabs" role="tablist">
+                    <ul class="nav nav-tabs mb-3 sticky-top bg-light" style="z-index: 10;" id="funcionarioTabs" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active" id="tab-generales-tab" data-bs-toggle="tab" data-bs-target="#tab-generales" type="button" role="tab" aria-controls="tab-generales" aria-selected="true">
                                 DATOS GENERALES
@@ -124,6 +126,7 @@
                                         <select class="form-select form-select-sm" id="funcCargo">
                                             <option value="">-- Seleccione --</option>
                                         </select>
+                                        <div class="form-text text-muted small">Elige el cargo que corresponde al funcionario.</div>
                                     </div>
 
                                     <div class="col-md-4">
@@ -131,29 +134,40 @@
                                         <select class="form-select form-select-sm" id="funcTipoDoc">
                                             <option value="">Cargando...</option>
                                         </select>
+                                        <div class="form-text text-muted small">Solo DNI o RUC; el sistema ajusta automáticamente el tipo de persona.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcTipoDocError"></div>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label small fw-bold">Num. Documento (*)</label>
-                                        <input type="text" class="form-control form-control-sm" id="funcNumDoc">
+                                        <input type="text" class="form-control form-control-sm" id="funcNumDoc" inputmode="numeric" maxlength="11">
+                                        <div class="form-text text-muted small">Solo números, 8 dígitos para DNI y 11 para RUC.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcNumDocError"></div>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label small fw-bold">Tipo Persona (*)</label>
                                         <select class="form-select form-select-sm" id="funcTipoPersona">
                                             <option value="">Cargando...</option>
                                         </select>
+                                        <div class="form-text text-muted small">Se asigna automáticamente según el documento.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcTipoPersonaError"></div>
                                     </div>
 
                                     <div class="col-md-6">
                                         <label class="form-label small fw-bold">Ape. Paterno (*)</label>
-                                        <input type="text" class="form-control form-control-sm" id="funcPaterno">
+                                        <input type="text" class="form-control form-control-sm" id="funcPaterno" inputmode="text">
+                                        <div class="form-text text-muted small">Solo letras, sin números ni caracteres especiales.</div>
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label small fw-bold">Ape. Materno (*)</label>
-                                        <input type="text" class="form-control form-control-sm" id="funcMaterno">
+                                        <input type="text" class="form-control form-control-sm" id="funcMaterno" inputmode="text">
+                                        <div class="form-text text-muted small">Solo letras, sin números ni caracteres especiales.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcMaternoError"></div>
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label small fw-bold">Nombres (*)</label>
-                                        <input type="text" class="form-control form-control-sm" id="funcNombres">
+                                        <input type="text" class="form-control form-control-sm" id="funcNombres" inputmode="text">
+                                        <div class="form-text text-muted small">Solo letras y espacios, ingresa nombres completos.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcNombresError"></div>
                                     </div>
 
                                     <div class="col-md-4">
@@ -164,14 +178,30 @@
                                             <option value="F">FEMENINO</option>
                                             <option value="O">OTRO</option>
                                         </select>
+                                        <div class="form-text text-muted small">Campo obligatorio.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcSexoError"></div>
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label small fw-bold">Fecha Nacimiento</label>
-                                        <input type="date" class="form-control form-control-sm" id="funcNacimiento">
+                                        <div class="d-flex gap-2">
+                                            <select class="form-select form-select-sm flex-fill" id="funcNacimientoDay">
+                                                <option value="">Día</option>
+                                            </select>
+                                            <select class="form-select form-select-sm flex-fill" id="funcNacimientoMonth">
+                                                <option value="">Mes</option>
+                                            </select>
+                                            <select class="form-select form-select-sm flex-fill" id="funcNacimientoYear">
+                                                <option value="">Año</option>
+                                            </select>
+                                        </div>
+                                        <input type="hidden" id="funcNacimiento">
+                                        <div class="form-text text-muted small">Selecciona día, mes y año sin salir del mismo control.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcNacimientoError"></div>
                                     </div>
-                                    <div class="col-md-12">
+                                    <div class="col-md-12" id="funcRucWrapper">
                                         <label class="form-label small fw-bold">RUC</label>
-                                        <input type="text" class="form-control form-control-sm" id="funcRuc">
+                                        <input type="text" class="form-control form-control-sm" id="funcRuc" inputmode="numeric" maxlength="11">
+                                        <div class="field-error text-danger small mt-1" id="funcRucError"></div>
                                     </div>
                                 </div>
                             </div>
@@ -211,15 +241,21 @@
                                 <div class="row g-3">
                                     <div class="col-md-4">
                                         <label class="form-label small fw-bold">Teléfono fijo</label>
-                                        <input type="text" class="form-control form-control-sm" id="funcTelefono">
+                                        <input type="text" class="form-control form-control-sm" id="funcTelefono" inputmode="numeric" maxlength="7">
+                                        <div class="form-text text-muted small">Solo 7 dígitos, sin guiones ni espacios.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcTelefonoError"></div>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label small fw-bold">Celular</label>
-                                        <input type="text" class="form-control form-control-sm" id="funcCelular">
+                                        <input type="text" class="form-control form-control-sm" id="funcCelular" inputmode="numeric" maxlength="9">
+                                        <div class="form-text text-muted small">Solo 9 dígitos de líneas móviles peruanas.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcCelularError"></div>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label small fw-bold">Correo</label>
                                         <input type="email" class="form-control form-control-sm" id="funcCorreo">
+                                        <div class="form-text text-muted small">Usa dominios válidos como gmail.com, hotmail.com, outlook.com, yahoo.com, live.com, icloud.com o protonmail.com.</div>
+                                        <div class="field-error text-danger small mt-1" id="funcCorreoError"></div>
                                     </div>
                                 </div>
                             </div>

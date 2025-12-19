@@ -51,6 +51,11 @@ public class FuncionarioController {
         return ResponseEntity.ok(funcionarioService.actualizar(id, request));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<FuncionarioResponse> obtener(@PathVariable Long id) {
+        return ResponseEntity.ok(funcionarioService.obtenerPorId(id));
+    }
+
     @PostMapping("/{id}/toggle-estado")
     public ResponseEntity<FuncionarioResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(funcionarioService.toggleEstado(id));
