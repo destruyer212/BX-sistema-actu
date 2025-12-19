@@ -232,6 +232,7 @@ function construirAlertasBajoStock(productos) {
   const almacenesConfig = [
     { key: "stockAlmacen1", label: "Almacén 1" },
     { key: "stockAlmacen2", label: "Almacén 2" },
+    { key: "stockAlmacen3", label: "Almacén 3" },
   ];
 
   return productos.map((p) => {

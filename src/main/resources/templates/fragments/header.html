@@ -1,25 +1,22 @@
 <div class="bx-header-wrapper" xmlns:th="http://www.thymeleaf.org" th:fragment="header">
   <nav class="navbar navbar-dark bx-navbar sticky-top">
-    <div class="container-fluid px-4 d-flex align-items-center flex-wrap gap-3">
+    <div class="container-fluid px-4">
+      <div class="d-flex align-items-center justify-content-between w-100 flex-nowrap">
 
-    <!-- HAMBURGUESA (MÓVIL) -->
-    <button class="btn btn-outline-light d-lg-none me-2" onclick="toggleSidebar()" aria-label="Menú">
-      ☰
-    </button>
-
-    <!-- LOGO -->
-    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/dashboard" th:href="@{/dashboard}">
-      <span class="logo-mini">BX</span>
-      <span class="d-none d-sm-inline">IMPORTACIONES BX</span>
-    </a>
-
-    <!-- MENÚ HORIZONTAL (DESKTOP) -->
-    <div class="d-none d-lg-flex align-items-center gap-2 flex-wrap ms-3 flex-grow-1">
-          <div class="dropdown">
-            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
-              Mantenimiento
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end">
+        <div class="header-left d-flex align-items-center gap-3">
+          <button class="btn btn-outline-light d-lg-none" onclick="toggleSidebar()" aria-label="Menú">
+            ☰
+          </button>
+          <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/dashboard" th:href="@{/dashboard}">
+            <span class="logo-mini">BX</span>
+            <span class="d-none d-sm-inline">IMPORTACIONES BX</span>
+          </a>
+          <div class="d-none d-lg-flex align-items-center gap-2 flex-wrap header-menu-wrapper">
+            <div class="dropdown">
+              <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+                Mantenimiento
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end">
               <li><a class="dropdown-item" href="/mantenimiento/usuarios">Gestión de Usuarios</a></li>
               <li><a class="dropdown-item" href="/mantenimiento/parametros">Parámetros Generales</a></li>
               <li><a class="dropdown-item" href="/mantenimiento/categorias">Categorías de Productos</a></li>
@@ -29,46 +26,46 @@
             </ul>
           </div>
 
-      <div class="dropdown">
-        <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
-          Personas
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end">
-          <li><a class="dropdown-item" href="/personas/funcionarios">Funcionarios</a></li>
-          <li><a class="dropdown-item" href="/personas/clientes">Clientes</a></li>
-          <li><a class="dropdown-item" href="/personas/proveedores">Proveedores</a></li>
-        </ul>
-      </div>
+          <div class="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+              Personas
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item" href="/personas/funcionarios">Funcionarios</a></li>
+              <li><a class="dropdown-item" href="/personas/clientes">Clientes</a></li>
+              <li><a class="dropdown-item" href="/personas/proveedores">Proveedores</a></li>
+            </ul>
+          </div>
 
-      <div class="dropdown">
-        <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
-          Almacén
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end">
-          <li><a class="dropdown-item" href="/almacen/productos">Productos</a></li>
-          <li><a class="dropdown-item" href="/almacen/kardex">Movimientos</a></li>
-          <li><a class="dropdown-item" href="/almacen/bajo-stock">Bajo stock</a></li>
-        </ul>
-      </div>
+          <div class="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+              Almacén
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item" href="/almacen/productos">Productos</a></li>
+              <li><a class="dropdown-item" href="/almacen/kardex">Movimientos</a></li>
+              <li><a class="dropdown-item" href="/almacen/bajo-stock">Bajo stock</a></li>
+            </ul>
+          </div>
 
-      <div class="dropdown">
-        <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
-          Facturación
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end">
-          <li><a class="dropdown-item" href="/facturacion/pedidos">Notas de Pedido</a></li>
-          <li><a class="dropdown-item" href="/facturacion/comprobantes">Comprobantes</a></li>
-          <li><a class="dropdown-item" href="/facturacion/guia-remision">Guías de Remisión</a></li>
-          <li><a class="dropdown-item" href="/facturacion/cobranzas">Cobranzas</a></li>
-          <li><a class="dropdown-item" href="/facturacion/letras">Letras</a></li>
-          <li><a class="dropdown-item" href="/facturacion/notas-debito">Notas de Débito</a></li>
-          <li><a class="dropdown-item" href="/facturacion/notas-credito">Notas de Crédito</a></li>
-          <li><a class="dropdown-item" href="/facturacion/reportes">Reportes</a></li>
-        </ul>
-      </div>
-    </div>
+          <div class="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+              Facturación
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item" href="/facturacion/pedidos">Notas de Pedido</a></li>
+              <li><a class="dropdown-item" href="/facturacion/comprobantes">Comprobantes</a></li>
+              <li><a class="dropdown-item" href="/facturacion/guia-remision">Guías de Remisión</a></li>
+              <li><a class="dropdown-item" href="/facturacion/cobranzas">Cobranzas</a></li>
+              <li><a class="dropdown-item" href="/facturacion/letras">Letras</a></li>
+              <li><a class="dropdown-item" href="/facturacion/notas-debito">Notas de Débito</a></li>
+              <li><a class="dropdown-item" href="/facturacion/notas-credito">Notas de Crédito</a></li>
+              <li><a class="dropdown-item" href="/facturacion/reportes">Reportes</a></li>
+            </ul>
+          </div>
+        </div>
 
-    <div class="ms-auto d-flex align-items-center gap-3 bx-header-actions">
+        <div class="d-flex align-items-center gap-3 bx-header-actions ms-auto">
       <div class="dropdown">
         <button id="notificationBell" class="btn bx-notification-btn position-relative" type="button"
           data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notificaciones">
