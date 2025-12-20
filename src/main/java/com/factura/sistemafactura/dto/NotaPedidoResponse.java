@@ -16,6 +16,10 @@ public class NotaPedidoResponse {
     private BigDecimal total;
     private LocalDateTime fechaCreacion;
     private List<NotaPedidoDetalleResponse> detalles;
+    private String ajusteTipo;
+    private String ajusteForma;
+    private BigDecimal ajusteValor;
+    private BigDecimal ajusteMonto;
 
     public Long getId() {
         return id;
@@ -103,5 +107,37 @@ public class NotaPedidoResponse {
 
     public void setDetalles(List<NotaPedidoDetalleResponse> detalles) {
         this.detalles = detalles;
+    }
+
+    public String getAjusteTipo() {
+        return ajusteTipo;
+    }
+
+    public void setAjusteTipo(String ajusteTipo) {
+        this.ajusteTipo = ajusteTipo;
+    }
+
+    public String getAjusteForma() {
+        return ajusteForma;
+    }
+
+    public void setAjusteForma(String ajusteForma) {
+        this.ajusteForma = ajusteForma;
+    }
+
+    public BigDecimal getAjusteValor() {
+        return ajusteValor;
+    }
+
+    public void setAjusteValor(BigDecimal ajusteValor) {
+        this.ajusteValor = ajusteValor;
+    }
+
+    public BigDecimal getAjusteMonto() {
+        return ajusteMonto;
+    }
+
+    public void setAjusteMonto(BigDecimal ajusteMonto) {
+        this.ajusteMonto = ajusteMonto;
     }
 }

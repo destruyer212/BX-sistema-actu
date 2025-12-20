@@ -62,7 +62,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         ajustarAlmacenesTraslado("destino");
         actualizarPreviewTraslado();
     });
-    document.getElementById("btnGuardarNota")?.addEventListener("click", () => guardarNota(false));
+    document.getElementById("btnGuardarNota")?.addEventListener("click", confirmarGuardado);
     document.getElementById("btnAprobarNota")?.addEventListener("click", () => guardarNota(true));
     document.getElementById("btnCotizacion")?.addEventListener("click", stubCotizacion);
     document.getElementById("btnEditarDireccion")?.addEventListener("click", toggleEdicionDireccion);
@@ -748,7 +748,6 @@ async function guardarNota(aprobar) {
         toast("Agrega al menos un producto");
         return;
     }
-    const totales = actualizarTotales();
     const payload = {
         clienteId: clienteSeleccionado.id,
         detalles: carrito.map(item => ({
@@ -756,16 +755,14 @@ async function guardarNota(aprobar) {
             cantidad: item.cantidad,
             precioUnitario: item.precioUnitario
         })),
-        subtotal: Number(totales.subtotal.toFixed(2)),
-        igv: Number(totales.igv.toFixed(2)),
-        total: Number(totales.total.toFixed(2)),
         aprobar: Boolean(aprobar),
         direccion: document.getElementById("npDireccion").value || null
     };
     try {
         const resp = await window.http.post("/api/nota-pedido", payload);
         notaActualId = resp.data?.id;
-        toast(aprobar ? "Nota aprobada" : "Nota guardada");
+        const msg = aprobar ? "Nota aprobada correctamente" : "Nota de pedido guardada exitosamente";
+        toast(msg);
         if (aprobar && notaActualId) {
             await window.http.post(`/api/nota-pedido/${notaActualId}/aprobar`);
             toast("Nota confirmada");
@@ -779,6 +776,12 @@ async function guardarNota(aprobar) {
 
 function stubCotizacion() {
     toast("Generación de PDF pendiente de implementar.");
+}
+
+function confirmarGuardado() {
+    const ok = window.confirm("¿Deseas guardar la Nota de Pedido?");
+    if (!ok) return;
+    guardarNota(false);
 }
 
 function abrirTraslado(ev) {

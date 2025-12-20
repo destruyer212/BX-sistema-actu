@@ -42,30 +42,25 @@ CREATE TABLE cliente (
 );
 
 -- Descuentos por ítem
-ALTER TABLE nota_pedido_detalle
-  ADD COLUMN descuento_tipo ENUM('MONTO','PORCENTAJE') NULL,
-  ADD COLUMN descuento_valor DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE nota_pedido
+  ADD COLUMN ajuste_tipo ENUM('DESCUENTO','INCREMENTO') NULL,
+  ADD COLUMN ajuste_forma ENUM('MONTO','PORCENTAJE') NULL,
+  ADD COLUMN ajuste_valor DECIMAL(12,2) NULL,
+  ADD COLUMN ajuste_monto DECIMAL(12,2) NOT NULL DEFAULT 0;
 
-ALTER TABLE comprobante_venta_detalle
-  ADD COLUMN descuento_tipo ENUM('MONTO','PORCENTAJE') NULL,
-  ADD COLUMN descuento_valor DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE comprobante_venta
+  ADD COLUMN ajuste_tipo ENUM('DESCUENTO','INCREMENTO') NULL,
+  ADD COLUMN ajuste_forma ENUM('MONTO','PORCENTAJE') NULL,
+  ADD COLUMN ajuste_valor DECIMAL(12,2) NULL,
+  ADD COLUMN ajuste_monto DECIMAL(12,2) NOT NULL DEFAULT 0;
 
-ALTER TABLE nota_credito_detalle
-  ADD COLUMN descuento_tipo ENUM('MONTO','PORCENTAJE') NULL,
-  ADD COLUMN descuento_valor DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE nota_credito
+  ADD COLUMN ajuste_tipo ENUM('DESCUENTO','INCREMENTO') NULL,
+  ADD COLUMN ajuste_forma ENUM('MONTO','PORCENTAJE') NULL,
+  ADD COLUMN ajuste_valor DECIMAL(12,2) NULL,
+  ADD COLUMN ajuste_monto DECIMAL(12,2) NOT NULL DEFAULT 0;
 
-ALTER TABLE nota_pedido_detalle
-  ADD COLUMN incremento_tipo ENUM('MONTO','PORCENTAJE') NULL AFTER descuento_valor,
-  ADD COLUMN incremento_valor DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER incremento_tipo;
-
-ALTER TABLE comprobante_venta_detalle
-  ADD COLUMN incremento_tipo ENUM('MONTO','PORCENTAJE') NULL AFTER descuento_valor,
-  ADD COLUMN incremento_valor DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER incremento_tipo;
-
-ALTER TABLE nota_credito_detalle
-  ADD COLUMN incremento_tipo ENUM('MONTO','PORCENTAJE') NULL AFTER descuento_valor,
-  ADD COLUMN incremento_valor DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER incremento_tipo;
-
+  
 CREATE TABLE nota_pedido_detalle_almacen (
   id INT AUTO_INCREMENT PRIMARY KEY,
   nota_pedido_detalle_id INT NOT NULL,

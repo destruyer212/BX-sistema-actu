@@ -10,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/nota-pedido")
 public class NotaPedidoController {
@@ -36,7 +38,10 @@ public class NotaPedidoController {
         try {
             return ResponseEntity.ok(notaPedidoService.crear(request));
         } catch (IllegalArgumentException ex) {
-            return ResponseEntity.badRequest().body(ex.getMessage());
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", ex.getMessage(),
+                    "fieldErrors", java.util.List.of()
+            ));
         }
     }
 

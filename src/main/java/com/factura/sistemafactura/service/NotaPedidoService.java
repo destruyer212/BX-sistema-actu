@@ -16,6 +16,8 @@ import com.factura.sistemafactura.entity.NotaPedidoDetalleAlmacen;
 import com.factura.sistemafactura.entity.Almacen;
 import com.factura.sistemafactura.entity.Producto;
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.enums.FormaAjuste;
+import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
 import com.factura.sistemafactura.repository.ClienteRepository;
 import com.factura.sistemafactura.repository.AlmacenRepository;
 import com.factura.sistemafactura.repository.NotaPedidoRepository;
@@ -38,7 +40,6 @@ import java.util.stream.Collectors;
 public class NotaPedidoService {
 
     private static final BigDecimal IGV_RATE = new BigDecimal("0.18");
-    private static final BigDecimal TOLERANCIA_REDONDEO = new BigDecimal("0.01");
 
     private final NotaPedidoRepository notaPedidoRepository;
     private final ClienteRepository clienteRepository;
@@ -128,22 +129,13 @@ public class NotaPedidoService {
         }
 
         subtotalCalculado = subtotalCalculado.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal igvCalculado = subtotalCalculado.multiply(IGV_RATE).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal totalCalculado = subtotalCalculado.add(igvCalculado).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ajusteMonto = calcularAjuste(request, subtotalCalculado);
+        BigDecimal subtotalAjustado = subtotalCalculado.add(ajusteMonto).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal igvCalculado = subtotalAjustado.multiply(IGV_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalCalculado = subtotalAjustado.add(igvCalculado).setScale(2, RoundingMode.HALF_UP);
 
-        BigDecimal subtotalEnviado = request.getSubtotal();
-        BigDecimal igvEnviado = request.getIgv();
-        BigDecimal totalEnviado = request.getTotal();
-
-        if (fueraDeTolerancia(subtotalEnviado, subtotalCalculado)
-                || fueraDeTolerancia(igvEnviado, igvCalculado)
-                || fueraDeTolerancia(totalEnviado, totalCalculado)) {
-            throw new IllegalArgumentException(String.format(
-                    "Totales no coinciden. subtotalEnviado=%s subtotalCalculado=%s igvEnviado=%s igvCalculado=%s totalEnviado=%s totalCalculado=%s",
-                    valor(subtotalEnviado), subtotalCalculado, valor(igvEnviado), igvCalculado, valor(totalEnviado), totalCalculado));
-        }
-
-        nota.setSubtotal(subtotalCalculado);
+        asignarAjuste(nota, request, ajusteMonto);
+        nota.setSubtotal(subtotalAjustado);
         nota.setIgv(igvCalculado);
         nota.setTotal(totalCalculado);
         nota.setEstado(Boolean.TRUE.equals(request.getAprobar()) ? EstadoNotaPedido.CONFIRMADA : EstadoNotaPedido.PENDIENTE);
@@ -183,6 +175,14 @@ public class NotaPedidoService {
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
         resp.setFechaCreacion(nota.getFechaCreacion());
+        if (nota.getAjusteTipo() != null) {
+            resp.setAjusteTipo(nota.getAjusteTipo().name());
+        }
+        if (nota.getAjusteForma() != null) {
+            resp.setAjusteForma(nota.getAjusteForma().name());
+        }
+        resp.setAjusteValor(nota.getAjusteValor());
+        resp.setAjusteMonto(nota.getAjusteMonto());
         List<NotaPedidoDetalleResponse> dets = nota.getDetalles() == null ? List.of()
                 : nota.getDetalles().stream().map(det -> {
                     NotaPedidoDetalleResponse d = new NotaPedidoDetalleResponse();
@@ -256,14 +256,55 @@ public class NotaPedidoService {
         detReq.setCantidad(total);
     }
 
-    private boolean fueraDeTolerancia(BigDecimal enviado, BigDecimal calculado) {
-        if (enviado == null) {
-            return false;
+    private BigDecimal calcularAjuste(NotaPedidoRequest request, BigDecimal subtotalBase) {
+        if (request.getAjusteTipo() == null || request.getAjusteForma() == null) {
+            return BigDecimal.ZERO;
         }
-        return enviado.subtract(calculado).abs().compareTo(TOLERANCIA_REDONDEO) > 0;
+        TipoAjusteNotaPedido tipo;
+        FormaAjuste forma;
+        try {
+            tipo = TipoAjusteNotaPedido.valueOf(request.getAjusteTipo());
+            forma = FormaAjuste.valueOf(request.getAjusteForma());
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Tipo o forma de ajuste inválido");
+        }
+        BigDecimal valor = request.getAjusteValor() == null ? BigDecimal.ZERO : request.getAjusteValor();
+        if (valor.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El valor de ajuste debe ser mayor a cero");
+        }
+        BigDecimal monto;
+        if (forma == FormaAjuste.PORCENTAJE) {
+            if (valor.compareTo(new BigDecimal("100")) > 0) {
+                throw new IllegalArgumentException("El porcentaje de ajuste no puede ser mayor a 100");
+            }
+            monto = subtotalBase.multiply(valor).divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+        } else {
+            monto = valor;
+        }
+        if (tipo == TipoAjusteNotaPedido.DESCUENTO && monto.compareTo(subtotalBase) > 0) {
+            throw new IllegalArgumentException("El descuento no puede superar el subtotal");
+        }
+        // descuento se envía como monto negativo
+        return tipo == TipoAjusteNotaPedido.DESCUENTO ? monto.negate().setScale(2, RoundingMode.HALF_UP)
+                : monto.setScale(2, RoundingMode.HALF_UP);
     }
 
-    private String valor(BigDecimal num) {
-        return num == null ? "null" : num.toPlainString();
+    private void asignarAjuste(NotaPedido nota, NotaPedidoRequest request, BigDecimal ajusteMonto) {
+        if (request.getAjusteTipo() == null || request.getAjusteForma() == null) {
+            nota.setAjusteTipo(null);
+            nota.setAjusteForma(null);
+            nota.setAjusteValor(null);
+            nota.setAjusteMonto(BigDecimal.ZERO);
+            return;
+        }
+        try {
+            nota.setAjusteTipo(TipoAjusteNotaPedido.valueOf(request.getAjusteTipo()));
+            nota.setAjusteForma(FormaAjuste.valueOf(request.getAjusteForma()));
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Tipo o forma de ajuste inválido");
+        }
+        nota.setAjusteValor(request.getAjusteValor());
+        nota.setAjusteMonto(ajusteMonto != null ? ajusteMonto : BigDecimal.ZERO);
     }
+
 }

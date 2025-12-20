@@ -18,6 +18,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import com.factura.sistemafactura.entity.enums.FormaAjuste;
+import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
 
 @Entity
 @Table(name = "nota_pedido")
@@ -62,6 +64,20 @@ public class NotaPedido {
 
     @Column(name = "fecha_actualizacion", insertable = false, updatable = false)
     private LocalDateTime fechaActualizacion;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ajuste_tipo", length = 12)
+    private TipoAjusteNotaPedido ajusteTipo; // DESCUENTO o INCREMENTO
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ajuste_forma", length = 12)
+    private FormaAjuste ajusteForma; // MONTO o PORCENTAJE
+
+    @Column(name = "ajuste_valor", precision = 12, scale = 2)
+    private BigDecimal ajusteValor;
+
+    @Column(name = "ajuste_monto", precision = 12, scale = 2, nullable = false)
+    private BigDecimal ajusteMonto = BigDecimal.ZERO;
 
     @OneToMany(mappedBy = "notaPedido", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<NotaPedidoDetalle> detalles = new ArrayList<>();
@@ -167,6 +183,38 @@ public class NotaPedido {
 
     public void setFechaActualizacion(LocalDateTime fechaActualizacion) {
         this.fechaActualizacion = fechaActualizacion;
+    }
+
+    public TipoAjusteNotaPedido getAjusteTipo() {
+        return ajusteTipo;
+    }
+
+    public void setAjusteTipo(TipoAjusteNotaPedido ajusteTipo) {
+        this.ajusteTipo = ajusteTipo;
+    }
+
+    public FormaAjuste getAjusteForma() {
+        return ajusteForma;
+    }
+
+    public void setAjusteForma(FormaAjuste ajusteForma) {
+        this.ajusteForma = ajusteForma;
+    }
+
+    public BigDecimal getAjusteValor() {
+        return ajusteValor;
+    }
+
+    public void setAjusteValor(BigDecimal ajusteValor) {
+        this.ajusteValor = ajusteValor;
+    }
+
+    public BigDecimal getAjusteMonto() {
+        return ajusteMonto;
+    }
+
+    public void setAjusteMonto(BigDecimal ajusteMonto) {
+        this.ajusteMonto = ajusteMonto;
     }
 
     public List<NotaPedidoDetalle> getDetalles() {

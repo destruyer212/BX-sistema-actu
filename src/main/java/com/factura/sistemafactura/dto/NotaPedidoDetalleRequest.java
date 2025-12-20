@@ -3,6 +3,7 @@ package com.factura.sistemafactura.dto;
 import javax.validation.Valid;
 import javax.validation.constraints.Min;
 import javax.validation.constraints.NotNull;
+import javax.validation.constraints.DecimalMin;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -13,6 +14,7 @@ public class NotaPedidoDetalleRequest {
     @Min(1)
     private Integer cantidad;
     @NotNull
+    @DecimalMin(value = "0.01")
     private BigDecimal precioUnitario;
     @Valid
     private List<NotaPedidoDetalleRetiroRequest> retiros;

@@ -14,14 +14,15 @@ public class NotaPedidoRequest {
     @NotEmpty
     @Valid
     private List<NotaPedidoDetalleRequest> detalles;
-    @NotNull
     private BigDecimal subtotal;
-    @NotNull
     private BigDecimal igv;
-    @NotNull
     private BigDecimal total;
     private Boolean aprobar;
     private String direccion;
+    private String ajusteTipo; // DESCUENTO / INCREMENTO
+    private String ajusteForma; // MONTO / PORCENTAJE
+    private BigDecimal ajusteValor;
+    private BigDecimal ajusteMonto;
 
     public String getSerie() {
         return serie;
@@ -93,5 +94,37 @@ public class NotaPedidoRequest {
 
     public void setDireccion(String direccion) {
         this.direccion = direccion;
+    }
+
+    public String getAjusteTipo() {
+        return ajusteTipo;
+    }
+
+    public void setAjusteTipo(String ajusteTipo) {
+        this.ajusteTipo = ajusteTipo;
+    }
+
+    public String getAjusteForma() {
+        return ajusteForma;
+    }
+
+    public void setAjusteForma(String ajusteForma) {
+        this.ajusteForma = ajusteForma;
+    }
+
+    public BigDecimal getAjusteValor() {
+        return ajusteValor;
+    }
+
+    public void setAjusteValor(BigDecimal ajusteValor) {
+        this.ajusteValor = ajusteValor;
+    }
+
+    public BigDecimal getAjusteMonto() {
+        return ajusteMonto;
+    }
+
+    public void setAjusteMonto(BigDecimal ajusteMonto) {
+        this.ajusteMonto = ajusteMonto;
     }
 }

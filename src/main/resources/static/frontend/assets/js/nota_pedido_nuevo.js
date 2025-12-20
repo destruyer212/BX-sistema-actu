@@ -6,16 +6,20 @@ const npnState = {
   almacenes: [],
   catalogLista: [],
   seleccion: null,
-  ajustes: {
-    descuento: 0,
-    incremento: 0
-  },
-  traslado: null
+  traslado: null,
+  ajuste: {
+    tipo: null, // DESCUENTO / INCREMENTO
+    forma: "PORCENTAJE", // PORCENTAJE / MONTO
+    valor: null,
+    monto: 0
+  }
 };
 
 let npnCatalogModal;
 let npnPriceModal;
 let npnTrasladoModal;
+let npnAjusteModal;
+let npnCatalogSearchTimer = null;
 let clienteTimer = null;
 let clienteHideTimer = null;
 
@@ -26,6 +30,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   npnCatalogModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("npnCatalogModal"), { backdrop: "static" });
   npnPriceModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("npnPriceModal"), { backdrop: "static" });
   npnTrasladoModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("npnTrasladoModal"), { backdrop: "static" });
+  npnAjusteModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("npnAjusteModal"), { backdrop: "static" });
   bindEvents();
   setFechaHoy();
   await ensureAlmacenes();
@@ -46,6 +51,10 @@ function bindEvents() {
       buscarProductos();
     }
   });
+  document.getElementById("npnCatalogSearch")?.addEventListener("input", () => {
+    if (npnCatalogSearchTimer) clearTimeout(npnCatalogSearchTimer);
+    npnCatalogSearchTimer = setTimeout(() => buscarProductos(), 300);
+  });
   document.getElementById("npnClienteBuscar")?.addEventListener("input", programarBusquedaCliente);
   document.getElementById("npnClienteBuscar")?.addEventListener("focus", () => {
     if (clienteHideTimer) clearTimeout(clienteHideTimer);
@@ -57,10 +66,20 @@ function bindEvents() {
   });
   document.getElementById("npnConfirmarPrecio")?.addEventListener("click", confirmarSeleccionPrecio);
   document.getElementById("npnPriceValor")?.addEventListener("input", recalcularPrecioModal);
-  document.getElementById("npnGuardar")?.addEventListener("click", () => guardarNota(false));
-  document.getElementById("npnAprobar")?.addEventListener("click", () => guardarNota(true));
-  document.getElementById("npnDescuentoBtn")?.addEventListener("click", () => toggleAjuste("descuento"));
-  document.getElementById("npnIncrementoBtn")?.addEventListener("click", () => toggleAjuste("incremento"));
+  document.getElementById("npnGuardar")?.addEventListener("click", () => confirmarAccion("GUARDAR"));
+  document.getElementById("npnAprobar")?.addEventListener("click", () => confirmarAccion("APROBAR"));
+  document.getElementById("npnCancelar")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    confirmarAccion("CANCELAR");
+  });
+  document.getElementById("npnDescuentoBtn")?.addEventListener("click", () => abrirAjusteModal("DESCUENTO"));
+  document.getElementById("npnIncrementoBtn")?.addEventListener("click", () => abrirAjusteModal("INCREMENTO"));
+  document.getElementById("npnQuitarAjuste")?.addEventListener("click", limpiarAjuste);
+  document.getElementById("npnAjusteAplicar")?.addEventListener("click", aplicarAjusteDesdeModal);
+  document.getElementById("npnAjusteForma")?.addEventListener("change", () => {
+    const err = document.getElementById("npnAjusteError");
+    if (err) err.textContent = "";
+  });
   document.getElementById("npnTrasladoOrigen")?.addEventListener("change", actualizarPreviewTraslado);
   document.getElementById("npnTrasladoDestino")?.addEventListener("change", actualizarPreviewTraslado);
   document.getElementById("npnTrasladoCantidad")?.addEventListener("input", actualizarPreviewTraslado);
@@ -647,19 +666,85 @@ function toggleAjuste(tipo) {
 
 function actualizarTotales() {
   const baseSubtotal = npnState.cart.reduce((acc, item) => acc + item.cantidad * item.precioUnitario, 0);
-  let subtotal = baseSubtotal;
-  if (npnState.ajustes.incremento > 0) {
-    subtotal *= (1 + npnState.ajustes.incremento / 100);
-  }
-  if (npnState.ajustes.descuento > 0) {
-    subtotal *= (1 - npnState.ajustes.descuento / 100);
-  }
-  const igv = subtotal * 0.18;
-  const total = subtotal + igv;
-  document.getElementById("npnSubtotal").textContent = formatMoney(subtotal);
+  const ajusteMonto = npnState.ajuste.monto || 0;
+  const subtotalAjustado = baseSubtotal + ajusteMonto;
+  const igv = subtotalAjustado * 0.18;
+  const total = subtotalAjustado + igv;
+  document.getElementById("npnSubtotalBase").textContent = formatMoney(baseSubtotal);
+  document.getElementById("npnSubtotal").textContent = formatMoney(subtotalAjustado);
   document.getElementById("npnIgv").textContent = formatMoney(igv);
   document.getElementById("npnTotal").textContent = formatMoney(total);
-  return { subtotal, igv, total };
+  renderAjusteInfo(baseSubtotal);
+  return { subtotal: subtotalAjustado, igv, total, baseSubtotal, ajusteMonto };
+}
+
+function renderAjusteInfo(baseSubtotal) {
+  const info = document.getElementById("npnAjusteInfo");
+  if (!info) return;
+  if (!npnState.ajuste.tipo || !npnState.ajuste.monto) {
+    info.classList.add("d-none");
+    info.textContent = "";
+    return;
+  }
+  const signo = npnState.ajuste.tipo === "DESCUENTO" ? "-" : "+";
+  info.textContent = `${npnState.ajuste.tipo === "DESCUENTO" ? "Descuento" : "Incremento"} aplicado: ${signo} ${formatMoney(Math.abs(npnState.ajuste.monto))} (sobre subtotal ${formatMoney(baseSubtotal)})`;
+  info.classList.remove("d-none");
+}
+
+function abrirAjusteModal(tipo) {
+  npnState.ajuste.tipo = tipo;
+  const title = document.getElementById("npnAjusteTitulo");
+  if (title) title.textContent = tipo === "DESCUENTO" ? "Aplicar Descuento" : "Aplicar Incremento";
+  const valorInput = document.getElementById("npnAjusteValor");
+  const err = document.getElementById("npnAjusteError");
+  if (valorInput) {
+    valorInput.value = npnState.ajuste.valor != null ? npnState.ajuste.valor : "";
+    valorInput.focus();
+  }
+  if (err) err.textContent = "";
+  npnAjusteModal.show();
+}
+
+function aplicarAjusteDesdeModal() {
+  const formaSel = document.getElementById("npnAjusteForma");
+  const valorInput = document.getElementById("npnAjusteValor");
+  const err = document.getElementById("npnAjusteError");
+  if (!formaSel || !valorInput || !npnState.ajuste.tipo) return;
+  const forma = formaSel.value;
+  const val = parseFloat(valorInput.value);
+  if (err) err.textContent = "";
+  if (!val || val <= 0) {
+    if (err) err.textContent = "Ingresa un valor mayor a cero";
+    return;
+  }
+  const baseSubtotal = npnState.cart.reduce((acc, item) => acc + item.cantidad * item.precioUnitario, 0);
+  if (forma === "PORCENTAJE" && val > 100) {
+    if (err) err.textContent = "El porcentaje no puede ser mayor a 100";
+    return;
+  }
+  if (npnState.ajuste.tipo === "DESCUENTO" && forma === "MONTO" && val > baseSubtotal) {
+    if (err) err.textContent = "El descuento no puede superar el subtotal";
+    return;
+  }
+  let monto = 0;
+  if (forma === "PORCENTAJE") {
+    monto = baseSubtotal * (val / 100);
+  } else {
+    monto = val;
+  }
+  if (npnState.ajuste.tipo === "DESCUENTO") {
+    monto = -monto;
+  }
+  npnState.ajuste.forma = forma;
+  npnState.ajuste.valor = val;
+  npnState.ajuste.monto = Number(monto.toFixed(2));
+  npnAjusteModal.hide();
+  actualizarTotales();
+}
+
+function limpiarAjuste() {
+  npnState.ajuste = { tipo: null, forma: "PORCENTAJE", valor: null, monto: 0 };
+  actualizarTotales();
 }
 
 async function guardarNota(aprobar) {
@@ -682,24 +767,47 @@ async function guardarNota(aprobar) {
       precioUnitario: item.precioUnitario,
       retiros: item.retiros
     })),
-    subtotal: Number(totales.subtotal.toFixed(2)),
-    igv: Number(totales.igv.toFixed(2)),
-    total: Number(totales.total.toFixed(2)),
     aprobar: Boolean(aprobar),
-    direccion: document.getElementById("npnDireccion").value || null
+    direccion: document.getElementById("npnDireccion").value || null,
+    ajusteTipo: npnState.ajuste.tipo,
+    ajusteForma: npnState.ajuste.forma,
+    ajusteValor: npnState.ajuste.valor,
+    ajusteMonto: Number((npnState.ajuste.monto || 0).toFixed(2))
   };
   try {
     const resp = await window.http.post("/api/nota-pedido", payload);
     const id = resp.data?.id;
-    toast(aprobar ? "Nota aprobada" : "Nota guardada");
+    toast(aprobar ? "Nota aprobada correctamente" : "Nota de pedido guardada exitosamente");
     if (aprobar && id) {
       await window.http.post(`/api/nota-pedido/${id}/aprobar`);
     }
     window.location.href = "/nota-pedido";
   } catch (e) {
-    console.error("Error guardando nota de pedido", e);
-    const msg = e?.response?.data?.message || "No se pudo guardar la nota de pedido.";
-    toast(msg);
+    const backendData = e?.response?.data;
+    console.error("Error guardando nota de pedido", backendData, e);
+    const fieldMsg = Array.isArray(backendData?.fieldErrors) && backendData.fieldErrors.length
+      ? backendData.fieldErrors.map(fe => `${fe.field}: ${fe.message}`).join(" | ")
+      : null;
+    const msg = backendData?.message || "No se pudo guardar la nota de pedido.";
+    toast(fieldMsg ? `${msg}. ${fieldMsg}` : msg);
+  }
+}
+
+function confirmarAccion(tipo) {
+  const mensajes = {
+    GUARDAR: "¿Deseas guardar la Nota de Pedido?",
+    APROBAR: "¿Deseas aprobar y guardar la Nota de Pedido?",
+    CANCELAR: "¿Deseas cancelar y salir sin guardar?"
+  };
+  const ok = window.confirm(mensajes[tipo] || "¿Confirmar acción?");
+  if (!ok) return;
+  if (tipo === "GUARDAR") {
+    guardarNota(false);
+  } else if (tipo === "APROBAR") {
+    guardarNota(true);
+  } else if (tipo === "CANCELAR") {
+    toast("Operación cancelada");
+    window.location.href = "/nota-pedido";
   }
 }
 

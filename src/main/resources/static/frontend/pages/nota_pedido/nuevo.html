@@ -78,7 +78,7 @@
             <button id="npnAgregarProductos" class="btn btn-primary btn-sm" type="button"><i class="bi bi-bag-plus me-1"></i>Agregar productos</button>
             <button id="npnDescuentoBtn" class="btn btn-outline-light btn-sm" type="button"><i class="bi bi-percent me-1"></i>Descuento</button>
             <button id="npnIncrementoBtn" class="btn btn-outline-light btn-sm" type="button"><i class="bi bi-arrow-up-right-circle me-1"></i>Incremento</button>
-            <div id="npnAjustesWrap" class="d-flex flex-wrap gap-2"></div>
+            <button id="npnQuitarAjuste" class="btn btn-outline-secondary btn-sm" type="button">Quitar ajuste</button>
           </div>
 
           <div class="row g-3">
@@ -102,8 +102,13 @@
             </div>
             <div class="col-lg-4">
               <div class="npn-summary">
-                <div class="d-flex justify-content-between mb-2">
-                  <span class="text-muted fw-semibold">Subtotal</span>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted fw-semibold">Subtotal base</span>
+                  <span id="npnSubtotalBase" class="fw-semibold">S/ 0.00</span>
+                </div>
+                <div id="npnAjusteInfo" class="mb-1 small text-warning d-none"></div>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted fw-semibold">Subtotal ajustado</span>
                   <span id="npnSubtotal" class="fw-semibold">S/ 0.00</span>
                 </div>
                 <div class="d-flex justify-content-between mb-2">
@@ -121,7 +126,7 @@
         <div class="card-footer d-flex justify-content-center gap-2 flex-wrap">
           <button id="npnGuardar" class="btn btn-warning fw-bold px-4" type="button">Guardar</button>
           <button id="npnAprobar" class="btn btn-success fw-bold px-4 text-white" type="button">Aprobar</button>
-          <a href="/nota-pedido" class="btn btn-outline-light px-4">Cancelar</a>
+          <a id="npnCancelar" href="/nota-pedido" class="btn btn-outline-light px-4">Cancelar</a>
         </div>
       </section>
     </main>
@@ -227,6 +232,36 @@
             <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
             <button id="npnConfirmarPrecio" class="btn btn-primary">Agregar</button>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal ajuste -->
+  <div class="modal fade npn-modal" id="npnAjusteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-0">
+          <h6 class="modal-title fw-bold" id="npnAjusteTitulo">Aplicar ajuste</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Tipo de valor</label>
+            <select id="npnAjusteForma" class="form-select form-select-sm">
+              <option value="PORCENTAJE">Porcentaje (%)</option>
+              <option value="MONTO">Monto fijo (S/)</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Valor</label>
+            <input id="npnAjusteValor" type="number" class="form-control form-control-sm" min="0" step="0.01" placeholder="Ej: 10">
+          </div>
+          <div id="npnAjusteError" class="text-danger small"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button id="npnAjusteAplicar" class="btn btn-primary btn-sm" type="button">Aplicar</button>
         </div>
       </div>
     </div>
