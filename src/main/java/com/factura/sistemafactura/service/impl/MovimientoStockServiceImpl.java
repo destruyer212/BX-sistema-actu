@@ -180,9 +180,15 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
                                 c -> c.getMovimientoStock().getId(),
                                 Collectors.mapping(MovimientoCompraComprobante::getArchivo, Collectors.toList())));
 
+        Map<Long, MovimientoCompra> compraPorMovimiento = movimientoIds.isEmpty()
+                ? Collections.emptyMap()
+                : movimientoCompraRepository.findByMovimientoStockIdIn(movimientoIds)
+                        .stream()
+                        .collect(Collectors.toMap(mc -> mc.getMovimientoStock().getId(), mc -> mc));
+
         return movimientos.stream()
                 .map(mov -> mapearKardexResponse(mov, saldoDespuesPorMovimiento.get(mov.getId()),
-                        comprobantesPorMovimiento.get(mov.getId())))
+                        comprobantesPorMovimiento.get(mov.getId()), compraPorMovimiento.get(mov.getId())))
                 .collect(Collectors.toList());
     }
 
@@ -334,7 +340,8 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         }
     }
 
-    private KardexMovimientoResponse mapearKardexResponse(MovimientoStock mov, Integer stock, List<String> comprobantes) {
+    private KardexMovimientoResponse mapearKardexResponse(MovimientoStock mov, Integer stock,
+            List<String> comprobantes, MovimientoCompra compra) {
         String detalle = mov.getDetalle() != null ? mov.getDetalle() : mov.getMotivo();
         boolean entrada = mov.getDireccion() != null
                 ? mov.getDireccion() == DireccionMovimiento.ENTRADA
@@ -365,6 +372,11 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         dto.setMotivoCancelacion(mov.getMotivoCancelacion());
         dto.setStockResultante(mov.getStockAcumulado() != null ? mov.getStockAcumulado() : stock);
         dto.setComprobantes(comprobantes);
+        if (compra != null) {
+            dto.setProveedorId(compra.getProveedor() != null ? compra.getProveedor().getId() : null);
+            dto.setProveedorNombre(compra.getProveedor() != null ? compra.getProveedor().getNombre() : null);
+            dto.setCostoUnitario(compra.getCostoUnitario());
+        }
         return dto;
     }
 

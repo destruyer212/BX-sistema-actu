@@ -72,6 +72,11 @@ public class PageRoutingController {
         return "forward:/frontend/pages/almacen/movimientos/ListaMovimientos.html";
     }
 
+    @GetMapping("/almacen/comprobantes")
+    public String comprobantesAlmacen() {
+        return "forward:/frontend/pages/almacen/comprobantes/Comprobantes.html";
+    }
+
     @GetMapping("/almacen/kardex")
     public String kardex() {
         return "forward:/frontend/pages/almacen/kardex/KardexProductos.html";

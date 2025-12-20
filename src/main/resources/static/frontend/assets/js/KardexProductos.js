@@ -9,6 +9,8 @@ let modalAprobar;
 let modalCancelar;
 let movimientoSeleccionadoId = null;
 const API_MOVIMIENTOS = "/api/movimientos";
+const comprobantesCacheKardex = new Map(); // cache comprobantes por movimiento
+const comprobantesCacheKardex = new Map(); // cache por movimiento
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
@@ -228,6 +230,46 @@ function iconoTipo(slug) {
     }
 }
 
+function renderComprobantesGaleria(lista) {
+    const gallery = document.getElementById("comprobantesGallery");
+    const empty = document.getElementById("comprobantesEmpty");
+    if (!gallery) return;
+    gallery.innerHTML = (lista || []).map(archivo => `
+        <div class="ratio ratio-4x3">
+            <img src="${esc(archivo)}" alt="Comprobante" class="img-fluid rounded" loading="lazy">
+        </div>
+        <div class="d-flex justify-content-between align-items-center gap-2">
+            <small class="text-muted text-truncate">${esc(archivo)}</small>
+            <div class="d-flex gap-2">
+                <a href="${esc(archivo)}" target="_blank" class="small text-primary">Abrir</a>
+                <button type="button" class="btn btn-outline-success btn-sm py-0" data-action="print" data-url="${esc(archivo)}">Imprimir</button>
+            </div>
+        </div>
+    `).join("");
+    gallery.querySelectorAll("[data-action='print']").forEach(btn => {
+        btn.addEventListener("click", () => imprimirComprobante(btn.dataset.url));
+    });
+    if (empty) {
+        empty.classList.toggle("d-none", !!(lista && lista.length));
+    }
+}
+
+function imprimirComprobante(url) {
+    if (!url) return;
+    const win = window.open("", "_blank");
+    if (!win) return;
+    const safeUrl = esc(url);
+    win.document.write(`
+        <html>
+            <head><title>Imprimir comprobante</title></head>
+            <body style="margin:0;display:flex;align-items:center;justify-content:center;background:#f8f9fa;">
+                <img src="${safeUrl}" style="max-width:100%;max-height:100vh;" onload="window.focus(); window.print();" />
+            </body>
+        </html>
+    `);
+    win.document.close();
+}
+
 function abrirModalComprobantes(id) {
     movimientoSeleccionadoId = id;
     modalComprobantes.show();
@@ -238,20 +280,18 @@ function abrirModalComprobantes(id) {
     if (gallery) gallery.innerHTML = "";
     if (empty) empty.classList.add("d-none");
 
+    // Usa cache si ya existe para este movimiento
+    if (comprobantesCacheKardex.has(id)) {
+        renderComprobantesGaleria(comprobantesCacheKardex.get(id));
+        if (loader) loader.classList.add("d-none");
+        return;
+    }
+
     window.http.get(`${API_MOVIMIENTOS}/${id}/comprobantes`)
         .then(r => {
             const lista = Array.isArray(r.data) ? r.data : [];
-            if (gallery) {
-                gallery.innerHTML = lista.map(archivo => `
-                    <div class="ratio ratio-4x3">
-                        <img src="${esc(archivo)}" alt="Comprobante" class="img-fluid rounded" loading="lazy">
-                    </div>
-                    <div class="d-flex justify-content-between">
-                        <small class="text-muted">${esc(archivo)}</small>
-                        <a href="${esc(archivo)}" target="_blank" class="small text-primary">Abrir</a>
-                    </div>
-                `).join("");
-            }
+            comprobantesCacheKardex.set(id, lista);
+            renderComprobantesGaleria(lista);
             if (!lista.length && empty) {
                 empty.classList.remove("d-none");
             }
@@ -291,7 +331,8 @@ function confirmarEstado(tipoAccion) {
     window.http.post(endpoint, payload)
         .then(() => {
             mostrarToast(`Movimiento ${tipoAccion === "aprobar" ? "aprobado" : "cancelado"} correctamente.`, "success");
-            cargarMovimientos();
+            limpiarCachesMovimientos();
+            cargarMovimientos(true);
         })
         .catch(() => {
             mostrarToast("No se pudo actualizar el estado del movimiento.", "danger");
@@ -325,6 +366,11 @@ function actualizarPestanias() {
     document.querySelectorAll("[data-estado-tab]").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.estadoTab === estadoActual);
     });
+}
+
+function limpiarCachesMovimientos() {
+    cacheMovimientosPorEstado.clear();
+    comprobantesCacheKardex.clear();
 }
 
 function cargarAlmacenes() {

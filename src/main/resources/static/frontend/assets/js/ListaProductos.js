@@ -43,18 +43,22 @@ let verTablaCooldownUntil = 0;
 const UPLOAD_ENDPOINT = "/api/upload/foto";
 const UPLOAD_FOLDER = "productos/imagenes";
 const UPLOAD_COMPROBANTES_FOLDER = "comprobantes";
-const opcionesTipoMovimientoEntrada = '<option value="entrada">Entrada</option>';
+const opcionesTipoMovimientoCompra = '<option value="compra">Compra</option>';
 const opcionesTipoMovimientoAjuste = '<option value="ajuste">Ajuste</option>';
 const opcionesTipoMovimientoCompleto = `
-    <option value="entrada">Entrada</option>
+    <option value="compra">Compra</option>
     <option value="traslado">Traslado</option>
     <option value="ajuste">Ajuste</option>
 `;
 const opcionesDetalleMovimientoCreacion = {
+    compra: [
+        "Ingreso inicial",
+        "Compra a proveedor"
+    ],
     entrada: [
         "Ingreso inicial",
         "Compra a proveedor"
-    ]
+    ] // alias por compatibilidad
 };
 const ALMACENES_PREDETERMINADOS = [
     { numero: "1", nombre: "Almacén 1" },
@@ -62,12 +66,18 @@ const ALMACENES_PREDETERMINADOS = [
     { numero: "3", nombre: "Almacén 3" }
 ];
 const opcionesDetalleMovimiento = {
-    entrada: [
+    compra: [
         "Ingreso inicial",
         "Compra a proveedor",
         "Devolución de cliente",
         "Reposición de stock"
     ],
+    entrada: [
+        "Ingreso inicial",
+        "Compra a proveedor",
+        "Devolución de cliente",
+        "Reposición de stock"
+    ], // alias por compatibilidad
     traslado: [
         "Traslado entre almacenes",
         "Reubicación interna",
@@ -82,7 +92,15 @@ const opcionesDetalleMovimiento = {
         "Ajuste de precio"
     ]
 };
-const MOVIMIENTO_IDS = { venta: 1, ajuste: 2, traslado: 3, entrada: 4, salida: 5 };
+// Mapeo de tipos de movimiento según backend
+// 1: compra/entrada, 2: ajuste, 3: traslado, 4: inventario, 5: venta/salida
+const MOVIMIENTO_IDS = {
+    compra: 1,
+    ajuste: 2,
+    traslado: 3,
+    inventario: 4,
+    venta: 5
+};
 
 document.addEventListener("DOMContentLoaded", async () => {
     productoModal = new bootstrap.Modal(document.getElementById("productoModal"));
@@ -963,8 +981,8 @@ async function openProductoModal(producto) {
             tipoMovimientoSelect.disabled = true;
             tipoMovimientoSelect.value = "ajuste";
         } else {
-            tipoMovimientoSelect.innerHTML = opcionesTipoMovimientoEntrada;
-            tipoMovimientoSelect.value = "entrada";
+            tipoMovimientoSelect.innerHTML = opcionesTipoMovimientoCompra;
+            tipoMovimientoSelect.value = "compra";
             tipoMovimientoSelect.disabled = true;
         }
     }
@@ -1552,7 +1570,7 @@ function ingresarStock() {
             productoId: productoIngresoSeleccionado.id,
             almacenId: Number(almacen),
             cantidad,
-            tipoMovimientoId: MOVIMIENTO_IDS.entrada,
+            tipoMovimientoId: MOVIMIENTO_IDS.compra,
             motivo: detalleMovimiento,
             detalle: `Ingreso al almacén ${almacen} - ${detalleMovimiento}`,
             proveedorId: proveedorId || undefined,
@@ -1705,7 +1723,7 @@ function guardarProducto() {
                         productoId: prodId,
                         almacenId: Number(numero || "1"),
                         cantidad,
-                        tipoMovimientoId: MOVIMIENTO_IDS.entrada,
+                        tipoMovimientoId: MOVIMIENTO_IDS.compra,
                         motivo: detalleMovimiento,
                         detalle: `Ingreso inicial almacén ${numero || "1"} - ${detalleMovimiento}`,
                         proveedorId: proveedorIdProducto || undefined,
@@ -1864,7 +1882,7 @@ function renderDetalleMovimientoOpciones(tipoMovimiento, esCreacionProducto) {
     const textarea = document.getElementById("detalleMovimientoInput");
     if (!select) return;
     const source = esCreacionProducto ? opcionesDetalleMovimientoCreacion : opcionesDetalleMovimiento;
-    const opciones = source[tipoMovimiento] || [];
+    const opciones = source[tipoMovimiento] || source.compra || [];
     const html = ['<option value="">Selecciona detalle</option>']
         .concat(opciones.map(o => `<option value="${esc(o)}">${esc(o)}</option>`))
         .concat(['<option value="otro">Escribir otro</option>'])
@@ -1904,6 +1922,7 @@ function actualizarPlaceholderDetalleMovimiento(tipoMovimiento) {
     const detalleMovimiento = document.getElementById("detalleMovimientoInput");
     if (!detalleMovimiento) return;
     const placeholders = {
+        compra: "Ej: Ingreso inicial / compra a proveedor",
         entrada: "Ej: Ingreso inicial / recepción de mercadería",
         traslado: "Ej: Traslado entre almacenes",
         ajuste: "Ej: Ajuste por conteo físico"

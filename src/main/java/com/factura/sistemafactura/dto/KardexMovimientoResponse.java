@@ -1,5 +1,6 @@
 package com.factura.sistemafactura.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -28,6 +29,9 @@ public class KardexMovimientoResponse {
     private Integer stockAnterior;
     private Integer stockResultante;
     private List<String> comprobantes;
+    private Long proveedorId;
+    private String proveedorNombre;
+    private BigDecimal costoUnitario;
 
     public Long getId() {
         return id;
@@ -219,5 +223,29 @@ public class KardexMovimientoResponse {
 
     public void setComprobantes(List<String> comprobantes) {
         this.comprobantes = comprobantes;
+    }
+
+    public Long getProveedorId() {
+        return proveedorId;
+    }
+
+    public void setProveedorId(Long proveedorId) {
+        this.proveedorId = proveedorId;
+    }
+
+    public String getProveedorNombre() {
+        return proveedorNombre;
+    }
+
+    public void setProveedorNombre(String proveedorNombre) {
+        this.proveedorNombre = proveedorNombre;
+    }
+
+    public BigDecimal getCostoUnitario() {
+        return costoUnitario;
+    }
+
+    public void setCostoUnitario(BigDecimal costoUnitario) {
+        this.costoUnitario = costoUnitario;
     }
 }
