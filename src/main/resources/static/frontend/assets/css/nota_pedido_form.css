@@ -1,5 +1,5 @@
-html,
-body {
+/* Estilos específicos para Nota de Pedido form (extraídos del HTML). */
+html, body {
     height: 100%;
     margin: 0;
     padding: 0;
@@ -9,45 +9,33 @@ body {
     min-height: 100vh;
 }
 
-.form-label,
-.form-control,
-.form-select {
+.form-label, .form-control, .form-select {
     font-size: 0.9rem;
 }
-
 .table-responsive table {
     font-size: 0.85rem;
 }
-
-.table-totales th,
-.table-totales td {
+.table-totales th, .table-totales td {
     font-size: 0.9rem;
 }
-
-.table-totales .table-info th,
-.table-totales .table-info td {
+.table-totales .table-info th, .table-totales .table-info td {
     font-weight: bold;
 }
 
-.modal-body .form-control-sm,
-.modal-body .form-select-sm {
+.modal-body .form-control-sm, .modal-body .form-select-sm {
     font-size: 0.85rem;
 }
 
-#formularioNombre table th,
-#formularioNombre table td {
+#formularioNombre table th, #formularioNombre table td {
     font-size: 0.75rem;
 }
 
 #buscarProductosModal .modal-dialog {
     max-width: 900px;
 }
-
-#buscarProductosModal table th,
-#buscarProductosModal table td {
+#buscarProductosModal table th, #buscarProductosModal table td {
     font-size: 0.8rem;
 }
-
 #buscarProductosModal .card-body {
     padding: 0.5rem;
 }

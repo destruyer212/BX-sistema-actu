@@ -1,0 +1,22 @@
+/* Estilos mínimos para lista de notas de pedido; evita 404 y bloqueos por MIME. */
+table.bx-data-table th, table.bx-data-table td {
+  font-size: 0.9rem;
+}
+
+.modal-catalogo {
+  z-index: 1062;
+}
+
+.modal-catalogo-backdrop {
+  z-index: 1058 !important;
+}
+
+.modal-cantidad,
+.modal-traslado {
+  z-index: 1070;
+}
+
+.modal-cantidad-backdrop,
+.modal-traslado-backdrop {
+  z-index: 1066 !important;
+}

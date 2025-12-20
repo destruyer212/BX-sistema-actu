@@ -82,6 +82,16 @@ public class PageRoutingController {
         return "forward:/frontend/pages/almacen/kardex/KardexProductos.html";
     }
 
+    @GetMapping("/nota-pedido")
+    public String notaPedidoListado() {
+        return "forward:/frontend/pages/nota_pedido/index.html";
+    }
+
+    @GetMapping("/nota-pedido/nuevo")
+    public String notaPedidoNuevo() {
+        return "forward:/frontend/pages/nota_pedido/nuevo.html";
+    }
+
     @GetMapping("/almacen/bajo-stock")
     public String bajoStock() {
         return "forward:/frontend/pages/almacen/bajo-stock/BajoStock.html";
@@ -92,11 +102,10 @@ public class PageRoutingController {
         return "forward:/frontend/pages/facturacion/pedidos/NotasDePedido.html";
     }
 
-    @GetMapping("/facturacion/pedidos/nuevo")
-public String pedidoForm() {
-    // Apunta al archivo físico del formulario
-    return "forward:/frontend/pages/facturacion/pedidos/nota_pedido_form.html";
-}
+    @GetMapping("/facturacion/pedidos/v2")
+    public String pedidosV2() {
+        return "forward:/frontend/pages/nota_pedido_v2.html";
+    }
 
     @GetMapping("/facturacion/comprobantes")
     public String comprobantes() {

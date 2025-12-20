@@ -37,6 +37,14 @@ public class MovimientoStock {
     @JoinColumn(name = "tipo_movimiento_id", nullable = false)
     private TipoMovimiento tipoMovimiento;
 
+    @ManyToOne
+    @JoinColumn(name = "comprobante_venta_id")
+    private ComprobanteVenta comprobanteVenta;
+
+    @ManyToOne
+    @JoinColumn(name = "nota_credito_id")
+    private NotaCredito notaCredito;
+
     @Column(length = 255)
     private String motivo;
 
@@ -122,6 +130,22 @@ public class MovimientoStock {
 
     public void setTipoMovimiento(TipoMovimiento tipoMovimiento) {
         this.tipoMovimiento = tipoMovimiento;
+    }
+
+    public ComprobanteVenta getComprobanteVenta() {
+        return comprobanteVenta;
+    }
+
+    public void setComprobanteVenta(ComprobanteVenta comprobanteVenta) {
+        this.comprobanteVenta = comprobanteVenta;
+    }
+
+    public NotaCredito getNotaCredito() {
+        return notaCredito;
+    }
+
+    public void setNotaCredito(NotaCredito notaCredito) {
+        this.notaCredito = notaCredito;
     }
 
     public String getMotivo() {

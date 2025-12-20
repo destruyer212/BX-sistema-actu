@@ -1,0 +1,228 @@
+:root {
+  --npn-primary: #22d3ee;
+  --npn-dark: #0b132b;
+  --npn-muted: #9ba6b5;
+}
+
+.npn-body {
+  background: radial-gradient(circle at 15% 20%, rgba(34, 211, 238, 0.12), transparent 25%),
+              radial-gradient(circle at 80% 10%, rgba(34, 211, 238, 0.08), transparent 25%),
+              #0a0f1d;
+  color: #e5ecf5;
+}
+
+.npn-hero {
+  background: linear-gradient(125deg, rgba(34, 211, 238, 0.14), rgba(34, 211, 238, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.npn-title {
+  font-weight: 800;
+}
+
+.npn-subtitle {
+  color: #c4ccdb;
+  max-width: 800px;
+}
+
+.npn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d4def0;
+  letter-spacing: 0.8px;
+  font-weight: 700;
+  font-size: 0.75rem;
+}
+
+.npn-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.01));
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px;
+  color: #e5ecf5;
+}
+
+.npn-panel .form-control,
+.npn-panel .form-select {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e5ecf5;
+}
+
+.npn-panel .form-control:focus,
+.npn-panel .form-select:focus {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--npn-primary);
+  box-shadow: none;
+}
+
+.npn-block {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.npn-summary {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.npn-table-wrapper {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+}
+
+.npn-table thead {
+  background: rgba(255, 255, 255, 0.04);
+  color: #c4ccdb;
+}
+
+.npn-table th,
+.npn-table td {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.npn-acciones-col {
+  min-width: 140px;
+}
+
+.npn-resultados {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow: auto;
+  display: none;
+  border-radius: 12px;
+}
+
+.npn-resultados.show {
+  display: block;
+}
+
+.npn-resultados .list-group-item {
+  background: #0f172a;
+  color: #e5ecf5;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.npn-resultados .list-group-item:hover {
+  background: rgba(34, 211, 238, 0.12);
+}
+
+.npn-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.npn-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #cdd6e5;
+}
+
+.npn-list li::before {
+  content: "•";
+  color: var(--npn-primary);
+  font-weight: 800;
+}
+
+.npn-empty {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 18px;
+  color: #c4ccdb;
+}
+
+.npn-stock-pill {
+  background: rgba(255, 255, 255, 0.06);
+  color: #c4ccdb;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  margin: 2px;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.npn-price-btn {
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e5ecf5;
+  transition: transform 0.1s ease, border-color 0.2s ease;
+}
+
+.npn-price-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--npn-primary);
+}
+
+.npn-price-label {
+  font-size: 0.75rem;
+  color: #9ba6b5;
+}
+
+.npn-ajuste {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.npn-ajuste input {
+  width: 80px;
+}
+
+.npn-modal .modal-content {
+  background: #0c142b;
+  color: #e5ecf5;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.4);
+}
+
+.npn-modal .form-control {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e5ecf5;
+}
+
+.npn-modal .form-control:focus {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--npn-primary);
+  box-shadow: none;
+}
+
+.npn-table .btn-outline-danger {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #f8d7da;
+}
+
+.npn-table .btn-outline-danger:hover {
+  background: rgba(248, 215, 218, 0.1);
+}
+
+@media (max-width: 768px) {
+  .npn-title {
+    font-size: 1.5rem;
+  }
+}

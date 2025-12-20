@@ -40,3 +40,37 @@ CREATE TABLE cliente (
   CONSTRAINT fk_cliente_creado_por FOREIGN KEY (creado_por) REFERENCES usuarios(id),
   CONSTRAINT fk_cliente_editado_por FOREIGN KEY (editado_por) REFERENCES usuarios(id)
 );
+
+-- Descuentos por ítem
+ALTER TABLE nota_pedido_detalle
+  ADD COLUMN descuento_tipo ENUM('MONTO','PORCENTAJE') NULL,
+  ADD COLUMN descuento_valor DECIMAL(12,2) NOT NULL DEFAULT 0;
+
+ALTER TABLE comprobante_venta_detalle
+  ADD COLUMN descuento_tipo ENUM('MONTO','PORCENTAJE') NULL,
+  ADD COLUMN descuento_valor DECIMAL(12,2) NOT NULL DEFAULT 0;
+
+ALTER TABLE nota_credito_detalle
+  ADD COLUMN descuento_tipo ENUM('MONTO','PORCENTAJE') NULL,
+  ADD COLUMN descuento_valor DECIMAL(12,2) NOT NULL DEFAULT 0;
+
+ALTER TABLE nota_pedido_detalle
+  ADD COLUMN incremento_tipo ENUM('MONTO','PORCENTAJE') NULL AFTER descuento_valor,
+  ADD COLUMN incremento_valor DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER incremento_tipo;
+
+ALTER TABLE comprobante_venta_detalle
+  ADD COLUMN incremento_tipo ENUM('MONTO','PORCENTAJE') NULL AFTER descuento_valor,
+  ADD COLUMN incremento_valor DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER incremento_tipo;
+
+ALTER TABLE nota_credito_detalle
+  ADD COLUMN incremento_tipo ENUM('MONTO','PORCENTAJE') NULL AFTER descuento_valor,
+  ADD COLUMN incremento_valor DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER incremento_tipo;
+
+CREATE TABLE nota_pedido_detalle_almacen (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nota_pedido_detalle_id INT NOT NULL,
+  almacen_id INT NOT NULL,
+  cantidad INT NOT NULL,
+  CONSTRAINT fk_npda_det FOREIGN KEY (nota_pedido_detalle_id) REFERENCES nota_pedido_detalle(id),
+  CONSTRAINT fk_npda_alm FOREIGN KEY (almacen_id) REFERENCES almacen(id)
+);

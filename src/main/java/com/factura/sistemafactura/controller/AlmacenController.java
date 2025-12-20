@@ -10,6 +10,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/almacenes")
 public class AlmacenController {
@@ -46,5 +48,11 @@ public class AlmacenController {
     @PreAuthorize("hasAuthority('ALMACEN_INACTIVAR')")
     public ResponseEntity<AlmacenResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(almacenService.toggleEstado(id));
+    }
+
+    @GetMapping("/activos")
+    @PreAuthorize("hasAuthority('ALMACEN_VER')")
+    public ResponseEntity<List<AlmacenResponse>> activos() {
+        return ResponseEntity.ok(almacenService.listarActivos());
     }
 }

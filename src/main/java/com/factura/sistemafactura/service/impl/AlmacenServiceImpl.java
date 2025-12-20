@@ -121,6 +121,19 @@ public class AlmacenServiceImpl implements AlmacenService {
         return dto;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<AlmacenResponse> listarActivos() {
+        return almacenRepository.findByEstadoIgnoreCase("ACTIVO")
+                .stream()
+                .map(alm -> {
+                    AlmacenResponse dto = AlmacenMapper.toResponse(alm);
+                    dto.setTotalStock(obtenerStockActual(alm.getId()));
+                    return dto;
+                })
+                .collect(Collectors.toList());
+    }
+
     private void validarNumeroNuevo(Integer numero) {
         if (numero == null || numero < 1) {
             throw new IllegalArgumentException("Ingresa un número válido para el almacén");

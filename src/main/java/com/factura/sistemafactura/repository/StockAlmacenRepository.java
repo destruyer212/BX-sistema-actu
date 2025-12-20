@@ -17,4 +17,6 @@ public interface StockAlmacenRepository extends JpaRepository<StockAlmacen, Long
 
     @Query("SELECT sa.almacen.id, COALESCE(SUM(sa.stock), 0) FROM StockAlmacen sa WHERE sa.almacen.id IN :almacenIds GROUP BY sa.almacen.id")
     List<Object[]> sumStockByAlmacenes(@Param("almacenIds") List<Long> almacenIds);
+
+    List<StockAlmacen> findByProductoId(Long productoId);
 }
