@@ -3,6 +3,7 @@ package com.factura.sistemafactura.service.impl;
 import com.factura.sistemafactura.config.CustomUserDetails;
 import com.factura.sistemafactura.dto.KardexMovimientoResponse;
 import com.factura.sistemafactura.dto.MovimientoRequest;
+import com.factura.sistemafactura.dto.StockEvent;
 import com.factura.sistemafactura.entity.Almacen;
 import com.factura.sistemafactura.entity.DireccionMovimiento;
 import com.factura.sistemafactura.entity.EstadoMovimiento;
@@ -26,6 +27,7 @@ import com.factura.sistemafactura.repository.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.TipoMovimientoRepository;
 import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.MovimientoStockService;
+import com.factura.sistemafactura.service.StockEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
@@ -55,6 +57,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
     private final MovimientoCompraRepository movimientoCompraRepository;
     private final MovimientoCompraPrecioRepository movimientoCompraPrecioRepository;
     private final MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository;
+    private final StockEventPublisher stockEventPublisher;
     private static final Long TIPO_MOVIMIENTO_COMPRA = 1L;
 
     public MovimientoStockServiceImpl(MovimientoStockRepository movimientoStockRepository,
@@ -66,7 +69,8 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             ProveedorRepository proveedorRepository,
             MovimientoCompraRepository movimientoCompraRepository,
             MovimientoCompraPrecioRepository movimientoCompraPrecioRepository,
-            MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository) {
+            MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository,
+            StockEventPublisher stockEventPublisher) {
         this.movimientoStockRepository = movimientoStockRepository;
         this.productoRepository = productoRepository;
         this.almacenRepository = almacenRepository;
@@ -77,6 +81,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         this.movimientoCompraRepository = movimientoCompraRepository;
         this.movimientoCompraPrecioRepository = movimientoCompraPrecioRepository;
         this.movimientoCompraComprobanteRepository = movimientoCompraComprobanteRepository;
+        this.stockEventPublisher = stockEventPublisher;
     }
 
     @Override
@@ -246,7 +251,9 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado para aprobar el movimiento");
         }
         mov.setAprobadoPor(crearReferenciaUsuario(aprobador.getId()));
-        return movimientoStockRepository.save(mov);
+        MovimientoStock guardado = movimientoStockRepository.save(mov);
+        publicarEventoStock(guardado);
+        return guardado;
     }
 
     @Override
@@ -265,7 +272,9 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         mov.setFechaCancelacion(LocalDateTime.now());
         mov.setMotivoCancelacion(motivoCancelacion != null ? motivoCancelacion.trim() : null);
         mov.setCanceladoPor(crearReferenciaUsuario(usuario.getId()));
-        return movimientoStockRepository.save(mov);
+        MovimientoStock guardado = movimientoStockRepository.save(mov);
+        publicarEventoStock(guardado);
+        return guardado;
     }
 
     private Usuario crearReferenciaUsuario(Long id) {
@@ -297,6 +306,17 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         boolean resta = salidaFlag != null ? salidaFlag : esSalida(tipo, detalle);
         int q = cantidad == null ? 0 : cantidad;
         return resta ? -q : q;
+    }
+
+    private void publicarEventoStock(MovimientoStock mov) {
+        if (mov == null || stockEventPublisher == null) return;
+        Long productoId = mov.getProducto() != null ? mov.getProducto().getId() : null;
+        Long almacenId = mov.getAlmacen() != null ? mov.getAlmacen().getId() : null;
+        StockEvent event = new StockEvent("stock-updated",
+                productoId != null ? List.of(productoId) : List.of(),
+                almacenId != null ? List.of(almacenId) : List.of(),
+                mov.getId());
+        stockEventPublisher.publish(event);
     }
 
     private boolean isCompra(Long tipoMovimientoId) {

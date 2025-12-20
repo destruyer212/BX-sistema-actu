@@ -984,33 +984,36 @@ function ensureToastStyles() {
   style.textContent = `
     .bx-toast {
       position: fixed;
-      top: 16px;
+      top: 50%;
       left: 50%;
-      transform: translateX(-50%) translateY(-20px);
-      background: rgba(220, 53, 69, 0.95);
+      transform: translate(-50%, -45%);
+      background: rgba(30, 30, 30, 0.92);
       color: #fff;
-      padding: 12px 20px;
-      border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      padding: 14px 22px;
+      border-radius: 10px;
+      box-shadow: 0 14px 28px rgba(0,0,0,0.28);
+      backdrop-filter: blur(3px);
       opacity: 0;
-      transition: all 0.3s ease;
-      z-index: 1050;
+      transition: all 0.25s ease;
+      z-index: 5000;
       font-weight: 600;
+      max-width: 420px;
+      text-align: center;
     }
     .bx-toast.bx-toast-success {
-      background: rgba(25, 135, 84, 0.95);
+      background: rgba(21, 128, 61, 0.93);
     }
     .bx-toast.bx-toast-warning {
-      background: rgba(255, 193, 7, 0.95);
-      color: #111;
+      background: rgba(255, 193, 7, 0.93);
+      color: #222;
     }
     .bx-toast.bx-toast-info {
-      background: rgba(13, 202, 240, 0.95);
+      background: rgba(13, 202, 240, 0.93);
       color: #111;
     }
     .bx-toast.show {
       opacity: 1;
-      transform: translateX(-50%) translateY(0);
+      transform: translate(-50%, -50%);
     }
   `;
   document.head.appendChild(style);

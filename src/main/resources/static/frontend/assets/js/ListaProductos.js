@@ -31,6 +31,9 @@ let proveedoresCargando = null;
 let ultimoProveedorSeleccionado = "";
 let comprobantesProductoFiles = [];
 let comprobantesIngresoFiles = [];
+let stockEventSource = null;
+let stockEventRetryMs = 2000;
+let pendingStockRefresh = false;
 const filtros = { texto: "", categoria: "", marca: "", modelo: "" };
 const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
 let paginaProductos = 1;
@@ -121,6 +124,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     await cargarProductos();
     inicializarFiltros();
     inicializarIngresoStockModal();
+    inicializarEventosStock();
 });
 
 function inicializarIngresoStockModal() {
@@ -130,6 +134,36 @@ function inicializarIngresoStockModal() {
             ultimoProveedorSeleccionado = event.target.value || "";
         });
     }
+}
+
+function inicializarEventosStock() {
+    if (!window.EventSource) return;
+    try {
+        stockEventSource?.close();
+    } catch (_) { /* ignore */ }
+    const es = new EventSource("/api/stock/events");
+    stockEventSource = es;
+    es.onmessage = (ev) => procesarEventoStock(ev.data);
+    es.addEventListener("stock-updated", (ev) => procesarEventoStock(ev.data));
+    es.onerror = () => {
+        es.close();
+        setTimeout(inicializarEventosStock, stockEventRetryMs);
+        stockEventRetryMs = Math.min(stockEventRetryMs * 2, 30000);
+    };
+    es.onopen = () => {
+        stockEventRetryMs = 2000;
+    };
+    // Al cerrar modales, refrescar si hubo evento pendiente
+    ["productoModal", "ingresoStockModal", "trasladoModal"].forEach(id => {
+        const modalEl = document.getElementById(id);
+        if (!modalEl) return;
+        modalEl.addEventListener("hidden.bs.modal", () => {
+            if (pendingStockRefresh) {
+                pendingStockRefresh = false;
+                cargarProductos();
+            }
+        });
+    });
 }
 
 function inicializarFiltros() {
@@ -1531,7 +1565,7 @@ function trasladarStock() {
         .then(() => {
             trasladoModal.hide();
             cargarProductos();
-            notificarSuccess("Traslado registrado con éxito.");
+            notificarSuccess("Traslado registrado.");
         })
         .catch(() => {
             mostrarError("Error al trasladar stock", error);
@@ -1580,6 +1614,7 @@ function ingresarStock() {
         .then(() => {
             ingresoStockModal.hide();
             cargarProductos();
+            notificarSuccess("Ingreso registrado.");
         })
         .catch((err) => {
             const msg = err?.__uploadError ? err.message : "Error al ingresar stock";
@@ -1755,6 +1790,7 @@ function guardarProducto() {
                 productoModal.hide();
                 resetFotoSeleccion();
                 cargarProductos();
+                notificarSuccess("Producto registrado.");
             });
         })
         .catch((err) => {
@@ -2597,33 +2633,7 @@ function notificar(msg) {
 function notificarSuccess(msg) {
     if (typeof window.showToast === "function") {
         window.showToast(msg, 4000, "success");
-        return;
     }
-    if (verFotoToastTimer) {
-        clearTimeout(verFotoToastTimer);
-        verFotoToastTimer = null;
-    }
-    let toast = document.getElementById("toast-ver-foto");
-    if (!toast) {
-        toast = document.createElement("div");
-        toast.id = "toast-ver-foto";
-        toast.style.position = "fixed";
-        toast.style.bottom = "20px";
-        toast.style.right = "20px";
-        toast.style.zIndex = "3000";
-        toast.style.padding = "10px 14px";
-        toast.style.borderRadius = "6px";
-        toast.style.background = "#28a745";
-        toast.style.color = "#fff";
-        toast.style.boxShadow = "0 2px 8px rgba(0,0,0,0.2)";
-        toast.style.fontSize = "14px";
-        document.body.appendChild(toast);
-    }
-    toast.textContent = msg;
-    toast.style.opacity = "1";
-    verFotoToastTimer = setTimeout(() => {
-        toast.style.opacity = "0";
-    }, 4000);
 }
 
 function parseEntero(valor, permitirCero) {
@@ -2648,6 +2658,25 @@ function sanitizeEnteroInput(element, permitirCero) {
             element.value = digits;
         }
     });
+}
+
+function procesarEventoStock(raw) {
+    let data = null;
+    try {
+        data = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch (_) {
+        // ignorar
+    }
+    if (!data || data.type !== "stock-updated") return;
+    const hayModal = ["productoModal", "ingresoStockModal", "trasladoModal"].some(id => {
+        const el = document.getElementById(id);
+        return el && el.classList.contains("show");
+    });
+    if (hayModal) {
+        pendingStockRefresh = true;
+        return;
+    }
+    cargarProductos();
 }
 
 function registrarMovimientoStock({ productoId, almacenId, cantidad, tipoMovimientoId, motivo, detalle, salida, proveedorId, costoUnitario, comprobantes }) {

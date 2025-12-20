@@ -9,6 +9,10 @@ let modalAprobar;
 let modalCancelar;
 let movimientoSeleccionadoId = null;
 const API_MOVIMIENTOS = "/api/movimientos";
+const comprobantesCacheKardex = new Map();
+let stockEventSourceKardex = null;
+let stockEventRetryKardex = 2000;
+let pendingKardexRefresh = false;
 const comprobantesCacheKardex = new Map(); // cache comprobantes por movimiento
 const comprobantesCacheKardex = new Map(); // cache por movimiento
 
@@ -22,6 +26,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     inicializarFiltros();
     document.getElementById("movimientosTableBody")?.addEventListener("click", handleActionClick);
     await Promise.all([cargarAlmacenes(), cargarMovimientos()]);
+    inicializarEventosStockKardex();
 });
 
 function inicializarFiltros() {
@@ -228,6 +233,55 @@ function iconoTipo(slug) {
         case "mov-out": return "<i class=\"bi bi-arrow-up-circle-fill\"></i> ";
         default: return "<i class=\"bi bi-arrow-down-circle-fill\"></i> ";
     }
+}
+
+function inicializarEventosStockKardex() {
+    if (!window.EventSource) return;
+    try {
+        stockEventSourceKardex?.close();
+    } catch (_) { /* ignore */ }
+    const es = new EventSource("/api/stock/events");
+    stockEventSourceKardex = es;
+    es.onmessage = (ev) => procesarEventoStockKardex(ev.data);
+    es.addEventListener("stock-updated", (ev) => procesarEventoStockKardex(ev.data));
+    es.onerror = () => {
+        es.close();
+        setTimeout(inicializarEventosStockKardex, stockEventRetryKardex);
+        stockEventRetryKardex = Math.min(stockEventRetryKardex * 2, 30000);
+    };
+    es.onopen = () => {
+        stockEventRetryKardex = 2000;
+    };
+    ["aprobarModal", "cancelarModal", "comprobantesModal"].forEach(id => {
+        const modalEl = document.getElementById(id);
+        if (!modalEl) return;
+        modalEl.addEventListener("hidden.bs.modal", () => {
+            if (pendingKardexRefresh) {
+                pendingKardexRefresh = false;
+                cargarMovimientos(true);
+            }
+        });
+    });
+}
+
+function procesarEventoStockKardex(raw) {
+    let data = null;
+    try {
+        data = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch (_) {
+        // ignore
+    }
+    if (!data || data.type !== "stock-updated") return;
+    const hayModal = ["aprobarModal", "cancelarModal", "comprobantesModal"].some(id => {
+        const el = document.getElementById(id);
+        return el && el.classList.contains("show");
+    });
+    if (hayModal) {
+        pendingKardexRefresh = true;
+        return;
+    }
+    limpiarCachesMovimientos();
+    cargarMovimientos(true);
 }
 
 function renderComprobantesGaleria(lista) {
