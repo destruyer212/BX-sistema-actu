@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/productos")
-@PreAuthorize("hasAuthority('Administrador')")
 public class ProductoController {
 
     private final ProductoService productoService;
@@ -22,22 +21,26 @@ public class ProductoController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('PRODUCTO_VER')")
     public ResponseEntity<Page<ProductoResponse>> listar(Pageable pageable) {
         return ResponseEntity.ok(productoService.listar(pageable));
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('PRODUCTO_CREAR')")
     public ResponseEntity<ProductoResponse> crear(@Validated @RequestBody ProductoRequest request) {
         return ResponseEntity.ok(productoService.crear(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('PRODUCTO_EDITAR')")
     public ResponseEntity<ProductoResponse> actualizar(@PathVariable Long id,
                                                        @Validated @RequestBody ProductoRequest request) {
         return ResponseEntity.ok(productoService.actualizar(id, request));
     }
 
     @PostMapping("/{id}/toggle-estado")
+    @PreAuthorize("hasAuthority('PRODUCTO_INACTIVAR')")
     public ResponseEntity<ProductoResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(productoService.toggleEstado(id));
     }

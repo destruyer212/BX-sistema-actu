@@ -15,8 +15,8 @@ public class UsuarioRequest {
     @NotBlank
     private String password;
 
-    @NotBlank
-    private String rol;
+    @NotNull
+    private Long rolId;
 
     @NotNull
     private EstadoRegistro estado;
@@ -45,12 +45,12 @@ public class UsuarioRequest {
         this.password = password;
     }
 
-    public String getRol() {
-        return rol;
+    public Long getRolId() {
+        return rolId;
     }
 
-    public void setRol(String rol) {
-        this.rol = rol;
+    public void setRolId(Long rolId) {
+        this.rolId = rolId;
     }
 
     public EstadoRegistro getEstado() {

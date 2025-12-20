@@ -10,7 +10,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/stock")
-@PreAuthorize("isAuthenticated()")
+@PreAuthorize("hasAuthority('BAJO_STOCK_VER')")
 public class StockEventController {
 
     private final StockEventPublisher publisher;

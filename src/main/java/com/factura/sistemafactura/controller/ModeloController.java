@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/modelos")
-@PreAuthorize("hasAuthority('Administrador')")
 public class ModeloController {
 
     private final ModeloService modeloService;
@@ -22,6 +21,7 @@ public class ModeloController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('MODELO_VER')")
     public ResponseEntity<Page<ModeloResponse>> listar(@RequestParam(value = "nombre", required = false) String nombre,
                                                        @RequestParam(value = "estado", required = false) String estado,
                                                        @RequestParam(value = "marcaId", required = false) Long marcaId,
@@ -30,17 +30,20 @@ public class ModeloController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('MODELO_GESTIONAR')")
     public ResponseEntity<ModeloResponse> crear(@Validated @RequestBody ModeloRequest request) {
         return ResponseEntity.ok(modeloService.crear(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('MODELO_GESTIONAR')")
     public ResponseEntity<ModeloResponse> actualizar(@PathVariable Long id,
                                                      @Validated @RequestBody ModeloRequest request) {
         return ResponseEntity.ok(modeloService.actualizar(id, request));
     }
 
     @PostMapping("/{id}/toggle-estado")
+    @PreAuthorize("hasAuthority('MODELO_GESTIONAR')")
     public ResponseEntity<ModeloResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(modeloService.toggleEstado(id));
     }

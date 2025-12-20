@@ -4,9 +4,11 @@ import com.factura.sistemafactura.config.CustomUserDetails;
 import com.factura.sistemafactura.config.JwtUtil;
 import com.factura.sistemafactura.dto.LoginRequest;
 import com.factura.sistemafactura.dto.LoginResponse;
+import com.factura.sistemafactura.entity.Rol;
 import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.entity.EstadoRegistro;
 import com.factura.sistemafactura.repository.UsuarioRepository;
+import com.factura.sistemafactura.repository.RolRepository;
 import com.factura.sistemafactura.service.security.LoginAttemptService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -35,17 +37,20 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
     private final UsuarioRepository usuarioRepository;
+    private final RolRepository rolRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptService loginAttemptService;
 
     public AuthController(AuthenticationManager authenticationManager,
             JwtUtil jwtUtil,
             UsuarioRepository usuarioRepository,
+            RolRepository rolRepository,
             PasswordEncoder passwordEncoder,
             LoginAttemptService loginAttemptService) {
         this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
         this.usuarioRepository = usuarioRepository;
+        this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptService = loginAttemptService;
     }
@@ -141,13 +146,15 @@ public class AuthController {
                 .<ResponseEntity<?>>map(u -> ResponseEntity.ok().body("Ya existe usuario kevin1"))
                 .orElseGet(() -> {
                     Usuario u = new Usuario();
-                    u.setUsuario("kevin1");
-                    u.setPersona("Kevin");
-                    u.setPassword(passwordEncoder.encode("kevin1"));
-                    u.setRol("Administrador");
-                    u.setEstado(EstadoRegistro.ACTIVO);
-                    LocalDateTime now = LocalDateTime.now();
-                    u.setFechaCreacion(now);
+            u.setUsuario("kevin1");
+            u.setPersona("Kevin");
+            u.setPassword(passwordEncoder.encode("kevin1"));
+            Rol adminRol = rolRepository.findByNombreIgnoreCase("ADMINISTRADOR")
+                    .orElseThrow(() -> new IllegalStateException("Configura primero el rol ADMINISTRADOR"));
+            u.setRol(adminRol);
+            u.setEstado(EstadoRegistro.ACTIVO);
+            LocalDateTime now = LocalDateTime.now();
+            u.setFechaCreacion(now);
                     u.setFechaActualizacion(now);
                     u.setUltimaActividad(now);
                     u.setUltimoLogin(now);

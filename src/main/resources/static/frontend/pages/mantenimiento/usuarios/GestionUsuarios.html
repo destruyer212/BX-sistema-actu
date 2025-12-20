@@ -48,8 +48,6 @@
               <label class="form-label small fw-semibold mb-1">Rol:</label>
               <select class="form-select form-select-sm" id="filtroRol">
                 <option value="">Todos</option>
-                <option value="Administrador">Administrador</option>
-                <option value="Vendedor">Vendedor</option>
               </select>
             </div>
           </div>
@@ -110,10 +108,7 @@
 
             <div class="col-md-5">
               <label class="form-label small fw-semibold">Rol *</label>
-              <select class="form-select form-select-sm" id="rolInput" required>
-                <option value="Administrador">Administrador</option>
-                <option value="Vendedor">Vendedor</option>
-              </select>
+              <select class="form-select form-select-sm" id="rolInput" required></select>
             </div>
 
             <div class="col-12">
@@ -147,6 +142,77 @@
             CANCELAR</button>
           <button type="button" class="btn btn-warning btn-sm" onclick="guardarUsuario()"><i
               class="bi bi-arrow-repeat"></i> GUARDAR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="gestionRolModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header bg-secondary text-white">
+          <h5 class="modal-title fw-bold"><i class="bi bi-shield-lock me-2"></i>Gestionar Rol</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="rolUsuarioId">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Usuario</label>
+              <div class="fw-bold" id="rolUsuarioNombre">-</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Rol actual</label>
+              <div class="fw-bold text-primary" id="rolUsuarioActual">-</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Nuevo rol *</label>
+              <select class="form-select form-select-sm" id="rolUsuarioSelect"></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Motivo (opcional)</label>
+              <input type="text" class="form-control form-control-sm" id="rolCambioMotivo"
+                placeholder="Ej: Rotación de puesto">
+            </div>
+          </div>
+          <div class="row g-3 mt-3">
+            <div class="col-md-5">
+              <div class="d-flex align-items-center justify-content-between mb-2">
+                <h6 class="mb-0 fw-bold">Permisos del rol</h6>
+                <span class="badge bg-light text-dark">Solo lectura</span>
+              </div>
+              <ul class="list-group small" id="rolPermisosList">
+                <li class="list-group-item text-muted">Selecciona un rol para ver sus permisos.</li>
+              </ul>
+            </div>
+            <div class="col-md-7">
+              <h6 class="fw-bold mb-2">Historial de cambios</h6>
+              <div class="table-responsive">
+                <table class="table table-sm table-striped">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Rol anterior</th>
+                      <th>Rol nuevo</th>
+                      <th>Cambiado por</th>
+                      <th>Fecha</th>
+                      <th>Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody id="historialRolBody">
+                    <tr>
+                      <td colspan="5" class="text-center text-muted">Sin cambios registrados</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i>
+            CANCELAR</button>
+          <button type="button" id="btnGuardarRolCambio" class="btn btn-primary btn-sm" onclick="guardarCambioRol()"><i
+              class="bi bi-shield-check"></i> GUARDAR CAMBIO</button>
         </div>
       </div>
     </div>

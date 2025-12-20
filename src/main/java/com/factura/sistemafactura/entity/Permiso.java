@@ -7,12 +7,16 @@ import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
+import javax.persistence.ManyToMany;
 import javax.persistence.ManyToOne;
 import javax.persistence.PrePersist;
 import javax.persistence.PreUpdate;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "permisos", uniqueConstraints = @UniqueConstraint(name = "uk_permisos_codigo", columnNames = "codigo"))
@@ -44,6 +48,10 @@ public class Permiso {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "editado_por")
     private Usuario editadoPor;
+
+    @ManyToMany(mappedBy = "permisos", fetch = FetchType.LAZY)
+    @JsonIgnore
+    private Set<Rol> roles = new HashSet<>();
 
     @PrePersist
     public void prePersist() {
@@ -119,5 +127,13 @@ public class Permiso {
 
     public void setEditadoPor(Usuario editadoPor) {
         this.editadoPor = editadoPor;
+    }
+
+    public Set<Rol> getRoles() {
+        return roles;
+    }
+
+    public void setRoles(Set<Rol> roles) {
+        this.roles = roles;
     }
 }

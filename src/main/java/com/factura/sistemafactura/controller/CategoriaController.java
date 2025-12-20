@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/categorias")
-@PreAuthorize("hasAuthority('Administrador')")
 public class CategoriaController {
 
     private final CategoriaService categoriaService;
@@ -22,6 +21,7 @@ public class CategoriaController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('CATEGORIA_VER')")
     public ResponseEntity<Page<CategoriaResponse>> listar(@RequestParam(value = "nombre", required = false) String nombre,
                                                           @RequestParam(value = "estado", required = false) String estado,
                                                           Pageable pageable) {
@@ -29,17 +29,20 @@ public class CategoriaController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('CATEGORIA_GESTIONAR')")
     public ResponseEntity<CategoriaResponse> crear(@Validated @RequestBody CategoriaRequest request) {
         return ResponseEntity.ok(categoriaService.crear(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('CATEGORIA_GESTIONAR')")
     public ResponseEntity<CategoriaResponse> actualizar(@PathVariable Long id,
                                                         @Validated @RequestBody CategoriaRequest request) {
         return ResponseEntity.ok(categoriaService.actualizar(id, request));
     }
 
     @PostMapping("/{id}/toggle-estado")
+    @PreAuthorize("hasAuthority('CATEGORIA_GESTIONAR')")
     public ResponseEntity<CategoriaResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(categoriaService.toggleEstado(id));
     }

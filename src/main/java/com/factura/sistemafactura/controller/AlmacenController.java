@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/almacenes")
-@PreAuthorize("hasAuthority('Administrador')")
 public class AlmacenController {
 
     private final AlmacenService almacenService;
@@ -22,6 +21,7 @@ public class AlmacenController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ALMACEN_VER')")
     public ResponseEntity<Page<AlmacenResponse>> listar(@RequestParam(value = "nombre", required = false) String nombre,
                                                        @RequestParam(value = "ubicacion", required = false) String ubicacion,
                                                        @RequestParam(value = "estado", required = false) String estado,
@@ -30,17 +30,20 @@ public class AlmacenController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('ALMACEN_CREAR')")
     public ResponseEntity<AlmacenResponse> crear(@Validated @RequestBody AlmacenRequest request) {
         return ResponseEntity.ok(almacenService.crear(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('ALMACEN_EDITAR')")
     public ResponseEntity<AlmacenResponse> actualizar(@PathVariable Long id,
                                                       @Validated @RequestBody AlmacenRequest request) {
         return ResponseEntity.ok(almacenService.actualizar(id, request));
     }
 
     @PostMapping("/{id}/toggle-estado")
+    @PreAuthorize("hasAuthority('ALMACEN_INACTIVAR')")
     public ResponseEntity<AlmacenResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(almacenService.toggleEstado(id));
     }

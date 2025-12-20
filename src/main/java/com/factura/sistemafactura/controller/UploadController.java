@@ -3,6 +3,7 @@ package com.factura.sistemafactura.controller;
 import com.factura.sistemafactura.service.CloudinaryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,6 +26,7 @@ public class UploadController {
     }
 
     @PostMapping("/foto")
+    @PreAuthorize("hasAnyAuthority('PRODUCTO_CREAR','PRODUCTO_EDITAR')")
     public ResponseEntity<?> uploadFoto(@RequestParam("file") MultipartFile file,
                                         @RequestParam(value = "folder", required = false) String folder) {
         if (file == null || file.isEmpty()) {

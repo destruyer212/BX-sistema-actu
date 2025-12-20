@@ -13,7 +13,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/clientes")
-@PreAuthorize("hasAuthority('Administrador')")
 public class ClienteController {
 
     private final ClienteService clienteService;
@@ -23,28 +22,33 @@ public class ClienteController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('CLIENTE_VER')")
     public ResponseEntity<List<ClienteResponse>> listar(@RequestParam(value = "q", required = false) String termino,
                                                        @RequestParam(value = "estado", required = false) String estado) {
         return ResponseEntity.ok(clienteService.listar(termino, estado));
     }
 
     @GetMapping("/catalogos")
+    @PreAuthorize("hasAuthority('CLIENTE_VER')")
     public ResponseEntity<ClienteCatalogosResponse> catalogos() {
         return ResponseEntity.ok(clienteService.obtenerCatalogos());
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('CLIENTE_CREAR')")
     public ResponseEntity<ClienteResponse> crear(@Validated @RequestBody ClienteRequest request) {
         return ResponseEntity.ok(clienteService.crear(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('CLIENTE_EDITAR')")
     public ResponseEntity<ClienteResponse> actualizar(@PathVariable Long id,
                                                      @Validated @RequestBody ClienteRequest request) {
         return ResponseEntity.ok(clienteService.actualizar(id, request));
     }
 
     @PostMapping("/{id}/toggle-estado")
+    @PreAuthorize("hasAuthority('CLIENTE_INACTIVAR')")
     public ResponseEntity<ClienteResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(clienteService.toggleEstado(id));
     }

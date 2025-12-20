@@ -1,8 +1,21 @@
 let usuarios = [];
+let roles = [];
 let usuarioModal;
+let rolModal;
 let usuarioActual = null;
 const filtros = { usuario: "", estado: "", rol: "" };
 const USUARIO_ACTUAL_CACHE_KEY = "bxUsuarioActualCache";
+
+document.addEventListener("DOMContentLoaded", () => {
+    usuarioModal = new bootstrap.Modal(document.getElementById("usuarioModal"));
+    rolModal = new bootstrap.Modal(document.getElementById("gestionRolModal"));
+    inicializarFiltros();
+    Promise.all([cargarUsuarioActual(), cargarRoles()])
+        .catch(() => {
+            renderError("No se pudieron cargar roles o datos del usuario actual");
+        })
+        .finally(() => cargarUsuarios());
+});
 
 function obtenerUsuarioActualCache() {
     if (window.bxUsuarioActualCache && window.bxUsuarioActualCache.usuario) {
@@ -40,12 +53,6 @@ function limpiarUsuarioActualCache() {
     sessionStorage.removeItem(USUARIO_ACTUAL_CACHE_KEY);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-    usuarioModal = new bootstrap.Modal(document.getElementById("usuarioModal"));
-    cargarUsuarioActual().then(() => cargarUsuarios());
-    inicializarFiltros();
-});
-
 function cargarUsuarioActual() {
     const cached = obtenerUsuarioActualCache();
     if (cached) {
@@ -61,6 +68,44 @@ function cargarUsuarioActual() {
             usuarioActual = null;
             limpiarUsuarioActualCache();
         });
+}
+
+function cargarRoles() {
+    return http.get("/api/roles")
+        .then(r => {
+            roles = r.data || [];
+            renderOpcionesRoles();
+        })
+        .catch(() => {
+            roles = [];
+            renderOpcionesRoles();
+            notificar("No se pudieron cargar los roles");
+        });
+}
+
+function renderOpcionesRoles() {
+    renderSelectRoles("rolInput", true);
+    renderSelectRoles("rolUsuarioSelect", false);
+    renderSelectRoles("filtroRol", true, true);
+}
+
+function renderSelectRoles(selectId, includePlaceholder = false, includeTodos = false) {
+    const select = document.getElementById(selectId);
+    if (!select) return;
+    const current = select.value;
+    const options = [];
+    if (includeTodos) {
+        options.push('<option value="">Todos</option>');
+    } else if (includePlaceholder) {
+        options.push('<option value="">Selecciona un rol</option>');
+    }
+    options.push(...roles.map(r => `<option value="${r.id}">${esc(r.nombre)}</option>`));
+    select.innerHTML = options.join("");
+    if (current) {
+        select.value = current;
+    } else if (selectId === "rolInput" && roles.length) {
+        select.value = roles[0].id;
+    }
 }
 
 function inicializarFiltros() {
@@ -109,12 +154,13 @@ function renderTabla() {
         <tr>
             <td data-label="Usuario">${esc(u.usuario)}</td>
             <td data-label="Persona">${esc(u.persona)}</td>
-            <td data-label="Rol"><span class="badge role-badge ${normalize(u.rol) === 'administrador' ? 'role-admin' : 'role-vendedor'}">${esc(u.rol)}</span></td>
+            <td data-label="Rol"><span class="badge role-badge ${normalize(u.rolNombre) === 'administrador' ? 'role-admin' : 'role-vendedor'}">${esc(u.rolNombre || "-")}</span></td>
             <td data-label="Estado"><span class="badge estado-badge ${normalize(u.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(u.estado)}</span></td>
             <td data-label="F. creación">${esc(fmt(u.fechaCreacion))}</td>
             <td data-label="F. actualización">${esc(fmt(u.fechaActualizacion))}</td>
             <td data-label="F. baja">${esc(fmt(u.fechaBaja))}</td>
-            <td data-label="Acciones" class="d-flex bx-card-actions">
+            <td data-label="Acciones" class="d-flex bx-card-actions flex-wrap gap-1">
+              <button class="btn btn-sm btn-outline-primary btn-accion-table" onclick="abrirGestionRol(${u.id})">GESTIONAR ROL</button>
               <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
               <button class="btn btn-sm btn-toggle-estado ${u.estado === 'Activo' ? 'btn-danger' : 'btn-success'} ${u.usuario === usuarioActual ? "disabled" : ""}"
                       ${u.usuario === usuarioActual ? "disabled aria-disabled=\"true\" title=\"No puedes cambiar tu propio estado\"" : ""}
@@ -130,7 +176,7 @@ function getUsuariosFiltrados() {
     return usuarios.filter((u) => {
         const matchUsuario = !filtros.usuario || (u.usuario || "").toLowerCase().includes(filtros.usuario);
         const matchEstado = !filtros.estado || normalize(u.estado) === filtros.estado;
-        const matchRol = !filtros.rol || normalize(u.rol) === filtros.rol;
+        const matchRol = !filtros.rol || normalize(u.rolNombre) === filtros.rol;
         return matchUsuario && matchEstado && matchRol;
     });
 }
@@ -156,7 +202,8 @@ function openUserModal(usuario) {
     document.getElementById("personaInput").value = usuario?.persona || "";
     document.getElementById("passwordInput").value = "";
     document.getElementById("passwordConfirmInput").value = "";
-    document.getElementById("rolInput").value = usuario?.rol || "Administrador";
+    renderSelectRoles("rolInput", true);
+    document.getElementById("rolInput").value = usuario?.rolId || document.getElementById("rolInput").value;
     document.getElementById("estadoInput").value = usuario?.estado || "Activo";
     document.getElementById("usuarioModalTitle").textContent = usuario ? "Editar Usuario" : "Crear Usuario";
     usuarioModal.show();
@@ -175,16 +222,17 @@ function guardarUsuario() {
     btnGuardar.disabled = true;
     btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
 
+    const rolIdValue = document.getElementById("rolInput").value;
     const payload = {
         usuario: document.getElementById("usuarioInput").value.trim(),
         persona: document.getElementById("personaInput").value.trim(),
         password: document.getElementById("passwordInput").value,
-        rol: document.getElementById("rolInput").value,
+        rolId: rolIdValue ? Number(rolIdValue) : null,
         estado: document.getElementById("estadoInput").value
     };
     const passwordConfirm = document.getElementById("passwordConfirmInput").value;
 
-    if (!payload.usuario || !payload.persona || !payload.rol || !payload.estado || !payload.password) {
+    if (!payload.usuario || !payload.persona || !payload.rolId || !payload.estado || !payload.password) {
         error.textContent = "Completa los campos obligatorios";
         resetBtn();
         return;
@@ -212,6 +260,101 @@ function guardarUsuario() {
         btnGuardar.disabled = false;
         btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
     }
+}
+
+function abrirGestionRol(usuarioId) {
+    const usuario = usuarios.find(u => u.id === usuarioId);
+    if (!usuario) return;
+    document.getElementById("rolUsuarioId").value = usuario.id;
+    document.getElementById("rolUsuarioNombre").textContent = esc(usuario.usuario);
+    document.getElementById("rolUsuarioActual").textContent = esc(usuario.rolNombre || "-");
+    document.getElementById("rolCambioMotivo").value = "";
+    renderSelectRoles("rolUsuarioSelect", true);
+    const select = document.getElementById("rolUsuarioSelect");
+    if (select) {
+        select.value = usuario.rolId || "";
+        select.onchange = () => renderPermisosDeRol(select.value);
+        renderPermisosDeRol(select.value);
+    }
+    cargarHistorialRol(usuario.id);
+    rolModal.show();
+}
+
+function renderPermisosDeRol(rolId) {
+    const permisosList = document.getElementById("rolPermisosList");
+    if (!permisosList) return;
+    const rol = roles.find(r => String(r.id) === String(rolId));
+    if (!rol || !rol.permisos || !rol.permisos.length) {
+        permisosList.innerHTML = '<li class="list-group-item text-muted">Este rol no tiene permisos configurados.</li>';
+        return;
+    }
+    const permisosOrdenados = [...rol.permisos].sort((a, b) => (a.codigo || "").localeCompare(b.codigo || ""));
+    permisosList.innerHTML = permisosOrdenados.map(p => `
+        <li class="list-group-item d-flex justify-content-between align-items-start">
+            <div>
+                <div class="fw-semibold">${esc(p.codigo)}</div>
+                <div class="small text-muted">${esc(p.descripcion || "")}</div>
+            </div>
+            <span class="badge bg-secondary">${esc(p.modulo || "-")}</span>
+        </li>
+    `).join("");
+}
+
+function cargarHistorialRol(usuarioId) {
+    const tbody = document.getElementById("historialRolBody");
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Cargando historial...</td></tr>';
+    }
+    http.get(`/api/usuarios/${usuarioId}/rol-historial`)
+        .then(r => {
+            const data = r.data || [];
+            if (!data.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Sin cambios registrados</td></tr>';
+                return;
+            }
+            tbody.innerHTML = data.map(item => `
+                <tr>
+                    <td>${esc(item.rolAnteriorNombre || "-")}</td>
+                    <td>${esc(item.rolNuevoNombre || "-")}</td>
+                    <td>${esc(item.cambiadoPorUsuario || "-")}</td>
+                    <td>${fmt(item.fechaCambio)}</td>
+                    <td>${esc(item.motivo || "-")}</td>
+                </tr>
+            `).join("");
+        })
+        .catch(() => {
+            if (tbody) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger">No se pudo cargar el historial</td></tr>';
+            }
+        });
+}
+
+function guardarCambioRol() {
+    const usuarioId = document.getElementById("rolUsuarioId").value;
+    const rolIdValue = document.getElementById("rolUsuarioSelect").value;
+    const motivo = document.getElementById("rolCambioMotivo").value;
+    if (!usuarioId || !rolIdValue) {
+        notificar("Selecciona un rol para continuar");
+        return;
+    }
+    const btn = document.getElementById("btnGuardarRolCambio");
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    }
+    http.put(`/api/usuarios/${usuarioId}/rol`, { rolId: Number(rolIdValue), motivo })
+        .then(() => {
+            notificar("Rol actualizado");
+            rolModal.hide();
+            cargarUsuarios();
+        })
+        .catch(() => notificar("No se pudo actualizar el rol"))
+        .finally(() => {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-shield-check"></i> GUARDAR CAMBIO';
+            }
+        });
 }
 
 function toggleUsuario(id, estadoActual, usuarioNombre) {
@@ -319,7 +462,7 @@ function exportarPDF() {
             <td>${u.id}</td>
             <td>${u.usuario}</td>
             <td>${u.persona}</td>
-            <td>${u.rol}</td>
+            <td>${u.rolNombre || "-"}</td>
             <td>${u.estado}</td>
             <td>${fmt(u.fechaCreacion)}</td>
             <td>${fmt(u.fechaActualizacion)}</td>
@@ -373,7 +516,7 @@ function exportarExcelWindows() {
         u.id,
         u.usuario || "",
         u.persona || "",
-        u.rol || "",
+        u.rolNombre || "",
         u.estado || "",
         fmt(u.fechaCreacion),
         fmt(u.fechaActualizacion),

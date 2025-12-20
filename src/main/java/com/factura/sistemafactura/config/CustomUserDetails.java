@@ -7,22 +7,23 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
-import java.util.Collections;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 
 public class CustomUserDetails implements UserDetails {
 
     private final Usuario usuario;
+    private final Set<GrantedAuthority> authorities;
 
     public CustomUserDetails(Usuario usuario) {
         this.usuario = usuario;
+        this.authorities = buildAuthorities(usuario);
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        if (usuario.getRol() == null) {
-            return Collections.emptyList();
-        }
-        return Collections.singletonList(new SimpleGrantedAuthority(usuario.getRol()));
+        return authorities;
     }
 
     @Override
@@ -59,5 +60,22 @@ public class CustomUserDetails implements UserDetails {
 
     public Usuario getUsuario() {
         return usuario;
+    }
+
+    private Set<GrantedAuthority> buildAuthorities(Usuario usuario) {
+        Set<GrantedAuthority> result = new HashSet<>();
+        if (usuario == null || usuario.getRol() == null) {
+            return result;
+        }
+        usuario.getRol().getPermisos()
+                .stream()
+                .filter(Objects::nonNull)
+                .forEach(p -> result.add(new SimpleGrantedAuthority(p.getCodigo())));
+        String roleName = usuario.getRol().getNombre();
+        if (roleName != null && !roleName.isBlank()) {
+            result.add(new SimpleGrantedAuthority("ROLE_" + roleName));
+            result.add(new SimpleGrantedAuthority(roleName));
+        }
+        return result;
     }
 }

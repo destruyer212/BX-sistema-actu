@@ -12,7 +12,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/inventario")
-@PreAuthorize("hasAuthority('Administrador')")
+@PreAuthorize("hasAuthority('BAJO_STOCK_VER')")
 public class InventarioController {
 
     private final InventarioService inventarioService;

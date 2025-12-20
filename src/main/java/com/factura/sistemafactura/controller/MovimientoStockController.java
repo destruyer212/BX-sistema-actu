@@ -25,7 +25,6 @@ import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/movimientos")
-@PreAuthorize("isAuthenticated()")
 public class MovimientoStockController {
 
     private final MovimientoStockService movimientoStockService;
@@ -35,11 +34,13 @@ public class MovimientoStockController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('MOVIMIENTO_CREAR')")
     public ResponseEntity<MovimientoStock> crear(@Validated @RequestBody MovimientoRequest request) {
         return ResponseEntity.ok(movimientoStockService.registrarMovimiento(request));
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('MOVIMIENTO_VER')")
     public ResponseEntity<List<KardexMovimientoResponse>> listar(
             @RequestParam(required = false) String texto,
             @RequestParam(required = false) Long almacenId,
@@ -51,6 +52,7 @@ public class MovimientoStockController {
     }
 
     @PostMapping("/{movimientoId}/aprobar")
+    @PreAuthorize("hasAuthority('MOVIMIENTO_APROBAR')")
     public ResponseEntity<MovimientoStock> aprobar(@PathVariable Long movimientoId,
             @RequestBody(required = false) MovimientoAprobacionRequest request) {
         String motivo = request != null ? request.getMotivoAprobacion() : null;
@@ -58,6 +60,7 @@ public class MovimientoStockController {
     }
 
     @PostMapping("/{movimientoId}/cancelar")
+    @PreAuthorize("hasAuthority('MOVIMIENTO_CANCELAR')")
     public ResponseEntity<MovimientoStock> cancelar(@PathVariable Long movimientoId,
             @RequestBody MovimientoCancelacionRequest request) {
         String motivo = request != null ? request.getMotivoCancelacion() : null;
@@ -65,6 +68,7 @@ public class MovimientoStockController {
     }
 
     @GetMapping("/{movimientoId}/comprobantes")
+    @PreAuthorize("hasAuthority('MOVIMIENTO_VER')")
     public ResponseEntity<List<String>> listarComprobantes(@PathVariable Long movimientoId) {
         return ResponseEntity.ok(movimientoStockService.listarComprobantes(movimientoId));
     }

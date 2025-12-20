@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/marcas")
-@PreAuthorize("hasAuthority('Administrador')")
 public class MarcaController {
 
     private final MarcaService marcaService;
@@ -22,6 +21,7 @@ public class MarcaController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('MARCA_VER')")
     public ResponseEntity<Page<MarcaResponse>> listar(@RequestParam(value = "nombre", required = false) String nombre,
                                                       @RequestParam(value = "estado", required = false) String estado,
                                                       Pageable pageable) {
@@ -29,17 +29,20 @@ public class MarcaController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('MARCA_GESTIONAR')")
     public ResponseEntity<MarcaResponse> crear(@Validated @RequestBody MarcaRequest request) {
         return ResponseEntity.ok(marcaService.crear(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('MARCA_GESTIONAR')")
     public ResponseEntity<MarcaResponse> actualizar(@PathVariable Long id,
                                                     @Validated @RequestBody MarcaRequest request) {
         return ResponseEntity.ok(marcaService.actualizar(id, request));
     }
 
     @PostMapping("/{id}/toggle-estado")
+    @PreAuthorize("hasAuthority('MARCA_GESTIONAR')")
     public ResponseEntity<MarcaResponse> toggleEstado(@PathVariable Long id) {
         return ResponseEntity.ok(marcaService.toggleEstado(id));
     }

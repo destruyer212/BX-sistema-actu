@@ -10,7 +10,8 @@ public class UsuarioResponse {
     private Long id;
     private String usuario;
     private String persona;
-    private String rol;
+    private Long rolId;
+    private String rolNombre;
     private EstadoRegistro estado;
     private LocalDateTime fechaCreacion;
     private LocalDateTime fechaActualizacion;
@@ -21,7 +22,10 @@ public class UsuarioResponse {
         dto.setId(u.getId());
         dto.setUsuario(u.getUsuario());
         dto.setPersona(u.getPersona());
-        dto.setRol(u.getRol());
+        if (u.getRol() != null) {
+            dto.setRolId(u.getRol().getId());
+            dto.setRolNombre(u.getRol().getNombre());
+        }
         dto.setEstado(u.getEstado());
         dto.setFechaCreacion(u.getFechaCreacion() != null ? u.getFechaCreacion() : u.getUltimoLogin());
         dto.setFechaActualizacion(u.getFechaActualizacion() != null ? u.getFechaActualizacion() : u.getUltimaActividad());
@@ -53,12 +57,20 @@ public class UsuarioResponse {
         this.persona = persona;
     }
 
-    public String getRol() {
-        return rol;
+    public Long getRolId() {
+        return rolId;
     }
 
-    public void setRol(String rol) {
-        this.rol = rol;
+    public void setRolId(Long rolId) {
+        this.rolId = rolId;
+    }
+
+    public String getRolNombre() {
+        return rolNombre;
+    }
+
+    public void setRolNombre(String rolNombre) {
+        this.rolNombre = rolNombre;
     }
 
     public EstadoRegistro getEstado() {

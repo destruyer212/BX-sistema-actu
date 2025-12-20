@@ -17,7 +17,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/tipos-funcionario")
-@PreAuthorize("hasAuthority('Administrador')")
 public class TipoFuncionarioController {
 
     private final TipoFuncionarioService tipoFuncionarioService;
@@ -27,11 +26,13 @@ public class TipoFuncionarioController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('FUNCIONARIO_VER')")
     public ResponseEntity<List<CatalogoItemResponse>> listar() {
         return ResponseEntity.ok(tipoFuncionarioService.listarActivos());
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('PARAMETROS_GESTIONAR')")
     public ResponseEntity<TipoFuncionarioResponse> crear(@Validated @RequestBody TipoFuncionarioRequest request) {
         return ResponseEntity.ok(tipoFuncionarioService.crear(request));
     }

@@ -11,6 +11,8 @@
 .role-vendedor { background-color: #20c997; color: #ffffff; }
 .estado-activo { background-color: #198754; color: #fff; }
 .estado-inactivo { background-color: #dc3545; color: #fff; }
+#rolPermisosList { max-height: 320px; overflow-y: auto; }
+#historialRolBody td { white-space: normal; }
 
 @media (max-width: 991.98px) {
   .style-usuarios thead {

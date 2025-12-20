@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/tipos-movimiento")
-@PreAuthorize("hasAuthority('Administrador')")
 public class TipoMovimientoController {
 
     private final TipoMovimientoRepository tipoMovimientoRepository;
@@ -22,6 +21,7 @@ public class TipoMovimientoController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('MOVIMIENTO_VER')")
     public ResponseEntity<List<TipoMovimiento>> listar() {
         return ResponseEntity.ok(tipoMovimientoRepository.findAll());
     }
