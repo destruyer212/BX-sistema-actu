@@ -2,6 +2,43 @@ let usuarios = [];
 let usuarioModal;
 let usuarioActual = null;
 const filtros = { usuario: "", estado: "", rol: "" };
+const USUARIO_ACTUAL_CACHE_KEY = "bxUsuarioActualCache";
+
+function obtenerUsuarioActualCache() {
+    if (window.bxUsuarioActualCache && window.bxUsuarioActualCache.usuario) {
+        return window.bxUsuarioActualCache.usuario;
+    }
+    if (typeof sessionStorage === "undefined") return null;
+    const raw = sessionStorage.getItem(USUARIO_ACTUAL_CACHE_KEY);
+    if (!raw) return null;
+    try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.usuario) {
+            window.bxUsuarioActualCache = { usuario: parsed.usuario };
+            return parsed.usuario;
+        }
+    } catch {
+        sessionStorage.removeItem(USUARIO_ACTUAL_CACHE_KEY);
+    }
+    return null;
+}
+
+function guardarUsuarioActualCache(usuario) {
+    if (!usuario) return;
+    window.bxUsuarioActualCache = { usuario };
+    if (typeof sessionStorage === "undefined") return;
+    try {
+        sessionStorage.setItem(USUARIO_ACTUAL_CACHE_KEY, JSON.stringify({ usuario }));
+    } catch (error) {
+        console.warn("No se pudo guardar el cache del usuario actual", error);
+    }
+}
+
+function limpiarUsuarioActualCache() {
+    window.bxUsuarioActualCache = null;
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.removeItem(USUARIO_ACTUAL_CACHE_KEY);
+}
 
 document.addEventListener("DOMContentLoaded", () => {
     usuarioModal = new bootstrap.Modal(document.getElementById("usuarioModal"));
@@ -10,12 +47,19 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function cargarUsuarioActual() {
+    const cached = obtenerUsuarioActualCache();
+    if (cached) {
+        usuarioActual = cached;
+        return Promise.resolve();
+    }
     return http.get("/api/usuarios/me")
         .then(r => {
             usuarioActual = r?.data?.usuario || null;
+            guardarUsuarioActualCache(usuarioActual);
         })
         .catch(() => {
             usuarioActual = null;
+            limpiarUsuarioActualCache();
         });
 }
 

@@ -26,8 +26,6 @@
 
                 <div class="card-header-productos d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h5 class="mb-0 fw-bold">Lista de Productos</h5>
-                    <button id="btnNuevoProducto" type="button" class="btn btn-success btn-sm fw-bold"
-                        onclick="openProductoModal()"><i class="bi bi-plus-lg"></i> NUEVO PRODUCTO</button>
                 </div>
 
                 <div class="card-body p-4">
@@ -46,12 +44,30 @@
                             </select>
                         </div>
                         <div class="col-12 col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Estado:</label>
-                            <select class="form-select form-select-sm" id="filtroEstado">
-                                <option value="">Todos</option>
-                                <option value="Activo">Activo</option>
-                                <option value="Inactivo">Inactivo</option>
+                            <label class="form-label small fw-semibold mb-1">Marca:</label>
+                            <select class="form-select form-select-sm" id="filtroMarca">
+                                <option value="">Todas</option>
                             </select>
+                        </div>
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Modelo:</label>
+                            <select class="form-select form-select-sm" id="filtroModelo" disabled>
+                                <option value="">Selecciona una marca</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <ul class="nav nav-tabs nav-tabs-sm" id="productosEstadoTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active" type="button" data-tab-estado="activo" aria-selected="true">
+                                        Activos
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link" type="button" data-tab-estado="inactivo" aria-selected="false">
+                                        Inactivos
+                                    </button>
+                                </li>
+                            </ul>
                         </div>
                             <div class="col-12">
                                 <label class="form-label small fw-semibold mb-1">Fecha de creación:</label>
@@ -84,7 +100,9 @@
                             </div>
                         </div>
 
-                        <div class="productos-controls d-flex flex-wrap gap-2 mt-3">
+                        <div class="productos-controls d-flex flex-wrap gap-2 mt-3 align-items-center">
+                            <button class="btn btn-outline-primary btn-sm fw-bold" onclick="openProductoModal()"><i
+                                    class="bi bi-plus-lg"></i> NUEVO PRODUCTO</button>
                             <button class="btn btn-primary btn-sm fw-bold" onclick="openIngresoStockModal()"><i
                                     class="bi bi-box-arrow-in-down"></i> INGRESAR STOCK</button>
                             <button class="btn btn-warning btn-sm fw-bold" onclick="openTrasladoModal()"><i
@@ -104,26 +122,25 @@
                     </div>
                     <div class="table-responsive">
                         <table class="table table-striped table-hover table-sm align-middle style-productos">
-                            <thead class="table-light">
+                            <thead class="table-light" id="productosTableHead">
                                 <tr>
                                     <th style="width: 140px;">CÓDIGO</th>
                                     <th>PRODUCTO</th>
                                     <th>DETALLE</th>
+                                    <th>MARCA</th>
+                                    <th>MODELO</th>
                                     <th class="numeric-col" style="width: 110px;">P. UNIT</th>
                                     <th class="numeric-col" style="width: 110px;">P. COMPRA</th>
                                     <th class="numeric-col" style="width: 110px;">P. MAYOR</th>
                                     <th class="numeric-col" style="width: 130px;">P. PREFERENCIAL</th>
                                     <th class="numeric-col" style="width: 120px;">P. OFERTA</th>
-                                    <th class="stock-col" style="width: 110px;">ALMACÉN 1</th>
-                                    <th class="stock-col" style="width: 110px;">ALMACÉN 2</th>
-                                    <th class="stock-col" style="width: 110px;">ALMACÉN 3</th>
-                                    <th class="stock-col" style="width: 110px;">TOTAL</th>
+                                    <th class="stock-col" style="width: 110px;">STOCK</th>
                                     <th style="width: 160px;">ACCIONES</th>
                                 </tr>
                             </thead>
                             <tbody id="productosBody">
                                 <tr>
-                                    <td colspan="13" class="text-center text-muted">Cargando productos...</td>
+                                    <td colspan="15" class="text-center text-muted">Cargando productos...</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -172,6 +189,11 @@
                                 <option value="">Selecciona proveedor</option>
                             </select>
                         </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Comprobantes (factura) *</label>
+                            <input type="file" class="form-control form-control-sm" id="productoComprobantesInput" accept="image/*" multiple>
+                            <div class="form-text">Puedes adjuntar una o varias fotos de la factura.</div>
+                        </div>
 
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Código Inventario *</label>
@@ -192,6 +214,27 @@
                                 onclick="openCategoriaRapidaModal()">
                                 <i class="bi bi-plus-lg"></i> Crear categoría
                             </button>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Marca</label>
+                            <select class="form-select form-select-sm mb-2" id="marcaInput">
+                                <option value="">Selecciona marca</option>
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-sm"
+                                onclick="openMarcaRapidaModal()">
+                                <i class="bi bi-plus-lg"></i> Crear marca
+                            </button>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Modelo</label>
+                            <select class="form-select form-select-sm mb-2" id="modeloInput" disabled>
+                                <option value="">Selecciona marca primero</option>
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-sm"
+                                onclick="openModeloRapidaModal()">
+                                <i class="bi bi-plus-lg"></i> Crear modelo
+                            </button>
+                            <div class="form-text small text-muted">El modelo pertenece a la marca seleccionada.</div>
                         </div>
                         <div class="col-md-15">
                             <label class="form-label small fw-semibold">Foto</label>
@@ -258,18 +301,17 @@
                                 step="0.01">
                         </div>
 
-                        <div class="col-md-6" id="grupoAlmacenInicial">
-                            <label class="form-label small fw-semibold">Almacén inicial</label>
-                            <select class="form-select form-select-sm" id="almacenStockSelect">
-                                <option value="1">Almacén 1</option>
-                                <option value="2">Almacén 2</option>
-                                <option value="3">Almacén 3</option>
-                            </select>
+                        <div class="col-12" id="grupoStockInicial">
+                            <label class="form-label small fw-semibold">Stock inicial por almacén</label>
+                            <div class="row g-2" id="stockInicialInputsContainer">
+                                <div class="col-12 text-muted small">Cargando almacenes...</div>
+                            </div>
                         </div>
-                        <div class="col-md-6" id="grupoStockInicial">
-                            <label class="form-label small fw-semibold">Stock inicial</label>
-                            <input type="number" class="form-control form-control-sm" id="stockInicialInput" min="0"
-                                step="1">
+                        <div class="col-md-6 d-none" id="grupoAlmacenInicial">
+                            <label class="form-label small fw-semibold">Almacén</label>
+                            <select class="form-select form-select-sm" id="almacenStockSelect">
+                                <option value="">Cargando almacenes...</option>
+                            </select>
                         </div>
                         <div class="col-md-3 d-none" id="stockActualGroup">
                             <label class="form-label small fw-semibold">Stock inicial (solo lectura)</label>
@@ -284,18 +326,12 @@
                             <label class="form-label small fw-semibold">Almacén origen</label>
                             <select class="form-select form-select-sm" id="almacenOrigenSelect">
                                 <option value="">Selecciona origen</option>
-                                <option value="1">Almacén 1</option>
-                                <option value="2">Almacén 2</option>
-                                <option value="3">Almacén 3</option>
                             </select>
                         </div>
                         <div class="col-md-6 d-none" id="destinoGroup">
                             <label class="form-label small fw-semibold">Almacén destino</label>
                             <select class="form-select form-select-sm" id="almacenDestinoSelect">
                                 <option value="">Selecciona destino</option>
-                                <option value="1">Almacén 1</option>
-                                <option value="2">Almacén 2</option>
-                                <option value="3">Almacén 3</option>
                             </select>
                         </div>
                     </form>
@@ -342,6 +378,72 @@
         </div>
     </div>
 
+    <div class="modal fade" id="marcaRapidaModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="margin: 0.5rem auto;">
+            <div class="modal-content">
+                <div class="modal-header bg-info text-white">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-bookmark-plus me-2"></i>Crear marca</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Nombre *</label>
+                        <input type="text" class="form-control form-control-sm" id="marcaRapidaNombre"
+                            placeholder="Nombre de la marca">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Detalle</label>
+                        <textarea class="form-control form-control-sm" id="marcaRapidaDetalle" rows="2"
+                            placeholder="Detalle (opcional)"></textarea>
+                    </div>
+                    <div class="text-danger small" id="marcaRapidaError"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
+                            class="bi bi-x-lg"></i> CANCELAR</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="guardarMarcaRapida()"><i
+                            class="bi bi-save"></i> GUARDAR</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modeloRapidaModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="margin: 0.5rem auto;">
+            <div class="modal-content">
+                <div class="modal-header bg-info text-white">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-puzzle me-2"></i>Crear modelo</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Marca *</label>
+                        <select class="form-select form-select-sm" id="modeloRapidaMarca"></select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Nombre *</label>
+                        <input type="text" class="form-control form-control-sm" id="modeloRapidaNombre"
+                            placeholder="Nombre del modelo">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Detalle</label>
+                        <textarea class="form-control form-control-sm" id="modeloRapidaDetalle" rows="2"
+                            placeholder="Detalle (opcional)"></textarea>
+                    </div>
+                    <div class="text-danger small" id="modeloRapidaError"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
+                            class="bi bi-x-lg"></i> CANCELAR</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="guardarModeloRapida()"><i
+                            class="bi bi-save"></i> GUARDAR</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="errorModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered" style="margin: 0.5rem auto;">
             <div class="modal-content">
@@ -375,6 +477,11 @@
                             <select class="form-select form-select-sm" id="ingresoProveedorSelect">
                                 <option value="">Selecciona proveedor</option>
                             </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Comprobantes (factura)</label>
+                            <input type="file" class="form-control form-control-sm" id="ingresoComprobantesInput" accept="image/*" multiple>
+                            <div class="form-text">Adjunta las imágenes de la factura para este ingreso.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Precio Compra Unitario (S/.)</label>
@@ -415,11 +522,9 @@
 
                                 <div class="col-md-4">
                                     <label class="form-label small fw-semibold">Almacén destino</label>
-                                    <select class="form-select form-select-sm" id="almacenIngresoSelect">
-                                        <option value="1">Almacén 1</option>
-                                        <option value="2">Almacén 2</option>
-                                        <option value="3">Almacén 3</option>
-                                    </select>
+                                <select class="form-select form-select-sm" id="almacenIngresoSelect">
+                                    <option value="">Cargando almacenes...</option>
+                                </select>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small fw-semibold">Stock actual</label>
@@ -501,17 +606,13 @@
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Almacén origen</label>
                             <select class="form-select form-select-sm" id="almacenTrasladoOrigenSelect">
-                                <option value="1">Almacén 1</option>
-                                <option value="2">Almacén 2</option>
-                                <option value="3">Almacén 3</option>
+                                <option value="">Cargando almacenes...</option>
                             </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Almacén destino</label>
                             <select class="form-select form-select-sm" id="almacenTrasladoDestinoSelect" disabled>
-                                <option value="2">Almacén 2</option>
-                                <option value="1">Almacén 1</option>
-                                <option value="3">Almacén 3</option>
+                                <option value="">Cargando almacenes...</option>
                             </select>
                         </div>
                         <div class="col-md-4">

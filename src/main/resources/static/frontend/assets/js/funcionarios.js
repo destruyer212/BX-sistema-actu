@@ -25,6 +25,7 @@ const PAGE_SIZE = 8;
 let funcionarioModal;
 let guardarFuncionarioBtn;
 let catalogosPromise;
+let recursosFormularioPromise = null;
 const camposObligatorios = [
     "funcTipoFuncionario",
     "funcTipoDocumento",
@@ -39,6 +40,20 @@ const funcionarioState = {
     departamentosPromise: null
 };
 
+function asegurarRecursosFormulario(force = false) {
+    if (!force && recursosFormularioPromise) {
+        return recursosFormularioPromise;
+    }
+    recursosFormularioPromise = Promise.all([
+        cargarCatalogos(force),
+        cargarDepartamentosFuncionarios(force)
+    ]).catch(error => {
+        recursosFormularioPromise = null;
+        throw error;
+    });
+    return recursosFormularioPromise;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     funcionarioModal = new bootstrap.Modal(document.getElementById("funcionarioModal"));
     const modalEl = document.getElementById("funcionarioModal");
@@ -48,9 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
     guardarFuncionarioBtn = document.querySelector("#funcionarioModal .btn-warning");
     inicializarFiltros();
     inicializarSelectNacimiento();
-    cargarCatalogos();
     cargarFuncionarios();
-    cargarDepartamentosFuncionarios();
     actualizarEstadoGuardar();
     document.getElementById("btnNuevoFuncionario")?.addEventListener("click", () => openFuncionarioModal());
     document.getElementById("funcTipoDocumento")?.addEventListener("change", () => {
@@ -138,7 +151,10 @@ function limpiarFiltros() {
     renderTabla();
 }
 
-function cargarCatalogos() {
+function cargarCatalogos(force = false) {
+    if (!force && catalogosPromise) {
+        return catalogosPromise;
+    }
     catalogosPromise = http.get("/api/funcionarios/catalogos")
         .then(res => {
             catalogos = res?.data || {};
@@ -152,6 +168,7 @@ function cargarCatalogos() {
             setSelectPlaceholder("funcTipoFuncionario", "Sin datos");
             setSelectPlaceholder("funcTipoPersona", "Sin datos");
             setSelectPlaceholder("funcTipoDocumento", "Sin datos");
+            catalogosPromise = null;
         });
     return catalogosPromise;
 }
@@ -263,6 +280,7 @@ function handlePaginationClick(event) {
 }
 
 function openFuncionarioModal(funcionario = null) {
+    asegurarRecursosFormulario().catch(() => {});
     const modalTitle = document.getElementById("funcionarioModalTitle");
     const funcionarioId = document.getElementById("funcionarioId");
     const form = document.getElementById("funcionarioForm");
@@ -583,7 +601,10 @@ function obtenerDiasMes(mes, anio) {
     return new Date(anio, mes, 0).getDate();
 }
 
-function cargarDepartamentosFuncionarios() {
+function cargarDepartamentosFuncionarios(force = false) {
+    if (!force && funcionarioState.departamentosPromise) {
+        return funcionarioState.departamentosPromise;
+    }
     const promise = http.get("/api/ubicaciones/departamentos")
         .then(response => {
             poblarSelect("funcDepartamento", response?.data || [], "Selecciona un departamento");
@@ -591,6 +612,7 @@ function cargarDepartamentosFuncionarios() {
         })
         .catch(() => {
             setSelectPlaceholder("funcDepartamento", "Sin datos");
+            funcionarioState.departamentosPromise = null;
         });
     funcionarioState.departamentosPromise = promise;
     return promise;

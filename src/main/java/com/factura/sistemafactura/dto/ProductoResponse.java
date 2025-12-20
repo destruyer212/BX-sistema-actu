@@ -13,6 +13,10 @@ public class ProductoResponse {
     private String detalle;
     private String categoriaNombre;
     private Long categoriaId;
+    private Long marcaId;
+    private String marcaNombre;
+    private Long modeloId;
+    private String modeloNombre;
     private String estado;
     private BigDecimal precioUnitario;
     private BigDecimal precioCompra;
@@ -34,6 +38,14 @@ public class ProductoResponse {
         dto.detalle = producto.getDetalle();
         dto.categoriaId = producto.getCategoria() != null ? producto.getCategoria().getId() : null;
         dto.categoriaNombre = producto.getCategoria() != null ? producto.getCategoria().getNombre() : null;
+        dto.modeloId = producto.getModelo() != null ? producto.getModelo().getId() : null;
+        dto.modeloNombre = producto.getModelo() != null ? producto.getModelo().getNombre() : null;
+        dto.marcaId = producto.getModelo() != null && producto.getModelo().getMarca() != null
+                ? producto.getModelo().getMarca().getId()
+                : null;
+        dto.marcaNombre = producto.getModelo() != null && producto.getModelo().getMarca() != null
+                ? producto.getModelo().getMarca().getNombre()
+                : null;
         dto.estado = producto.getEstado() != null ? (producto.getEstado() == EstadoRegistro.ACTIVO ? "Activo" : "Inactivo") : null;
         dto.precioUnitario = producto.getPrecioUnitario();
         dto.precioCompra = producto.getPrecioCompra();
@@ -98,6 +110,38 @@ public class ProductoResponse {
 
     public void setCategoriaId(Long categoriaId) {
         this.categoriaId = categoriaId;
+    }
+
+    public Long getMarcaId() {
+        return marcaId;
+    }
+
+    public void setMarcaId(Long marcaId) {
+        this.marcaId = marcaId;
+    }
+
+    public String getMarcaNombre() {
+        return marcaNombre;
+    }
+
+    public void setMarcaNombre(String marcaNombre) {
+        this.marcaNombre = marcaNombre;
+    }
+
+    public Long getModeloId() {
+        return modeloId;
+    }
+
+    public void setModeloId(Long modeloId) {
+        this.modeloId = modeloId;
+    }
+
+    public String getModeloNombre() {
+        return modeloNombre;
+    }
+
+    public void setModeloNombre(String modeloNombre) {
+        this.modeloNombre = modeloNombre;
     }
 
     public String getEstado() {

@@ -1,5 +1,11 @@
 let productos = [];
-let categorias = [];
+let marcas = [];
+let marcasCache = [];
+let marcasPromise = null;
+let categoriasCache = [];
+let categoriasFiltro = [];
+let categoriasPromise = null;
+const modelosPorMarca = new Map();
 let productoModal;
 let productoActual = null;
 let modalEsEdicion = false;
@@ -10,15 +16,25 @@ let trasladoModal;
 let productoTrasladoSeleccionado = null;
 let ocultarResultadosTrasladoTimeout = null;
 let categoriaRapidaModal;
+let marcaRapidaModal;
+let modeloRapidaModal;
 let categoriaPendienteSeleccion = null;
+let marcaPendienteSeleccion = null;
+let modeloPendienteSeleccion = null;
 let errorModal;
 let errorModalMessage;
 let verFotoToastTimer = null;
+let almacenesDisponibles = [];
 let proveedores = [];
+let proveedoresCargados = false;
+let proveedoresCargando = null;
 let ultimoProveedorSeleccionado = "";
-const filtros = { texto: "", categoria: "", estado: "" };
+let comprobantesProductoFiles = [];
+let comprobantesIngresoFiles = [];
+const filtros = { texto: "", categoria: "", marca: "", modelo: "" };
 const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
 let paginaProductos = 1;
+let estadoTabActual = "activo";
 const pageSizeProductos = 13;
 let fotoSeleccionada = null; // URL existente o última subida
 let fotoSeleccionadaFile = null;
@@ -26,6 +42,7 @@ let fotoPreviewUrl = null;
 let verTablaCooldownUntil = 0;
 const UPLOAD_ENDPOINT = "/api/upload/foto";
 const UPLOAD_FOLDER = "productos/imagenes";
+const UPLOAD_COMPROBANTES_FOLDER = "comprobantes";
 const opcionesTipoMovimientoEntrada = '<option value="entrada">Entrada</option>';
 const opcionesTipoMovimientoAjuste = '<option value="ajuste">Ajuste</option>';
 const opcionesTipoMovimientoCompleto = `
@@ -39,6 +56,11 @@ const opcionesDetalleMovimientoCreacion = {
         "Compra a proveedor"
     ]
 };
+const ALMACENES_PREDETERMINADOS = [
+    { numero: "1", nombre: "Almacén 1" },
+    { numero: "2", nombre: "Almacén 2" },
+    { numero: "3", nombre: "Almacén 3" }
+];
 const opcionesDetalleMovimiento = {
     entrada: [
         "Ingreso inicial",
@@ -67,6 +89,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     ingresoStockModal = new bootstrap.Modal(document.getElementById("ingresoStockModal"));
     trasladoModal = new bootstrap.Modal(document.getElementById("trasladoModal"));
     categoriaRapidaModal = new bootstrap.Modal(document.getElementById("categoriaRapidaModal"));
+    marcaRapidaModal = new bootstrap.Modal(document.getElementById("marcaRapidaModal"));
+    modeloRapidaModal = new bootstrap.Modal(document.getElementById("modeloRapidaModal"));
     errorModal = new bootstrap.Modal(document.getElementById("errorModal"));
     errorModalMessage = document.getElementById("errorModalMessage");
     const btnNuevoProducto = document.getElementById("btnNuevoProducto");
@@ -74,11 +98,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         btnNuevoProducto.disabled = false;
         btnNuevoProducto.classList.remove("disabled");
     }
-    await cargarCategorias();
+    renderAlmacenesSelects();
+    await cargarAlmacenesDisponibles();
     await cargarProductos();
     inicializarFiltros();
     inicializarIngresoStockModal();
-    await cargarProveedores();
 });
 
 function inicializarIngresoStockModal() {
@@ -93,7 +117,8 @@ function inicializarIngresoStockModal() {
 function inicializarFiltros() {
     const inputTexto = document.getElementById("filtroTexto");
     const selectCategoria = document.getElementById("filtroCategoria");
-    const selectEstado = document.getElementById("filtroEstado");
+    const selectMarca = document.getElementById("filtroMarca");
+    const selectModelo = document.getElementById("filtroModelo");
     const btnLimpiar = document.getElementById("btnLimpiar");
     const btnPdf = document.getElementById("btnPdf");
     const btnExcelWin = document.getElementById("btnExcelWin");
@@ -102,12 +127,16 @@ function inicializarFiltros() {
     const almacenDestino = document.getElementById("almacenDestinoSelect");
     const almacenStockSelect = document.getElementById("almacenStockSelect");
     const fotoInput = document.getElementById("fotoInput");
+    const comprobantesProductoInput = document.getElementById("productoComprobantesInput");
     const detalleMovimientoSelect = document.getElementById("detalleMovimientoSelect");
+    const marcaInput = document.getElementById("marcaInput");
+    const modeloInput = document.getElementById("modeloInput");
     const busquedaIngresoInput = document.getElementById("busquedaIngresoInput");
     const almacenIngresoSelect = document.getElementById("almacenIngresoSelect");
     const busquedaResultados = document.getElementById("busquedaIngresoResultados");
     const detalleIngresoSelect = document.getElementById("detalleIngresoSelect");
     const detalleIngresoInput = document.getElementById("detalleIngresoInput");
+    const comprobantesIngresoInput = document.getElementById("ingresoComprobantesInput");
     const detallePresetSelect = document.getElementById("detallePresetSelect");
     const detalleNumeroInput = document.getElementById("detalleNumeroInput");
     const busquedaTrasladoInput = document.getElementById("busquedaTrasladoInput");
@@ -116,7 +145,6 @@ function inicializarFiltros() {
     const almacenTrasladoDestinoSelect = document.getElementById("almacenTrasladoDestinoSelect");
     const detalleTrasladoSelect = document.getElementById("detalleTrasladoSelect");
     const detalleTrasladoInput = document.getElementById("detalleTrasladoInput");
-    const stockInicialInput = document.getElementById("stockInicialInput");
     const stockNuevoInput = document.getElementById("stockNuevoInput");
     const cantidadIngresoInput = document.getElementById("cantidadIngresoInput");
     const cantidadTrasladoInput = document.getElementById("cantidadTrasladoInput");
@@ -136,14 +164,28 @@ function inicializarFiltros() {
         filtros.categoria = (selectCategoria.value || "").toLowerCase();
         renderTabla();
     });
-    selectEstado?.addEventListener("change", () => {
-        filtros.estado = (selectEstado.value || "").toLowerCase();
+    selectMarca?.addEventListener("focus", () => asegurarMarcas().catch(() => {}));
+    selectMarca?.addEventListener("change", () => {
+        filtros.marca = selectMarca.value || "";
+        filtros.modelo = "";
+        if (selectModelo) {
+            selectModelo.value = "";
+        }
+        renderFiltroModeloOptions(selectMarca.value || "");
+        renderTabla();
+    });
+    selectModelo?.addEventListener("change", () => {
+        filtros.modelo = selectModelo.value || "";
         renderTabla();
     });
     btnLimpiar?.addEventListener("click", limpiarFiltros);
     btnPdf?.addEventListener("click", exportarPDF);
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
+    inicializarEstadoTabs();
     fotoInput?.addEventListener("change", handleFotoSeleccion);
+    comprobantesProductoInput?.addEventListener("change", (e) => {
+        comprobantesProductoFiles = Array.from(e.target?.files || []);
+    });
     tipoMovimiento?.addEventListener("change", toggleTrasladoCampos);
     almacenStockSelect?.addEventListener("change", () => {
         if (document.getElementById("tipoMovimientoSelect")?.value === "ajuste") {
@@ -153,6 +195,14 @@ function inicializarFiltros() {
     almacenOrigen?.addEventListener("change", () => syncAlmacenes("origen"));
     almacenDestino?.addEventListener("change", () => syncAlmacenes("destino"));
     detalleMovimientoSelect?.addEventListener("change", handleDetalleMovimientoChange);
+    marcaInput?.addEventListener("change", () => {
+        const marcaId = marcaInput.value || "";
+        if (!marcaId) {
+            renderModeloSelectModal("", "");
+        } else {
+            renderModeloSelectModal(marcaId, "");
+        }
+    });
     busquedaIngresoInput?.addEventListener("input", () => renderResultadosBusqueda(busquedaIngresoInput.value));
     busquedaIngresoInput?.addEventListener("focus", () => renderResultadosBusqueda(busquedaIngresoInput.value));
     busquedaIngresoInput?.addEventListener("blur", () => {
@@ -208,12 +258,14 @@ function inicializarFiltros() {
         filtrosAvanzados.stockValor = filtroStockValor.value ? Number(filtroStockValor.value) : null;
         renderTabla();
     });
-    sanitizeEnteroInput(stockInicialInput, true);
     sanitizeEnteroInput(stockNuevoInput, true);
     sanitizeEnteroInput(cantidadIngresoInput, false);
     cantidadIngresoInput?.addEventListener("input", actualizarValidacionIngreso);
     sanitizeEnteroInput(cantidadTrasladoInput, false);
     sanitizeEnteroInput(detalleNumeroInput, false);
+    comprobantesIngresoInput?.addEventListener("change", (e) => {
+        comprobantesIngresoFiles = Array.from(e.target?.files || []);
+    });
 
     if (errorModalEl) {
         errorModalEl.addEventListener("show.bs.modal", () => {
@@ -227,35 +279,423 @@ function inicializarFiltros() {
     }
 }
 
+function inicializarEstadoTabs() {
+    const tabs = document.querySelectorAll("[data-tab-estado]");
+    tabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            const estado = tab.dataset.tabEstado;
+            if (estado) {
+                setTabEstado(estado);
+            }
+        });
+    });
+    renderEstadoTabs();
+}
 
-function cargarCategorias() {
-    return http.get("/api/categorias")
+function setTabEstado(estado, options = {}) {
+    const { render = true } = options;
+    const target = normalize(estado) || "activo";
+    if (target === estadoTabActual) {
+        if (render) {
+            renderTabla();
+        }
+        return;
+    }
+    estadoTabActual = target;
+    renderEstadoTabs();
+    if (render) {
+        renderTabla();
+    }
+}
+
+function renderEstadoTabs() {
+    const tabs = document.querySelectorAll("[data-tab-estado]");
+    tabs.forEach(tab => {
+        const isActive = normalize(tab.dataset.tabEstado) === normalize(estadoTabActual);
+        tab.classList.toggle("active", isActive);
+        if (isActive) {
+            tab.setAttribute("aria-selected", "true");
+        } else {
+            tab.removeAttribute("aria-selected");
+        }
+    });
+}
+
+
+function asegurarCategoriasProductos(force = false) {
+    if (!force && categoriasCache.length) {
+        renderCategoriasModalSelect();
+        actualizarCategoriasFiltro();
+        return Promise.resolve(categoriasCache);
+    }
+    if (!force && categoriasPromise) {
+        return categoriasPromise;
+    }
+    categoriasPromise = http.get("/api/categorias")
+        .then(r => {
+            const data = r?.data || {};
+            categoriasCache = data.content || [];
+            renderCategoriasModalSelect();
+            actualizarCategoriasFiltro();
+            return categoriasCache;
+        })
+        .catch(err => {
+            categoriasCache = [];
+            renderCategoriasModalSelect();
+            throw err;
+        })
+        .finally(() => {
+            categoriasPromise = null;
+        });
+    return categoriasPromise;
+}
+
+function actualizarCategoriasFiltro() {
+    const set = new Map();
+    const incluir = (valor) => {
+        const nombre = (valor || "").toString().trim();
+        if (!nombre) return;
+        const clave = normalize(nombre);
+        if (!set.has(clave)) {
+            set.set(clave, nombre);
+        }
+    };
+    productos.forEach(producto => incluir(producto.categoriaNombre || producto.categoria));
+    categoriasCache.forEach(cat => incluir(cat.nombre));
+    categoriasFiltro = Array.from(set.entries())
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    renderCategoriasFiltro();
+}
+
+function renderCategoriasFiltro() {
+    const filtro = document.getElementById("filtroCategoria");
+    if (!filtro) return;
+    const opciones = ['<option value="">Todas</option>']
+        .concat(categoriasFiltro.map(cat => `<option value="${escAttr(cat.value)}">${esc(cat.label)}</option>`))
+        .join("");
+    const seleccionActual = filtros.categoria || filtro.value;
+    filtro.innerHTML = opciones;
+    if (seleccionActual && categoriasFiltro.some(cat => cat.value === seleccionActual)) {
+        filtro.value = seleccionActual;
+    }
+}
+
+function renderCategoriasModalSelect() {
+    const modalSelect = document.getElementById("categoriaInput");
+    if (!modalSelect) return;
+    if (!categoriasCache.length) {
+        modalSelect.innerHTML = '<option value="">Cargando categorías...</option>';
+        return;
+    }
+    modalSelect.innerHTML = categoriasCache.map(cat => `<option value="${escAttr(cat.id)}">${esc(cat.nombre)}</option>`).join("");
+    if (categoriaPendienteSeleccion) {
+        modalSelect.value = categoriaPendienteSeleccion;
+        categoriaPendienteSeleccion = null;
+    }
+}
+
+function asegurarMarcas(force = false) {
+    if (!force && marcasCache.length) {
+        marcas = marcasCache;
+        renderMarcasSelects();
+        return Promise.resolve(marcasCache);
+    }
+    if (!force && marcasPromise) {
+        return marcasPromise;
+    }
+    marcasPromise = http.get("/api/marcas", { params: { estado: "activo", size: 500 } })
         .then(r => {
             const data = r.data || {};
-            categorias = data.content || [];
-            renderCategoriasSelects();
+            const lista = Array.isArray(data.content) ? data.content : (Array.isArray(r.data) ? r.data : []);
+            marcasCache = lista;
+            marcas = lista;
+            renderMarcasSelects();
+            return marcasCache;
+        })
+        .catch(err => {
+            marcasCache = [];
+            marcas = [];
+            renderMarcasSelects();
+            throw err;
+        })
+        .finally(() => {
+            marcasPromise = null;
+        });
+    return marcasPromise;
+}
+
+function cargarMarcas(force = false) {
+    return asegurarMarcas(force);
+}
+
+function renderMarcasSelects() {
+    const filtro = document.getElementById("filtroMarca");
+    if (filtro) {
+        const options = ['<option value="">Todas</option>']
+            .concat(marcas.map(m => `<option value="${escAttr(m.id)}">${esc(m.nombre)}</option>`));
+        filtro.innerHTML = options.join("");
+        filtro.value = filtros.marca && marcas.some(m => String(m.id) === filtros.marca) ? filtros.marca : "";
+        filtros.marca = filtro.value;
+    }
+    const marcaSelect = document.getElementById("marcaInput");
+    if (marcaSelect) {
+        const baseOptions = marcas.map(m => `<option value="${escAttr(m.id)}">${esc(m.nombre)}</option>`);
+        const options = ['<option value="">Sin marca</option>'].concat(baseOptions);
+        const current = marcaSelect.value;
+        marcaSelect.innerHTML = options.join("");
+        const target = marcaPendienteSeleccion || current;
+        if (target && marcas.some(m => String(m.id) === String(target))) {
+            marcaSelect.value = String(target);
+        } else {
+            marcaSelect.value = "";
+        }
+        marcaPendienteSeleccion = null;
+    }
+    const marcaModeloSelect = document.getElementById("modeloRapidaMarca");
+    if (marcaModeloSelect) {
+        if (marcas.length) {
+            marcaModeloSelect.innerHTML = marcas.map(m => `<option value="${escAttr(m.id)}">${esc(m.nombre)}</option>`).join("");
+        } else {
+            marcaModeloSelect.innerHTML = '<option value="">Sin marcas disponibles</option>';
+        }
+    }
+    if (filtros.marca) {
+        renderFiltroModeloOptions(filtros.marca);
+    }
+}
+
+function cargarModelosPorMarca(marcaId, forceReload) {
+    if (!marcaId) return Promise.resolve([]);
+    const key = String(marcaId);
+    if (!forceReload && modelosPorMarca.has(key)) {
+        return Promise.resolve(modelosPorMarca.get(key));
+    }
+    return http.get("/api/modelos", { params: { marcaId: key, estado: "activo", size: 500 } })
+        .then(r => {
+            const data = r.data || {};
+            const lista = Array.isArray(data.content) ? data.content : (Array.isArray(r.data) ? r.data : []);
+            modelosPorMarca.set(key, lista);
+            return lista;
         })
         .catch(() => {
-            categorias = [];
-            renderCategoriasSelects();
+            modelosPorMarca.set(key, []);
+            return [];
         });
 }
 
-function renderCategoriasSelects() {
-    const options = ['<option value="">Todas</option>'].concat(
-        categorias.map(c => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`)
-    ).join("");
-    const filtro = document.getElementById("filtroCategoria");
-    if (filtro) filtro.innerHTML = options;
-
-    const modalSelect = document.getElementById("categoriaInput");
-    if (modalSelect) {
-        modalSelect.innerHTML = categorias.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("");
-        if (categoriaPendienteSeleccion) {
-            modalSelect.value = categoriaPendienteSeleccion;
-            categoriaPendienteSeleccion = null;
-        }
+function renderModeloSelectModal(marcaId, selectedId) {
+    const modeloSelect = document.getElementById("modeloInput");
+    if (!modeloSelect) return;
+    if (!marcaId) {
+        modeloSelect.innerHTML = '<option value="">Selecciona marca primero</option>';
+        modeloSelect.disabled = true;
+        modeloSelect.value = "";
+        return;
     }
+    cargarModelosPorMarca(marcaId).then(lista => {
+        if (!modeloSelect) return;
+        if (!lista.length) {
+            modeloSelect.innerHTML = '<option value="">Sin modelos disponibles</option>';
+            modeloSelect.disabled = false;
+            modeloSelect.value = "";
+            return;
+        }
+        const options = ['<option value="">Sin modelo</option>']
+            .concat(lista.map(m => `<option value="${escAttr(m.id)}">${esc(m.nombre)}</option>`));
+        modeloSelect.innerHTML = options.join("");
+        modeloSelect.disabled = false;
+        const target = selectedId || modeloPendienteSeleccion;
+        if (target && lista.some(m => String(m.id) === String(target))) {
+            modeloSelect.value = String(target);
+        } else if (!selectedId) {
+            modeloSelect.value = "";
+        }
+        modeloPendienteSeleccion = null;
+    });
+}
+
+function renderFiltroModeloOptions(marcaId) {
+    const filtroModelo = document.getElementById("filtroModelo");
+    if (!filtroModelo) return;
+    if (!marcaId) {
+        filtroModelo.innerHTML = '<option value="">Selecciona una marca</option>';
+        filtroModelo.disabled = true;
+        filtroModelo.value = "";
+        filtros.modelo = "";
+        return;
+    }
+    cargarModelosPorMarca(marcaId).then(lista => {
+        if (!filtroModelo) return;
+        if (!lista.length) {
+            filtroModelo.innerHTML = '<option value="">Sin modelos disponibles</option>';
+            filtroModelo.disabled = true;
+            filtroModelo.value = "";
+            filtros.modelo = "";
+            return;
+        }
+        const options = ['<option value="">Todos</option>']
+            .concat(lista.map(m => `<option value="${escAttr(m.id)}">${esc(m.nombre)}</option>`));
+        filtroModelo.innerHTML = options.join("");
+        filtroModelo.disabled = false;
+        if (filtros.modelo && !lista.some(m => String(m.id) === filtros.modelo)) {
+            filtros.modelo = "";
+        }
+        filtroModelo.value = filtros.modelo || "";
+    });
+}
+
+function cargarAlmacenesDisponibles() {
+    return http.get("/api/almacenes")
+        .then(r => {
+            const data = r.data || {};
+            const lista = Array.isArray(data.content) ? data.content : (Array.isArray(r.data) ? r.data : []);
+            almacenesDisponibles = lista.filter(a => normalize(a.estado) === "activo");
+            almacenesDisponibles.sort((a, b) => (Number(a.numero) || 0) - (Number(b.numero) || 0));
+        })
+        .catch(() => {
+            almacenesDisponibles = [];
+        })
+        .finally(() => renderAlmacenesSelects());
+}
+
+function renderAlmacenesSelects() {
+    const lista = obtenerListaAlmacenesParaSelect();
+    const options = lista.map(a => `<option value="${escAttr(a.numero)}">${esc(a.nombre || `Almacén ${a.numero}`)}</option>`).join("");
+    const selects = [
+        "almacenStockSelect",
+        "almacenOrigenSelect",
+        "almacenDestinoSelect",
+        "almacenIngresoSelect",
+        "almacenTrasladoOrigenSelect",
+        "almacenTrasladoDestinoSelect"
+    ];
+    selects.forEach(id => {
+        const select = document.getElementById(id);
+        if (!select) return;
+        const current = select.value;
+        select.innerHTML = options;
+        const hasCurrent = lista.some(almacen => String(almacen.numero) === String(current));
+        const defaultValue = lista[0]?.numero || ALMACENES_PREDETERMINADOS[0].numero;
+        select.value = hasCurrent ? current : String(defaultValue);
+    });
+    renderStockInicialInputs();
+    renderTablaHeader();
+}
+
+function renderStockInicialInputs() {
+    const contenedor = document.getElementById("stockInicialInputsContainer");
+    if (!contenedor) return;
+    const lista = obtenerListaAlmacenesParaSelect();
+    if (!lista.length) {
+        contenedor.innerHTML = '<div class="col-12 text-muted small">No hay almacenes activos disponibles.</div>';
+        return;
+    }
+    contenedor.innerHTML = lista.map(almacen => `
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold mb-1">${esc(almacen.nombre || `Almacén ${almacen.numero}`)}</label>
+            <input type="number" class="form-control form-control-sm" min="0" step="1"
+                placeholder="Stock inicial" data-almacen="${escAttr(almacen.numero)}">
+        </div>
+    `).join("");
+    obtenerStockInicialInputs().forEach(input => sanitizeEnteroInput(input, true));
+    resetStockInicialInputs(productoActual);
+}
+
+function renderTablaHeader() {
+    const thead = document.getElementById("productosTableHead");
+    if (!thead) return;
+    const almacenes = obtenerAlmacenesParaTabla();
+    const stockHeaders = almacenes.map(alm => {
+        const nombre = alm.nombre || `Almacén ${alm.numero || alm.id || ""}`;
+        return `<th class="stock-col" style="width: 110px;">${esc(nombre)}</th>`;
+    }).join("");
+    const columns = [
+        '<th style="width: 140px;">CÓDIGO</th>',
+        '<th>PRODUCTO</th>',
+        '<th>DETALLE</th>',
+        '<th>MARCA</th>',
+        '<th>MODELO</th>',
+        '<th class="numeric-col" style="width: 110px;">P. UNIT</th>',
+        '<th class="numeric-col" style="width: 110px;">P. COMPRA</th>',
+        '<th class="numeric-col" style="width: 110px;">P. MAYOR</th>',
+        '<th class="numeric-col" style="width: 130px;">P. PREFERENCIAL</th>',
+        '<th class="numeric-col" style="width: 120px;">P. OFERTA</th>',
+        stockHeaders,
+        '<th class="stock-col" style="width: 110px;">TOTAL</th>',
+        '<th style="width: 160px;">ACCIONES</th>'
+    ];
+    thead.innerHTML = `<tr>${columns.join("")}</tr>`;
+}
+
+function obtenerAlmacenesParaTabla() {
+    return almacenesDisponibles.length ? almacenesDisponibles : ALMACENES_PREDETERMINADOS;
+}
+
+function obtenerStockInicialInputs() {
+    const contenedor = document.getElementById("stockInicialInputsContainer");
+    if (!contenedor) return [];
+    return Array.from(contenedor.querySelectorAll("input[data-almacen]"));
+}
+
+function resetStockInicialInputs(producto) {
+    const inputs = obtenerStockInicialInputs();
+    inputs.forEach(input => {
+        if (!producto) {
+            input.value = "";
+            return;
+        }
+        const numero = input.dataset.almacen;
+        const stock = obtenerStockProductoPorNumero(producto, numero);
+        input.value = Number.isFinite(stock) && stock > 0 ? stock : "";
+    });
+}
+
+function obtenerStockInicialValores() {
+    const valores = {};
+    obtenerStockInicialInputs().forEach(input => {
+        const numero = input.dataset.almacen;
+        if (!numero) return;
+        const raw = (input.value || "").trim();
+        if (!raw) {
+            valores[numero] = 0;
+            return;
+        }
+        const parsed = parseEntero(raw, true);
+        valores[numero] = parsed == null ? null : parsed;
+    });
+    return valores;
+}
+
+function obtenerListaAlmacenesParaSelect() {
+    return almacenesDisponibles.length ? almacenesDisponibles : ALMACENES_PREDETERMINADOS;
+}
+
+function obtenerPrimerAlmacenActivo() {
+    const lista = obtenerListaAlmacenesParaSelect();
+    return String(lista[0]?.numero || ALMACENES_PREDETERMINADOS[0].numero);
+}
+
+function obtenerSegundoAlmacenActivo() {
+    const lista = obtenerListaAlmacenesParaSelect();
+    if (lista.length >= 2) {
+        return String(lista[1].numero);
+    }
+    return obtenerPrimerAlmacenActivo();
+}
+
+function ensureProveedoresCargados() {
+    if (proveedoresCargados) return Promise.resolve();
+    if (proveedoresCargando) return proveedoresCargando;
+    proveedoresCargando = cargarProveedores()
+        .catch((err) => {
+            console.warn("No se pudieron cargar proveedores", err);
+            throw err;
+        })
+        .finally(() => {
+            proveedoresCargando = null;
+        });
+    return proveedoresCargando;
 }
 
 function cargarProveedores() {
@@ -263,11 +703,14 @@ function cargarProveedores() {
         .then(r => {
             const data = Array.isArray(r.data) ? r.data : (r.data?.content || []);
             proveedores = data;
+            proveedoresCargados = true;
             renderProveedorSelects();
         })
-        .catch(() => {
+        .catch((err) => {
             proveedores = [];
+            proveedoresCargados = false;
             renderProveedorSelects();
+            throw err;
         });
 }
 
@@ -296,6 +739,7 @@ function cargarProductos() {
         .then(r => {
             const data = r.data || {};
             productos = data.content || [];
+            actualizarCategoriasFiltro();
             renderTabla();
         })
         .catch(() => renderError("No se pudieron cargar los productos"));
@@ -322,14 +766,14 @@ function renderTabla() {
             <td data-label="Código">${esc(p.codigoInventario || p.codInventario || "-")}</td>
             <td data-label="Producto">${esc(p.nombre || "-")}</td>
             <td data-label="Detalle">${esc(p.detalle || "-")}</td>
+            <td data-label="Marca">${esc(p.marcaNombre || "-")}</td>
+            <td data-label="Modelo">${esc(p.modeloNombre || "-")}</td>
             <td data-label="P. Unit" class="numeric-col">${fmtPrecio(p.precioUnitario)}</td>
             <td data-label="P. Compra" class="numeric-col">${fmtPrecio(p.precioCompra)}</td>
             <td data-label="P. Mayor" class="numeric-col">${fmtPrecio(p.precioMayor)}</td>
             <td data-label="P. Preferencial" class="numeric-col">${fmtPrecio(p.precioPreferencial)}</td>
             <td data-label="P. Oferta" class="numeric-col">${fmtPrecio(p.precioOferta)}</td>
-            <td data-label="Almacén 1" class="stock-col">${fmt(p.stockAlmacen1)}</td>
-            <td data-label="Almacén 2" class="stock-col">${fmt(p.stockAlmacen2)}</td>
-            <td data-label="Almacén 3" class="stock-col">${fmt(p.stockAlmacen3)}</td>
+            ${renderStockColumns(p)}
             <td data-label="Total" class="stock-col fw-bold">${fmt(p.stockTotal)}</td>
             <td data-label="Acciones" class="d-flex bx-card-actions">
               <button class="btn btn-sm btn-outline-primary btn-accion-table ${enCooldownTabla ? "disabled" : ""}"
@@ -348,6 +792,16 @@ function renderTabla() {
     renderPaginacionProductos(totalPaginas);
 }
 
+function renderStockColumns(producto) {
+    const almacenes = obtenerAlmacenesParaTabla();
+    return almacenes.map(alm => {
+        const numero = alm.numero || alm.id;
+        const clave = `stockAlmacen${numero}`;
+        const stock = producto?.[clave] ?? producto?.[`stockAlmacen${alm.id}`] ?? 0;
+        return `<td data-label="${esc(alm.nombre || `Almacén ${numero}`)}" class="stock-col">${fmt(stock)}</td>`;
+    }).join("");
+}
+
 function getProductosFiltrados() {
     return productos.filter((p) => {
         const texto = filtros.texto;
@@ -355,7 +809,9 @@ function getProductosFiltrados() {
             || (p.nombre || "").toLowerCase().includes(texto)
             || (p.codigoInventario || p.codInventario || "").toLowerCase().includes(texto);
         const matchCategoria = !filtros.categoria || normalize(p.categoriaNombre || p.categoria) === filtros.categoria;
-        const matchEstado = !filtros.estado || normalize(p.estado) === filtros.estado;
+        const matchMarca = !filtros.marca || String(p.marcaId || "") === filtros.marca;
+        const matchModelo = !filtros.modelo || String(p.modeloId || "") === filtros.modelo;
+        const matchEstado = normalize(p.estado) === estadoTabActual;
         const fechaCreacion = p.fechaCreacion ? new Date(p.fechaCreacion) : null;
         const desde = filtrosAvanzados.fechaInicio ? new Date(filtrosAvanzados.fechaInicio) : null;
         const hasta = filtrosAvanzados.fechaFin ? new Date(filtrosAvanzados.fechaFin) : null;
@@ -365,7 +821,7 @@ function getProductosFiltrados() {
         const stockVal = filtrosAvanzados.stockValor;
         const op = filtrosAvanzados.stockOperador;
         const matchStock = !stockVal || (op === "menor" ? stockTotal < stockVal : op === "mayor" ? stockTotal > stockVal : true);
-        return matchTexto && matchCategoria && matchEstado && matchFecha && matchStock;
+        return matchTexto && matchCategoria && matchMarca && matchModelo && matchEstado && matchFecha && matchStock;
     });
 }
 
@@ -411,14 +867,19 @@ function renderPaginacionProductos(totalPaginas) {
 function limpiarFiltros() {
     const inputTexto = document.getElementById("filtroTexto");
     const selectCategoria = document.getElementById("filtroCategoria");
-    const selectEstado = document.getElementById("filtroEstado");
+    const selectMarca = document.getElementById("filtroMarca");
+    const selectModelo = document.getElementById("filtroModelo");
     const filtroFechaInicio = document.getElementById("filtroFechaInicio");
     const filtroFechaFin = document.getElementById("filtroFechaFin");
     const filtroFechaHoy = document.getElementById("filtroFechaHoy");
     const filtroFecha30 = document.getElementById("filtroFecha30");
     if (inputTexto) inputTexto.value = "";
     if (selectCategoria) selectCategoria.value = "";
-    if (selectEstado) selectEstado.value = "";
+    if (selectMarca) selectMarca.value = "";
+    if (selectModelo) {
+        selectModelo.innerHTML = '<option value="">Selecciona una marca</option>';
+        selectModelo.disabled = true;
+    }
     if (filtroFechaInicio) filtroFechaInicio.value = "";
     if (filtroFechaFin) filtroFechaFin.value = "";
     const filtroStockOperador = document.getElementById("filtroStockOperador");
@@ -429,7 +890,8 @@ function limpiarFiltros() {
     if (filtroFecha30) filtroFecha30.classList.remove("active");
     filtros.texto = "";
     filtros.categoria = "";
-    filtros.estado = "";
+    filtros.marca = "";
+    filtros.modelo = "";
     filtrosAvanzados.fechaInicio = null;
     filtrosAvanzados.fechaFin = null;
     filtrosAvanzados.stockOperador = null;
@@ -437,7 +899,25 @@ function limpiarFiltros() {
     renderTabla();
 }
 
-function openProductoModal(producto) {
+async function openProductoModal(producto) {
+    try {
+        await ensureProveedoresCargados();
+    } catch (_) {
+        mostrarError("No se pudieron cargar los proveedores. Intenta nuevamente.", document.getElementById("productoModalError"));
+    }
+    try {
+        await asegurarCategoriasProductos();
+    } catch (_) {
+        mostrarError("No se pudieron cargar las categorías. Intenta nuevamente.", document.getElementById("productoModalError"));
+    }
+    try {
+        await asegurarMarcas();
+    } catch (_) {
+        mostrarError("No se pudieron cargar las marcas. Intenta nuevamente.", document.getElementById("productoModalError"));
+    }
+    comprobantesProductoFiles = [];
+    const comprobantesInput = document.getElementById("productoComprobantesInput");
+    if (comprobantesInput) comprobantesInput.value = "";
     productoActual = producto || null;
     modalEsEdicion = !!producto;
     document.getElementById("productoModalError").textContent = "";
@@ -451,6 +931,17 @@ function openProductoModal(producto) {
     document.getElementById("nombreInput").value = producto?.nombre || "";
     inicializarDetalleProducto(producto?.detalle || "");
     document.getElementById("categoriaInput").value = producto?.categoriaId || "";
+    const marcaSelect = document.getElementById("marcaInput");
+    const modeloSelect = document.getElementById("modeloInput");
+    const marcaIdProducto = producto?.marcaId ? String(producto.marcaId) : "";
+    if (marcaSelect) {
+        marcaSelect.value = marcaIdProducto;
+    }
+    if (marcaIdProducto) {
+        renderModeloSelectModal(marcaIdProducto, producto?.modeloId ? String(producto.modeloId) : "");
+    } else if (modeloSelect) {
+        renderModeloSelectModal("", "");
+    }
     document.getElementById("precioUnitarioInput").value = producto?.precioUnitario ?? "";
     document.getElementById("precioCompraInput").value = producto?.precioCompra ?? "";
     document.getElementById("precioMayorInput").value = producto?.precioMayor ?? "";
@@ -460,16 +951,11 @@ function openProductoModal(producto) {
     const fotoInput = document.getElementById("fotoInput");
     if (fotoInput) fotoInput.value = "";
     fotoSeleccionada = producto?.foto || null;
-    const almacenes = {
-        "1": Number(producto?.stockAlmacen1 ?? 0),
-        "2": Number(producto?.stockAlmacen2 ?? 0),
-        "3": Number(producto?.stockAlmacen3 ?? 0)
-    };
-    const almacenConMasStock = Object.keys(almacenes).reduce((max, key) => {
-        return almacenes[key] >= almacenes[max] ? key : max;
-    }, "1");
+    const almacenConMasStock = producto
+        ? obtenerAlmacenConMasStock(producto)
+        : obtenerPrimerAlmacenActivo();
     document.getElementById("almacenStockSelect").value = almacenConMasStock;
-    document.getElementById("stockInicialInput").value = "";
+    resetStockInicialInputs(producto);
     const tipoMovimientoSelect = document.getElementById("tipoMovimientoSelect");
     if (tipoMovimientoSelect) {
         if (producto) {
@@ -492,7 +978,15 @@ function openProductoModal(producto) {
     productoModal.show();
 }
 
-function openIngresoStockModal() {
+async function openIngresoStockModal() {
+    try {
+        await ensureProveedoresCargados();
+    } catch (_) {
+        mostrarError("No se pudieron cargar los proveedores. Intenta nuevamente.", document.getElementById("ingresoStockError"));
+    }
+    comprobantesIngresoFiles = [];
+    const comprobantesInput = document.getElementById("ingresoComprobantesInput");
+    if (comprobantesInput) comprobantesInput.value = "";
     productoIngresoSeleccionado = null;
     document.getElementById("ingresoStockError").textContent = "";
     const buscador = document.getElementById("busquedaIngresoInput");
@@ -527,7 +1021,7 @@ function openIngresoStockModal() {
     }
     if (detalle) detalle.value = "";
     if (detalleSelect) detalleSelect.value = "";
-    if (almacenSelect) almacenSelect.value = "1";
+    if (almacenSelect) almacenSelect.value = obtenerPrimerAlmacenActivo();
     if (btnIngresar) btnIngresar.disabled = true;
     if (hintCantidad) hintCantidad.textContent = "";
     if (hintDetalle) hintDetalle.textContent = "";
@@ -582,10 +1076,18 @@ function resetIngresoForm(keepModalOpen) {
         detalle.placeholder = "Escribe otro detalle";
     }
     if (detalleSelect) detalleSelect.value = "";
-    if (almacenSelect) almacenSelect.value = "1";
+    if (almacenSelect) almacenSelect.value = obtenerPrimerAlmacenActivo();
     if (btnIngresar) btnIngresar.disabled = true;
     if (hintCantidad) hintCantidad.textContent = "";
     if (hintDetalle) hintDetalle.textContent = "";
+    const proveedorSelect = document.getElementById("ingresoProveedorSelect");
+    const costoUnitario = document.getElementById("ingresoCostoUnitario");
+    if (proveedorSelect) {
+        proveedorSelect.value = ultimoProveedorSeleccionado || "";
+    }
+    if (costoUnitario) {
+        costoUnitario.value = "";
+    }
     if (keepModalOpen === false) {
         toggleResultadosBusqueda(true);
     }
@@ -625,8 +1127,8 @@ function openTrasladoModal() {
         detalle.disabled = true;
     }
     if (detalleSelect) detalleSelect.value = "";
-    if (origenSelect) origenSelect.value = "1";
-    if (destinoSelect) destinoSelect.value = "2";
+    if (origenSelect) origenSelect.value = obtenerPrimerAlmacenActivo();
+    if (destinoSelect) destinoSelect.value = obtenerSegundoAlmacenActivo();
     if (btnTrasladar) btnTrasladar.disabled = true;
     if (hintCantidad) hintCantidad.textContent = "";
     if (hintDetalle) hintDetalle.textContent = "";
@@ -651,7 +1153,7 @@ function renderResultadosBusqueda(filtro) {
         contenedor.innerHTML = lista.map(p => `
             <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
                 <div class="fw-semibold">${esc(p.nombre || "")}</div>
-                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")}</div>
+                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")} · ${esc(p.marcaNombre || "Sin marca")}${p.modeloNombre ? " · " + esc(p.modeloNombre) : ""}</div>
             </button>
         `).join("");
     }
@@ -797,7 +1299,7 @@ function renderResultadosTraslado(filtro) {
         contenedor.innerHTML = lista.map(p => `
             <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
                 <div class="fw-semibold">${esc(p.nombre || "")}</div>
-                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")}</div>
+                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")} · ${esc(p.marcaNombre || "Sin marca")}${p.modeloNombre ? " · " + esc(p.modeloNombre) : ""}</div>
             </button>
         `).join("");
     }
@@ -1045,22 +1547,25 @@ function ingresarStock() {
     ultimoProveedorSeleccionado = proveedorSelect?.value || "";
     const costoInput = document.getElementById("ingresoCostoUnitario");
     const costo = Number(costoInput?.value);
-    registrarMovimientoStock({
-        productoId: productoIngresoSeleccionado.id,
-        almacenId: Number(almacen),
-        cantidad,
-        tipoMovimientoId: MOVIMIENTO_IDS.entrada,
-        motivo: detalleMovimiento,
-        detalle: `Ingreso al almacén ${almacen} - ${detalleMovimiento}`,
-        proveedorId: proveedorId || undefined,
-        costoUnitario: Number.isFinite(costo) ? costo : undefined
-    })
+    subirComprobantes(comprobantesIngresoFiles)
+        .then((comprobantesUrls) => registrarMovimientoStock({
+            productoId: productoIngresoSeleccionado.id,
+            almacenId: Number(almacen),
+            cantidad,
+            tipoMovimientoId: MOVIMIENTO_IDS.entrada,
+            motivo: detalleMovimiento,
+            detalle: `Ingreso al almacén ${almacen} - ${detalleMovimiento}`,
+            proveedorId: proveedorId || undefined,
+            costoUnitario: Number.isFinite(costo) ? costo : undefined,
+            comprobantes: comprobantesUrls
+        }))
         .then(() => {
             ingresoStockModal.hide();
             cargarProductos();
         })
-        .catch(() => {
-            mostrarError("Error al ingresar stock", error);
+        .catch((err) => {
+            const msg = err?.__uploadError ? err.message : "Error al ingresar stock";
+            mostrarError(msg, error);
         });
 }
 
@@ -1077,9 +1582,8 @@ function guardarProducto() {
     btnGuardar.disabled = true;
     btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
 
-    const almacenSeleccionado = document.getElementById("almacenStockSelect").value;
-    const stockInicialVal = document.getElementById("stockInicialInput").value;
-    const stockInicial = parseEntero(stockInicialVal, true);
+    const almacenSeleccionado = document.getElementById("almacenStockSelect")?.value || "";
+    const stocksIniciales = obtenerStockInicialValores();
     const tipoMovimiento = document.getElementById("tipoMovimientoSelect").value;
     const esTraslado = tipoMovimiento === "traslado";
     const esAjuste = tipoMovimiento === "ajuste";
@@ -1106,11 +1610,13 @@ function guardarProducto() {
     const detalleMovimiento = obtenerDetalleConOpcional(detalleMovimientoSelect, detalleMovimientoInput);
     const esNuevo = !document.getElementById("productoId").value;
 
+    const modeloSeleccionado = document.getElementById("modeloInput")?.value || "";
     const payload = {
         codigoInventario: document.getElementById("codigoInput").value.trim(),
         nombre: document.getElementById("nombreInput").value.trim(),
         detalle: document.getElementById("detalleInput").value.trim(),
         categoriaId: document.getElementById("categoriaInput").value,
+        modeloId: modeloSeleccionado ? Number(modeloSeleccionado) : null,
         precioUnitario: Number(document.getElementById("precioUnitarioInput").value),
         precioCompra: Number(document.getElementById("precioCompraInput").value) || 0,
         precioMayor: Number(document.getElementById("precioMayorInput").value) || 0,
@@ -1137,15 +1643,13 @@ function guardarProducto() {
         resetBtn();
         return;
     }
-    if (!detalleProducto) {
-        mostrarError("Ingresa el detalle del producto", error);
-        resetBtn();
-        return;
-    }
-    if (!esTraslado && !esAjuste && stockInicialVal !== "" && stockInicial == null) {
-        mostrarError("El stock inicial debe ser un número entero", error);
-        resetBtn();
-        return;
+    if (!esTraslado && !esAjuste) {
+        const stockInicialInvalido = Object.values(stocksIniciales).some(valor => valor == null);
+        if (stockInicialInvalido) {
+            mostrarError("El stock inicial debe ser un número entero", error);
+            resetBtn();
+            return;
+        }
     }
     if (esAjuste) {
         if (stockNuevoIngresado && (stockAjustado == null || stockAjustado < 0)) {
@@ -1157,9 +1661,9 @@ function guardarProducto() {
         payload.stockAlmacen2 = stockAlmacen2Actual;
         payload.stockAlmacen3 = stockAlmacen3Actual;
     } else if (!esTraslado) {
-        payload.stockAlmacen1 = almacenSeleccionado === "1" ? (esNuevo ? 0 : stockAlmacen1Actual) : stockAlmacen1Actual;
-        payload.stockAlmacen2 = almacenSeleccionado === "2" ? (esNuevo ? 0 : stockAlmacen2Actual) : stockAlmacen2Actual;
-        payload.stockAlmacen3 = almacenSeleccionado === "3" ? (esNuevo ? 0 : stockAlmacen3Actual) : stockAlmacen3Actual;
+        payload.stockAlmacen1 = esNuevo ? 0 : stockAlmacen1Actual;
+        payload.stockAlmacen2 = esNuevo ? 0 : stockAlmacen2Actual;
+        payload.stockAlmacen3 = esNuevo ? 0 : stockAlmacen3Actual;
     }
     if (esTraslado) {
         if (!almacenOrigen || !almacenDestino || almacenOrigen === almacenDestino) {
@@ -1178,7 +1682,13 @@ function guardarProducto() {
     const method = id ? "put" : "post";
     const endpoint = id ? `/api/productos/${id}` : "/api/productos";
 
-    uploadFotoSeleccionada()
+    let comprobantesUrls = [];
+
+    subirComprobantes(comprobantesProductoFiles)
+        .then((urls) => {
+            comprobantesUrls = urls || [];
+            return uploadFotoSeleccionada();
+        })
         .then((fotoUrl) => {
             payload.foto = fotoUrl || fotoSeleccionada || productoActual?.foto || "";
             return http[method](endpoint, payload);
@@ -1188,18 +1698,22 @@ function guardarProducto() {
             const prodId = productoResp.id || id;
             const movimientos = [];
 
-            if (esNuevo && !esTraslado && !esAjuste && stockInicial) {
-                movimientos.push(registrarMovimientoStock({
-                    productoId: prodId,
-                    almacenId: Number(almacenSeleccionado || "1"),
-                    cantidad: stockInicial,
-                    tipoMovimientoId: MOVIMIENTO_IDS.entrada,
-                    motivo: detalleMovimiento,
-                    detalle: `Ingreso inicial almacén ${almacenSeleccionado || "1"} - ${detalleMovimiento}`,
-                    proveedorId: proveedorIdProducto || undefined,
-                    costoUnitario: Number.isFinite(costoUnitarioProducto) ? costoUnitarioProducto : undefined,
-                    salida: false
-                }));
+            if (esNuevo && !esTraslado && !esAjuste) {
+                Object.entries(stocksIniciales || {}).forEach(([numero, cantidad]) => {
+                    if (!cantidad || cantidad <= 0) return;
+                    movimientos.push(registrarMovimientoStock({
+                        productoId: prodId,
+                        almacenId: Number(numero || "1"),
+                        cantidad,
+                        tipoMovimientoId: MOVIMIENTO_IDS.entrada,
+                        motivo: detalleMovimiento,
+                        detalle: `Ingreso inicial almacén ${numero || "1"} - ${detalleMovimiento}`,
+                        proveedorId: proveedorIdProducto || undefined,
+                        costoUnitario: Number.isFinite(costoUnitarioProducto) ? costoUnitarioProducto : undefined,
+                        comprobantes: comprobantesUrls,
+                        salida: false
+                    }));
+                });
             }
 
             if (!esNuevo && esAjuste && stockNuevoIngresado && stockAjustado != null && stockActualSeleccionado != null) {
@@ -1212,6 +1726,7 @@ function guardarProducto() {
                         tipoMovimientoId: MOVIMIENTO_IDS.ajuste,
                         motivo: detalleMovimiento,
                         detalle: `Ajuste almacén ${almacenSeleccionado || "1"} - ${detalleMovimiento}`,
+                        comprobantes: comprobantesUrls,
                         salida: delta < 0
                     }));
                 }
@@ -1250,7 +1765,7 @@ function toggleTrasladoCampos() {
     const stockNuevoGroup = document.getElementById("stockNuevoGroup");
     if (origenGroup) origenGroup.classList.toggle("d-none", !esTraslado);
     if (destinoGroup) destinoGroup.classList.toggle("d-none", !esTraslado);
-    if (grupoAlmacenInicial) grupoAlmacenInicial.classList.toggle("d-none", esTraslado);
+    if (grupoAlmacenInicial) grupoAlmacenInicial.classList.toggle("d-none", !esAjuste);
     if (grupoStockInicial) grupoStockInicial.classList.toggle("d-none", esTraslado || esAjuste);
     if (stockActualGroup) stockActualGroup.classList.toggle("d-none", !esAjuste);
     if (stockNuevoGroup) stockNuevoGroup.classList.toggle("d-none", !esAjuste);
@@ -1299,18 +1814,37 @@ function syncAlmacenes(changed) {
     }
 }
 
+function obtenerStockProductoPorNumero(producto, numero) {
+    if (!producto || numero == null) {
+        return 0;
+    }
+    const clave = `stockAlmacen${numero}`;
+    return Number(producto?.[clave] ?? 0);
+}
+
 function obtenerStockPorAlmacen(producto, almacenSeleccionado) {
-    if (almacenSeleccionado === "2") {
-        return Number(producto?.stockAlmacen2 ?? 0);
-    }
-    if (almacenSeleccionado === "3") {
-        return Number(producto?.stockAlmacen3 ?? 0);
-    }
-    return Number(producto?.stockAlmacen1 ?? 0);
+    const numero = almacenSeleccionado || "1";
+    return obtenerStockProductoPorNumero(producto, numero);
 }
 
 function obtenerStockActualSeleccionado(almacenSeleccionado) {
     return obtenerStockPorAlmacen(productoActual, almacenSeleccionado);
+}
+
+function obtenerAlmacenConMasStock(producto) {
+    const lista = obtenerListaAlmacenesParaSelect();
+    if (!lista.length) return "1";
+    let mejor = String(lista[0].numero);
+    let maxStock = obtenerStockProductoPorNumero(producto, mejor);
+    lista.forEach(almacen => {
+        const numero = String(almacen.numero);
+        const stock = obtenerStockProductoPorNumero(producto, numero);
+        if (stock >= maxStock) {
+            maxStock = stock;
+            mejor = numero;
+        }
+    });
+    return mejor;
 }
 
 function syncStockAjuste() {
@@ -1461,13 +1995,135 @@ function guardarCategoriaRapida() {
         .then(r => {
             const data = r?.data || {};
             categoriaPendienteSeleccion = data.id ? String(data.id) : null;
-            return cargarCategorias();
+            return asegurarCategoriasProductos(true);
         })
         .then(() => {
             categoriaRapidaModal?.hide();
         })
         .catch(err => {
             if (error) error.textContent = err?.response?.data?.message || "Error al guardar la categoría";
+        })
+        .finally(() => {
+            if (btnGuardar) {
+                btnGuardar.disabled = false;
+                btnGuardar.innerHTML = '<i class="bi bi-save"></i> GUARDAR';
+            }
+        });
+}
+
+function openMarcaRapidaModal() {
+    const error = document.getElementById("marcaRapidaError");
+    if (error) error.textContent = "";
+    const nombre = document.getElementById("marcaRapidaNombre");
+    const detalle = document.getElementById("marcaRapidaDetalle");
+    if (nombre) nombre.value = "";
+    if (detalle) detalle.value = "";
+    marcaRapidaModal?.show();
+}
+
+function guardarMarcaRapida() {
+    const error = document.getElementById("marcaRapidaError");
+    if (error) error.textContent = "";
+    const nombre = document.getElementById("marcaRapidaNombre")?.value?.trim();
+    const detalle = document.getElementById("marcaRapidaDetalle")?.value?.trim();
+    const btnGuardar = document.querySelector("#marcaRapidaModal .btn-primary");
+
+    if (!nombre) {
+        if (error) error.textContent = "Ingresa el nombre de la marca";
+        return;
+    }
+    if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    }
+
+    const payload = { nombre, detalle, estado: "Activo" };
+    http.post("/api/marcas", payload)
+        .then(r => {
+            const data = r?.data || {};
+            marcaPendienteSeleccion = data.id ? String(data.id) : null;
+            return asegurarMarcas(true);
+        })
+        .then(() => {
+            const marcaId = marcaPendienteSeleccion;
+            if (marcaId) {
+                const marcaSelect = document.getElementById("marcaInput");
+                if (marcaSelect) {
+                    marcaSelect.value = marcaId;
+                    renderModeloSelectModal(marcaId, "");
+                }
+            }
+            marcaRapidaModal?.hide();
+        })
+        .catch(err => {
+            if (error) error.textContent = err?.response?.data?.message || "Error al guardar la marca";
+        })
+        .finally(() => {
+            if (btnGuardar) {
+                btnGuardar.disabled = false;
+                btnGuardar.innerHTML = '<i class="bi bi-save"></i> GUARDAR';
+            }
+        });
+}
+
+function openModeloRapidaModal() {
+    const marcaActual = document.getElementById("marcaInput")?.value;
+    if (!marcaActual) {
+        const errorProducto = document.getElementById("productoModalError");
+        if (errorProducto) {
+            errorProducto.textContent = "Selecciona una marca antes de crear un modelo";
+        }
+        return;
+    }
+    const error = document.getElementById("modeloRapidaError");
+    if (error) error.textContent = "";
+    const nombre = document.getElementById("modeloRapidaNombre");
+    const detalle = document.getElementById("modeloRapidaDetalle");
+    const marcaSelect = document.getElementById("modeloRapidaMarca");
+    if (nombre) nombre.value = "";
+    if (detalle) detalle.value = "";
+    if (marcaSelect) marcaSelect.value = marcaActual;
+    modeloRapidaModal?.show();
+}
+
+function guardarModeloRapida() {
+    const error = document.getElementById("modeloRapidaError");
+    if (error) error.textContent = "";
+    const marcaId = document.getElementById("modeloRapidaMarca")?.value;
+    const nombre = document.getElementById("modeloRapidaNombre")?.value?.trim();
+    const detalle = document.getElementById("modeloRapidaDetalle")?.value?.trim();
+    const btnGuardar = document.querySelector("#modeloRapidaModal .btn-primary");
+
+    if (!marcaId) {
+        if (error) error.textContent = "Selecciona una marca";
+        return;
+    }
+    if (!nombre) {
+        if (error) error.textContent = "Ingresa el nombre del modelo";
+        return;
+    }
+    if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    }
+
+    const payload = { nombre, detalle, marcaId: Number(marcaId), estado: "Activo" };
+    http.post("/api/modelos", payload)
+        .then(r => {
+            const data = r?.data || {};
+            modeloPendienteSeleccion = data.id ? String(data.id) : null;
+            return cargarModelosPorMarca(marcaId, true);
+        })
+        .then(() => {
+            const marcaSelect = document.getElementById("marcaInput");
+            if (marcaSelect) {
+                marcaSelect.value = marcaId;
+            }
+            renderModeloSelectModal(marcaId, modeloPendienteSeleccion || "");
+            modeloRapidaModal?.hide();
+        })
+        .catch(err => {
+            if (error) error.textContent = err?.response?.data?.message || "Error al guardar el modelo";
         })
         .finally(() => {
             if (btnGuardar) {
@@ -1565,7 +2221,9 @@ function toggleProducto(id, estadoActual) {
     const msg = activar ? "¿Activar este producto?" : "¿Inactivar este producto?";
     mostrarConfirmacionEstado(msg, () => {
         http.post(`/api/productos/${id}/toggle-estado`)
-            .then(() => cargarProductos())
+            .then(() => cargarProductos().then(() => {
+                setTabEstado(activar ? "activo" : "inactivo");
+            }))
             .catch(() => alert("Error al actualizar estado"));
     });
 }
@@ -1730,6 +2388,37 @@ function uploadFotoSeleccionada() {
         });
 }
 
+function subirComprobantes(files, folder = UPLOAD_COMPROBANTES_FOLDER) {
+    const lista = Array.from(files || []);
+    if (!lista.length) return Promise.resolve([]);
+    const uploads = lista.map(file => uploadArchivo(file, folder));
+    return Promise.all(uploads).then(urls => urls.filter(Boolean));
+}
+
+function uploadArchivo(file, folder) {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (folder) formData.append("folder", folder);
+    return fetch(UPLOAD_ENDPOINT, {
+        method: "POST",
+        body: formData
+    }).then(async (resp) => {
+        if (!resp.ok) {
+            const detail = await resp.json().catch(() => ({}));
+            const msg = detail?.message || "No se pudo subir el archivo.";
+            throw { __uploadError: true, message: msg };
+        }
+        return resp.json();
+    }).then(data => {
+        const url = data?.url;
+        if (!url) throw { __uploadError: true, message: "El servicio de subida no devolvió la URL del archivo." };
+        return url;
+    }).catch(err => {
+        if (err?.__uploadError) throw err;
+        throw { __uploadError: true, message: "Error al subir el archivo." };
+    });
+}
+
 function verFotoDesdeTabla(url) {
     const ahora = Date.now();
     if (ahora < verTablaCooldownUntil) {
@@ -1787,6 +2476,8 @@ function exportarPDF() {
             <td>${esc(p.codigoInventario || p.codInventario || "")}</td>
             <td>${esc(p.nombre || "")}</td>
             <td>${esc(p.detalle || "")}</td>
+            <td>${esc(p.marcaNombre || "")}</td>
+            <td>${esc(p.modeloNombre || "")}</td>
             <td>${fmtPrecio(p.precioUnitario)}</td>
             <td>${fmtPrecio(p.precioCompra)}</td>
             <td>${fmtPrecio(p.precioMayor)}</td>
@@ -1815,7 +2506,7 @@ function exportarPDF() {
             <table>
                 <thead>
                     <tr>
-                        <th>Código</th><th>Producto</th><th>Detalle</th><th>P. Unit</th><th>P. Compra</th><th>P. Mayor</th><th>P. Preferencial</th><th>P. Oferta</th><th>Almacén 1</th><th>Almacén 2</th><th>Almacén 3</th><th>Total</th>
+                        <th>Código</th><th>Producto</th><th>Detalle</th><th>Marca</th><th>Modelo</th><th>P. Unit</th><th>P. Compra</th><th>P. Mayor</th><th>P. Preferencial</th><th>P. Oferta</th><th>Almacén 1</th><th>Almacén 2</th><th>Almacén 3</th><th>Total</th>
                     </tr>
                 </thead>
                 <tbody>${filas}</tbody>
@@ -1840,11 +2531,13 @@ function exportarExcelWindows() {
         notificar("No hay datos para exportar");
         return;
     }
-    const headers = ["Código","Producto","Detalle","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
+    const headers = ["Código","Producto","Detalle","Marca","Modelo","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
         p.nombre || "",
         p.detalle || "",
+        p.marcaNombre || "",
+        p.modeloNombre || "",
         fmtPrecio(p.precioUnitario),
         fmtPrecio(p.precioCompra),
         fmtPrecio(p.precioMayor),
@@ -1938,7 +2631,7 @@ function sanitizeEnteroInput(element, permitirCero) {
     });
 }
 
-function registrarMovimientoStock({ productoId, almacenId, cantidad, tipoMovimientoId, motivo, detalle, salida }) {
+function registrarMovimientoStock({ productoId, almacenId, cantidad, tipoMovimientoId, motivo, detalle, salida, proveedorId, costoUnitario, comprobantes }) {
     const payload = {
         productoId,
         almacenId,
@@ -1947,6 +2640,9 @@ function registrarMovimientoStock({ productoId, almacenId, cantidad, tipoMovimie
         motivo,
         detalle,
         salida,
+        proveedorId,
+        costoUnitario,
+        comprobantes,
     };
     return http.post("/api/movimientos", payload);
 }

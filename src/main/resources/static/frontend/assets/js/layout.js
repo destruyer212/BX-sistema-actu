@@ -18,6 +18,30 @@ const MAX_ALERTAS_HEADER = 20;
 const headerProductosMap = new Map();
 let movimientoRapidoModal = null;
 let productoMovimientoSeleccionado = null;
+const HEADER_ALERTA_REFRESH_MS = 10 * 60 * 1000; // 10 minutos entre actualizaciones
+const HEADER_ALERT_CACHE_TTL_MS = 10 * 60 * 1000;
+const HEADER_ALERT_STORAGE_KEY = "bxHeaderAlertasCache";
+const ALMACENES_API_URL = "/api/almacenes";
+const ALMACENES_CACHE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_ALMACENES_HEADER = [
+  { key: "stockAlmacen1", label: "Almacén 1" },
+  { key: "stockAlmacen2", label: "Almacén 2" },
+  { key: "stockAlmacen3", label: "Almacén 3" },
+];
+let headerAlmacenesConfig = null;
+let headerAlertIntervalId = null;
+let globalAlmacenesCache = {
+  promise: null,
+  data: null,
+  timestamp: 0,
+};
+let headerAlertasCache = {
+  promise: null,
+  data: null,
+  timestamp: 0,
+};
+
+inicializarHeaderAlertasDesdeStorage();
 
 
 /* ================= LOGOUT ================= */
@@ -149,6 +173,146 @@ function showFlashIfAny() {
   showToast(msg, 5000);
 }
 
+function obtenerAlmacenesGlobales(forceRefresh = false) {
+  if (!forceRefresh && globalAlmacenesCache.data) {
+    const idade = Date.now() - globalAlmacenesCache.timestamp;
+    if (idade < ALMACENES_CACHE_TTL_MS) {
+      return Promise.resolve(globalAlmacenesCache.data);
+    }
+  }
+  if (!forceRefresh && globalAlmacenesCache.promise) {
+    return globalAlmacenesCache.promise;
+  }
+
+  const previousData = globalAlmacenesCache.data;
+  const promise = cargarAlmacenesDesdeAPI()
+    .then(normalizarListadoAlmacenes)
+    .then((listado) => {
+      globalAlmacenesCache = {
+        promise: null,
+        data: listado,
+        timestamp: Date.now(),
+      };
+      return listado;
+    })
+    .catch((error) => {
+      globalAlmacenesCache.promise = null;
+      if (previousData) {
+        return previousData;
+      }
+      throw error;
+    });
+
+  globalAlmacenesCache.promise = promise;
+  return promise;
+}
+
+function cargarAlmacenesDesdeAPI() {
+  const httpClient = window.http?.get ? window.http : null;
+  if (httpClient) {
+    return httpClient.get(ALMACENES_API_URL)
+      .then((res) => res?.data ?? res ?? {});
+  }
+  return fetch(ALMACENES_API_URL, {
+    method: "GET",
+    credentials: "include",
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  }).then((res) => {
+    if (res.status === 401) {
+      try {
+        sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
+      } catch (_) {
+        // ignorar
+      }
+      window.location.href = "/login";
+      throw new Error("No autorizado");
+    }
+    if (!res.ok) {
+      throw new Error("No se pudo cargar almacenes");
+    }
+    return res.json();
+  });
+}
+
+function normalizarListadoAlmacenes(payload) {
+  if (!payload) return [];
+  if (Array.isArray(payload.content)) return payload.content;
+  if (Array.isArray(payload.data)) return payload.data;
+  if (Array.isArray(payload)) return payload;
+  return [];
+}
+
+window.bxObtenerAlmacenesGlobales = obtenerAlmacenesGlobales;
+
+function inicializarHeaderAlertasDesdeStorage() {
+  if (typeof sessionStorage === "undefined") return;
+  const raw = sessionStorage.getItem(HEADER_ALERT_STORAGE_KEY);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed?.payload || typeof parsed.timestamp !== "number") return;
+    const edad = Date.now() - parsed.timestamp;
+    if (edad >= HEADER_ALERT_CACHE_TTL_MS) return;
+    headerAlertasCache = {
+      promise: null,
+      data: parsed.payload,
+      timestamp: parsed.timestamp,
+    };
+    if (parsed.payload?.almacenesConfig) {
+      headerAlmacenesConfig = parsed.payload.almacenesConfig;
+    }
+  } catch (error) {
+    console.warn("No se pudo cargar el cache de alertas del sessionStorage", error);
+  }
+}
+
+function guardarAlertasEnStorage(payload) {
+  if (typeof sessionStorage === "undefined" || !payload) return;
+  try {
+    const entry = {
+      timestamp: Date.now(),
+      payload,
+    };
+    sessionStorage.setItem(HEADER_ALERT_STORAGE_KEY, JSON.stringify(entry));
+  } catch (error) {
+    console.warn("No se pudo guardar el cache de alertas en sessionStorage", error);
+  }
+}
+
+function obtenerAlertasBajoStock(forceRefresh = false) {
+  if (!forceRefresh && headerAlertasCache.data) {
+    const edad = Date.now() - headerAlertasCache.timestamp;
+    if (edad < HEADER_ALERT_CACHE_TTL_MS) {
+      return Promise.resolve(headerAlertasCache.data);
+    }
+  }
+  if (!forceRefresh && headerAlertasCache.promise) {
+    return headerAlertasCache.promise;
+  }
+
+  const promise = Promise.all([
+    obtenerAlmacenesActivosHeader(forceRefresh),
+    fetchInventarioProductos(),
+  ]).then(([almacenesConfig, datos]) => {
+    const productos = Array.isArray(datos) ? datos : (datos?.content || []);
+    const alertas = construirAlertasBajoStock(productos, almacenesConfig);
+    const payload = { productos, alertas, almacenesConfig };
+    headerAlertasCache = {
+      promise: null,
+      data: payload,
+      timestamp: Date.now(),
+    };
+    guardarAlertasEnStorage(payload);
+    return payload;
+  }).catch((error) => {
+    headerAlertasCache.promise = null;
+    throw error;
+  });
+
+  headerAlertasCache.promise = promise;
+  return promise;
+}
+
 async function initHeaderNotifications() {
   const bell = document.getElementById("notificationBell");
   const list = document.getElementById("lista-alertas-container");
@@ -167,26 +331,34 @@ async function initHeaderNotifications() {
   }
 
   cargarAlertasHeader();
+  startHeaderAlertAutoRefresh();
   initMovimientoRapido();
 }
 
-async function cargarAlertasHeader() {
+function startHeaderAlertAutoRefresh() {
+  if (headerAlertIntervalId) return;
+  headerAlertIntervalId = setInterval(() => {
+    if (document.hidden) return;
+    cargarAlertasHeader(true);
+  }, HEADER_ALERTA_REFRESH_MS);
+}
+
+async function cargarAlertasHeader(forceRefresh = false) {
   const list = document.getElementById("lista-alertas-container");
   const badge = document.getElementById("badge-total-alertas");
   if (!list || !badge) return;
 
   try {
-    const data = await fetchInventarioProductos();
-    const productos = Array.isArray(data) ? data : (data?.content || []);
+    const { productos = [], alertas = [] } = await obtenerAlertasBajoStock(forceRefresh);
     headerProductosMap.clear();
     productos.forEach((p) => {
       if (p?.id != null) {
         headerProductosMap.set(String(p.id), p);
       }
     });
-    const alertas = construirAlertasBajoStock(productos);
+    const mostrarAlertas = Array.isArray(alertas) ? alertas : [];
 
-    if (!alertas.length) {
+    if (!mostrarAlertas.length) {
       badge.style.display = "none";
       list.innerHTML = '<li class="p-3 text-center text-muted">No hay stock bajo</li>';
       return;
@@ -195,7 +367,7 @@ async function cargarAlertasHeader() {
     badge.innerText = alertas.length;
     badge.style.display = "block";
 
-    const items = alertas.slice(0, MAX_ALERTAS_HEADER).map((a) => `
+    const items = mostrarAlertas.slice(0, MAX_ALERTAS_HEADER).map((a) => `
       <li>
         <button type="button" class="dropdown-item p-3 border-bottom d-flex align-items-center gap-3 bx-alert-item"
           data-product-id="${bxEscAttr(a.id)}">
@@ -215,8 +387,8 @@ async function cargarAlertasHeader() {
       </li>
     `).join("");
 
-    const extra = alertas.length > MAX_ALERTAS_HEADER
-      ? `<li class="p-2 text-center text-muted small">+ ${alertas.length - MAX_ALERTAS_HEADER} más...</li>`
+    const extra = mostrarAlertas.length > MAX_ALERTAS_HEADER
+      ? `<li class="p-2 text-center text-muted small">+ ${mostrarAlertas.length - MAX_ALERTAS_HEADER} más...</li>`
       : "";
 
     list.innerHTML = items + extra;
@@ -247,13 +419,7 @@ function bloquearArrastrarModal() {
 
 document.addEventListener("DOMContentLoaded", bloquearArrastrarModal);
 
-function construirAlertasBajoStock(productos) {
-  const almacenesConfig = [
-    { key: "stockAlmacen1", label: "Almacén 1" },
-    { key: "stockAlmacen2", label: "Almacén 2" },
-    { key: "stockAlmacen3", label: "Almacén 3" },
-  ];
-
+function construirAlertasBajoStock(productos, almacenesConfig = DEFAULT_ALMACENES_HEADER) {
   return productos.map((p) => {
     if (p?.id == null) return null;
     const almacenes = almacenesConfig.map((alm) => {
@@ -298,6 +464,36 @@ async function fetchInventarioProductos() {
   }
 
   return response.json();
+}
+
+async function obtenerAlmacenesActivosHeader(forceRefresh = false) {
+  if (headerAlmacenesConfig && !forceRefresh) return headerAlmacenesConfig;
+  try {
+    const listado = await obtenerAlmacenesGlobales(forceRefresh);
+    const activos = listado
+      .filter(a => normalizeEstado(a?.estado) === "activo")
+      .map(a => ({
+        numero: a.numero || a.id,
+        nombre: a.nombre || a.descripcion || `Almacén ${a.numero || ""}`.trim(),
+      }))
+      .filter(a => a.numero != null);
+    if (activos.length) {
+      activos.sort((a, b) => Number(a.numero) - Number(b.numero));
+      headerAlmacenesConfig = activos.map(a => ({
+        key: `stockAlmacen${a.numero}`,
+        label: a.nombre || `Almacén ${a.numero}`,
+      }));
+      return headerAlmacenesConfig;
+    }
+  } catch (err) {
+    console.warn("No se pudo obtener la lista de almacenes activos para notificaciones", err);
+  }
+  headerAlmacenesConfig = DEFAULT_ALMACENES_HEADER;
+  return headerAlmacenesConfig;
+}
+
+function normalizeEstado(value) {
+  return (value || "").toString().trim().toLowerCase();
 }
 
 function bxToNumber(value) {
@@ -628,7 +824,7 @@ async function guardarMovimientoRapido() {
       showToast("Ajuste registrado.", 3500, "success");
     }
     movimientoRapidoModal?.hide();
-    await cargarAlertasHeader();
+    await cargarAlertasHeader(true);
   } catch (e) {
     if (error) error.textContent = "No se pudo guardar el movimiento.";
   }

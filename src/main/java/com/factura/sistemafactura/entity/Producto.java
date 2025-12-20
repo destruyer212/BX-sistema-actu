@@ -34,6 +34,10 @@ public class Producto {
     @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria categoria;
 
+    @ManyToOne
+    @JoinColumn(name = "modelo_id")
+    private Modelo modelo;
+
     @Column(name = "codigo_inventario", nullable = false, length = 50, unique = true)
     private String codigoInventario;
 
@@ -117,6 +121,14 @@ public class Producto {
 
     public void setCategoria(Categoria categoria) {
         this.categoria = categoria;
+    }
+
+    public Modelo getModelo() {
+        return modelo;
+    }
+
+    public void setModelo(Modelo modelo) {
+        this.modelo = modelo;
     }
 
     public String getCodigoInventario() {

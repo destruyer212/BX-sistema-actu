@@ -25,6 +25,7 @@ const PAGE_SIZE = 8;
 let clienteModal;
 let guardarClienteBtn;
 let catalogosPromise;
+let recursosFormularioPromise = null;
 const camposObligatorios = [
     "cliTipoCliente",
     "cliTipoDocumento",
@@ -39,6 +40,20 @@ const clienteState = {
     departamentosPromise: null
 };
 
+function asegurarRecursosFormularioClientes(force = false) {
+    if (!force && recursosFormularioPromise) {
+        return recursosFormularioPromise;
+    }
+    recursosFormularioPromise = Promise.all([
+        cargarCatalogos(force),
+        cargarDepartamentosClientes(force)
+    ]).catch(error => {
+        recursosFormularioPromise = null;
+        throw error;
+    });
+    return recursosFormularioPromise;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     clienteModal = new bootstrap.Modal(document.getElementById("clienteModal"));
     const modalEl = document.getElementById("clienteModal");
@@ -48,9 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
     guardarClienteBtn = document.querySelector("#clienteModal .btn-warning");
     inicializarFiltros();
     inicializarSelectNacimiento();
-    cargarCatalogos();
     cargarClientes();
-    cargarDepartamentosClientes();
     actualizarEstadoGuardar();
     const paginationEl = document.getElementById("clientesPagination");
     paginationEl?.addEventListener("click", handlePaginationClick);
@@ -146,7 +159,10 @@ function limpiarFiltros() {
     renderTabla();
 }
 
-function cargarCatalogos() {
+function cargarCatalogos(force = false) {
+    if (!force && catalogosPromise) {
+        return catalogosPromise;
+    }
     catalogosPromise = http.get("/api/clientes/catalogos")
         .then(res => {
             catalogos = res?.data || {};
@@ -160,6 +176,7 @@ function cargarCatalogos() {
             setSelectPlaceholder("cliTipoCliente", "Sin datos");
             setSelectPlaceholder("cliTipoPersona", "Sin datos");
             setSelectPlaceholder("cliTipoDocumento", "Sin datos");
+            catalogosPromise = null;
         });
     return catalogosPromise;
 }
@@ -271,6 +288,7 @@ function handlePaginationClick(event) {
 }
 
 function openClienteModal(cliente = null) {
+    asegurarRecursosFormularioClientes().catch(() => {});
     const modalTitle = document.getElementById("clienteModalTitle");
     const clienteId = document.getElementById("clienteId");
     const form = document.getElementById("clienteForm");
@@ -596,7 +614,10 @@ function obtenerDiasMes(mes, anio) {
     return new Date(anio, mes, 0).getDate();
 }
 
-function cargarDepartamentosClientes() {
+function cargarDepartamentosClientes(force = false) {
+    if (!force && clienteState.departamentosPromise) {
+        return clienteState.departamentosPromise;
+    }
     const promise = http.get("/api/ubicaciones/departamentos")
         .then(response => {
             poblarSelect("cliDepartamento", response?.data || [], "Selecciona un departamento");
@@ -604,6 +625,7 @@ function cargarDepartamentosClientes() {
         })
         .catch(() => {
             setSelectPlaceholder("cliDepartamento", "Sin datos");
+            clienteState.departamentosPromise = null;
         });
     clienteState.departamentosPromise = promise;
     return promise;

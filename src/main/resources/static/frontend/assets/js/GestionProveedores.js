@@ -3,6 +3,7 @@ let catalogos = {};
 let filtros = { termino: "", estado: "" };
 let proveedorModal;
 let catalogosPromise;
+let recursosFormularioPromise = null;
 let guardarProveedorBtn;
 const MAX_CUENTAS = 4;
 const camposObligatorios = ["provTipoDocumento", "provNumeroDocumento", "provTipoPersona", "provNombre", "provDireccion", "provTipoProveedor"];
@@ -19,7 +20,6 @@ document.addEventListener("DOMContentLoaded", () => {
     guardarProveedorBtn = document.querySelector("#proveedorModal .btn-warning");
     inicializarFiltros();
     inicializarSeccionCuentas();
-    cargarCatalogos();
     cargarProveedores();
     actualizarEstadoGuardar();
     const paginationEl = document.getElementById("proveedoresPagination");
@@ -103,8 +103,20 @@ function cargarCatalogos() {
             setSelectPlaceholder("provTipoPersona", "Sin datos");
             setSelectPlaceholder("provTipoProveedor", "Sin datos");
             actualizarOpcionesCuentas();
+            catalogosPromise = null;
         });
     return catalogosPromise;
+}
+
+function asegurarRecursosFormularioProveedores(force = false) {
+    if (!force && recursosFormularioPromise) {
+        return recursosFormularioPromise;
+    }
+    recursosFormularioPromise = cargarCatalogos(force).catch(error => {
+        recursosFormularioPromise = null;
+        throw error;
+    });
+    return recursosFormularioPromise;
 }
 
 function poblarSelect(id, items = [], placeholder) {
@@ -468,8 +480,7 @@ function editarProveedor(id) {
 }
 
 function openProveedorModal(proveedor) {
-    const ready = catalogosPromise ? catalogosPromise.catch(() => null) : Promise.resolve();
-    ready.then(() => {
+    asegurarRecursosFormularioProveedores().catch(() => null).then(() => {
         document.getElementById("proveedorModalError").textContent = "";
         const form = document.getElementById("proveedorForm");
         if (form) form.reset();

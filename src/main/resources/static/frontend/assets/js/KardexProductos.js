@@ -1,4 +1,6 @@
 let movimientos = [];
+const cacheMovimientosPorEstado = new Map();
+const CACHE_TTL_MS = 60000; // 1 minute
 let filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
 let estadoActual = "PENDIENTE";
 let filtroTimer = null;
@@ -36,17 +38,17 @@ function inicializarFiltros() {
     });
     almacen?.addEventListener("change", () => {
         filtros.almacenId = almacen.value || "";
-        cargarMovimientos();
+        cargarMovimientos(true);
     });
     fechaInicio?.addEventListener("change", () => {
         filtros.fechaInicio = fechaInicio.value || null;
         validarRangoFechas();
-        cargarMovimientos();
+        cargarMovimientos(true);
     });
     fechaFin?.addEventListener("change", () => {
         filtros.fechaFin = fechaFin.value || null;
         validarRangoFechas();
-        cargarMovimientos();
+        cargarMovimientos(true);
     });
     fechaHoy?.addEventListener("click", () => setRangoRapidoFecha("hoy"));
     fecha30?.addEventListener("click", () => setRangoRapidoFecha("30"));
@@ -87,7 +89,7 @@ function programarRecarga() {
     filtroTimer = setTimeout(() => cargarMovimientos(), 350);
 }
 
-async function cargarMovimientos() {
+async function cargarMovimientos(force) {
     const tbody = document.getElementById("movimientosTableBody");
     if (tbody) {
         tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>';
@@ -100,8 +102,17 @@ async function cargarMovimientos() {
     if (filtros.fechaFin) params.fechaFin = filtros.fechaFin;
 
     try {
+        if (!force) {
+            const cached = cacheMovimientosPorEstado.get(estadoActual);
+            if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS && deepEqualParams(cached.params, params)) {
+                movimientos = cached.data;
+                renderTabla();
+                return;
+            }
+        }
         const respuesta = await window.http.get(API_MOVIMIENTOS, { params });
         movimientos = Array.isArray(respuesta.data) ? respuesta.data : (respuesta.data?.content || []);
+        cacheMovimientosPorEstado.set(estadoActual, { data: movimientos.slice(), timestamp: Date.now(), params: { ...params } });
         renderTabla();
     } catch (error) {
         console.error("Error al cargar movimientos", error);
@@ -317,12 +328,22 @@ function actualizarPestanias() {
 }
 
 function cargarAlmacenes() {
-    return window.http.get("/api/almacenes")
-        .then(r => {
+    const obtenerAlmacenes = window.bxObtenerAlmacenesGlobales
+        ? window.bxObtenerAlmacenesGlobales
+        : () => {
+            if (!window.http?.get) return Promise.resolve([]);
+            return window.http.get("/api/almacenes").then(r => {
+                const payload = r?.data ?? r ?? {};
+                const listado = Array.isArray(payload.content) ? payload.content : (Array.isArray(payload) ? payload : []);
+                return listado;
+            });
+        };
+
+    return obtenerAlmacenes()
+        .then(almacenes => {
             const select = document.getElementById("filtroAlmacen");
             if (!select) return;
-            const almacenes = r.data || [];
-            select.innerHTML = '<option value="">Todos</option>' + almacenes.map(a => `<option value="${esc(a.id)}">${esc(a.nombre || `Almacén ${a.id}`)}</option>`).join("");
+            select.innerHTML = '<option value="">Todos</option>' + (almacenes || []).map(a => `<option value="${esc(a.id)}">${esc(a.nombre || `Almacén ${a.id}`)}</option>`).join("");
         })
         .catch(() => {
             // mantener opción por defecto
@@ -412,6 +433,13 @@ function exportarExcel() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+}
+
+function deepEqualParams(a = {}, b = {}) {
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) return false;
+    return keysA.every((key) => String(a[key] ?? "") === String(b[key] ?? ""));
 }
 
 function fmtFecha(valor) {

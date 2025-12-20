@@ -1,0 +1,46 @@
+package com.factura.sistemafactura.controller;
+
+import com.factura.sistemafactura.dto.MarcaRequest;
+import com.factura.sistemafactura.dto.MarcaResponse;
+import com.factura.sistemafactura.service.MarcaService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/marcas")
+@PreAuthorize("hasAuthority('Administrador')")
+public class MarcaController {
+
+    private final MarcaService marcaService;
+
+    public MarcaController(MarcaService marcaService) {
+        this.marcaService = marcaService;
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<MarcaResponse>> listar(@RequestParam(value = "nombre", required = false) String nombre,
+                                                      @RequestParam(value = "estado", required = false) String estado,
+                                                      Pageable pageable) {
+        return ResponseEntity.ok(marcaService.listar(nombre, estado, pageable));
+    }
+
+    @PostMapping
+    public ResponseEntity<MarcaResponse> crear(@Validated @RequestBody MarcaRequest request) {
+        return ResponseEntity.ok(marcaService.crear(request));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<MarcaResponse> actualizar(@PathVariable Long id,
+                                                    @Validated @RequestBody MarcaRequest request) {
+        return ResponseEntity.ok(marcaService.actualizar(id, request));
+    }
+
+    @PostMapping("/{id}/toggle-estado")
+    public ResponseEntity<MarcaResponse> toggleEstado(@PathVariable Long id) {
+        return ResponseEntity.ok(marcaService.toggleEstado(id));
+    }
+}

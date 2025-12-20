@@ -5,11 +5,14 @@ import com.factura.sistemafactura.dto.ProductoResponse;
 import com.factura.sistemafactura.entity.Categoria;
 import com.factura.sistemafactura.config.CustomUserDetails;
 import com.factura.sistemafactura.entity.EstadoRegistro;
+import com.factura.sistemafactura.entity.Marca;
+import com.factura.sistemafactura.entity.Modelo;
 import com.factura.sistemafactura.entity.Producto;
 import com.factura.sistemafactura.entity.StockAlmacen;
 import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.repository.AlmacenRepository;
 import com.factura.sistemafactura.repository.CategoriaRepository;
+import com.factura.sistemafactura.repository.ModeloRepository;
 import com.factura.sistemafactura.repository.ProductoRepository;
 import com.factura.sistemafactura.repository.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.UsuarioRepository;
@@ -31,17 +34,20 @@ public class ProductoServiceImpl implements ProductoService {
     private final StockAlmacenRepository stockAlmacenRepository;
     private final AlmacenRepository almacenRepository;
     private final UsuarioRepository usuarioRepository;
+    private final ModeloRepository modeloRepository;
 
     public ProductoServiceImpl(ProductoRepository productoRepository,
                                CategoriaRepository categoriaRepository,
                                StockAlmacenRepository stockAlmacenRepository,
                                AlmacenRepository almacenRepository,
-                               UsuarioRepository usuarioRepository) {
+                               UsuarioRepository usuarioRepository,
+                               ModeloRepository modeloRepository) {
         this.productoRepository = productoRepository;
         this.categoriaRepository = categoriaRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
         this.almacenRepository = almacenRepository;
         this.usuarioRepository = usuarioRepository;
+        this.modeloRepository = modeloRepository;
     }
 
     @Override
@@ -68,7 +74,8 @@ public class ProductoServiceImpl implements ProductoService {
                 .ifPresent(p -> { throw new IllegalArgumentException("Nombre de producto ya existe"); });
 
         Producto p = new Producto();
-        asignarValoresProducto(p, request, categoria);
+        Modelo modelo = obtenerModeloValido(request.getModeloId());
+        asignarValoresProducto(p, request, categoria, modelo);
         Producto saved = productoRepository.save(p);
 
         actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
@@ -93,7 +100,8 @@ public class ProductoServiceImpl implements ProductoService {
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> { throw new IllegalArgumentException("Nombre de producto ya existe"); });
 
-        asignarValoresProducto(p, request, categoria);
+        Modelo modelo = obtenerModeloValido(request.getModeloId());
+        asignarValoresProducto(p, request, categoria, modelo);
         Producto saved = productoRepository.save(p);
 
         actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
@@ -121,11 +129,12 @@ public class ProductoServiceImpl implements ProductoService {
         return ProductoResponse.from(saved, stock1, stock2, stock3);
     }
 
-    private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria) {
+    private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria, Modelo modelo) {
         p.setCodigoInventario(request.getCodigoInventario());
         p.setNombre(request.getNombre());
         p.setDetalle(request.getDetalle());
         p.setCategoria(categoria);
+        p.setModelo(modelo);
         p.setPrecioUnitario(BigDecimal.valueOf(request.getPrecioUnitario()));
         p.setPrecioCompra(BigDecimal.valueOf(request.getPrecioCompra() != null ? request.getPrecioCompra() : 0));
         p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor() != null ? request.getPrecioMayor() : 0));
@@ -141,6 +150,20 @@ public class ProductoServiceImpl implements ProductoService {
         } else if (p.getUsuario() == null) {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado para registrar el producto");
         }
+    }
+
+    private Modelo obtenerModeloValido(Long modeloId) {
+        if (modeloId == null) return null;
+        Modelo modelo = modeloRepository.findById(modeloId)
+                .orElseThrow(() -> new IllegalArgumentException("Modelo no encontrado"));
+        if (!modelo.isActivo()) {
+            throw new IllegalArgumentException("El modelo está inactivo");
+        }
+        Marca marca = modelo.getMarca();
+        if (marca == null || !marca.isActivo()) {
+            throw new IllegalArgumentException("La marca asociada al modelo está inactiva");
+        }
+        return modelo;
     }
 
     private int obtenerStock(Long productoId, Long almacenId) {

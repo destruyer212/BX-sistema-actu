@@ -12,6 +12,7 @@ public class ProductoRequest {
     private String detalle;
     @NotNull
     private Long categoriaId;
+    private Long modeloId;
     @NotNull
     @PositiveOrZero
     private Double precioUnitario;
@@ -64,6 +65,14 @@ public class ProductoRequest {
 
     public void setCategoriaId(Long categoriaId) {
         this.categoriaId = categoriaId;
+    }
+
+    public Long getModeloId() {
+        return modeloId;
+    }
+
+    public void setModeloId(Long modeloId) {
+        this.modeloId = modeloId;
     }
 
     public Double getPrecioUnitario() {
