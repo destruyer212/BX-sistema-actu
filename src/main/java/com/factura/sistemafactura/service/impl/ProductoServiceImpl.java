@@ -70,8 +70,6 @@ public class ProductoServiceImpl implements ProductoService {
 
         productoRepository.findByCodigoInventarioIgnoreCase(request.getCodigoInventario())
                 .ifPresent(p -> { throw new IllegalArgumentException("Código inventario ya existe"); });
-        productoRepository.findByNombreIgnoreCase(request.getNombre())
-                .ifPresent(p -> { throw new IllegalArgumentException("Nombre de producto ya existe"); });
 
         Producto p = new Producto();
         Modelo modelo = obtenerModeloValido(request.getModeloId());
@@ -96,9 +94,6 @@ public class ProductoServiceImpl implements ProductoService {
         productoRepository.findByCodigoInventarioIgnoreCase(request.getCodigoInventario())
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> { throw new IllegalArgumentException("Código inventario ya existe"); });
-        productoRepository.findByNombreIgnoreCase(request.getNombre())
-                .filter(other -> !other.getId().equals(id))
-                .ifPresent(other -> { throw new IllegalArgumentException("Nombre de producto ya existe"); });
 
         Modelo modelo = obtenerModeloValido(request.getModeloId());
         asignarValoresProducto(p, request, categoria, modelo);

@@ -35,6 +35,7 @@ public class Usuario {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "rol_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Rol rol;
 
     @Column(length = 20)

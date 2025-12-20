@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -39,5 +40,27 @@ public class RolServiceImpl implements RolService {
                 .stream()
                 .map(PermisoResponse::from)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public RolResponse actualizarPermisos(Long rolId, List<Long> permisoIds) {
+        if (rolId == null) {
+            throw new IllegalArgumentException("Rol obligatorio");
+        }
+
+        Set<Long> ids = permisoIds == null ? Set.of() : permisoIds.stream().collect(Collectors.toSet());
+
+        var rol = rolRepository.findWithPermisosById(rolId)
+                .orElseThrow(() -> new IllegalArgumentException("Rol no encontrado"));
+
+        var nuevosPermisos = ids.isEmpty()
+                ? Set.<com.factura.sistemafactura.entity.Permiso>of()
+                : permisoRepository.findAllById(ids).stream().collect(Collectors.toSet());
+
+        rol.getPermisos().clear();
+        rol.getPermisos().addAll(nuevosPermisos);
+
+        return RolResponse.from(rolRepository.save(rol));
     }
 }

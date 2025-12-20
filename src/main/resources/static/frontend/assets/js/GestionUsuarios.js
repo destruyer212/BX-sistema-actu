@@ -1,7 +1,9 @@
 let usuarios = [];
 let roles = [];
+let permisos = [];
 let usuarioModal;
 let rolModal;
+let permisosModal;
 let usuarioActual = null;
 const filtros = { usuario: "", estado: "", rol: "" };
 const USUARIO_ACTUAL_CACHE_KEY = "bxUsuarioActualCache";
@@ -9,11 +11,10 @@ const USUARIO_ACTUAL_CACHE_KEY = "bxUsuarioActualCache";
 document.addEventListener("DOMContentLoaded", () => {
     usuarioModal = new bootstrap.Modal(document.getElementById("usuarioModal"));
     rolModal = new bootstrap.Modal(document.getElementById("gestionRolModal"));
+    permisosModal = new bootstrap.Modal(document.getElementById("gestionPermisosModal"));
     inicializarFiltros();
-    Promise.all([cargarUsuarioActual(), cargarRoles()])
-        .catch(() => {
-            renderError("No se pudieron cargar roles o datos del usuario actual");
-        })
+    Promise.all([cargarUsuarioActual(), cargarRoles(), cargarPermisos()])
+        .catch(() => renderError("No se pudieron cargar datos iniciales"))
         .finally(() => cargarUsuarios());
 });
 
@@ -80,6 +81,17 @@ function cargarRoles() {
             roles = [];
             renderOpcionesRoles();
             notificar("No se pudieron cargar los roles");
+        });
+}
+
+function cargarPermisos() {
+    return http.get("/api/permisos")
+        .then(r => {
+            permisos = r.data || [];
+        })
+        .catch(() => {
+            permisos = [];
+            notificar("No se pudieron cargar los permisos");
         });
 }
 
@@ -161,6 +173,7 @@ function renderTabla() {
             <td data-label="F. baja">${esc(fmt(u.fechaBaja))}</td>
             <td data-label="Acciones" class="d-flex bx-card-actions flex-wrap gap-1">
               <button class="btn btn-sm btn-outline-primary btn-accion-table" onclick="abrirGestionRol(${u.id})">GESTIONAR ROL</button>
+              <button class="btn btn-sm btn-outline-secondary btn-accion-table" onclick="abrirGestionPermisos(${u.id})">GESTIONAR PERMISOS</button>
               <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
               <button class="btn btn-sm btn-toggle-estado ${u.estado === 'Activo' ? 'btn-danger' : 'btn-success'} ${u.usuario === usuarioActual ? "disabled" : ""}"
                       ${u.usuario === usuarioActual ? "disabled aria-disabled=\"true\" title=\"No puedes cambiar tu propio estado\"" : ""}
@@ -353,6 +366,70 @@ function guardarCambioRol() {
             if (btn) {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="bi bi-shield-check"></i> GUARDAR CAMBIO';
+            }
+        });
+}
+
+function abrirGestionPermisos(usuarioId) {
+    const usuario = usuarios.find(u => u.id === usuarioId);
+    if (!usuario) return;
+    const rol = roles.find(r => String(r.id) === String(usuario.rolId));
+    document.getElementById("permisosRolNombre").textContent = rol ? esc(rol.nombre) : "-";
+    document.getElementById("permisosUsuarioNombre").textContent = esc(usuario.usuario);
+    renderPermisosCheckboxes(rol);
+    document.getElementById("permisosRolId").value = rol ? rol.id : "";
+    const btnGuardar = document.getElementById("btnGuardarPermisos");
+    if (btnGuardar) {
+        btnGuardar.onclick = () => guardarPermisosRol(rol?.id);
+    }
+    permisosModal.show();
+}
+
+function renderPermisosCheckboxes(rol) {
+    const contenedor = document.getElementById("listaPermisosRol");
+    if (!contenedor) return;
+    if (!permisos.length) {
+        contenedor.innerHTML = '<div class="text-muted small">No hay permisos disponibles.</div>';
+        return;
+    }
+    const actuales = rol?.permisos?.map(p => String(p.id)) || [];
+    contenedor.innerHTML = permisos.map(p => {
+        const checked = actuales.includes(String(p.id)) ? "checked" : "";
+        return `
+        <div class="form-check form-check-sm me-3 mb-2 permiso-item">
+            <input class="form-check-input" type="checkbox" value="${p.id}" id="perm-${p.id}" ${checked}>
+            <label class="form-check-label" for="perm-${p.id}">
+                <span class="fw-semibold">${esc(p.codigo)}</span>
+                <span class="text-muted small d-block">${esc(p.descripcion || "")}</span>
+            </label>
+        </div>`;
+    }).join("");
+}
+
+function guardarPermisosRol(rolId) {
+    if (!rolId) {
+        notificar("No se encontró el rol del usuario.");
+        return;
+    }
+    const checkboxes = document.querySelectorAll("#listaPermisosRol input[type='checkbox']");
+    const seleccionados = Array.from(checkboxes)
+        .filter(ch => ch.checked)
+        .map(ch => Number(ch.value));
+    const btn = document.getElementById("btnGuardarPermisos");
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    }
+    http.put(`/api/roles/${rolId}/permisos`, { permisoIds: seleccionados })
+        .then(() => {
+            notificar("Permisos actualizados para el rol");
+            return Promise.all([cargarRoles(), cargarUsuarios()]);
+        })
+        .catch(() => notificar("No se pudo actualizar los permisos"))
+        .finally(() => {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-shield-lock"></i> GUARDAR PERMISOS';
             }
         });
 }

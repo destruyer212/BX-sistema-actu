@@ -10,4 +10,6 @@ public interface RolService {
     List<RolResponse> listarRoles();
 
     List<PermisoResponse> listarPermisos();
+
+    RolResponse actualizarPermisos(Long rolId, List<Long> permisoIds);
 }

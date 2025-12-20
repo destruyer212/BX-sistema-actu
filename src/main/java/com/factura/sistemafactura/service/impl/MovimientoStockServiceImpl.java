@@ -86,7 +86,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
 
     @Override
     @Transactional
-    public MovimientoStock registrarMovimiento(MovimientoRequest request) {
+    public KardexMovimientoResponse registrarMovimiento(MovimientoRequest request) {
         Producto producto = productoRepository.findById(request.getProductoId())
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
         Almacen almacen = almacenRepository.findById(request.getAlmacenId())
@@ -125,7 +125,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             productoRepository.save(toUpdate);
         }
 
-        return guardado;
+        return mapearMovimientoDetallado(guardado);
     }
 
     @Override
@@ -213,7 +213,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
 
     @Override
     @Transactional
-    public MovimientoStock aprobarMovimiento(Long movimientoId, String motivoAprobacion) {
+    public KardexMovimientoResponse aprobarMovimiento(Long movimientoId, String motivoAprobacion) {
         MovimientoStock mov = movimientoStockRepository.findById(movimientoId)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado"));
         if (!EstadoMovimiento.PENDIENTE.equals(mov.getEstado())) {
@@ -253,12 +253,12 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         mov.setAprobadoPor(crearReferenciaUsuario(aprobador.getId()));
         MovimientoStock guardado = movimientoStockRepository.save(mov);
         publicarEventoStock(guardado);
-        return guardado;
+        return mapearMovimientoDetallado(guardado);
     }
 
     @Override
     @Transactional
-    public MovimientoStock cancelarMovimiento(Long movimientoId, String motivoCancelacion) {
+    public KardexMovimientoResponse cancelarMovimiento(Long movimientoId, String motivoCancelacion) {
         MovimientoStock mov = movimientoStockRepository.findById(movimientoId)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado"));
         if (!EstadoMovimiento.PENDIENTE.equals(mov.getEstado())) {
@@ -274,7 +274,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         mov.setCanceladoPor(crearReferenciaUsuario(usuario.getId()));
         MovimientoStock guardado = movimientoStockRepository.save(mov);
         publicarEventoStock(guardado);
-        return guardado;
+        return mapearMovimientoDetallado(guardado);
     }
 
     private Usuario crearReferenciaUsuario(Long id) {
@@ -284,6 +284,34 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         Usuario usuario = new Usuario();
         usuario.setId(id);
         return usuario;
+    }
+
+    private KardexMovimientoResponse mapearMovimientoDetallado(MovimientoStock movimiento) {
+        if (movimiento == null) {
+            return null;
+        }
+        Integer stockActual = obtenerStockActual(movimiento);
+        List<String> comprobantes = obtenerComprobantesArchivos(movimiento.getId());
+        MovimientoCompra compra = movimientoCompraRepository.findFirstByMovimientoStockId(movimiento.getId())
+                .orElse(null);
+        return mapearKardexResponse(movimiento, stockActual, comprobantes, compra);
+    }
+
+    private Integer obtenerStockActual(MovimientoStock mov) {
+        if (mov == null || mov.getProducto() == null || mov.getAlmacen() == null) {
+            return null;
+        }
+        return stockAlmacenRepository.findByProductoIdAndAlmacenId(mov.getProducto().getId(), mov.getAlmacen().getId())
+                .map(StockAlmacen::getStock)
+                .orElse(null);
+    }
+
+    private List<String> obtenerComprobantesArchivos(Long movimientoId) {
+        if (movimientoId == null) return List.of();
+        return movimientoCompraComprobanteRepository.findByMovimientoStockId(movimientoId)
+                .stream()
+                .map(MovimientoCompraComprobante::getArchivo)
+                .collect(Collectors.toList());
     }
 
     private Usuario obtenerUsuarioActual() {

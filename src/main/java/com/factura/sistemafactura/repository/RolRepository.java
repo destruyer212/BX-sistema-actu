@@ -14,4 +14,7 @@ public interface RolRepository extends JpaRepository<Rol, Long> {
 
     @EntityGraph(attributePaths = "permisos")
     List<Rol> findAll(Sort sort);
+
+    @EntityGraph(attributePaths = "permisos")
+    Optional<Rol> findWithPermisosById(Long id);
 }

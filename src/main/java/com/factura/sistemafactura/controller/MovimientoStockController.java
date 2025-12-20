@@ -35,7 +35,7 @@ public class MovimientoStockController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('MOVIMIENTO_CREAR')")
-    public ResponseEntity<MovimientoStock> crear(@Validated @RequestBody MovimientoRequest request) {
+    public ResponseEntity<KardexMovimientoResponse> crear(@Validated @RequestBody MovimientoRequest request) {
         return ResponseEntity.ok(movimientoStockService.registrarMovimiento(request));
     }
 
@@ -53,7 +53,7 @@ public class MovimientoStockController {
 
     @PostMapping("/{movimientoId}/aprobar")
     @PreAuthorize("hasAuthority('MOVIMIENTO_APROBAR')")
-    public ResponseEntity<MovimientoStock> aprobar(@PathVariable Long movimientoId,
+    public ResponseEntity<KardexMovimientoResponse> aprobar(@PathVariable Long movimientoId,
             @RequestBody(required = false) MovimientoAprobacionRequest request) {
         String motivo = request != null ? request.getMotivoAprobacion() : null;
         return ResponseEntity.ok(movimientoStockService.aprobarMovimiento(movimientoId, motivo));
@@ -61,7 +61,7 @@ public class MovimientoStockController {
 
     @PostMapping("/{movimientoId}/cancelar")
     @PreAuthorize("hasAuthority('MOVIMIENTO_CANCELAR')")
-    public ResponseEntity<MovimientoStock> cancelar(@PathVariable Long movimientoId,
+    public ResponseEntity<KardexMovimientoResponse> cancelar(@PathVariable Long movimientoId,
             @RequestBody MovimientoCancelacionRequest request) {
         String motivo = request != null ? request.getMotivoCancelacion() : null;
         return ResponseEntity.ok(movimientoStockService.cancelarMovimiento(movimientoId, motivo));

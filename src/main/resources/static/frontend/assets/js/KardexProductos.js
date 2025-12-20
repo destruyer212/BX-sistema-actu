@@ -9,11 +9,9 @@ let modalAprobar;
 let modalCancelar;
 let movimientoSeleccionadoId = null;
 const API_MOVIMIENTOS = "/api/movimientos";
-const comprobantesCacheKardex = new Map();
 let stockEventSourceKardex = null;
 let stockEventRetryKardex = 2000;
 let pendingKardexRefresh = false;
-const comprobantesCacheKardex = new Map(); // cache comprobantes por movimiento
 const comprobantesCacheKardex = new Map(); // cache por movimiento
 
 document.addEventListener("DOMContentLoaded", async () => {

@@ -34,6 +34,7 @@ let comprobantesIngresoFiles = [];
 let stockEventSource = null;
 let stockEventRetryMs = 2000;
 let pendingStockRefresh = false;
+let productoFormValidationReady = false;
 const filtros = { texto: "", categoria: "", marca: "", modelo: "" };
 const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
 let paginaProductos = 1;
@@ -125,6 +126,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     inicializarFiltros();
     inicializarIngresoStockModal();
     inicializarEventosStock();
+    inicializarValidacionProducto();
 });
 
 function inicializarIngresoStockModal() {
@@ -134,6 +136,42 @@ function inicializarIngresoStockModal() {
             ultimoProveedorSeleccionado = event.target.value || "";
         });
     }
+}
+
+function inicializarValidacionProducto() {
+    if (productoFormValidationReady) return;
+    const camposInput = [
+        "codigoInput",
+        "nombreInput",
+        "detalleInput",
+        "detalleMovimientoInput",
+        "precioUnitarioInput",
+        "precioCompraInput",
+        "precioMayorInput",
+        "precioPreferencialInput",
+        "precioOfertaInput"
+    ];
+    const camposChange = [
+        "categoriaInput",
+        "productoProveedorSelect",
+        "detalleMovimientoSelect",
+        "tipoMovimientoSelect",
+        "marcaInput",
+        "modeloInput"
+    ];
+    camposInput.forEach(id => {
+        const el = document.getElementById(id);
+        el?.addEventListener("input", () => validarFormularioProducto());
+    });
+    camposChange.forEach(id => {
+        const el = document.getElementById(id);
+        el?.addEventListener("change", () => validarFormularioProducto());
+    });
+    const stockContainer = document.getElementById("stockInicialInputsContainer");
+    if (stockContainer) {
+        stockContainer.addEventListener("input", () => validarFormularioProducto());
+    }
+    productoFormValidationReady = true;
 }
 
 function inicializarEventosStock() {
@@ -974,6 +1012,7 @@ async function openProductoModal(producto) {
     modalEsEdicion = !!producto;
     document.getElementById("productoModalError").textContent = "";
     document.getElementById("productoForm").reset();
+    limpiarErroresProducto();
     const proveedorSelect = document.getElementById("productoProveedorSelect");
     if (proveedorSelect) {
         proveedorSelect.value = ultimoProveedorSeleccionado || "";
@@ -1027,6 +1066,7 @@ async function openProductoModal(producto) {
     document.getElementById("stockActualInput").value = obtenerStockActualSeleccionado(almacenConMasStock);
     toggleTrasladoCampos();
     document.getElementById("productoModalTitle").textContent = producto ? "Editar Producto" : "Crear Producto";
+    validarFormularioProducto();
     productoModal.show();
 }
 
@@ -1632,6 +1672,14 @@ function guardarProducto() {
     const error = document.getElementById("productoModalError");
     mostrarError("", error);
     const btnGuardar = document.querySelector("#productoModal .btn-warning");
+    const esValido = validarFormularioProducto(true);
+    if (!esValido) {
+        if (btnGuardar) {
+            btnGuardar.disabled = true;
+            btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
+        }
+        return;
+    }
     btnGuardar.disabled = true;
     btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
 
@@ -2693,6 +2741,204 @@ function registrarMovimientoStock({ productoId, almacenId, cantidad, tipoMovimie
         comprobantes,
     };
     return http.post("/api/movimientos", payload);
+}
+
+function getFieldErrorElement(inputEl) {
+    if (!inputEl) return null;
+    let err = inputEl.nextElementSibling;
+    if (!err || !err.classList.contains("invalid-feedback")) {
+        err = document.createElement("div");
+        err.className = "invalid-feedback d-block";
+        err.style.fontSize = "0.8rem";
+        inputEl.insertAdjacentElement("afterend", err);
+    }
+    return err;
+}
+
+function setFieldError(fieldId, message) {
+    const el = document.getElementById(fieldId);
+    if (!el) return;
+    const err = getFieldErrorElement(el);
+    if (message) {
+        el.classList.add("is-invalid");
+        if (err) err.textContent = message;
+    } else {
+        el.classList.remove("is-invalid");
+        if (err) err.textContent = "";
+    }
+}
+
+function setGroupError(containerId, message) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    let err = document.getElementById(containerId + "Error");
+    if (!err) {
+        err = document.createElement("div");
+        err.id = containerId + "Error";
+        err.className = "text-danger small mt-1";
+        container.insertAdjacentElement("afterend", err);
+    }
+    err.textContent = message || "";
+}
+
+function limpiarErroresProducto() {
+    const campos = [
+        "codigoInput",
+        "nombreInput",
+        "detalleInput",
+        "detalleMovimientoInput",
+        "detalleMovimientoSelect",
+        "productoProveedorSelect",
+        "categoriaInput",
+        "precioUnitarioInput",
+        "precioCompraInput",
+        "precioMayorInput",
+        "precioPreferencialInput",
+        "precioOfertaInput"
+    ];
+    campos.forEach(id => setFieldError(id, ""));
+    setGroupError("stockInicialInputsContainer", "");
+    const botonGuardar = document.getElementById("btnGuardarProducto");
+    if (botonGuardar) {
+        botonGuardar.disabled = true;
+        botonGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
+    }
+    const general = document.getElementById("productoModalError");
+    if (general) general.textContent = "";
+}
+
+function validarFormularioProducto(fromSubmit = false) {
+    let valido = true;
+    const tipoMovimiento = document.getElementById("tipoMovimientoSelect")?.value || "compra";
+    const esTraslado = tipoMovimiento === "traslado";
+    const esAjuste = tipoMovimiento === "ajuste";
+    const esNuevo = !document.getElementById("productoId")?.value;
+
+    const codigo = (document.getElementById("codigoInput")?.value || "").trim();
+    const currentId = document.getElementById("productoId")?.value || "";
+    let codigoMsg = "";
+    if (!codigo) {
+        codigoMsg = "Requerido";
+        valido = false;
+    } else {
+        const codigoNormalizado = normalize(codigo);
+        const duplicado = productos.some(p => normalize(p.codigoInventario || p.codInventario) === codigoNormalizado
+            && String(p.id || "") !== String(currentId || ""));
+        if (duplicado) {
+            codigoMsg = "El código ya existe";
+            valido = false;
+        }
+    }
+    setFieldError("codigoInput", codigoMsg);
+
+    const nombre = (document.getElementById("nombreInput")?.value || "").trim();
+    setFieldError("nombreInput", nombre ? "" : "Requerido");
+    if (!nombre) valido = false;
+
+    const detalleProducto = (document.getElementById("detalleInput")?.value || "").trim();
+    setFieldError("detalleInput", detalleProducto ? "" : "Requerido");
+    if (!detalleProducto) valido = false;
+
+    const detalleMovimiento = obtenerDetalleConOpcional(
+        document.getElementById("detalleMovimientoSelect"),
+        document.getElementById("detalleMovimientoInput")
+    );
+    const detalleMsg = detalleMovimiento ? "" : "Selecciona o escribe el detalle";
+    setFieldError("detalleMovimientoSelect", detalleMsg);
+    setFieldError("detalleMovimientoInput", detalleMsg);
+    if (!detalleMovimiento) valido = false;
+
+    const categoriaId = document.getElementById("categoriaInput")?.value;
+    setFieldError("categoriaInput", categoriaId ? "" : "Requerido");
+    if (!categoriaId) valido = false;
+
+    const proveedorIdProducto = document.getElementById("productoProveedorSelect")?.value;
+    if (!esTraslado && !esAjuste && !proveedorIdProducto) {
+        setFieldError("productoProveedorSelect", "Selecciona un proveedor");
+        valido = false;
+    } else {
+        setFieldError("productoProveedorSelect", "");
+    }
+
+    const precios = {};
+    [
+        { id: "precioUnitarioInput", key: "unitario", label: "Precio unitario" },
+        { id: "precioCompraInput", key: "compra", label: "Precio compra" },
+        { id: "precioMayorInput", key: "mayor", label: "Precio mayor" },
+        { id: "precioPreferencialInput", key: "preferencial", label: "Precio preferencial" },
+        { id: "precioOfertaInput", key: "oferta", label: "Precio oferta" }
+    ].forEach(({ id, key }) => {
+        const raw = document.getElementById(id)?.value;
+        if (raw === "" || raw == null) {
+            setFieldError(id, "Requerido");
+            valido = false;
+            precios[key] = null;
+            return;
+        }
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num < 0) {
+            setFieldError(id, "Ingresa un número válido");
+            valido = false;
+            precios[key] = null;
+            return;
+        }
+        setFieldError(id, "");
+        precios[key] = num;
+    });
+
+    if (precios.compra != null) {
+        const comparaciones = [
+            { key: "unitario", id: "precioUnitarioInput" },
+            { key: "mayor", id: "precioMayorInput" },
+            { key: "preferencial", id: "precioPreferencialInput" },
+            { key: "oferta", id: "precioOfertaInput" }
+        ];
+        comparaciones.forEach(({ key, id }) => {
+            if (precios[key] != null && precios.compra > precios[key]) {
+                setFieldError("precioCompraInput", "No puede ser mayor que otros precios");
+                setFieldError(id, "Debe ser mayor o igual al precio de compra");
+                valido = false;
+            }
+        });
+    }
+
+    if (!esTraslado && !esAjuste) {
+        const stockInputs = document.querySelectorAll("#stockInicialInputsContainer input[type='number']");
+        let sumaStock = 0;
+        stockInputs.forEach(input => {
+            const val = input.value;
+            if (val === "" || val == null) {
+                setFieldError(input.id, "");
+                return;
+            }
+            const num = Number(val);
+            if (!Number.isFinite(num) || num < 0) {
+                setFieldError(input.id, "Ingresa un número válido");
+                valido = false;
+                return;
+            }
+            setFieldError(input.id, "");
+            if (num > 0) sumaStock += num;
+        });
+        if (stockInputs.length > 0 && sumaStock <= 0) {
+            setGroupError("stockInicialInputsContainer", "Ingresa stock en al menos un almacén");
+            valido = false;
+        } else {
+            setGroupError("stockInicialInputsContainer", "");
+        }
+    } else {
+        setGroupError("stockInicialInputsContainer", "");
+    }
+
+    const botonGuardar = document.getElementById("btnGuardarProducto");
+    if (botonGuardar) {
+        botonGuardar.disabled = !valido;
+    }
+    const general = document.getElementById("productoModalError");
+    if (general) {
+        general.textContent = !valido && fromSubmit ? "Corrige los campos marcados." : "";
+    }
+    return valido;
 }
 
 function mostrarError(msg, errorEl) {

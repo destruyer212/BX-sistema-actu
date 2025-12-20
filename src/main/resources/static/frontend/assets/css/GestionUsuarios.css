@@ -12,6 +12,8 @@
 .estado-activo { background-color: #198754; color: #fff; }
 .estado-inactivo { background-color: #dc3545; color: #fff; }
 #rolPermisosList { max-height: 320px; overflow-y: auto; }
+#listaPermisosRol { max-height: 400px; overflow-y: auto; }
+#listaPermisosRol .permiso-item { min-width: 260px; }
 #historialRolBody td { white-space: normal; }
 
 @media (max-width: 991.98px) {

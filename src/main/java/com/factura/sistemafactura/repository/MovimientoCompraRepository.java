@@ -8,4 +8,5 @@ import java.util.List;
 
 public interface MovimientoCompraRepository extends JpaRepository<MovimientoCompra, Long> {
     List<MovimientoCompra> findByMovimientoStockIdIn(Collection<Long> movimientoIds);
+    java.util.Optional<MovimientoCompra> findFirstByMovimientoStockId(Long movimientoId);
 }

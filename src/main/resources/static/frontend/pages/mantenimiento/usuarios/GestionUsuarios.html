@@ -218,6 +218,38 @@
     </div>
   </div>
 
+  <div class="modal fade" id="gestionPermisosModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header bg-dark text-white">
+          <h5 class="modal-title fw-bold"><i class="bi bi-sliders me-2"></i>Gestionar Permisos del Rol</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="permisosRolId">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Usuario</label>
+              <div class="fw-bold" id="permisosUsuarioNombre">-</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Rol asociado</label>
+              <div class="fw-bold text-primary" id="permisosRolNombre">-</div>
+            </div>
+          </div>
+          <div class="alert alert-warning small" role="alert">
+            Los permisos se aplican al rol y afectarán a todos los usuarios que lo tengan asignado.
+          </div>
+          <div id="listaPermisosRol" class="d-flex flex-wrap gap-2"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i> CANCELAR</button>
+          <button type="button" id="btnGuardarPermisos" class="btn btn-primary btn-sm"><i class="bi bi-shield-lock"></i> GUARDAR PERMISOS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/axios@1.6.8/dist/axios.min.js" crossorigin="anonymous"></script>
   <script src="/frontend/assets/js/http.js"></script>
   <script src="/frontend/assets/js/layout.js"></script>
