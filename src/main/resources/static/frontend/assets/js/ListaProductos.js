@@ -35,6 +35,8 @@ let stockEventSource = null;
 let stockEventRetryMs = 2000;
 let pendingStockRefresh = false;
 let productoFormValidationReady = false;
+let ingresoFormValidationReady = false;
+let permisosUsuario = new Set();
 const filtros = { texto: "", categoria: "", marca: "", modelo: "" };
 const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
 let paginaProductos = 1;
@@ -106,6 +108,30 @@ const MOVIMIENTO_IDS = {
     venta: 5
 };
 
+async function cargarPermisosUsuario() {
+    try {
+        if (window.httpReady) {
+            await window.httpReady;
+        }
+        const resp = await http.get("/api/usuarios/me/permisos");
+        const lista = Array.isArray(resp?.data)
+            ? resp.data
+            : (resp?.data?.permisos || []);
+        permisosUsuario = new Set(
+            lista
+                .map(p => (p?.codigo ?? p ?? "").toString().toUpperCase())
+                .filter(Boolean)
+        );
+    } catch (_) {
+        permisosUsuario = new Set();
+    }
+}
+
+function hasPermiso(codigo) {
+    if (!codigo) return false;
+    return permisosUsuario.has(String(codigo).toUpperCase());
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     productoModal = new bootstrap.Modal(document.getElementById("productoModal"));
     ingresoStockModal = new bootstrap.Modal(document.getElementById("ingresoStockModal"));
@@ -115,10 +141,27 @@ document.addEventListener("DOMContentLoaded", async () => {
     modeloRapidaModal = new bootstrap.Modal(document.getElementById("modeloRapidaModal"));
     errorModal = new bootstrap.Modal(document.getElementById("errorModal"));
     errorModalMessage = document.getElementById("errorModalMessage");
+    await cargarPermisosUsuario();
     const btnNuevoProducto = document.getElementById("btnNuevoProducto");
     if (btnNuevoProducto) {
-        btnNuevoProducto.disabled = false;
-        btnNuevoProducto.classList.remove("disabled");
+        const puedeCrear = hasPermiso("PRODUCTO_CREAR");
+        btnNuevoProducto.disabled = !puedeCrear;
+        btnNuevoProducto.classList.toggle("disabled", !puedeCrear);
+        btnNuevoProducto.setAttribute("aria-disabled", (!puedeCrear).toString());
+    }
+    const btnAbrirIngresoStock = document.getElementById("btnAbrirIngresoStock");
+    if (btnAbrirIngresoStock) {
+        const puedeIngresar = hasPermiso("MOVIMIENTO_CREAR");
+        btnAbrirIngresoStock.disabled = !puedeIngresar;
+        btnAbrirIngresoStock.classList.toggle("disabled", !puedeIngresar);
+        btnAbrirIngresoStock.setAttribute("aria-disabled", (!puedeIngresar).toString());
+    }
+    const btnAbrirTraslado = document.getElementById("btnAbrirTraslado");
+    if (btnAbrirTraslado) {
+        const puedeTrasladar = hasPermiso("MOVIMIENTO_CREAR");
+        btnAbrirTraslado.disabled = !puedeTrasladar;
+        btnAbrirTraslado.classList.toggle("disabled", !puedeTrasladar);
+        btnAbrirTraslado.setAttribute("aria-disabled", (!puedeTrasladar).toString());
     }
     renderAlmacenesSelects();
     await cargarAlmacenesDisponibles();
@@ -127,6 +170,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     inicializarIngresoStockModal();
     inicializarEventosStock();
     inicializarValidacionProducto();
+    inicializarValidacionIngreso();
 });
 
 function inicializarIngresoStockModal() {
@@ -134,6 +178,7 @@ function inicializarIngresoStockModal() {
     if (proveedorSelect) {
         proveedorSelect.addEventListener("change", (event) => {
             ultimoProveedorSeleccionado = event.target.value || "";
+            actualizarValidacionIngreso();
         });
     }
 }
@@ -172,6 +217,31 @@ function inicializarValidacionProducto() {
         stockContainer.addEventListener("input", () => validarFormularioProducto());
     }
     productoFormValidationReady = true;
+}
+
+function inicializarValidacionIngreso() {
+    if (ingresoFormValidationReady) return;
+    const camposInput = [
+        "ingresoCostoUnitario",
+        "busquedaIngresoInput",
+        "ingresoComprobantesInput",
+        "ingresoDetalleInput",
+        "cantidadIngresoInput"
+    ];
+    const camposChange = [
+        "ingresoProveedorSelect",
+        "detalleIngresoSelect",
+        "almacenIngresoSelect"
+    ];
+    camposInput.forEach(id => {
+        const el = document.getElementById(id);
+        el?.addEventListener("input", () => actualizarValidacionIngreso());
+    });
+    camposChange.forEach(id => {
+        const el = document.getElementById(id);
+        el?.addEventListener("change", () => actualizarValidacionIngreso());
+    });
+    ingresoFormValidationReady = true;
 }
 
 function inicializarEventosStock() {
@@ -656,7 +726,6 @@ function renderAlmacenesSelects() {
         "almacenStockSelect",
         "almacenOrigenSelect",
         "almacenDestinoSelect",
-        "almacenIngresoSelect",
         "almacenTrasladoOrigenSelect",
         "almacenTrasladoDestinoSelect"
     ];
@@ -670,6 +739,7 @@ function renderAlmacenesSelects() {
         select.value = hasCurrent ? current : String(defaultValue);
     });
     renderStockInicialInputs();
+    renderIngresoStockInputs();
     renderTablaHeader();
 }
 
@@ -690,6 +760,43 @@ function renderStockInicialInputs() {
     `).join("");
     obtenerStockInicialInputs().forEach(input => sanitizeEnteroInput(input, true));
     resetStockInicialInputs(productoActual);
+}
+
+function renderIngresoStockInputs() {
+    const contenedor = document.getElementById("ingresoStockAlmacenesContainer");
+    if (!contenedor) return;
+    const lista = obtenerListaAlmacenesParaSelect();
+    if (!lista.length) {
+        contenedor.innerHTML = '<div class="col-12 text-muted small">No hay almacenes activos disponibles.</div>';
+        return;
+    }
+    contenedor.innerHTML = lista.map(almacen => `
+        <div class="col-12 col-lg-4">
+            <div class="card card-body p-2 border-secondary-subtle h-100">
+                <div class="fw-semibold small mb-1">${esc(almacen.nombre || `Almacén ${almacen.numero}`)}</div>
+                <div class="mb-2">
+                    <label class="form-label small mb-0">Stock actual</label>
+                    <input type="text" class="form-control form-control-sm" data-stock-actual="${escAttr(almacen.numero)}" disabled>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small mb-0">Cantidad a ingresar *</label>
+                    <input type="number" class="form-control form-control-sm" min="0" step="1"
+                        id="ingresoCantidad-${escAttr(almacen.numero)}"
+                        data-almacen-ingreso="${escAttr(almacen.numero)}" placeholder="0">
+                </div>
+                <div>
+                    <label class="form-label small mb-0">Stock final</label>
+                    <input type="text" class="form-control form-control-sm" data-stock-final="${escAttr(almacen.numero)}" disabled>
+                </div>
+            </div>
+        </div>
+    `).join("");
+    const inputs = contenedor.querySelectorAll("input[data-almacen-ingreso]");
+    inputs.forEach(input => {
+        sanitizeEnteroInput(input, true);
+        input.addEventListener("input", () => actualizarValidacionIngreso());
+    });
+    actualizarResumenIngresoMultiple();
 }
 
 function renderTablaHeader() {
@@ -870,8 +977,11 @@ function renderTabla() {
                       ${enCooldownTabla ? "disabled aria-disabled=\"true\"" : ""}
                       onclick="verFotoDesdeTabla('${escAttr(p.foto || "")}')"
                       title="${enCooldownTabla ? "Espera unos segundos para ver la imagen" : "Ver foto"}">VER</button>
-              <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarProducto(${p.id})">EDITAR</button>
-              <button class="btn btn-sm btn-toggle-estado ${normalize(p.estado) === 'activo' ? 'btn-danger' : 'btn-success'}"
+              <button class="btn btn-sm btn-outline-info btn-accion-table ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled"}"
+                      ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled aria-disabled=\"true\""}
+                      onclick="editarProducto(${p.id})">EDITAR</button>
+              <button class="btn btn-sm btn-toggle-estado ${normalize(p.estado) === 'activo' ? 'btn-danger' : 'btn-success'} ${hasPermiso('PRODUCTO_INACTIVAR') ? "" : "disabled"}"
+                      ${hasPermiso('PRODUCTO_INACTIVAR') ? "" : "disabled aria-disabled=\"true\""}
                       onclick="toggleProducto(${p.id}, '${p.estado}')">
                 ${normalize(p.estado) === 'activo' ? 'INACTIVAR' : 'ACTIVAR'}
               </button>
@@ -990,6 +1100,15 @@ function limpiarFiltros() {
 }
 
 async function openProductoModal(producto) {
+    const esEdicion = !!producto;
+    if (esEdicion && !hasPermiso("PRODUCTO_EDITAR")) {
+        mostrarToast("No tienes permisos para editar productos.", "warning");
+        return;
+    }
+    if (!esEdicion && !hasPermiso("PRODUCTO_CREAR")) {
+        mostrarToast("No tienes permisos para crear productos.", "warning");
+        return;
+    }
     try {
         await ensureProveedoresCargados();
     } catch (_) {
@@ -1071,6 +1190,10 @@ async function openProductoModal(producto) {
 }
 
 async function openIngresoStockModal() {
+    if (!hasPermiso("MOVIMIENTO_CREAR")) {
+        mostrarToast("No tienes permisos para realizar esta acción.", "warning");
+        return;
+    }
     try {
         await ensureProveedoresCargados();
     } catch (_) {
@@ -1081,17 +1204,20 @@ async function openIngresoStockModal() {
     if (comprobantesInput) comprobantesInput.value = "";
     productoIngresoSeleccionado = null;
     document.getElementById("ingresoStockError").textContent = "";
+    setFieldError("ingresoProveedorSelect", "");
+    setFieldError("ingresoCostoUnitario", "");
+    setFieldError("cantidadIngresoInput", "");
+    setFieldError("detalleIngresoInput", "");
+    setFieldError("detalleIngresoSelect", "");
+    const stockError = document.getElementById("ingresoStockAlmacenesError");
+    if (stockError) stockError.textContent = "";
     const buscador = document.getElementById("busquedaIngresoInput");
     const productoSelect = document.getElementById("productoIngresoSeleccion");
     const codigo = document.getElementById("ingresoCodigo");
     const nombre = document.getElementById("ingresoNombre");
     const categoria = document.getElementById("ingresoCategoria");
-    const stockActual = document.getElementById("ingresoStockActual");
-    const stockFinal = document.getElementById("ingresoStockFinal");
-    const cantidad = document.getElementById("cantidadIngresoInput");
     const detalle = document.getElementById("detalleIngresoInput");
     const detalleSelect = document.getElementById("detalleIngresoSelect");
-    const almacenSelect = document.getElementById("almacenIngresoSelect");
     const btnIngresar = document.getElementById("btnIngresarStock");
     const hintCantidad = document.getElementById("ingresoCantidadHint");
     const hintDetalle = document.getElementById("ingresoDetalleHint");
@@ -1105,15 +1231,9 @@ async function openIngresoStockModal() {
     if (codigo) codigo.value = "";
     if (nombre) nombre.value = "";
     if (categoria) categoria.value = "";
-    if (stockActual) stockActual.value = "";
-    if (stockFinal) stockFinal.value = "";
-    if (cantidad) {
-        cantidad.value = "";
-        cantidad.disabled = true;
-    }
+    renderIngresoStockInputs();
     if (detalle) detalle.value = "";
     if (detalleSelect) detalleSelect.value = "";
-    if (almacenSelect) almacenSelect.value = obtenerPrimerAlmacenActivo();
     if (btnIngresar) btnIngresar.disabled = true;
     if (hintCantidad) hintCantidad.textContent = "";
     if (hintDetalle) hintDetalle.textContent = "";
@@ -1125,6 +1245,7 @@ async function openIngresoStockModal() {
     }
     renderResultadosBusqueda("");
     ingresoStockModal.show();
+    actualizarValidacionIngreso();
 }
 
 function limpiarBusquedaIngreso() {
@@ -1139,15 +1260,12 @@ function resetIngresoForm(keepModalOpen) {
     const codigo = document.getElementById("ingresoCodigo");
     const nombre = document.getElementById("ingresoNombre");
     const categoria = document.getElementById("ingresoCategoria");
-    const stockActual = document.getElementById("ingresoStockActual");
-    const stockFinal = document.getElementById("ingresoStockFinal");
-    const cantidad = document.getElementById("cantidadIngresoInput");
     const detalle = document.getElementById("detalleIngresoInput");
     const detalleSelect = document.getElementById("detalleIngresoSelect");
-    const almacenSelect = document.getElementById("almacenIngresoSelect");
     const btnIngresar = document.getElementById("btnIngresarStock");
     const hintCantidad = document.getElementById("ingresoCantidadHint");
     const hintDetalle = document.getElementById("ingresoDetalleHint");
+    const stockError = document.getElementById("ingresoStockAlmacenesError");
     if (buscador) {
         buscador.value = "";
         buscador.readOnly = false;
@@ -1156,22 +1274,18 @@ function resetIngresoForm(keepModalOpen) {
     if (codigo) codigo.value = "";
     if (nombre) nombre.value = "";
     if (categoria) categoria.value = "";
-    if (stockActual) stockActual.value = "";
-    if (stockFinal) stockFinal.value = "";
-    if (cantidad) {
-        cantidad.value = "";
-        cantidad.disabled = true;
-    }
+    renderIngresoStockInputs();
     if (detalle) {
         detalle.value = "";
         detalle.disabled = true;
         detalle.placeholder = "Escribe otro detalle";
     }
     if (detalleSelect) detalleSelect.value = "";
-    if (almacenSelect) almacenSelect.value = obtenerPrimerAlmacenActivo();
+    renderIngresoStockInputs();
     if (btnIngresar) btnIngresar.disabled = true;
     if (hintCantidad) hintCantidad.textContent = "";
     if (hintDetalle) hintDetalle.textContent = "";
+    if (stockError) stockError.textContent = "";
     const proveedorSelect = document.getElementById("ingresoProveedorSelect");
     const costoUnitario = document.getElementById("ingresoCostoUnitario");
     if (proveedorSelect) {
@@ -1186,6 +1300,10 @@ function resetIngresoForm(keepModalOpen) {
 }
 
 function openTrasladoModal() {
+    if (!hasPermiso("MOVIMIENTO_CREAR")) {
+        mostrarToast("No tienes permisos para realizar esta acción.", "warning");
+        return;
+    }
     productoTrasladoSeleccionado = null;
     const error = document.getElementById("trasladoModalError");
     if (error) error.textContent = "";
@@ -1305,48 +1423,39 @@ function rellenarDatosProductoIngreso() {
 }
 
 function actualizarStockIngresoActual() {
-    const stockActual = document.getElementById("ingresoStockActual");
-    const almacenSelect = document.getElementById("almacenIngresoSelect");
-    if (!stockActual || !almacenSelect || !productoIngresoSeleccionado) return;
-    const almacen = almacenSelect.value || "1";
-    const stock = obtenerStockPorAlmacen(productoIngresoSeleccionado, almacen);
-    stockActual.value = fmt(stock);
-    actualizarResumenIngreso();
+    actualizarResumenIngresoMultiple();
     actualizarValidacionIngreso();
 }
 
-function actualizarResumenIngreso() {
-    const stockFinal = document.getElementById("ingresoStockFinal");
-    const almacenSelect = document.getElementById("almacenIngresoSelect");
-    const cantidadInput = document.getElementById("cantidadIngresoInput");
-    if (!stockFinal || !almacenSelect) return;
-    if (!productoIngresoSeleccionado) {
-        stockFinal.value = "";
-        return;
-    }
-    const almacen = almacenSelect.value || "1";
-    const stockActual = obtenerStockPorAlmacen(productoIngresoSeleccionado, almacen);
-    const cantidadRaw = cantidadInput?.value ?? "";
-    if (!cantidadRaw) {
-        stockFinal.value = "";
-        return;
-    }
-    const cantidad = parseEntero(cantidadRaw, false);
-    if (cantidad == null) {
-        stockFinal.value = "";
-        return;
-    }
-    stockFinal.value = fmt(Number(stockActual || 0) + cantidad);
+function actualizarResumenIngresoMultiple() {
+    const contenedor = document.getElementById("ingresoStockAlmacenesContainer");
+    if (!contenedor) return;
+    const inputs = contenedor.querySelectorAll("input[data-almacen-ingreso]");
+    inputs.forEach(input => {
+        const numero = input.dataset.almacenIngreso;
+        const actualEl = contenedor.querySelector(`input[data-stock-actual="${numero}"]`);
+        const finalEl = contenedor.querySelector(`input[data-stock-final="${numero}"]`);
+        const stockActual = productoIngresoSeleccionado
+            ? obtenerStockPorAlmacen(productoIngresoSeleccionado, numero)
+            : "";
+        if (actualEl) actualEl.value = fmt(stockActual);
+        const raw = input.value;
+        const cantidad = parseEntero(raw, true);
+        const finalValor = Number(stockActual || 0) + (Number.isFinite(cantidad) ? cantidad : 0);
+        if (finalEl) finalEl.value = raw === "" || cantidad == null ? "" : fmt(finalValor);
+    });
 }
 
 function actualizarValidacionIngreso() {
-    actualizarResumenIngreso();
+    actualizarResumenIngresoMultiple();
     const btnIngresar = document.getElementById("btnIngresarStock");
     const hintCantidad = document.getElementById("ingresoCantidadHint");
     const hintDetalle = document.getElementById("ingresoDetalleHint");
-    const cantidadInput = document.getElementById("cantidadIngresoInput");
+    const stockError = document.getElementById("ingresoStockAlmacenesError");
     const detalleSelect = document.getElementById("detalleIngresoSelect");
     const detalleInput = document.getElementById("detalleIngresoInput");
+    const proveedorSelect = document.getElementById("ingresoProveedorSelect");
+    const costoInput = document.getElementById("ingresoCostoUnitario");
     let mensajeCantidad = "";
     let mensajeDetalle = "";
     let disabled = false;
@@ -1354,12 +1463,47 @@ function actualizarValidacionIngreso() {
     if (!productoIngresoSeleccionado) {
         disabled = true;
     } else {
-        const cantidadRaw = cantidadInput?.value ?? "";
-        const cantidad = parseEntero(cantidadRaw, false);
-        if (!cantidadRaw) {
+        const proveedor = proveedorSelect?.value || "";
+        if (!proveedor) {
+            setFieldError("ingresoProveedorSelect", "Selecciona un proveedor");
             disabled = true;
-        } else if (cantidad == null || cantidad <= 0) {
-            mensajeCantidad = "Ingresa una cantidad válida.";
+        } else {
+            setFieldError("ingresoProveedorSelect", "");
+        }
+
+        const costoRaw = costoInput?.value ?? "";
+        const costoNum = Number(costoRaw);
+        if (costoRaw === "" || !Number.isFinite(costoNum) || costoNum < 0) {
+            setFieldError("ingresoCostoUnitario", "Ingresa el precio de compra");
+            disabled = true;
+        } else {
+            setFieldError("ingresoCostoUnitario", "");
+        }
+
+        const contenedor = document.getElementById("ingresoStockAlmacenesContainer");
+        const inputs = contenedor ? contenedor.querySelectorAll("input[data-almacen-ingreso]") : [];
+        let sumaCantidad = 0;
+        let camposInvalidos = false;
+        inputs.forEach(input => {
+            const raw = input.value;
+            if (raw === "") {
+                setFieldError(input.id || "", "");
+                return;
+            }
+            const num = parseEntero(raw, true);
+            if (num == null || num < 0) {
+                setFieldError(input.id || "", "Ingresa un número válido");
+                camposInvalidos = true;
+                return;
+            }
+            setFieldError(input.id || "", "");
+            if (num > 0) sumaCantidad += num;
+        });
+        if (camposInvalidos) {
+            disabled = true;
+        }
+        if (!inputs.length || sumaCantidad <= 0) {
+            mensajeCantidad = "Ingresa stock en al menos un almacén";
             disabled = true;
         }
         const detalle = obtenerDetalleConOpcional(detalleSelect, detalleInput);
@@ -1367,11 +1511,15 @@ function actualizarValidacionIngreso() {
             mensajeDetalle = "Selecciona detalle.";
             disabled = true;
         }
+        setFieldError("detalleIngresoSelect", mensajeDetalle);
+        setFieldError("detalleIngresoInput", mensajeDetalle);
     }
 
     if (hintCantidad) hintCantidad.textContent = mensajeCantidad;
     if (hintDetalle) hintDetalle.textContent = mensajeDetalle;
+    if (stockError) stockError.textContent = mensajeCantidad;
     if (btnIngresar) btnIngresar.disabled = disabled;
+    return !disabled;
 }
 
 function renderResultadosTraslado(filtro) {
@@ -1615,21 +1763,18 @@ function trasladarStock() {
 function ingresarStock() {
     const error = document.getElementById("ingresoStockError");
     mostrarError("", error);
+    const esValido = actualizarValidacionIngreso();
+    if (!esValido) {
+        return;
+    }
     if (!productoIngresoSeleccionado) {
         mostrarError("Selecciona un producto", error);
         return;
     }
-    const almacenSelect = document.getElementById("almacenIngresoSelect");
-    const cantidadInput = document.getElementById("cantidadIngresoInput");
+    const contenedor = document.getElementById("ingresoStockAlmacenesContainer");
     const detalleInput = document.getElementById("detalleIngresoInput");
     const detalleSelect = document.getElementById("detalleIngresoSelect");
     const proveedorSelect = document.getElementById("ingresoProveedorSelect");
-    const cantidad = parseEntero(cantidadInput?.value, false);
-    const almacen = almacenSelect?.value || "1";
-    if (cantidad == null || cantidad <= 0) {
-        mostrarError("Ingresa una cantidad válida", error);
-        return;
-    }
     const detalleMovimiento = obtenerDetalleConOpcional(detalleSelect, detalleInput);
     if (!detalleMovimiento) {
         mostrarError("Selecciona o escribe un detalle", error);
@@ -1639,18 +1784,35 @@ function ingresarStock() {
     ultimoProveedorSeleccionado = proveedorSelect?.value || "";
     const costoInput = document.getElementById("ingresoCostoUnitario");
     const costo = Number(costoInput?.value);
-    subirComprobantes(comprobantesIngresoFiles)
-        .then((comprobantesUrls) => registrarMovimientoStock({
+
+    const movimientos = [];
+    const inputs = contenedor ? contenedor.querySelectorAll("input[data-almacen-ingreso]") : [];
+    inputs.forEach(input => {
+        const raw = input.value;
+        const cantidad = parseEntero(raw, false);
+        if (cantidad == null || cantidad <= 0) return;
+        const almacenNumero = input.dataset.almacenIngreso;
+        movimientos.push({
             productoId: productoIngresoSeleccionado.id,
-            almacenId: Number(almacen),
+            almacenId: Number(almacenNumero),
             cantidad,
             tipoMovimientoId: MOVIMIENTO_IDS.compra,
             motivo: detalleMovimiento,
-            detalle: `Ingreso al almacén ${almacen} - ${detalleMovimiento}`,
+            detalle: `Ingreso al almacén ${almacenNumero} - ${detalleMovimiento}`,
             proveedorId: proveedorId || undefined,
-            costoUnitario: Number.isFinite(costo) ? costo : undefined,
-            comprobantes: comprobantesUrls
-        }))
+            costoUnitario: Number.isFinite(costo) ? costo : undefined
+        });
+    });
+    if (!movimientos.length) {
+        mostrarError("Ingresa stock en al menos un almacén", error);
+        return;
+    }
+
+    subirComprobantes(comprobantesIngresoFiles)
+        .then((comprobantesUrls) => {
+            const promesas = movimientos.map(mov => registrarMovimientoStock({ ...mov, comprobantes: comprobantesUrls }));
+            return Promise.all(promesas);
+        })
         .then(() => {
             ingresoStockModal.hide();
             cargarProductos();
@@ -1663,6 +1825,10 @@ function ingresarStock() {
 }
 
 function editarProducto(id) {
+    if (!hasPermiso("PRODUCTO_EDITAR")) {
+        mostrarToast("No tienes permisos para editar productos.", "warning");
+        return;
+    }
     const p = productos.find(x => x.id === id);
     if (!p) return;
     openProductoModal(p);
@@ -2320,6 +2486,10 @@ function handleDetalleProductoNumeroChange() {
 }
 
 function toggleProducto(id, estadoActual) {
+    if (!hasPermiso("PRODUCTO_INACTIVAR")) {
+        mostrarToast("No tienes permisos para cambiar el estado de productos.", "warning");
+        return;
+    }
     const activar = normalize(estadoActual) === "inactivo";
     const msg = activar ? "¿Activar este producto?" : "¿Inactivar este producto?";
     mostrarConfirmacionEstado(msg, () => {

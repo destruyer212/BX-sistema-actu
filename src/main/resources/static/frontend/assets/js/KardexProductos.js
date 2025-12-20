@@ -386,8 +386,13 @@ function confirmarEstado(tipoAccion) {
             limpiarCachesMovimientos();
             cargarMovimientos(true);
         })
-        .catch(() => {
-            mostrarToast("No se pudo actualizar el estado del movimiento.", "danger");
+        .catch((err) => {
+            const status = err?.response?.status;
+            if (status === 403) {
+                mostrarToast("No tienes permisos para realizar esta acción.", "warning");
+            } else if (status !== 401) {
+                mostrarToast("No se pudo actualizar el estado del movimiento.", "danger");
+            }
         })
         .finally(() => {
             if (tipoAccion === "aprobar") {

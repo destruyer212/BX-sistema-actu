@@ -101,11 +101,11 @@
                         </div>
 
                         <div class="productos-controls d-flex flex-wrap gap-2 mt-3 align-items-center">
-                            <button class="btn btn-outline-primary btn-sm fw-bold" onclick="openProductoModal()"><i
+                            <button class="btn btn-outline-primary btn-sm fw-bold" id="btnNuevoProducto" onclick="openProductoModal()" disabled><i
                                     class="bi bi-plus-lg"></i> NUEVO PRODUCTO</button>
-                            <button class="btn btn-primary btn-sm fw-bold" onclick="openIngresoStockModal()"><i
+                            <button class="btn btn-primary btn-sm fw-bold" id="btnAbrirIngresoStock" onclick="openIngresoStockModal()" disabled><i
                                     class="bi bi-box-arrow-in-down"></i> INGRESAR STOCK</button>
-                            <button class="btn btn-warning btn-sm fw-bold" onclick="openTrasladoModal()"><i
+                            <button class="btn btn-warning btn-sm fw-bold" id="btnAbrirTraslado" onclick="openTrasladoModal()" disabled><i
                                     class="bi bi-arrow-left-right"></i> TRASLADAR</button>
                             <button class="btn btn-secondary btn-sm" id="btnLimpiar"><i class="bi bi-eraser"></i>
                                 LIMPIAR</button>
@@ -520,27 +520,12 @@
                                     <input type="text" class="form-control form-control-sm" id="ingresoCategoria" disabled>
                                 </div>
 
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-semibold">Almacén destino</label>
-                                <select class="form-select form-select-sm" id="almacenIngresoSelect">
-                                    <option value="">Cargando almacenes...</option>
-                                </select>
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-semibold">Stock actual</label>
-                                    <input type="text" class="form-control form-control-sm stock-actual" id="ingresoStockActual"
-                                        disabled>
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-semibold">Cantidad a ingresar *</label>
-                                    <input type="number" class="form-control form-control-sm" id="cantidadIngresoInput" min="1"
-                                        step="1" disabled>
-                                    <div class="form-text text-danger" id="ingresoCantidadHint"></div>
-                                    <div class="mt-2">
-                                        <label class="form-label small fw-semibold mb-1">Stock final</label>
-                                        <input type="text" class="form-control form-control-sm stock-final"
-                                            id="ingresoStockFinal" disabled>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold">Stock por almacén</label>
+                                    <div class="row g-2" id="ingresoStockAlmacenesContainer">
+                                        <div class="col-12 text-muted small">Cargando almacenes...</div>
                                     </div>
+                                    <div class="text-danger small" id="ingresoStockAlmacenesError"></div>
                                 </div>
                             </div>
                         </div>
