@@ -3,7 +3,7 @@ package com.factura.sistemafactura.controller;
 import com.factura.sistemafactura.dto.NotaPedidoRequest;
 import com.factura.sistemafactura.dto.NotaPedidoResponse;
 import com.factura.sistemafactura.dto.NumeroDocumento;
-import com.factura.sistemafactura.dto.NotaPedidoEmitirRequest;
+import com.factura.sistemafactura.dto.NotaPedidoFacturarRequest;
 import com.factura.sistemafactura.dto.ComprobanteVentaResponse;
 import com.factura.sistemafactura.dto.NotaPedidoListadoResponse;
 import com.factura.sistemafactura.service.NotaPedidoService;
@@ -59,10 +59,15 @@ public class NotaPedidoController {
         return ResponseEntity.ok(notaPedidoService.obtener(id));
     }
 
-    @PostMapping("/{id}/emitir-comprobante")
-    public ResponseEntity<ComprobanteVentaResponse> emitir(@PathVariable Long id,
-            @Validated @RequestBody NotaPedidoEmitirRequest request) {
-        return ResponseEntity.ok(notaPedidoService.emitirComprobante(id, request));
+    @PostMapping("/{id}/facturar/borrador")
+    public ResponseEntity<?> guardarBorrador(@PathVariable Long id, @Validated @RequestBody NotaPedidoFacturarRequest request) {
+        try {
+            return ResponseEntity.ok(notaPedidoService.guardarBorrador(id, request));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(409).body(Map.of("message", ex.getMessage()));
+        }
     }
 
     @PostMapping("/{id}/aprobar")

@@ -18,6 +18,7 @@ public class NotaPedidoDetalleRequest {
     private BigDecimal precioUnitario;
     @Valid
     private List<NotaPedidoDetalleRetiroRequest> retiros;
+    private String precioTipo;
 
     public Long getProductoId() {
         return productoId;
@@ -49,5 +50,13 @@ public class NotaPedidoDetalleRequest {
 
     public void setRetiros(List<NotaPedidoDetalleRetiroRequest> retiros) {
         this.retiros = retiros;
+    }
+
+    public String getPrecioTipo() {
+        return precioTipo;
+    }
+
+    public void setPrecioTipo(String precioTipo) {
+        this.precioTipo = precioTipo;
     }
 }

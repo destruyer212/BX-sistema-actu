@@ -11,6 +11,7 @@ public class NotaPedidoResponse {
     private String numero;
     private Long clienteId;
     private String clienteNombre;
+    private Long clienteTipoId;
     private String clienteDocumento;
     private String clienteDireccion;
     private String estado;
@@ -27,6 +28,9 @@ public class NotaPedidoResponse {
     private String vendedorNombre;
     private boolean tieneComprobante;
     private String comprobanteNumero;
+    private Long comprobanteEmitidoId;
+    private Long comprobanteBorradorId;
+    private ComprobanteVentaResponse comprobanteBorrador;
 
     public Long getId() {
         return id;
@@ -74,6 +78,14 @@ public class NotaPedidoResponse {
 
     public void setClienteNombre(String clienteNombre) {
         this.clienteNombre = clienteNombre;
+    }
+
+    public Long getClienteTipoId() {
+        return clienteTipoId;
+    }
+
+    public void setClienteTipoId(Long clienteTipoId) {
+        this.clienteTipoId = clienteTipoId;
     }
 
     public String getClienteDocumento() {
@@ -202,5 +214,29 @@ public class NotaPedidoResponse {
 
     public void setComprobanteNumero(String comprobanteNumero) {
         this.comprobanteNumero = comprobanteNumero;
+    }
+
+    public Long getComprobanteEmitidoId() {
+        return comprobanteEmitidoId;
+    }
+
+    public void setComprobanteEmitidoId(Long comprobanteEmitidoId) {
+        this.comprobanteEmitidoId = comprobanteEmitidoId;
+    }
+
+    public Long getComprobanteBorradorId() {
+        return comprobanteBorradorId;
+    }
+
+    public void setComprobanteBorradorId(Long comprobanteBorradorId) {
+        this.comprobanteBorradorId = comprobanteBorradorId;
+    }
+
+    public ComprobanteVentaResponse getComprobanteBorrador() {
+        return comprobanteBorrador;
+    }
+
+    public void setComprobanteBorrador(ComprobanteVentaResponse comprobanteBorrador) {
+        this.comprobanteBorrador = comprobanteBorrador;
     }
 }

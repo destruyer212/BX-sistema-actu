@@ -54,6 +54,12 @@ ALTER TABLE comprobante_venta
   ADD COLUMN ajuste_valor DECIMAL(12,2) NULL,
   ADD COLUMN ajuste_monto DECIMAL(12,2) NOT NULL DEFAULT 0;
 
+-- Permitir numeración nula en borradores
+ALTER TABLE comprobante_venta
+  MODIFY serie VARCHAR(4) NULL,
+  MODIFY correlativo INT NULL,
+  MODIFY numero VARCHAR(20) NULL;
+
 ALTER TABLE nota_credito
   ADD COLUMN ajuste_tipo ENUM('DESCUENTO','INCREMENTO') NULL,
   ADD COLUMN ajuste_forma ENUM('MONTO','PORCENTAJE') NULL,

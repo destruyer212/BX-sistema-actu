@@ -1,20 +1,26 @@
 package com.factura.sistemafactura.service;
 
 import com.factura.sistemafactura.config.CustomUserDetails;
+import com.factura.sistemafactura.dto.ComprobanteBorradorListadoResponse;
+import com.factura.sistemafactura.dto.ComprobanteBorradorUpdateRequest;
 import com.factura.sistemafactura.dto.ComprobanteVentaDetalleRequest;
 import com.factura.sistemafactura.dto.ComprobanteVentaDetalleResponse;
 import com.factura.sistemafactura.dto.ComprobanteVentaRequest;
 import com.factura.sistemafactura.dto.ComprobanteVentaResponse;
-import com.factura.sistemafactura.dto.NumeroDocumento;
 import com.factura.sistemafactura.entity.Almacen;
 import com.factura.sistemafactura.entity.Cliente;
 import com.factura.sistemafactura.entity.ComprobanteVenta;
 import com.factura.sistemafactura.entity.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.NotaPedido;
 import com.factura.sistemafactura.entity.Producto;
+import com.factura.sistemafactura.entity.Funcionario;
+import com.factura.sistemafactura.entity.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.EstadoMovimiento;
 import com.factura.sistemafactura.entity.TipoComprobanteVenta;
-import com.factura.sistemafactura.entity.TipoSerie;
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
+import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.repository.AlmacenRepository;
 import com.factura.sistemafactura.repository.ClienteRepository;
 import com.factura.sistemafactura.repository.ComprobanteVentaRepository;
@@ -22,6 +28,7 @@ import com.factura.sistemafactura.repository.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.NotaPedidoRepository;
 import com.factura.sistemafactura.repository.ProductoRepository;
 import com.factura.sistemafactura.repository.UsuarioRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -29,19 +36,25 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Service
 public class ComprobanteVentaService {
+
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
+    private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
 
     private final ComprobanteVentaRepository comprobanteVentaRepository;
     private final ClienteRepository clienteRepository;
     private final AlmacenRepository almacenRepository;
     private final ProductoRepository productoRepository;
     private final NotaPedidoRepository notaPedidoRepository;
-    private final SeriesService seriesService;
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
     private final UsuarioRepository usuarioRepository;
@@ -51,7 +64,6 @@ public class ComprobanteVentaService {
             AlmacenRepository almacenRepository,
             ProductoRepository productoRepository,
             NotaPedidoRepository notaPedidoRepository,
-            SeriesService seriesService,
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
             UsuarioRepository usuarioRepository) {
@@ -60,10 +72,61 @@ public class ComprobanteVentaService {
         this.almacenRepository = almacenRepository;
         this.productoRepository = productoRepository;
         this.notaPedidoRepository = notaPedidoRepository;
-        this.seriesService = seriesService;
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
         this.usuarioRepository = usuarioRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComprobanteBorradorListadoResponse> listarBorradores() {
+        return listarPorEstado(EstadoComprobanteVenta.BORRADOR);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComprobanteBorradorListadoResponse> listarPorEstado(EstadoComprobanteVenta estado) {
+        Sort sort = resolverOrdenEstado(estado);
+        return comprobanteVentaRepository.findByEstado(estado, sort)
+                .stream()
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public ComprobanteVentaResponse obtener(Long id) {
+        ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        return mapearRespuesta(comp);
+    }
+
+    @Transactional
+    public ComprobanteVentaResponse actualizarBorrador(Long id, ComprobanteBorradorUpdateRequest request) {
+        ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (comp.getEstado() != EstadoComprobanteVenta.BORRADOR) {
+            throw new IllegalStateException("Solo se pueden editar comprobantes en borrador");
+        }
+        validarCabeceraBorrador(request.getFormaPago(), request.getTipoPago(), request.getFechaVencimiento(),
+                request.getCuotas(), request.getFrecuenciaDias());
+        LocalDateTime fecha = request.getFechaEmision() != null
+                ? request.getFechaEmision().atStartOfDay().atZone(ZONA_LIMA).toLocalDateTime()
+                : LocalDate.now(ZONA_LIMA).atStartOfDay();
+        comp.setFechaEmision(fecha);
+        comp.setFormaPago(request.getFormaPago());
+        comp.setTipoPago(request.getTipoPago());
+        if (request.getFormaPago() == FormaPagoComprobante.CREDITO) {
+            comp.setFechaVencimiento(request.getFechaVencimiento());
+            comp.setCuotas(request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS
+                    ? request.getCuotas() : null);
+            comp.setFrecuenciaDias(request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS
+                    ? request.getFrecuenciaDias() : null);
+        } else {
+            comp.setFechaVencimiento(null);
+            comp.setCuotas(null);
+            comp.setFrecuenciaDias(null);
+        }
+        comp.setObservaciones(request.getObservaciones());
+        ComprobanteVenta actualizado = comprobanteVentaRepository.save(comp);
+        return mapearRespuesta(actualizado);
     }
 
     @Transactional
@@ -88,12 +151,14 @@ public class ComprobanteVentaService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
 
-        NumeroDocumento numero = seriesService.siguiente(mapearTipoSerie(request.getTipo()), request.getSerie());
+        String serie = request.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
+        Integer ultimo = comprobanteVentaRepository.obtenerUltimoCorrelativo(serie);
+        int correlativo = (ultimo == null ? 0 : ultimo) + 1;
         ComprobanteVenta comp = new ComprobanteVenta();
         comp.setTipo(request.getTipo());
-        comp.setSerie(numero.getSerie());
-        comp.setCorrelativo(numero.getCorrelativo());
-        comp.setNumero(numero.getNumero());
+        comp.setSerie(serie);
+        comp.setCorrelativo(correlativo);
+        comp.setNumero(construirNumero(serie, correlativo));
         comp.setCliente(cliente);
         comp.setAlmacen(almacen);
         comp.setNotaPedido(notaPedido);
@@ -101,6 +166,12 @@ public class ComprobanteVentaService {
         comp.setIgv(request.getIgv());
         comp.setTotal(request.getTotal());
         comp.setUsuario(crearReferenciaUsuario(usuario.getId()));
+        comp.setEstado(EstadoComprobanteVenta.EMITIDA);
+        comp.setFechaEmision(LocalDate.now(ZONA_LIMA).atStartOfDay());
+        comp.setFechaEmisionReal(LocalDateTime.now(ZONA_LIMA));
+        comp.setEmitidoPor(usuario);
+        comp.setFechaAnulacion(null);
+        comp.setAnuladoPor(null);
 
         BigDecimal totalCalculado = BigDecimal.ZERO;
         List<ComprobanteVentaDetalle> detalles = new ArrayList<>();
@@ -112,6 +183,12 @@ public class ComprobanteVentaService {
             det.setProducto(producto);
             det.setCantidad(detReq.getCantidad());
             det.setPrecioUnitario(detReq.getPrecioUnitario());
+            TipoPrecioProducto precioTipo = resolverPrecioTipo(detReq.getPrecioTipo());
+            validarPrecioOferta(cliente, precioTipo);
+            validarPrecioDisponible(producto, precioTipo);
+            BigDecimal precioBase = obtenerPrecioBaseProducto(producto);
+            det.setPrecioTipo(precioTipo);
+            det.setPrecioBase(precioBase);
             BigDecimal total = detReq.getPrecioUnitario()
                     .multiply(BigDecimal.valueOf(detReq.getCantidad()))
                     .setScale(2, RoundingMode.HALF_UP);
@@ -146,6 +223,37 @@ public class ComprobanteVentaService {
         return mapearRespuesta(guardado, movimientos);
     }
 
+    @Transactional
+    public ComprobanteVentaResponse anular(Long id) {
+        ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (comp.getEstado() != EstadoComprobanteVenta.EMITIDA) {
+            String mensaje = comp.getEstado() == EstadoComprobanteVenta.ANULADA
+                    ? "El comprobante ya está anulado"
+                    : "Solo se pueden anular comprobantes emitidos";
+            throw new IllegalArgumentException(mensaje);
+        }
+        if (movimientoStockRepository.existsByComprobanteVentaIdAndTipoMovimientoId(comp.getId(), 6L)) {
+            throw new IllegalArgumentException("El comprobante ya está anulado");
+        }
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+
+        comp.setEstado(EstadoComprobanteVenta.ANULADA);
+        comp.setFechaAnulacion(LocalDateTime.now(ZONA_LIMA));
+        comp.setAnuladoPor(crearReferenciaUsuario(usuario.getId()));
+
+        List<Long> movimientos = registrarMovimientosAnulacion(comp, usuario);
+        ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
+        return mapearRespuesta(guardado, movimientos);
+    }
+
+    private ComprobanteVentaResponse mapearRespuesta(ComprobanteVenta comp) {
+        return mapearRespuesta(comp, List.of());
+    }
+
     private ComprobanteVentaResponse mapearRespuesta(ComprobanteVenta comp, List<Long> movimientoIds) {
         ComprobanteVentaResponse resp = new ComprobanteVentaResponse();
         resp.setId(comp.getId());
@@ -161,14 +269,41 @@ public class ComprobanteVentaService {
         resp.setSubtotal(comp.getSubtotal());
         resp.setIgv(comp.getIgv());
         resp.setTotal(comp.getTotal());
-        resp.setFechaEmision(comp.getFechaEmision());
+        resp.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
+        resp.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
+        resp.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
+        resp.setUsuarioNombre(obtenerUsuarioNombre(comp.getUsuario()));
+        resp.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
+        resp.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
+        resp.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
+        resp.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
+        resp.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
+        resp.setTipoPago(comp.getTipoPago() != null ? comp.getTipoPago().name() : null);
+        resp.setFechaVencimiento(comp.getFechaVencimiento());
+        resp.setCuotas(comp.getCuotas());
+        resp.setFrecuenciaDias(comp.getFrecuenciaDias());
+        resp.setObservaciones(comp.getObservaciones());
         resp.setMovimientoStockIds(movimientoIds);
+        if (comp.getVendedor() != null) {
+            resp.setVendedorFuncionarioId(comp.getVendedor().getId());
+            resp.setVendedorNombre(buildNombreFuncionario(comp.getVendedor()));
+        }
+        if (comp.getEmitidoPor() != null) {
+            resp.setEmitidoPorId(comp.getEmitidoPor().getId());
+            resp.setEmitidoPorNombre(obtenerUsuarioNombre(comp.getEmitidoPor()));
+        }
+        if (comp.getAnuladoPor() != null) {
+            resp.setAnuladoPorId(comp.getAnuladoPor().getId());
+            resp.setAnuladoPorNombre(obtenerUsuarioNombre(comp.getAnuladoPor()));
+        }
         List<ComprobanteVentaDetalleResponse> dets = comp.getDetalles() == null ? List.of()
                 : comp.getDetalles().stream().map(det -> {
                     ComprobanteVentaDetalleResponse d = new ComprobanteVentaDetalleResponse();
                     d.setProductoId(det.getProducto() != null ? det.getProducto().getId() : null);
                     d.setCantidad(det.getCantidad());
                     d.setPrecioUnitario(det.getPrecioUnitario());
+                    d.setPrecioBase(det.getPrecioBase());
+                    d.setPrecioTipo(det.getPrecioTipo() != null ? det.getPrecioTipo().name() : null);
                     d.setTotal(det.getTotal());
                     return d;
                 }).collect(Collectors.toList());
@@ -176,11 +311,207 @@ public class ComprobanteVentaService {
         return resp;
     }
 
-    private TipoSerie mapearTipoSerie(TipoComprobanteVenta tipo) {
-        if (tipo == TipoComprobanteVenta.FACTURA) {
-            return TipoSerie.FACTURA;
+    private List<Long> registrarMovimientosAnulacion(ComprobanteVenta comp, Usuario usuario) {
+        List<Long> movimientoIds = new ArrayList<>();
+        List<com.factura.sistemafactura.entity.MovimientoStock> movimientosVenta =
+                movimientoStockRepository.findByComprobanteVentaId(comp.getId());
+        if (movimientosVenta.isEmpty()) {
+            throw new IllegalStateException("No se encontraron movimientos de venta para revertir");
         }
-        return TipoSerie.BOLETA;
+        String compLabel = (comp.getTipo() != null ? comp.getTipo().name() : "COMPROBANTE") + " " + comp.getNumero();
+        for (com.factura.sistemafactura.entity.MovimientoStock mov : movimientosVenta) {
+            Long tipoMovimientoId = mov.getTipoMovimiento() != null ? mov.getTipoMovimiento().getId() : null;
+            if (mov.getEstado() != EstadoMovimiento.APROBADO || tipoMovimientoId == null || tipoMovimientoId != 5L) {
+                continue;
+            }
+            com.factura.sistemafactura.dto.MovimientoRequest req = new com.factura.sistemafactura.dto.MovimientoRequest();
+            req.setProductoId(mov.getProducto().getId());
+            req.setAlmacenId(mov.getAlmacen().getId());
+            req.setTipoMovimientoId(6L);
+            req.setCantidad(mov.getCantidad());
+            req.setMotivo("ANULACION - " + compLabel);
+            req.setDetalle(compLabel + " anulada por " + (usuario.getPersona() != null ? usuario.getPersona() : "usuario")
+                    + ". Reversa de movimiento " + mov.getId() + ".");
+            req.setSalida(false);
+            var kardex = movimientoStockService.registrarMovimiento(req);
+            movimientoStockService.aprobarMovimiento(kardex.getId(), req.getMotivo());
+            movimientoStockRepository.findById(kardex.getId()).ifPresent(ms -> {
+                ms.setComprobanteVenta(comp);
+                movimientoStockRepository.save(ms);
+            });
+            movimientoIds.add(kardex.getId());
+        }
+        if (movimientoIds.isEmpty()) {
+            throw new IllegalStateException("No se encontraron movimientos aprobados para revertir");
+        }
+        return movimientoIds;
+    }
+
+    private ComprobanteBorradorListadoResponse mapearBorradorListado(ComprobanteVenta comp) {
+        ComprobanteBorradorListadoResponse dto = new ComprobanteBorradorListadoResponse();
+        dto.setId(comp.getId());
+        dto.setTipo(comp.getTipo() != null ? comp.getTipo().name() : null);
+        dto.setSerie(comp.getSerie());
+        dto.setCorrelativo(comp.getCorrelativo());
+        String numero = comp.getNumero();
+        if ((numero == null || numero.isBlank()) && comp.getSerie() != null && comp.getCorrelativo() != null) {
+            numero = comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo());
+        }
+        dto.setNumero(numero);
+        dto.setClienteId(comp.getCliente() != null ? comp.getCliente().getId() : null);
+        dto.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
+        dto.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
+        dto.setVendedorNombre(comp.getVendedor() != null ? buildNombreFuncionario(comp.getVendedor()) : null);
+        dto.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
+        dto.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
+        dto.setFechaBorrador(comp.getFechaBorrador());
+        dto.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
+        dto.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
+        dto.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
+        dto.setTipoPago(comp.getTipoPago() != null ? comp.getTipoPago().name() : null);
+        dto.setFechaVencimiento(comp.getFechaVencimiento());
+        dto.setCuotas(comp.getCuotas());
+        dto.setFrecuenciaDias(comp.getFrecuenciaDias());
+        dto.setSubtotal(comp.getSubtotal());
+        dto.setIgv(comp.getIgv());
+        dto.setTotal(comp.getTotal());
+        dto.setUsuarioNombre(obtenerUsuarioNombre(comp.getUsuario()));
+        dto.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
+        dto.setEstado(comp.getEstado() != null ? comp.getEstado().name() : null);
+        return dto;
+    }
+
+    private Sort resolverOrdenEstado(EstadoComprobanteVenta estado) {
+        if (estado == EstadoComprobanteVenta.EMITIDA) {
+            return Sort.by(Sort.Order.desc("fechaEmisionReal"), Sort.Order.desc("fechaEmision"), Sort.Order.desc("id"));
+        }
+        if (estado == EstadoComprobanteVenta.ANULADA) {
+            return Sort.by(Sort.Order.desc("fechaAnulacion"), Sort.Order.desc("id"));
+        }
+        return Sort.by(Sort.Order.desc("fechaBorrador"), Sort.Order.desc("id"));
+    }
+
+    private String construirNumero(String serie, int correlativo) {
+        return serie + "-" + String.format("%08d", correlativo);
+    }
+
+    private TipoPrecioProducto resolverPrecioTipo(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return TipoPrecioProducto.UNITARIO;
+        }
+        try {
+            return TipoPrecioProducto.valueOf(valor.trim().toUpperCase(Locale.ROOT));
+        } catch (Exception ex) {
+            return TipoPrecioProducto.UNITARIO;
+        }
+    }
+
+    private BigDecimal obtenerPrecioBaseProducto(Producto producto) {
+        BigDecimal base = producto.getPrecioUnitario();
+        if (base == null) {
+            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio unitario configurado");
+        }
+        return base;
+    }
+
+    private void validarPrecioOferta(Cliente cliente, TipoPrecioProducto tipo) {
+        if (tipo != TipoPrecioProducto.OFERTA) {
+            return;
+        }
+        Long tipoClienteId = cliente.getTipoCliente() != null ? cliente.getTipoCliente().getId() : null;
+        if (tipoClienteId == null || tipoClienteId != 2L) {
+            throw new IllegalArgumentException("Solo los clientes especiales pueden usar el precio oferta");
+        }
+    }
+
+    private void validarCabeceraBorrador(FormaPagoComprobante formaPago, TipoPagoComprobante tipoPago,
+                                         LocalDate fechaVencimiento, Integer cuotas, Integer frecuenciaDias) {
+        if (formaPago == null) {
+            throw new IllegalArgumentException("La forma de pago es obligatoria");
+        }
+        if (tipoPago == null) {
+            throw new IllegalArgumentException("El tipo de pago es obligatorio");
+        }
+        if (formaPago == FormaPagoComprobante.CREDITO) {
+            if (fechaVencimiento == null) {
+                throw new IllegalArgumentException("La fecha de vencimiento es obligatoria para crédito");
+            }
+            if (tipoPago == TipoPagoComprobante.LETRAS || tipoPago == TipoPagoComprobante.CUOTAS) {
+                if (cuotas == null || cuotas < 1) {
+                    throw new IllegalArgumentException("Las cuotas deben ser mayor a cero");
+                }
+                if (frecuenciaDias == null || frecuenciaDias < 1) {
+                    throw new IllegalArgumentException("La frecuencia en días debe ser mayor a cero");
+                }
+            }
+        }
+    }
+
+    private String buildNombreCliente(Cliente cliente) {
+        if (cliente == null) return null;
+        if (cliente.getRazonSocial() != null && !cliente.getRazonSocial().isBlank()) {
+            return cliente.getRazonSocial();
+        }
+        StringBuilder sb = new StringBuilder();
+        if (cliente.getNombres() != null && !cliente.getNombres().isBlank()) sb.append(cliente.getNombres()).append(" ");
+        if (cliente.getApellidoPaterno() != null && !cliente.getApellidoPaterno().isBlank()) sb.append(cliente.getApellidoPaterno()).append(" ");
+        if (cliente.getApellidoMaterno() != null && !cliente.getApellidoMaterno().isBlank()) sb.append(cliente.getApellidoMaterno());
+        String nombre = sb.toString().trim();
+        return nombre.isEmpty() ? cliente.getNumeroDocumento() : nombre;
+    }
+
+    private String obtenerDocumentoCliente(Cliente cliente) {
+        if (cliente == null) return null;
+        if (cliente.getRuc() != null && !cliente.getRuc().isBlank()) {
+            return cliente.getRuc();
+        }
+        return cliente.getNumeroDocumento();
+    }
+
+    private String buildNombreFuncionario(Funcionario funcionario) {
+        if (funcionario == null) return null;
+        StringBuilder sb = new StringBuilder();
+        if (funcionario.getApellidoPaterno() != null && !funcionario.getApellidoPaterno().isBlank()) {
+            sb.append(funcionario.getApellidoPaterno()).append(" ");
+        }
+        if (funcionario.getApellidoMaterno() != null && !funcionario.getApellidoMaterno().isBlank()) {
+            sb.append(funcionario.getApellidoMaterno()).append(" ");
+        }
+        if (funcionario.getNombres() != null && !funcionario.getNombres().isBlank()) {
+            sb.append(funcionario.getNombres());
+        }
+        return sb.toString().trim();
+    }
+
+    private String obtenerUsuarioNombre(Usuario usuario) {
+        if (usuario == null) {
+            return null;
+        }
+        if (usuario.getPersona() != null && !usuario.getPersona().isBlank()) {
+            return usuario.getPersona();
+        }
+        return usuario.getUsuario();
+    }
+
+    private void validarPrecioDisponible(Producto producto, TipoPrecioProducto tipo) {
+        if (tipo == null || tipo == TipoPrecioProducto.UNITARIO) {
+            if (producto.getPrecioUnitario() == null) {
+                throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio unitario configurado");
+            }
+            return;
+        }
+        if (tipo == TipoPrecioProducto.MAYOR) {
+            throw new IllegalArgumentException("El precio mayorista no está habilitado para ventas");
+        }
+        if (tipo == TipoPrecioProducto.PREFERENCIAL && producto.getPrecioPreferencial() == null) {
+            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio preferencial configurado");
+        }
+        if (tipo == TipoPrecioProducto.OFERTA && producto.getPrecioOferta() == null) {
+            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio oferta configurado");
+        }
+        if (tipo != TipoPrecioProducto.PREFERENCIAL && tipo != TipoPrecioProducto.OFERTA) {
+            throw new IllegalArgumentException("Tipo de precio no soportado");
+        }
     }
 
     private Usuario obtenerUsuarioActual() {
@@ -204,5 +535,12 @@ public class ComprobanteVentaService {
         Usuario usuario = new Usuario();
         usuario.setId(id);
         return usuario;
+    }
+
+    private LocalDateTime convertirUtcALima(LocalDateTime fechaUtc) {
+        if (fechaUtc == null) {
+            return null;
+        }
+        return fechaUtc.atZone(ZONA_UTC).withZoneSameInstant(ZONA_LIMA).toLocalDateTime();
     }
 }

@@ -9,6 +9,8 @@ public class NotaPedidoDetalleResponse {
     private String productoSku;
     private Integer cantidad;
     private BigDecimal precioUnitario;
+    private BigDecimal precioBase;
+    private String precioTipo;
     private BigDecimal total;
     private List<RetirosDetalleResponse> retiros;
     private List<StockPorAlmacenResponse> stockPorAlmacen;
@@ -51,6 +53,22 @@ public class NotaPedidoDetalleResponse {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public BigDecimal getPrecioBase() {
+        return precioBase;
+    }
+
+    public void setPrecioBase(BigDecimal precioBase) {
+        this.precioBase = precioBase;
+    }
+
+    public String getPrecioTipo() {
+        return precioTipo;
+    }
+
+    public void setPrecioTipo(String precioTipo) {
+        this.precioTipo = precioTipo;
     }
 
     public BigDecimal getTotal() {

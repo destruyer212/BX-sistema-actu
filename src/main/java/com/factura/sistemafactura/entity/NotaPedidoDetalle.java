@@ -2,6 +2,8 @@ package com.factura.sistemafactura.entity;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
+import javax.persistence.EnumType;
+import javax.persistence.Enumerated;
 import javax.persistence.FetchType;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
@@ -13,6 +15,8 @@ import javax.persistence.OneToMany;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+
+import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
 
 @Entity
 @Table(name = "nota_pedido_detalle")
@@ -35,6 +39,13 @@ public class NotaPedidoDetalle {
 
     @Column(name = "precio_unitario", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioUnitario;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "precio_tipo", nullable = false, length = 15)
+    private TipoPrecioProducto precioTipo = TipoPrecioProducto.UNITARIO;
+
+    @Column(name = "precio_base", nullable = false, precision = 12, scale = 2)
+    private BigDecimal precioBase;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total;
@@ -80,6 +91,22 @@ public class NotaPedidoDetalle {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public TipoPrecioProducto getPrecioTipo() {
+        return precioTipo;
+    }
+
+    public void setPrecioTipo(TipoPrecioProducto precioTipo) {
+        this.precioTipo = precioTipo;
+    }
+
+    public BigDecimal getPrecioBase() {
+        return precioBase;
+    }
+
+    public void setPrecioBase(BigDecimal precioBase) {
+        this.precioBase = precioBase;
     }
 
     public BigDecimal getTotal() {

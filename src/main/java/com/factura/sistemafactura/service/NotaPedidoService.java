@@ -11,7 +11,7 @@ import com.factura.sistemafactura.dto.NotaPedidoDetalleResponse;
 import com.factura.sistemafactura.dto.NotaPedidoRequest;
 import com.factura.sistemafactura.dto.NotaPedidoResponse;
 import com.factura.sistemafactura.dto.NotaPedidoDetalleRetiroRequest;
-import com.factura.sistemafactura.dto.NotaPedidoEmitirRequest;
+import com.factura.sistemafactura.dto.NotaPedidoFacturarRequest;
 import com.factura.sistemafactura.dto.NotaPedidoListadoResponse;
 import com.factura.sistemafactura.dto.RetirosDetalleResponse;
 import com.factura.sistemafactura.dto.StockPorAlmacenResponse;
@@ -23,13 +23,16 @@ import com.factura.sistemafactura.entity.NotaPedidoDetalleAlmacen;
 import com.factura.sistemafactura.entity.Almacen;
 import com.factura.sistemafactura.entity.ComprobanteVenta;
 import com.factura.sistemafactura.entity.ComprobanteVentaDetalle;
+import com.factura.sistemafactura.entity.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.MovimientoStock;
 import com.factura.sistemafactura.entity.Producto;
 import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaAjuste;
+import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
+import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
+import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
 import com.factura.sistemafactura.entity.TipoComprobanteVenta;
-import com.factura.sistemafactura.entity.TipoSerie;
 import com.factura.sistemafactura.entity.Funcionario;
 import com.factura.sistemafactura.entity.EstadoRegistro;
 import com.factura.sistemafactura.repository.ClienteRepository;
@@ -50,14 +53,20 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.stream.Collectors;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Service
 public class NotaPedidoService {
 
     private static final BigDecimal IGV_RATE = new BigDecimal("0.18");
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
+    private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
 
     private final NotaPedidoRepository notaPedidoRepository;
     private final ClienteRepository clienteRepository;
@@ -66,7 +75,6 @@ public class NotaPedidoService {
     private final AlmacenRepository almacenRepository;
     private final StockAlmacenRepository stockAlmacenRepository;
     private final ComprobanteVentaRepository comprobanteVentaRepository;
-    private final SeriesService seriesService;
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
     private final FuncionarioRepository funcionarioRepository;
@@ -78,7 +86,6 @@ public class NotaPedidoService {
             AlmacenRepository almacenRepository,
             StockAlmacenRepository stockAlmacenRepository,
             ComprobanteVentaRepository comprobanteVentaRepository,
-            SeriesService seriesService,
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
             FuncionarioRepository funcionarioRepository) {
@@ -89,7 +96,6 @@ public class NotaPedidoService {
         this.almacenRepository = almacenRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
         this.comprobanteVentaRepository = comprobanteVentaRepository;
-        this.seriesService = seriesService;
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
         this.funcionarioRepository = funcionarioRepository;
@@ -139,11 +145,17 @@ public class NotaPedidoService {
             NotaPedidoDetalle det = new NotaPedidoDetalle();
             det.setNotaPedido(nota);
             det.setProducto(producto);
+            TipoPrecioProducto precioTipo = resolverPrecioTipo(detReq.getPrecioTipo());
+            validarPrecioOferta(cliente, precioTipo);
+            validarPrecioDisponible(producto, precioTipo);
+            BigDecimal precioBase = obtenerPrecioBaseProducto(producto);
             int cantidadTotal = detReq.getCantidad();
             if (detReq.getRetiros() != null && !detReq.getRetiros().isEmpty()) {
                 cantidadTotal = detReq.getRetiros().stream().mapToInt(r -> r.getCantidad() == null ? 0 : r.getCantidad()).sum();
             }
             det.setCantidad(cantidadTotal);
+            det.setPrecioTipo(precioTipo);
+            det.setPrecioBase(precioBase);
             det.setPrecioUnitario(detReq.getPrecioUnitario());
             BigDecimal total = detReq.getPrecioUnitario()
                     .multiply(BigDecimal.valueOf(cantidadTotal))
@@ -183,17 +195,14 @@ public class NotaPedidoService {
     }
 
     @Transactional
-    public ComprobanteVentaResponse emitirComprobante(Long notaPedidoId, NotaPedidoEmitirRequest request) {
+    public ComprobanteVentaResponse guardarBorrador(Long notaPedidoId, NotaPedidoFacturarRequest request) {
         if (request == null || request.getTipo() == null) {
             throw new IllegalArgumentException("Tipo de comprobante es obligatorio");
         }
         NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
-            throw new IllegalStateException("Solo se pueden emitir comprobantes de notas confirmadas");
-        }
-        if (comprobanteVentaRepository.existsByNotaPedidoId(notaPedidoId)) {
-            throw new IllegalStateException("La nota de pedido ya tiene un comprobante emitido");
+            throw new IllegalStateException("Solo se pueden facturar notas confirmadas");
         }
         if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
             throw new IllegalArgumentException("La nota de pedido no tiene detalles");
@@ -201,8 +210,110 @@ public class NotaPedidoService {
         if (nota.getVendedor() == null) {
             throw new IllegalArgumentException("Debe seleccionar un vendedor en la Nota de Pedido");
         }
+        validarParametrosFacturacion(request);
+        if (comprobanteVentaRepository.existsByNotaPedidoIdAndEstado(notaPedidoId, EstadoComprobanteVenta.EMITIDA)) {
+            throw new IllegalStateException("La nota de pedido ya tiene un comprobante emitido");
+        }
 
-        // Validar retiros y stock
+        Almacen almacenPrincipal = obtenerPrimerAlmacen(nota);
+        if (almacenPrincipal == null) {
+            throw new IllegalArgumentException("No se pudo determinar el almacén de retiro para el comprobante");
+        }
+
+        ComprobanteVenta borrador = comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(notaPedidoId, EstadoComprobanteVenta.BORRADOR)
+                .orElseGet(ComprobanteVenta::new);
+        if (borrador.getId() == null) {
+            borrador.setNotaPedido(nota);
+            borrador.setCliente(nota.getCliente());
+            borrador.setVendedor(nota.getVendedor());
+            Usuario usuario = obtenerUsuarioActual();
+            if (usuario == null || usuario.getId() == null) {
+                throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+            }
+            borrador.setUsuario(crearReferenciaUsuario(usuario.getId()));
+        } else {
+            borrador.getDetalles().clear();
+        }
+        borrador.setTipo(request.getTipo());
+        borrador.setEstado(EstadoComprobanteVenta.BORRADOR);
+        borrador.setSerie(null);
+        borrador.setCorrelativo(null);
+        borrador.setAlmacen(almacenPrincipal);
+        LocalDateTime fechaEmision = request.getFechaEmision() != null
+                ? request.getFechaEmision().atStartOfDay(ZONA_LIMA).toLocalDateTime()
+                : LocalDate.now(ZONA_LIMA).atStartOfDay();
+        borrador.setFechaEmision(fechaEmision);
+        borrador.setFechaEmisionReal(null);
+        borrador.setFechaAnulacion(null);
+        borrador.setEmitidoPor(null);
+        borrador.setAnuladoPor(null);
+        borrador.setFormaPago(request.getFormaPago());
+        borrador.setTipoPago(request.getTipoPago());
+        borrador.setFechaVencimiento(request.getFormaPago() == FormaPagoComprobante.CREDITO ? request.getFechaVencimiento() : null);
+        borrador.setCuotas(request.getFormaPago() == FormaPagoComprobante.CREDITO ? request.getCuotas() : null);
+        borrador.setFrecuenciaDias(request.getFormaPago() == FormaPagoComprobante.CREDITO ? request.getFrecuenciaDias() : null);
+        borrador.setObservaciones(request.getObservaciones());
+
+        BigDecimal subtotalBase = calcularSubtotalDesdeNota(nota);
+        BigDecimal ajusteMonto = calcularAjusteDesdeNota(nota, subtotalBase);
+        BigDecimal subtotalAjustado = subtotalBase.add(ajusteMonto).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal igvCalculado = subtotalAjustado.multiply(IGV_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalCalculado = subtotalAjustado.add(igvCalculado).setScale(2, RoundingMode.HALF_UP);
+        borrador.setSubtotal(subtotalAjustado);
+        borrador.setIgv(igvCalculado);
+        borrador.setTotal(totalCalculado);
+
+        for (NotaPedidoDetalle det : nota.getDetalles()) {
+            if (det.getPrecioUnitario() == null || det.getPrecioUnitario().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Precio unitario inválido para el producto " + det.getProducto().getNombre());
+            }
+            if (det.getPrecioTipo() == null) {
+                throw new IllegalArgumentException("Tipo de precio no definido para el producto " + det.getProducto().getNombre());
+            }
+            if (det.getPrecioBase() == null) {
+                throw new IllegalArgumentException("Precio base no definido para el producto " + det.getProducto().getNombre());
+            }
+            ComprobanteVentaDetalle detalle = new ComprobanteVentaDetalle();
+            detalle.setComprobanteVenta(borrador);
+            detalle.setProducto(det.getProducto());
+            detalle.setCantidad(det.getCantidad());
+            detalle.setPrecioUnitario(det.getPrecioUnitario());
+            detalle.setPrecioTipo(det.getPrecioTipo());
+            detalle.setPrecioBase(det.getPrecioBase());
+            BigDecimal totalLinea = det.getPrecioUnitario()
+                    .multiply(BigDecimal.valueOf(det.getCantidad()))
+                    .setScale(2, RoundingMode.HALF_UP);
+            detalle.setTotal(totalLinea);
+            borrador.getDetalles().add(detalle);
+        }
+
+        ComprobanteVenta guardado = comprobanteVentaRepository.save(borrador);
+        return mapearComprobanteRespuesta(guardado, nota, List.of());
+    }
+
+    @Transactional
+    public ComprobanteVentaResponse emitirBorrador(Long comprobanteId) {
+        ComprobanteVenta comprobante = comprobanteVentaRepository.findById(comprobanteId)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (comprobante.getEstado() != EstadoComprobanteVenta.BORRADOR) {
+            throw new IllegalStateException("Solo se pueden emitir comprobantes en borrador");
+        }
+        if (comprobante.getTipoPago() == null) {
+            throw new IllegalArgumentException("El tipo de pago es obligatorio para emitir el comprobante");
+        }
+        NotaPedido nota = comprobante.getNotaPedido();
+        if (nota == null) {
+            throw new IllegalStateException("El comprobante no tiene nota de pedido asociada");
+        }
+        if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
+            throw new IllegalStateException("La nota de pedido no está confirmada");
+        }
+        if (comprobanteVentaRepository.existsByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.EMITIDA)) {
+            throw new IllegalStateException("La nota de pedido ya tiene un comprobante emitido");
+        }
+        if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
+            throw new IllegalArgumentException("La nota de pedido no tiene detalles");
+        }
         nota.getDetalles().forEach(det -> {
             validarRetirosDetalleEntidad(det);
             det.getRetirosPorAlmacen().forEach(ret -> {
@@ -210,67 +321,38 @@ public class NotaPedidoService {
                         .map(sa -> sa.getStock() == null ? 0 : sa.getStock())
                         .orElse(0);
                 if (ret.getCantidad() > stock) {
-                    throw new IllegalArgumentException("Stock insuficiente en almacén " + ret.getAlmacen().getId() + " para el producto " + det.getProducto().getId());
+                    throw new IllegalArgumentException("Stock insuficiente en almacén " + ret.getAlmacen().getNombre()
+                            + " para el producto " + det.getProducto().getNombre());
                 }
             });
         });
 
-        BigDecimal subtotalBase = BigDecimal.ZERO;
-        for (NotaPedidoDetalle det : nota.getDetalles()) {
-            BigDecimal totalLinea = det.getPrecioUnitario()
-                    .multiply(BigDecimal.valueOf(det.getCantidad()))
-                    .setScale(2, RoundingMode.HALF_UP);
-            subtotalBase = subtotalBase.add(totalLinea);
-        }
-        subtotalBase = subtotalBase.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal ajusteMonto = calcularAjusteDesdeNota(nota, subtotalBase);
-        BigDecimal subtotalAjustado = subtotalBase.add(ajusteMonto).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal igvCalculado = subtotalAjustado.multiply(IGV_RATE).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal totalCalculado = subtotalAjustado.add(igvCalculado).setScale(2, RoundingMode.HALF_UP);
-
-        TipoSerie tipoSerie = request.getTipo() == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
-        String seriePreferida = request.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
-        NumeroDocumento numero = seriesService.siguiente(tipoSerie, seriePreferida);
-
-        Almacen almacenPrincipal = obtenerPrimerAlmacen(nota);
-        if (almacenPrincipal == null) {
-            throw new IllegalArgumentException("No se pudo determinar el almacén de retiro para el comprobante");
+        if (comprobante.getAlmacen() == null) {
+            Almacen almacen = obtenerPrimerAlmacen(nota);
+            if (almacen == null) {
+                throw new IllegalArgumentException("No se pudo determinar el almacén para el comprobante");
+            }
+            comprobante.setAlmacen(almacen);
         }
 
-        ComprobanteVenta comp = new ComprobanteVenta();
-        comp.setTipo(request.getTipo());
-        comp.setSerie(numero.getSerie());
-        comp.setCorrelativo(numero.getCorrelativo());
-        comp.setNumero(numero.getNumero());
-        comp.setCliente(nota.getCliente());
-        comp.setAlmacen(almacenPrincipal);
-        comp.setNotaPedido(nota);
-        comp.setVendedor(nota.getVendedor());
-        comp.setSubtotal(subtotalAjustado);
-        comp.setIgv(igvCalculado);
-        comp.setTotal(totalCalculado);
-        Usuario usuario = obtenerUsuarioActual();
-        if (usuario == null || usuario.getId() == null) {
+        String seriePreferida = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
+        Integer ultimo = comprobanteVentaRepository.obtenerUltimoCorrelativo(seriePreferida);
+        int correlativo = (ultimo == null ? 0 : ultimo) + 1;
+        comprobante.setSerie(seriePreferida);
+        comprobante.setCorrelativo(correlativo);
+        comprobante.setNumero(construirNumero(seriePreferida, correlativo));
+        comprobante.setEstado(EstadoComprobanteVenta.EMITIDA);
+        if (comprobante.getFechaEmision() == null) {
+            comprobante.setFechaEmision(LocalDate.now(ZONA_LIMA).atStartOfDay());
+        }
+        comprobante.setFechaEmisionReal(LocalDateTime.now(ZONA_LIMA));
+        Usuario usuarioActual = obtenerUsuarioActual();
+        if (usuarioActual == null || usuarioActual.getId() == null) {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
-        comp.setUsuario(crearReferenciaUsuario(usuario.getId()));
+        comprobante.setEmitidoPor(crearReferenciaUsuario(usuarioActual.getId()));
 
-        List<ComprobanteVentaDetalle> detalles = nota.getDetalles().stream().map(det -> {
-            ComprobanteVentaDetalle d = new ComprobanteVentaDetalle();
-            d.setComprobanteVenta(comp);
-            d.setProducto(det.getProducto());
-            d.setCantidad(det.getCantidad());
-            d.setPrecioUnitario(det.getPrecioUnitario());
-            BigDecimal totalLinea = det.getPrecioUnitario()
-                    .multiply(BigDecimal.valueOf(det.getCantidad()))
-                    .setScale(2, RoundingMode.HALF_UP);
-            d.setTotal(totalLinea);
-            return d;
-        }).collect(Collectors.toList());
-        comp.getDetalles().addAll(detalles);
-
-        ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
-
+        ComprobanteVenta guardado = comprobanteVentaRepository.save(comprobante);
         List<Long> movimientoIds = registrarMovimientosVenta(guardado, nota);
         return mapearComprobanteRespuesta(guardado, nota, movimientoIds);
     }
@@ -303,6 +385,7 @@ public class NotaPedidoService {
         if (nota.getCliente() != null) {
             resp.setClienteId(nota.getCliente().getId());
             resp.setClienteNombre(buildNombreCliente(nota.getCliente()));
+            resp.setClienteTipoId(nota.getCliente().getTipoCliente() != null ? nota.getCliente().getTipoCliente().getId() : null);
             String doc = nota.getCliente().getRuc();
             if (doc == null || doc.isBlank()) {
                 doc = nota.getCliente().getNumeroDocumento();
@@ -314,7 +397,7 @@ public class NotaPedidoService {
         resp.setSubtotal(nota.getSubtotal());
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
-        resp.setFechaCreacion(nota.getFechaCreacion());
+        resp.setFechaCreacion(convertirUtcALima(nota.getFechaCreacion()));
         if (nota.getAjusteTipo() != null) {
             resp.setAjusteTipo(nota.getAjusteTipo().name());
         }
@@ -340,6 +423,8 @@ public class NotaPedidoService {
                     }
                     d.setCantidad(det.getCantidad());
                     d.setPrecioUnitario(det.getPrecioUnitario());
+                    d.setPrecioBase(det.getPrecioBase());
+                    d.setPrecioTipo(det.getPrecioTipo() != null ? det.getPrecioTipo().name() : null);
                     d.setTotal(det.getTotal());
                     if (productoId != null) {
                         d.setStockPorAlmacen(stockCache.computeIfAbsent(productoId, this::obtenerStockProducto));
@@ -356,9 +441,14 @@ public class NotaPedidoService {
                 }).collect(Collectors.toList());
         resp.setDetalles(dets);
         if (nota.getId() != null) {
-            comprobanteVentaRepository.findFirstByNotaPedidoId(nota.getId()).ifPresent(comp -> {
+            comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.EMITIDA).ifPresent(comp -> {
                 resp.setTieneComprobante(true);
                 resp.setComprobanteNumero(comp.getNumero());
+                resp.setComprobanteEmitidoId(comp.getId());
+            });
+            comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.BORRADOR).ifPresent(comp -> {
+                resp.setComprobanteBorradorId(comp.getId());
+                resp.setComprobanteBorrador(mapearComprobanteRespuesta(comp, nota, List.of()));
             });
         }
         return resp;
@@ -375,6 +465,82 @@ public class NotaPedidoService {
             stock.setStock(sa.getStock());
             return stock;
         }).collect(Collectors.toList());
+    }
+
+    private TipoPrecioProducto resolverPrecioTipo(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return TipoPrecioProducto.UNITARIO;
+        }
+        try {
+            return TipoPrecioProducto.valueOf(valor.trim().toUpperCase(Locale.ROOT));
+        } catch (Exception ex) {
+            return TipoPrecioProducto.UNITARIO;
+        }
+    }
+
+    private BigDecimal obtenerPrecioBaseProducto(Producto producto) {
+        BigDecimal base = producto.getPrecioUnitario();
+        if (base == null) {
+            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio unitario configurado");
+        }
+        return base;
+    }
+
+    private void validarPrecioDisponible(Producto producto, TipoPrecioProducto tipo) {
+        if (tipo == null || tipo == TipoPrecioProducto.UNITARIO) {
+            if (producto.getPrecioUnitario() == null) {
+                throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio unitario configurado");
+            }
+            return;
+        }
+        if (tipo == TipoPrecioProducto.MAYOR) {
+            throw new IllegalArgumentException("El precio mayorista no está habilitado para ventas");
+        }
+        if (tipo == TipoPrecioProducto.PREFERENCIAL && producto.getPrecioPreferencial() == null) {
+            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio preferencial configurado");
+        }
+        if (tipo == TipoPrecioProducto.OFERTA && producto.getPrecioOferta() == null) {
+            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio oferta configurado");
+        }
+        if (tipo != TipoPrecioProducto.PREFERENCIAL && tipo != TipoPrecioProducto.OFERTA) {
+            throw new IllegalArgumentException("Tipo de precio no soportado");
+        }
+    }
+
+    private void validarPrecioOferta(Cliente cliente, TipoPrecioProducto tipo) {
+        if (tipo != TipoPrecioProducto.OFERTA) {
+            return;
+        }
+        Long tipoClienteId = cliente.getTipoCliente() != null ? cliente.getTipoCliente().getId() : null;
+        if (tipoClienteId == null || tipoClienteId != 2L) {
+            throw new IllegalArgumentException("Solo los clientes especiales pueden usar el precio oferta");
+        }
+    }
+
+    private void validarParametrosFacturacion(NotaPedidoFacturarRequest request) {
+        if (request.getFormaPago() == null) {
+            throw new IllegalArgumentException("La forma de pago es obligatoria");
+        }
+        if (request.getTipoPago() == null) {
+            throw new IllegalArgumentException("El tipo de pago es obligatorio");
+        }
+        if (request.getFormaPago() == FormaPagoComprobante.CONTADO) {
+            if (request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS) {
+                throw new IllegalArgumentException("Las letras/cuotas requieren forma de pago crédito");
+            }
+        } else {
+            if (request.getFechaVencimiento() == null) {
+                throw new IllegalArgumentException("La fecha de vencimiento es obligatoria para crédito");
+            }
+            if (request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS) {
+                if (request.getCuotas() == null || request.getCuotas() < 1) {
+                    throw new IllegalArgumentException("Las cuotas deben ser un número mayor a cero");
+                }
+                if (request.getFrecuenciaDias() == null || request.getFrecuenciaDias() < 1) {
+                    throw new IllegalArgumentException("La frecuencia en días debe ser mayor a cero");
+                }
+            }
+        }
     }
 
     private Usuario obtenerUsuarioActual() {
@@ -398,6 +564,10 @@ public class NotaPedidoService {
         Usuario usuario = new Usuario();
         usuario.setId(id);
         return usuario;
+    }
+
+    private String construirNumero(String serie, int correlativo) {
+        return serie + "-" + String.format("%08d", correlativo);
     }
 
     private Funcionario validarVendedor(Long id) {
@@ -476,17 +646,19 @@ public class NotaPedidoService {
         NotaPedidoListadoResponse dto = new NotaPedidoListadoResponse();
         dto.setId(nota.getId());
         dto.setNumero(nota.getNumero());
-        dto.setFechaCreacion(nota.getFechaCreacion());
+        dto.setFechaCreacion(convertirUtcALima(nota.getFechaCreacion()));
         dto.setClienteNombre(nota.getCliente() != null ? buildNombreCliente(nota.getCliente()) : null);
         dto.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
         dto.setTotal(nota.getTotal());
         if (nota.getVendedor() != null) {
             dto.setVendedorNombre(buildNombreCompleto(nota.getVendedor().getApellidoPaterno(), nota.getVendedor().getApellidoMaterno(), nota.getVendedor().getNombres()));
         }
-        comprobanteVentaRepository.findFirstByNotaPedidoId(nota.getId()).ifPresent(comp -> {
+        comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.EMITIDA).ifPresent(comp -> {
             dto.setTieneComprobante(true);
             dto.setComprobanteNumero(comp.getNumero());
         });
+        comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.BORRADOR)
+                .ifPresent(comp -> dto.setComprobanteBorradorId(comp.getId()));
         return dto;
     }
 
@@ -549,6 +721,20 @@ public class NotaPedidoService {
         }
         nota.setAjusteValor(request.getAjusteValor());
         nota.setAjusteMonto(ajusteMonto != null ? ajusteMonto : BigDecimal.ZERO);
+    }
+
+    private BigDecimal calcularSubtotalDesdeNota(NotaPedido nota) {
+        if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal subtotal = BigDecimal.ZERO;
+        for (NotaPedidoDetalle det : nota.getDetalles()) {
+            BigDecimal totalLinea = det.getPrecioUnitario()
+                    .multiply(BigDecimal.valueOf(det.getCantidad()))
+                    .setScale(2, RoundingMode.HALF_UP);
+            subtotal = subtotal.add(totalLinea);
+        }
+        return subtotal.setScale(2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal calcularAjusteDesdeNota(NotaPedido nota, BigDecimal subtotalBase) {
@@ -650,8 +836,17 @@ public class NotaPedidoService {
         resp.setCorrelativo(comp.getCorrelativo());
         resp.setNumero(comp.getNumero());
         resp.setClienteId(comp.getCliente() != null ? comp.getCliente().getId() : null);
+        if (comp.getCliente() != null) {
+            resp.setClienteNombre(buildNombreCliente(comp.getCliente()));
+            String doc = comp.getCliente().getRuc();
+            if (doc == null || doc.isBlank()) {
+                doc = comp.getCliente().getNumeroDocumento();
+            }
+            resp.setClienteDocumento(doc);
+        }
         resp.setAlmacenId(comp.getAlmacen() != null ? comp.getAlmacen().getId() : null);
         resp.setNotaPedidoId(comp.getNotaPedido() != null ? comp.getNotaPedido().getId() : null);
+        resp.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
         resp.setEstado(comp.getEstado());
         resp.setSunatEstado(comp.getSunatEstado());
         resp.setSubtotal(comp.getSubtotal());
@@ -663,14 +858,26 @@ public class NotaPedidoService {
             String nombreVend = buildNombreCompleto(nota.getVendedor().getApellidoPaterno(), nota.getVendedor().getApellidoMaterno(), nota.getVendedor().getNombres());
             resp.setVendedorNombre(nombreVend);
         }
-        resp.setFechaEmision(comp.getFechaEmision());
+        resp.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
+        resp.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
+        resp.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
+        resp.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
         resp.setMovimientoStockIds(movimientoIds);
+        resp.setUsuarioNombre(comp.getUsuario() != null ? comp.getUsuario().getPersona() : null);
+        resp.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
+        resp.setTipoPago(comp.getTipoPago() != null ? comp.getTipoPago().name() : null);
+        resp.setFechaVencimiento(comp.getFechaVencimiento());
+        resp.setCuotas(comp.getCuotas());
+        resp.setFrecuenciaDias(comp.getFrecuenciaDias());
+        resp.setObservaciones(comp.getObservaciones());
         List<ComprobanteVentaDetalleResponse> dets = comp.getDetalles() == null ? List.of()
                 : comp.getDetalles().stream().map(det -> {
                     ComprobanteVentaDetalleResponse d = new ComprobanteVentaDetalleResponse();
                     d.setProductoId(det.getProducto() != null ? det.getProducto().getId() : null);
                     d.setCantidad(det.getCantidad());
                     d.setPrecioUnitario(det.getPrecioUnitario());
+                    d.setPrecioBase(det.getPrecioBase());
+                    d.setPrecioTipo(det.getPrecioTipo() != null ? det.getPrecioTipo().name() : null);
                     d.setTotal(det.getTotal());
                     return d;
                 }).collect(Collectors.toList());
@@ -680,6 +887,26 @@ public class NotaPedidoService {
             String nombre = buildNombreCompleto(comp.getVendedor().getApellidoPaterno(), comp.getVendedor().getApellidoMaterno(), comp.getVendedor().getNombres());
             resp.setVendedorNombre(nombre);
         }
+        resp.setVendedorFuncionarioId(comp.getVendedor() != null ? comp.getVendedor().getId() : null);
+        if (comp.getVendedor() != null) {
+            String nombre = buildNombreCompleto(comp.getVendedor().getApellidoPaterno(), comp.getVendedor().getApellidoMaterno(), comp.getVendedor().getNombres());
+            resp.setVendedorNombre(nombre);
+        }
+        if (comp.getEmitidoPor() != null) {
+            resp.setEmitidoPorId(comp.getEmitidoPor().getId());
+            resp.setEmitidoPorNombre(comp.getEmitidoPor().getPersona());
+        }
+        if (comp.getAnuladoPor() != null) {
+            resp.setAnuladoPorId(comp.getAnuladoPor().getId());
+            resp.setAnuladoPorNombre(comp.getAnuladoPor().getPersona());
+        }
         return resp;
+    }
+
+    private LocalDateTime convertirUtcALima(LocalDateTime fechaUtc) {
+        if (fechaUtc == null) {
+            return null;
+        }
+        return fechaUtc.atZone(ZONA_UTC).withZoneSameInstant(ZONA_LIMA).toLocalDateTime();
     }
 }

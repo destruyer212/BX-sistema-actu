@@ -14,10 +14,16 @@ import javax.persistence.ManyToOne;
 import javax.persistence.OneToMany;
 import javax.persistence.PrePersist;
 import javax.persistence.Table;
+import javax.persistence.Convert;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+
+import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
+import com.factura.sistemafactura.entity.converter.TipoPagoComprobanteConverter;
 
 @Entity
 @Table(name = "comprobante_venta")
@@ -31,10 +37,10 @@ public class ComprobanteVenta {
     @Column(nullable = false, length = 10)
     private TipoComprobanteVenta tipo;
 
-    @Column(nullable = false, length = 4)
+    @Column(length = 4)
     private String serie;
 
-    @Column(nullable = false)
+    @Column
     private Integer correlativo;
 
     @Column(insertable = false, updatable = false, length = 20)
@@ -53,7 +59,7 @@ public class ComprobanteVenta {
     private NotaPedido notaPedido;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(name = "estado", nullable = false, length = 10)
     private EstadoComprobanteVenta estado;
 
     @Enumerated(EnumType.STRING)
@@ -92,8 +98,45 @@ public class ComprobanteVenta {
     @JoinColumn(name = "vendedor_funcionario_id")
     private Funcionario vendedor;
 
-    @Column(name = "fecha_emision", insertable = false, updatable = false)
+    @Column(name = "fecha_emision")
     private LocalDateTime fechaEmision;
+
+    @Column(name = "fecha_borrador", insertable = false, updatable = false)
+    private LocalDateTime fechaBorrador;
+
+    @Column(name = "fecha_emision_real")
+    private LocalDateTime fechaEmisionReal;
+
+    @Column(name = "fecha_anulacion")
+    private LocalDateTime fechaAnulacion;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "emitido_por")
+    private Usuario emitidoPor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "anulado_por")
+    private Usuario anuladoPor;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "forma_pago", length = 10)
+    private FormaPagoComprobante formaPago;
+
+    @Column(name = "tipo_pago", length = 15)
+    @Convert(converter = TipoPagoComprobanteConverter.class)
+    private TipoPagoComprobante tipoPago;
+
+    @Column(name = "fecha_vencimiento")
+    private LocalDate fechaVencimiento;
+
+    @Column(length = 255)
+    private String observaciones;
+
+    @Column(name = "cuotas")
+    private Integer cuotas;
+
+    @Column(name = "frecuencia_dias")
+    private Integer frecuenciaDias;
 
     @OneToMany(mappedBy = "comprobanteVenta", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ComprobanteVentaDetalle> detalles = new ArrayList<>();
@@ -101,7 +144,7 @@ public class ComprobanteVenta {
     @PrePersist
     public void prePersist() {
         if (estado == null) {
-            estado = EstadoComprobanteVenta.EMITIDA;
+            estado = EstadoComprobanteVenta.BORRADOR;
         }
         if (sunatEstado == null) {
             sunatEstado = SunatEstado.PENDIENTE;
@@ -274,6 +317,94 @@ public class ComprobanteVenta {
 
     public void setFechaEmision(LocalDateTime fechaEmision) {
         this.fechaEmision = fechaEmision;
+    }
+
+    public LocalDateTime getFechaBorrador() {
+        return fechaBorrador;
+    }
+
+    public void setFechaBorrador(LocalDateTime fechaBorrador) {
+        this.fechaBorrador = fechaBorrador;
+    }
+
+    public LocalDateTime getFechaEmisionReal() {
+        return fechaEmisionReal;
+    }
+
+    public void setFechaEmisionReal(LocalDateTime fechaEmisionReal) {
+        this.fechaEmisionReal = fechaEmisionReal;
+    }
+
+    public LocalDateTime getFechaAnulacion() {
+        return fechaAnulacion;
+    }
+
+    public void setFechaAnulacion(LocalDateTime fechaAnulacion) {
+        this.fechaAnulacion = fechaAnulacion;
+    }
+
+    public Usuario getEmitidoPor() {
+        return emitidoPor;
+    }
+
+    public void setEmitidoPor(Usuario emitidoPor) {
+        this.emitidoPor = emitidoPor;
+    }
+
+    public Usuario getAnuladoPor() {
+        return anuladoPor;
+    }
+
+    public void setAnuladoPor(Usuario anuladoPor) {
+        this.anuladoPor = anuladoPor;
+    }
+
+    public FormaPagoComprobante getFormaPago() {
+        return formaPago;
+    }
+
+    public void setFormaPago(FormaPagoComprobante formaPago) {
+        this.formaPago = formaPago;
+    }
+
+    public TipoPagoComprobante getTipoPago() {
+        return tipoPago;
+    }
+
+    public void setTipoPago(TipoPagoComprobante tipoPago) {
+        this.tipoPago = tipoPago;
+    }
+
+    public LocalDate getFechaVencimiento() {
+        return fechaVencimiento;
+    }
+
+    public void setFechaVencimiento(LocalDate fechaVencimiento) {
+        this.fechaVencimiento = fechaVencimiento;
+    }
+
+    public String getObservaciones() {
+        return observaciones;
+    }
+
+    public void setObservaciones(String observaciones) {
+        this.observaciones = observaciones;
+    }
+
+    public Integer getCuotas() {
+        return cuotas;
+    }
+
+    public void setCuotas(Integer cuotas) {
+        this.cuotas = cuotas;
+    }
+
+    public Integer getFrecuenciaDias() {
+        return frecuenciaDias;
+    }
+
+    public void setFrecuenciaDias(Integer frecuenciaDias) {
+        this.frecuenciaDias = frecuenciaDias;
     }
 
     public List<ComprobanteVentaDetalle> getDetalles() {

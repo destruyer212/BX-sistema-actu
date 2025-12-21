@@ -1,0 +1,201 @@
+const CV_TIPO_PAGO_OPCIONES = {
+  CONTADO: ["EFECTIVO", "TRANSFERENCIA", "YAPE", "PLIN", "DEPOSITO"],
+  CREDITO: ["LETRAS", "CUOTAS", "TRANSFERENCIA", "DEPOSITO"]
+};
+
+const cvState = {
+  id: null,
+  detalle: null
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  const params = new URLSearchParams(window.location.search);
+  const id = Number(params.get("id"));
+  if (!id) {
+    mostrarError("Identificador inválido");
+    return;
+  }
+  cvState.id = id;
+  document.getElementById("cvFormaPago")?.addEventListener("change", () => {
+    actualizarTipoPago();
+    actualizarCamposCredito();
+  });
+  document.getElementById("cvGuardarBtn")?.addEventListener("click", guardarBorrador);
+  document.getElementById("cvEmitirBtn")?.addEventListener("click", emitirBorrador);
+  cargarDetalle();
+});
+
+function mostrarError(msg) {
+  document.getElementById("cvEditLoader").textContent = msg;
+  document.getElementById("cvEditarForm").classList.add("d-none");
+  document.getElementById("cvGuardarBtn")?.setAttribute("disabled", "disabled");
+  document.getElementById("cvEmitirBtn")?.setAttribute("disabled", "disabled");
+}
+
+async function cargarDetalle() {
+  try {
+    const resp = await window.http.get(`/api/comprobante-venta/${cvState.id}`);
+    cvState.detalle = resp.data;
+    renderDetalle(resp.data);
+  } catch (e) {
+    console.error("Error obteniendo borrador", e?.response || e);
+    mostrarError(e?.response?.data?.message || "No se pudo cargar el comprobante");
+  }
+}
+
+function renderDetalle(data) {
+  const loader = document.getElementById("cvEditLoader");
+  const form = document.getElementById("cvEditarForm");
+  loader.classList.add("d-none");
+  form.classList.remove("d-none");
+  const esBorrador = data.estado === "BORRADOR";
+  document.getElementById("cvEditTitulo").textContent = `${data.tipo || ""} ${data.numero || "-"} - ${data.estado}`;
+  setCampo("cvTipo", data.tipo || "-");
+  setCampo("cvNumero", data.numero || "-");
+  document.getElementById("cvFechaEmision").value = formatearFechaInput(data.fechaEmision) || new Date().toISOString().substring(0, 10);
+  document.getElementById("cvFormaPago").value = data.formaPago || "CONTADO";
+  actualizarTipoPago(data.tipoPago);
+  document.getElementById("cvFechaVencimiento").value = data.fechaVencimiento || "";
+  document.getElementById("cvCuotas").value = data.cuotas ?? "";
+  document.getElementById("cvFrecuencia").value = data.frecuenciaDias ?? "";
+  document.getElementById("cvObservaciones").value = data.observaciones || "";
+  actualizarCamposCredito();
+
+  document.getElementById("cvCliente").textContent = data.clienteNombre || "-";
+  document.getElementById("cvClienteDoc").textContent = data.clienteDocumento || "";
+  document.getElementById("cvVendedor").textContent = data.vendedorNombre || "–";
+  document.getElementById("cvNotaNumero").textContent = data.notaPedidoNumero || "-";
+  document.getElementById("cvSubtotal").textContent = formatearMoneda(data.subtotal);
+  document.getElementById("cvIgv").textContent = formatearMoneda(data.igv);
+  document.getElementById("cvTotal").textContent = formatearMoneda(data.total);
+  renderDetalleTabla(data.detalles || []);
+  const guardarBtn = document.getElementById("cvGuardarBtn");
+  const emitirBtn = document.getElementById("cvEmitirBtn");
+  if (guardarBtn) guardarBtn.disabled = !esBorrador;
+  if (emitirBtn) emitirBtn.disabled = !esBorrador;
+  document.querySelectorAll("#cvEditarForm input, #cvEditarForm select, #cvEditarForm textarea").forEach(el => {
+    if (["cvTipo", "cvNumero"].includes(el.id)) return;
+    if (["cvFechaEmision", "cvFormaPago", "cvTipoPago", "cvFechaVencimiento", "cvCuotas", "cvFrecuencia", "cvObservaciones"].includes(el.id)) {
+      el.disabled = !esBorrador;
+    }
+  });
+}
+
+function renderDetalleTabla(detalles) {
+  const tbody = document.getElementById("cvDetalleBody");
+  if (!tbody) return;
+  if (!detalles.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Sin detalles</td></tr>';
+    return;
+  }
+  tbody.innerHTML = detalles.map(d => `
+    <tr>
+      <td>${esc(d.productoNombre || d.productoId || "-")}</td>
+      <td class="text-center">${d.cantidad || 0}</td>
+      <td class="text-end">${formatearMoneda(d.precioUnitario)}</td>
+      <td class="text-end">${formatearMoneda(d.total)}</td>
+    </tr>
+  `).join("");
+}
+
+function setCampo(id, valor) {
+  const el = document.getElementById(id);
+  if (el) el.value = valor;
+}
+
+function actualizarTipoPago(pref = null) {
+  const forma = document.getElementById("cvFormaPago")?.value || "CONTADO";
+  const select = document.getElementById("cvTipoPago");
+  if (!select) return;
+  const opciones = CV_TIPO_PAGO_OPCIONES[forma] || [];
+  select.innerHTML = opciones.map(op => `<option value="${op}">${op}</option>`).join("");
+  if (pref && opciones.includes(pref)) {
+    select.value = pref;
+  }
+}
+
+function actualizarCamposCredito() {
+  const forma = document.getElementById("cvFormaPago")?.value || "CONTADO";
+  document.querySelectorAll(".cv-credito").forEach(div => {
+    div.classList.toggle("d-none", forma !== "CREDITO");
+  });
+}
+
+function obtenerPayload() {
+  return {
+    fechaEmision: document.getElementById("cvFechaEmision").value,
+    formaPago: document.getElementById("cvFormaPago").value,
+    tipoPago: document.getElementById("cvTipoPago").value,
+    fechaVencimiento: document.getElementById("cvFechaVencimiento").value || null,
+    cuotas: Number(document.getElementById("cvCuotas").value) || null,
+    frecuenciaDias: Number(document.getElementById("cvFrecuencia").value) || null,
+    observaciones: document.getElementById("cvObservaciones").value?.trim() || null
+  };
+}
+
+async function guardarBorrador() {
+  if (!cvState.id) return;
+  const payload = obtenerPayload();
+  try {
+    await window.http.put(`/api/comprobante-venta/${cvState.id}`, payload);
+    toast("Borrador actualizado");
+    cargarDetalle();
+  } catch (e) {
+    console.error("Error actualizando borrador", e?.response || e);
+    toast(e?.response?.data?.message || "No se pudo actualizar el borrador");
+  }
+}
+
+async function emitirBorrador() {
+  if (!cvState.id || !window.confirm("¿Emitir este comprobante?")) return;
+  try {
+    const resp = await window.http.post(`/api/comprobante-venta/${cvState.id}/emitir`);
+    const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
+    toast(`Comprobante emitido: ${numero}`);
+    window.location.href = "/facturacion/borradores";
+  } catch (e) {
+    console.error("Error emitiendo borrador", e?.response || e);
+    toast(e?.response?.data?.message || "No se pudo emitir el comprobante");
+  }
+}
+
+function formatearFechaInput(valor) {
+  if (!valor) return "";
+  const d = parseFecha(valor);
+  if (!d || Number.isNaN(d.getTime())) return valor;
+  return d.toISOString().substring(0, 10);
+}
+
+function formatearMoneda(valor) {
+  const num = Number(valor || 0);
+  return `S/ ${num.toFixed(2)}`;
+}
+
+function esc(texto) {
+  if (texto == null) return "";
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function toast(msg) {
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 3500);
+  } else {
+    alert(msg);
+  }
+}
+
+function parseFecha(valor) {
+  if (!valor) return null;
+  if (typeof valor === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(valor)) {
+    const [fecha, hora] = valor.split(" ");
+    const [dd, mm, yyyy] = fecha.split("/");
+    const time = hora || "00:00:00";
+    return new Date(`${yyyy}-${mm}-${dd}T${time}`);
+  }
+  return new Date(valor);
+}

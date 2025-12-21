@@ -73,6 +73,131 @@
           </div>
         </div>
       </section>
+
+      <div class="modal fade" id="facturacionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <div>
+                <h5 class="modal-title mb-0">Facturar Nota de Pedido</h5>
+                <span id="factBorradorEstado" class="badge text-bg-warning d-none small"></span>
+              </div>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+              <div id="factModalLoader" class="text-center py-5 text-muted">Cargando nota...</div>
+              <div id="factModalContent" class="d-none">
+                <div class="row g-3 mb-3">
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Tipo comprobante</label>
+                    <select id="factTipo" class="form-select">
+                      <option value="FACTURA">Factura</option>
+                      <option value="BOLETA">Boleta</option>
+                    </select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Serie</label>
+                    <div class="form-control-plaintext fw-bold" id="factSerieLbl">F001</div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Fecha emisión</label>
+                    <input type="date" id="factFechaEmision" class="form-control">
+                  </div>
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Forma de pago</label>
+                    <select id="factFormaPago" class="form-select">
+                      <option value="CONTADO">Contado</option>
+                      <option value="CREDITO">Crédito</option>
+                    </select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Tipo de pago</label>
+                    <select id="factTipoPago" class="form-select"></select>
+                  </div>
+                  <div class="col-md-4 fact-credito d-none">
+                    <label class="form-label small text-uppercase">Fecha vencimiento</label>
+                    <input type="date" id="factFechaVencimiento" class="form-control">
+                  </div>
+                </div>
+                <div class="row g-3 mb-3 fact-credito d-none">
+                  <div class="col-md-6">
+                    <label class="form-label small text-uppercase">Cuotas</label>
+                    <input type="number" id="factCuotas" min="1" class="form-control" placeholder="Ej: 3">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small text-uppercase">Frecuencia (días)</label>
+                    <input type="number" id="factFrecuencia" min="1" class="form-control" placeholder="Ej: 15">
+                  </div>
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-md-6">
+                    <div class="bg-light border rounded p-3 h-100">
+                      <p class="mb-1 small text-uppercase text-muted">Cliente</p>
+                      <div class="fw-semibold" id="factCliente">-</div>
+                      <div class="text-muted small" id="factDocumento">-</div>
+                      <div class="text-muted small" id="factDireccion">-</div>
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="bg-light border rounded p-3 h-100">
+                      <p class="mb-1 small text-uppercase text-muted">Nota y vendedor</p>
+                      <div class="fw-semibold">Nota: <span id="factNotaNumero">-</span></div>
+                      <div class="text-muted small">Vendedor: <span id="factVendedor">-</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label small text-uppercase">Observaciones</label>
+                  <textarea id="factObservaciones" class="form-control" rows="2" placeholder="Opcional"></textarea>
+                </div>
+                <div class="table-responsive mb-3">
+                  <table class="table table-sm table-bordered align-middle">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Producto</th>
+                        <th class="text-center">Cantidad</th>
+                        <th class="text-end">P. Unitario</th>
+                        <th class="text-end">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody id="factDetalleBody">
+                      <tr><td colspan="4" class="text-center text-muted py-3">Sin productos</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <div class="border rounded p-3 text-end">
+                      <div class="text-muted small">Subtotal</div>
+                      <div class="fw-semibold" id="factSubtotal">S/ 0.00</div>
+                    </div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="border rounded p-3 text-end">
+                      <div class="text-muted small">IGV</div>
+                      <div class="fw-semibold" id="factIgv">S/ 0.00</div>
+                    </div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="border rounded p-3 text-end bg-light">
+                      <div class="text-muted small">Total</div>
+                      <div class="fw-bold fs-5" id="factTotal">S/ 0.00</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-primary" id="factGuardarBtn">Guardar borrador</button>
+              <button type="button" class="btn btn-warning text-white" id="factEmitirBtn">Emitir</button>
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </main>
   </div>
 

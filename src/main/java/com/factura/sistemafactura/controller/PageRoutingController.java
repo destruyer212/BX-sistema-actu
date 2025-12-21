@@ -112,6 +112,16 @@ public class PageRoutingController {
         return "forward:/frontend/pages/facturacion/comprobantes/FacturasBoletas.html";
     }
 
+    @GetMapping("/facturacion/borradores")
+    public String borradores() {
+        return "forward:/frontend/pages/facturacion/borradores/index.html";
+    }
+
+    @GetMapping("/facturacion/borradores/editar")
+    public String editarBorrador() {
+        return "forward:/frontend/pages/facturacion/borradores/editar.html";
+    }
+
     @GetMapping("/facturacion/guia-remision")
     public String guiaRemision() {
         return "forward:/frontend/pages/facturacion/guia-remision/ListaGuiasRemision.html";

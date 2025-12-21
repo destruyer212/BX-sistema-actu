@@ -12,6 +12,7 @@ public class ComprobanteVentaDetalleRequest {
     private Integer cantidad;
     @NotNull
     private BigDecimal precioUnitario;
+    private String precioTipo;
 
     public Long getProductoId() {
         return productoId;
@@ -35,5 +36,13 @@ public class ComprobanteVentaDetalleRequest {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public String getPrecioTipo() {
+        return precioTipo;
+    }
+
+    public void setPrecioTipo(String precioTipo) {
+        this.precioTipo = precioTipo;
     }
 }

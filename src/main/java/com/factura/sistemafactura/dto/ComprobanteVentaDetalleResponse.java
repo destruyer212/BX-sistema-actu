@@ -6,6 +6,8 @@ public class ComprobanteVentaDetalleResponse {
     private Long productoId;
     private Integer cantidad;
     private BigDecimal precioUnitario;
+    private BigDecimal precioBase;
+    private String precioTipo;
     private BigDecimal total;
 
     public Long getProductoId() {
@@ -30,6 +32,22 @@ public class ComprobanteVentaDetalleResponse {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public BigDecimal getPrecioBase() {
+        return precioBase;
+    }
+
+    public void setPrecioBase(BigDecimal precioBase) {
+        this.precioBase = precioBase;
+    }
+
+    public String getPrecioTipo() {
+        return precioTipo;
+    }
+
+    public void setPrecioTipo(String precioTipo) {
+        this.precioTipo = precioTipo;
     }
 
     public BigDecimal getTotal() {

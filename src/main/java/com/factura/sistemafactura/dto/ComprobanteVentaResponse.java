@@ -5,6 +5,7 @@ import com.factura.sistemafactura.entity.SunatEstado;
 import com.factura.sistemafactura.entity.TipoComprobanteVenta;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -15,8 +16,11 @@ public class ComprobanteVentaResponse {
     private Integer correlativo;
     private String numero;
     private Long clienteId;
+    private String clienteNombre;
+    private String clienteDocumento;
     private Long almacenId;
     private Long notaPedidoId;
+    private String notaPedidoNumero;
     private EstadoComprobanteVenta estado;
     private SunatEstado sunatEstado;
     private BigDecimal subtotal;
@@ -24,10 +28,24 @@ public class ComprobanteVentaResponse {
     private BigDecimal total;
     private BigDecimal ajusteMonto;
     private LocalDateTime fechaEmision;
+    private LocalDateTime fechaBorrador;
+    private LocalDateTime fechaEmisionReal;
+    private LocalDateTime fechaAnulacion;
     private List<ComprobanteVentaDetalleResponse> detalles;
     private List<Long> movimientoStockIds;
     private Long vendedorFuncionarioId;
     private String vendedorNombre;
+    private Long emitidoPorId;
+    private String emitidoPorNombre;
+    private Long anuladoPorId;
+    private String anuladoPorNombre;
+    private String usuarioNombre;
+    private String formaPago;
+    private String tipoPago;
+    private LocalDate fechaVencimiento;
+    private Integer cuotas;
+    private Integer frecuenciaDias;
+    private String observaciones;
 
     public Long getId() {
         return id;
@@ -77,6 +95,22 @@ public class ComprobanteVentaResponse {
         this.clienteId = clienteId;
     }
 
+    public String getClienteNombre() {
+        return clienteNombre;
+    }
+
+    public void setClienteNombre(String clienteNombre) {
+        this.clienteNombre = clienteNombre;
+    }
+
+    public String getClienteDocumento() {
+        return clienteDocumento;
+    }
+
+    public void setClienteDocumento(String clienteDocumento) {
+        this.clienteDocumento = clienteDocumento;
+    }
+
     public Long getAlmacenId() {
         return almacenId;
     }
@@ -91,6 +125,14 @@ public class ComprobanteVentaResponse {
 
     public void setNotaPedidoId(Long notaPedidoId) {
         this.notaPedidoId = notaPedidoId;
+    }
+
+    public String getNotaPedidoNumero() {
+        return notaPedidoNumero;
+    }
+
+    public void setNotaPedidoNumero(String notaPedidoNumero) {
+        this.notaPedidoNumero = notaPedidoNumero;
     }
 
     public EstadoComprobanteVenta getEstado() {
@@ -149,6 +191,30 @@ public class ComprobanteVentaResponse {
         this.fechaEmision = fechaEmision;
     }
 
+    public LocalDateTime getFechaBorrador() {
+        return fechaBorrador;
+    }
+
+    public void setFechaBorrador(LocalDateTime fechaBorrador) {
+        this.fechaBorrador = fechaBorrador;
+    }
+
+    public LocalDateTime getFechaEmisionReal() {
+        return fechaEmisionReal;
+    }
+
+    public void setFechaEmisionReal(LocalDateTime fechaEmisionReal) {
+        this.fechaEmisionReal = fechaEmisionReal;
+    }
+
+    public LocalDateTime getFechaAnulacion() {
+        return fechaAnulacion;
+    }
+
+    public void setFechaAnulacion(LocalDateTime fechaAnulacion) {
+        this.fechaAnulacion = fechaAnulacion;
+    }
+
     public List<ComprobanteVentaDetalleResponse> getDetalles() {
         return detalles;
     }
@@ -179,5 +245,93 @@ public class ComprobanteVentaResponse {
 
     public void setVendedorNombre(String vendedorNombre) {
         this.vendedorNombre = vendedorNombre;
+    }
+
+    public Long getEmitidoPorId() {
+        return emitidoPorId;
+    }
+
+    public void setEmitidoPorId(Long emitidoPorId) {
+        this.emitidoPorId = emitidoPorId;
+    }
+
+    public String getEmitidoPorNombre() {
+        return emitidoPorNombre;
+    }
+
+    public void setEmitidoPorNombre(String emitidoPorNombre) {
+        this.emitidoPorNombre = emitidoPorNombre;
+    }
+
+    public Long getAnuladoPorId() {
+        return anuladoPorId;
+    }
+
+    public void setAnuladoPorId(Long anuladoPorId) {
+        this.anuladoPorId = anuladoPorId;
+    }
+
+    public String getAnuladoPorNombre() {
+        return anuladoPorNombre;
+    }
+
+    public void setAnuladoPorNombre(String anuladoPorNombre) {
+        this.anuladoPorNombre = anuladoPorNombre;
+    }
+
+    public String getUsuarioNombre() {
+        return usuarioNombre;
+    }
+
+    public void setUsuarioNombre(String usuarioNombre) {
+        this.usuarioNombre = usuarioNombre;
+    }
+
+    public String getFormaPago() {
+        return formaPago;
+    }
+
+    public void setFormaPago(String formaPago) {
+        this.formaPago = formaPago;
+    }
+
+    public String getTipoPago() {
+        return tipoPago;
+    }
+
+    public void setTipoPago(String tipoPago) {
+        this.tipoPago = tipoPago;
+    }
+
+    public LocalDate getFechaVencimiento() {
+        return fechaVencimiento;
+    }
+
+    public void setFechaVencimiento(LocalDate fechaVencimiento) {
+        this.fechaVencimiento = fechaVencimiento;
+    }
+
+    public Integer getCuotas() {
+        return cuotas;
+    }
+
+    public void setCuotas(Integer cuotas) {
+        this.cuotas = cuotas;
+    }
+
+    public Integer getFrecuenciaDias() {
+        return frecuenciaDias;
+    }
+
+    public void setFrecuenciaDias(Integer frecuenciaDias) {
+        this.frecuenciaDias = frecuenciaDias;
+    }
+
+    public String getObservaciones() {
+        return observaciones;
+    }
+
+    public void setObservaciones(String observaciones) {
+        this.observaciones = observaciones;
     }
 }

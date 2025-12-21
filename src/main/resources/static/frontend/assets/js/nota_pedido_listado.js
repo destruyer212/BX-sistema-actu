@@ -1,30 +1,49 @@
+const SERIES_MAP = { FACTURA: "F001", BOLETA: "B001" };
+const TIPO_PAGO_OPTIONS = {
+  CONTADO: ["EFECTIVO", "TRANSFERENCIA", "YAPE", "PLIN", "DEPOSITO"],
+  CREDITO: ["LETRAS", "CUOTAS"]
+};
+const facturacionState = {
+  notaId: null,
+  nota: null,
+  borrador: null
+};
+let facturacionModal;
+
 document.addEventListener("DOMContentLoaded", () => {
+  inicializarFacturacionModal();
   cargarListado();
 });
+
+function inicializarFacturacionModal() {
+  const modalEl = document.getElementById("facturacionModal");
+  if (!modalEl) return;
+  facturacionModal = new bootstrap.Modal(modalEl);
+  document.getElementById("factTipo")?.addEventListener("change", actualizarSeriePreview);
+  document.getElementById("factFormaPago")?.addEventListener("change", () => {
+    actualizarOpcionesTipoPago();
+    actualizarCamposCredito();
+  });
+  document.getElementById("factGuardarBtn")?.addEventListener("click", () => guardarBorrador());
+  document.getElementById("factEmitirBtn")?.addEventListener("click", () => emitirComprobante());
+  modalEl.addEventListener("hidden.bs.modal", limpiarModalFacturacion);
+  actualizarOpcionesTipoPago();
+}
 
 async function cargarListado() {
   const estadoTxt = document.getElementById("npnListadoEstado");
   const tbody = document.getElementById("npnListadoBody");
-  if (!tbody) {
-    console.error("npListadoBody no existe");
-    return;
-  }
-  if (estadoTxt) {
-    estadoTxt.textContent = "Cargando...";
-    estadoTxt.classList.remove("d-none");
-  }
+  if (!tbody) return;
+  estadoTxt?.classList.remove("d-none");
+  if (estadoTxt) estadoTxt.textContent = "Cargando...";
   try {
-    const resp = await window.http.get("/api/nota-pedido", { params: {} });
-    console.log("GET /api/nota-pedido resp:", resp);
-    console.log("resp.data:", resp.data);
+    const resp = await window.http.get("/api/nota-pedido");
     const data = Array.isArray(resp.data)
       ? resp.data
       : (Array.isArray(resp.data?.data) ? resp.data.data : (Array.isArray(resp.data?.content) ? resp.data.content : []));
     renderListado(data);
-    if (estadoTxt) {
-      estadoTxt.textContent = "";
-      estadoTxt.classList.add("d-none");
-    }
+    if (estadoTxt) estadoTxt.textContent = "";
+    estadoTxt?.classList.add("d-none");
   } catch (e) {
     console.error("Error cargando notas", e?.response || e);
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">No se pudieron cargar las notas</td></tr>';
@@ -32,8 +51,7 @@ async function cargarListado() {
       estadoTxt.textContent = "Error al cargar notas";
       estadoTxt.classList.remove("d-none");
     }
-    const msg = e?.response?.data?.message || e.message || "No se pudieron cargar las notas";
-    toast(msg);
+    toast(e?.response?.data?.message || e.message || "No se pudieron cargar las notas");
   }
 }
 
@@ -48,25 +66,24 @@ function renderListado(lista) {
     const estado = n.estado || "";
     const esPendiente = estado === "PENDIENTE";
     const esConfirmada = estado === "CONFIRMADA";
-    const hasComp = Boolean(n.tieneComprobante);
+    const tieneEmitido = Boolean(n.tieneComprobante);
     const acciones = [];
     acciones.push(`<button class="btn btn-sm btn-outline-primary me-1" title="Editar" aria-label="Editar" onclick="editarNota(${n.id})"><i class="bi bi-pencil"></i></button>`);
     if (esPendiente) {
-      acciones.push(`<button class="btn btn-sm btn-success me-1" onclick="aprobarNota(${n.id})"><i class="bi bi-check2"></i></button>`);
+      acciones.push(`<button class="btn btn-sm btn-success me-1" onclick="aprobarNota(${n.id})" title="Aprobar"><i class="bi bi-check2"></i></button>`);
     }
-    if (esConfirmada && !hasComp) {
-      acciones.push(`<button class="btn btn-sm btn-warning me-1" onclick="emitir(${n.id}, 'FACTURA')">Factura</button>`);
-      acciones.push(`<button class="btn btn-sm btn-info text-white" onclick="emitir(${n.id}, 'BOLETA')">Boleta</button>`);
+    if (esConfirmada && !tieneEmitido) {
+      const borradorBadge = n.comprobanteBorradorId ? '<span class="badge text-bg-warning ms-2">Borrador</span>' : "";
+      acciones.push(`<button class="btn btn-sm btn-warning" onclick="abrirFacturacion(${n.id})">Facturar</button>${borradorBadge}`);
     }
-    const vendedor = n.vendedorNombre || "–";
     return `
       <tr>
         <td>${esc(n.numero || "")}</td>
         <td>${n.fechaCreacion ? formatearFecha(n.fechaCreacion) : "-"}</td>
         <td>${esc(n.clienteNombre || "")}</td>
-        <td>${esc(vendedor)}</td>
+        <td>${esc(n.vendedorNombre || "–")}</td>
         <td>${esc(estado)}</td>
-        <td class="text-end">S/ ${(n.total ?? 0).toFixed ? n.total.toFixed(2) : Number(n.total || 0).toFixed(2)}</td>
+        <td class="text-end">${formatearMoneda(n.total)}</td>
         <td class="text-center">${acciones.join("")}</td>
       </tr>
     `;
@@ -75,13 +92,22 @@ function renderListado(lista) {
 }
 
 function formatearFecha(f) {
+  if (!f) return "-";
+  if (typeof f === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(f)) {
+    return f;
+  }
   try {
     const d = new Date(f);
-    if (Number.isNaN(d.getTime())) return "-";
-    return d.toISOString().substring(0, 10) + " " + d.toISOString().substring(11, 19);
+    if (Number.isNaN(d.getTime())) return f;
+    return `${d.toISOString().substring(0, 10)} ${d.toISOString().substring(11, 19)}`;
   } catch {
-    return "-";
+    return f;
   }
+}
+
+function formatearMoneda(valor) {
+  const num = Number(valor || 0);
+  return `S/ ${num.toFixed(2)}`;
 }
 
 function esc(texto) {
@@ -115,22 +141,197 @@ async function aprobarNota(id) {
     cargarListado();
   } catch (e) {
     console.error("Error aprobando nota", e?.response?.data || e);
-    const msg = e?.response?.data?.message || "No se pudo aprobar la nota";
-    toast(msg);
+    toast(e?.response?.data?.message || "No se pudo aprobar la nota");
   }
 }
 
-async function emitir(id, tipo) {
-  const ok = window.confirm(`¿Emitir ${tipo} para esta Nota?`);
-  if (!ok) return;
+async function abrirFacturacion(id) {
+  if (!facturacionModal) return;
+  facturacionState.notaId = id;
+  facturacionState.nota = null;
+  facturacionState.borrador = null;
+  setFacturacionLoading(true);
+  facturacionModal.show();
   try {
-    const resp = await window.http.post(`/api/nota-pedido/${id}/emitir-comprobante`, { tipo });
+    const resp = await window.http.get(`/api/nota-pedido/${id}`);
+    facturacionState.nota = resp.data;
+    facturacionState.borrador = resp.data?.comprobanteBorrador || null;
+    renderModalFacturacion();
+    setFacturacionLoading(false);
+  } catch (e) {
+    console.error("Error cargando nota para facturación", e?.response || e);
+    toast(e?.response?.data?.message || "No se pudo obtener la nota");
+    facturacionModal.hide();
+  }
+}
+
+function renderModalFacturacion() {
+  const nota = facturacionState.nota;
+  if (!nota) return;
+  const borrador = facturacionState.borrador;
+  document.getElementById("factCliente").textContent = nota.clienteNombre || "-";
+  document.getElementById("factDocumento").textContent = nota.clienteDocumento || "-";
+  document.getElementById("factDireccion").textContent = nota.clienteDireccion || "-";
+  document.getElementById("factNotaNumero").textContent = nota.numero || "-";
+  document.getElementById("factVendedor").textContent = nota.vendedorNombre || "-";
+  document.getElementById("factSubtotal").textContent = formatearMoneda(nota.subtotal);
+  document.getElementById("factIgv").textContent = formatearMoneda(nota.igv);
+  document.getElementById("factTotal").textContent = formatearMoneda(nota.total);
+  renderFacturacionDetalles(nota.detalles || []);
+
+  const tipoSelect = document.getElementById("factTipo");
+  tipoSelect.value = borrador?.tipo || "FACTURA";
+  actualizarSeriePreview();
+  const formaSelect = document.getElementById("factFormaPago");
+  formaSelect.value = borrador?.formaPago || "CONTADO";
+  actualizarOpcionesTipoPago(borrador?.tipoPago);
+  actualizarCamposCredito();
+
+  const fechaEmision = document.getElementById("factFechaEmision");
+  fechaEmision.value = (borrador?.fechaEmision ? (borrador.fechaEmision.substring(0, 10)) : new Date().toISOString().substring(0, 10));
+  document.getElementById("factFechaVencimiento").value = borrador?.fechaVencimiento || "";
+  document.getElementById("factCuotas").value = borrador?.cuotas ?? "";
+  document.getElementById("factFrecuencia").value = borrador?.frecuenciaDias ?? "";
+  document.getElementById("factObservaciones").value = borrador?.observaciones || "";
+
+  const badge = document.getElementById("factBorradorEstado");
+  if (borrador?.estado === "BORRADOR") {
+    badge.classList.remove("d-none");
+    badge.textContent = `Borrador #${borrador.id}`;
+  } else {
+    badge.classList.add("d-none");
+  }
+}
+
+function renderFacturacionDetalles(detalles) {
+  const tbody = document.getElementById("factDetalleBody");
+  if (!tbody) return;
+  if (!detalles.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Sin productos</td></tr>';
+    return;
+  }
+  tbody.innerHTML = detalles.map(det => `
+    <tr>
+      <td>${esc(det.productoNombre || det.productoId || "-")}</td>
+      <td class="text-center">${det.cantidad || 0}</td>
+      <td class="text-end">${formatearMoneda(det.precioUnitario)}</td>
+      <td class="text-end">${formatearMoneda(det.total)}</td>
+    </tr>
+  `).join("");
+}
+
+function actualizarSeriePreview() {
+  const tipo = document.getElementById("factTipo")?.value || "FACTURA";
+  const serie = SERIES_MAP[tipo] || "";
+  document.getElementById("factSerieLbl").textContent = serie || "—";
+}
+
+function actualizarOpcionesTipoPago(prefValue) {
+  const forma = document.getElementById("factFormaPago")?.value || "CONTADO";
+  const select = document.getElementById("factTipoPago");
+  if (!select) return;
+  const opciones = TIPO_PAGO_OPTIONS[forma] || [];
+  select.innerHTML = opciones.map(op => `<option value="${op}">${op}</option>`).join("");
+  if (prefValue && opciones.includes(prefValue)) {
+    select.value = prefValue;
+  }
+}
+
+function actualizarCamposCredito() {
+  const forma = document.getElementById("factFormaPago")?.value || "CONTADO";
+  const creditGroup = document.querySelectorAll(".fact-credito");
+  creditGroup.forEach(el => {
+    if (forma === "CREDITO") {
+      el.classList.remove("d-none");
+    } else {
+      el.classList.add("d-none");
+    }
+  });
+}
+
+function setFacturacionLoading(show) {
+  const loader = document.getElementById("factModalLoader");
+  const content = document.getElementById("factModalContent");
+  loader?.classList.toggle("d-none", !show);
+  content?.classList.toggle("d-none", show);
+  const guardar = document.getElementById("factGuardarBtn");
+  const emitir = document.getElementById("factEmitirBtn");
+  if (show) {
+    guardar?.setAttribute("disabled", "disabled");
+    emitir?.setAttribute("disabled", "disabled");
+  } else {
+    guardar?.removeAttribute("disabled");
+    emitir?.removeAttribute("disabled");
+  }
+}
+
+function limpiarModalFacturacion() {
+  setFacturacionLoading(false);
+  facturacionState.nota = null;
+  facturacionState.borrador = null;
+  document.getElementById("factDetalleBody").innerHTML = "";
+  document.getElementById("factObservaciones").value = "";
+  document.getElementById("factFechaEmision").value = "";
+  document.getElementById("factFechaVencimiento").value = "";
+  document.getElementById("factCuotas").value = "";
+  document.getElementById("factFrecuencia").value = "";
+  document.getElementById("factBorradorEstado").classList.add("d-none");
+}
+
+function obtenerFacturacionPayload() {
+  return {
+    tipo: document.getElementById("factTipo").value,
+    fechaEmision: document.getElementById("factFechaEmision").value || null,
+    formaPago: document.getElementById("factFormaPago").value,
+    tipoPago: document.getElementById("factTipoPago").value,
+    fechaVencimiento: document.getElementById("factFechaVencimiento").value || null,
+    cuotas: Number(document.getElementById("factCuotas").value) || null,
+    frecuenciaDias: Number(document.getElementById("factFrecuencia").value) || null,
+    observaciones: document.getElementById("factObservaciones").value?.trim() || null
+  };
+}
+
+async function guardarBorrador(silencioso = false) {
+  if (!facturacionState.notaId) return null;
+  const btn = document.getElementById("factGuardarBtn");
+  btn?.setAttribute("disabled", "disabled");
+  try {
+    const payload = obtenerFacturacionPayload();
+    const resp = await window.http.post(`/api/nota-pedido/${facturacionState.notaId}/facturar/borrador`, payload);
+    facturacionState.borrador = resp.data;
+    if (!silencioso) {
+      toast("Borrador guardado");
+    }
+    renderModalFacturacion();
+    return resp.data;
+  } catch (e) {
+    console.error("Error guardando borrador", e?.response || e);
+    toast(e?.response?.data?.message || "No se pudo guardar el borrador");
+    return null;
+  } finally {
+    btn?.removeAttribute("disabled");
+  }
+}
+
+async function emitirComprobante() {
+  const borradorResp = await guardarBorrador(true);
+  const borradorId = borradorResp?.id || facturacionState.borrador?.id;
+  if (!borradorId) {
+    toast("No se pudo preparar el borrador para emitir");
+    return;
+  }
+  const btn = document.getElementById("factEmitirBtn");
+  btn?.setAttribute("disabled", "disabled");
+  try {
+    const resp = await window.http.post(`/api/comprobante-venta/${borradorId}/emitir`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toast(`Emitido: ${numero}`);
+    toast(`Comprobante emitido: ${numero}`);
+    facturacionModal.hide();
     cargarListado();
   } catch (e) {
-    console.error("Error emitiendo comprobante", e?.response?.data || e);
-    const msg = e?.response?.data?.message || "No se pudo emitir el comprobante";
-    toast(msg);
+    console.error("Error emitiendo comprobante", e?.response || e);
+    toast(e?.response?.data?.message || "No se pudo emitir el comprobante");
+  } finally {
+    btn?.removeAttribute("disabled");
   }
 }
