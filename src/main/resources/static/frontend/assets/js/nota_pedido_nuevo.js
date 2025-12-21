@@ -20,6 +20,7 @@ const npnState = {
   }
 };
 
+let npnIsDirty = false;
 let npnCatalogModal;
 let npnPriceModal;
 let npnTrasladoModal;
@@ -49,6 +50,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (npnState.notaId) {
     await cargarNotaExistente(npnState.notaId);
   }
+  resetDirty();
 });
 
 function bindEvents() {
@@ -76,6 +78,7 @@ function bindEvents() {
     mostrarResultadosClientes(true);
     programarBusquedaCliente();
   });
+  document.getElementById("npnClienteBuscar")?.addEventListener("input", markDirty);
   document.getElementById("npnClienteBuscar")?.addEventListener("blur", () => {
     clienteHideTimer = setTimeout(() => mostrarResultadosClientes(false), 160);
   });
@@ -89,6 +92,23 @@ function bindEvents() {
     ev.preventDefault();
     confirmarAccion("CANCELAR");
   });
+  document.querySelectorAll("[data-npn-exit]").forEach(link => {
+    link.addEventListener("click", async (ev) => {
+      if (!npnIsDirty) return;
+      ev.preventDefault();
+      // Antes: confirmación nativa al salir sin guardar.
+      const ok = await uiConfirm({
+        title: "Salir sin guardar",
+        message: "¿Deseas salir sin guardar los cambios?",
+        confirmText: "Salir",
+        cancelText: "Volver",
+        variant: "warning"
+      });
+      if (ok) {
+        window.location.href = link.href;
+      }
+    });
+  });
   document.getElementById("npnDescuentoBtn")?.addEventListener("click", () => abrirAjusteModal("DESCUENTO"));
   document.getElementById("npnIncrementoBtn")?.addEventListener("click", () => abrirAjusteModal("INCREMENTO"));
   document.getElementById("npnQuitarAjuste")?.addEventListener("click", limpiarAjuste);
@@ -96,11 +116,14 @@ function bindEvents() {
   document.getElementById("npnAjusteForma")?.addEventListener("change", () => {
     const err = document.getElementById("npnAjusteError");
     if (err) err.textContent = "";
+    markDirty();
   });
   document.getElementById("npnVendedor")?.addEventListener("change", () => {
     npnState.vendedorId = Number(document.getElementById("npnVendedor").value) || null;
     validarBotonesAccion();
+    markDirty();
   });
+  document.getElementById("npnDireccion")?.addEventListener("input", markDirty);
   document.getElementById("npnTrasladoOrigen")?.addEventListener("change", actualizarPreviewTraslado);
   document.getElementById("npnTrasladoDestino")?.addEventListener("change", actualizarPreviewTraslado);
   document.getElementById("npnTrasladoCantidad")?.addEventListener("input", actualizarPreviewTraslado);
@@ -132,7 +155,7 @@ async function loadNextNumber(updateBadge) {
   } catch (e) {
     console.error("No se pudo obtener el correlativo", e);
     npnState.next = defaults;
-    toast("No se pudo obtener el siguiente número");
+    toastError("No se pudo obtener el siguiente número");
   }
   const serieInput = document.getElementById("npnSerie");
   const numInput = document.getElementById("npnNumero");
@@ -153,7 +176,7 @@ async function cargarNotaExistente(id) {
       console.log("normalizada", nota);
     }
     if (!nota || !nota.id) {
-      toast("Nota de pedido no encontrada.");
+      toastInfo("Nota de pedido no encontrada.");
       return;
     }
     npnState.notaId = nota.id;
@@ -266,10 +289,11 @@ async function cargarNotaExistente(id) {
     toggleEmitirButtons(nota.estado === "CONFIRMADA" && !nota.tieneComprobante);
     aplicarModoLectura(!esEditable);
     validarBotonesAccion();
+    resetDirty();
   } catch (e) {
     console.error("Error cargando nota existente", e?.response?.data || e);
     const msg = e?.response?.data?.message || "No se pudo cargar la nota de pedido.";
-    toast(msg);
+    toastError(msg);
     setTimeout(() => window.location.href = "/nota-pedido", 1800);
   }
 }
@@ -444,6 +468,7 @@ function seleccionarCliente(btn) {
   if (!document.getElementById("npnDireccion").value) {
     document.getElementById("npnDireccion").value = npnState.cliente.direccion;
   }
+  markDirty();
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
   limpiarResultadosClientes();
   renderProductos(npnState.catalogLista || []);
@@ -729,11 +754,11 @@ async function confirmarTraslado() {
     actualizarStockProductoLocal(productoId, origenId, destinoId, data.stockOrigen, data.stockDestino, cantidad);
     renderProductos(npnState.catalogLista);
     npnTrasladoModal.hide();
-    toast("Traslado realizado");
+    toastSuccess("Traslado realizado");
   } catch (e) {
     console.error("Error trasladando stock", e);
     const msg = e?.response?.data || "No se pudo completar el traslado";
-    toast(msg);
+    toastError(msg);
   }
 }
 
@@ -852,7 +877,7 @@ function confirmarSeleccionPrecio() {
     }
   });
   if (!isFinite(precio) || precio <= 0 || total <= 0 || error) {
-    toast("Revisa precio y retiros por almacén.");
+    toastInfo("Revisa precio y retiros por almacén.");
     return;
   }
 
@@ -876,6 +901,7 @@ function confirmarSeleccionPrecio() {
 
 function agregarAlCarrito(item, reemplazar) {
   if (npnState.readOnly) return;
+  markDirty();
   const idx = npnState.cart.findIndex(c => c.productoId === item.productoId);
   if (idx >= 0) {
     if (reemplazar) {
@@ -938,14 +964,25 @@ function renderCarrito() {
 
   if (!npnState.readOnly) {
     tbody.querySelectorAll(".npn-cart-remove").forEach(btn => {
-      btn.addEventListener("click", (ev) => {
+      btn.addEventListener("click", async (ev) => {
         const row = ev.target.closest("tr");
         const id = Number(row.dataset.id);
+        const item = npnState.cart.find(c => c.productoId === id);
+        // Antes: window.confirm(...) para eliminar item del carrito.
+        const ok = await uiConfirm({
+          title: "Eliminar producto",
+          message: `¿Eliminar ${item?.nombre || "este producto"} del carrito?`,
+          confirmText: "Eliminar",
+          cancelText: "Cancelar",
+          variant: "danger"
+        });
+        if (!ok) return;
         const DEBUG = false;
         if (DEBUG) {
           console.log("carrito_remove", { id, notaId: npnState.notaId, countAntes: npnState.cart.length });
         }
         npnState.cart = npnState.cart.filter(c => c.productoId !== id);
+        markDirty();
         renderCarrito();
       });
     });
@@ -1088,6 +1125,7 @@ function aplicarAjusteDesdeModal() {
   npnState.ajuste.forma = forma;
   npnState.ajuste.valor = val;
   npnState.ajuste.monto = Number(monto.toFixed(2));
+  markDirty();
   npnAjusteModal.hide();
   actualizarTotales();
 }
@@ -1095,24 +1133,25 @@ function aplicarAjusteDesdeModal() {
 function limpiarAjuste() {
   if (npnState.readOnly) return;
   npnState.ajuste = { tipo: null, forma: "PORCENTAJE", valor: null, monto: 0 };
+  markDirty();
   actualizarTotales();
 }
 
 async function guardarNota(aprobar) {
   if (npnState.readOnly) {
-    toast("Esta nota no permite edición en su estado actual.");
+    toastInfo("Esta nota no permite edición en su estado actual.");
     return;
   }
   if (!npnState.cliente?.id) {
-    toast("Selecciona un cliente antes de continuar.");
+    toastInfo("Selecciona un cliente antes de continuar.");
     return;
   }
   if (!npnState.vendedorId) {
-    toast("Debe seleccionar un vendedor.");
+    toastInfo("Debe seleccionar un vendedor.");
     return;
   }
   if (!npnState.cart.length) {
-    toast("Agrega al menos un producto.");
+    toastInfo("Agrega al menos un producto.");
     return;
   }
   const totales = actualizarTotales();
@@ -1142,7 +1181,7 @@ async function guardarNota(aprobar) {
     npnState.notaId = id;
     npnState.notaEstado = estado;
     const confirmada = estado === "CONFIRMADA";
-    toast(aprobar ? "Nota aprobada correctamente" : "Nota de pedido guardada exitosamente");
+    toastSuccess(aprobar ? "Nota aprobada correctamente" : "Nota de pedido guardada exitosamente");
     toggleEmitirButtons(confirmada);
     if (confirmada) {
       aplicarModoLectura(true);
@@ -1150,6 +1189,7 @@ async function guardarNota(aprobar) {
     if (!confirmada) {
       window.location.href = "/nota-pedido";
     }
+    resetDirty();
   } catch (e) {
     const backendData = e?.response?.data;
     console.error("Error guardando nota de pedido", backendData, e);
@@ -1157,13 +1197,17 @@ async function guardarNota(aprobar) {
       ? backendData.fieldErrors.map(fe => `${fe.field}: ${fe.message}`).join(" | ")
       : null;
     const msg = backendData?.message || "No se pudo guardar la nota de pedido.";
-    toast(fieldMsg ? `${msg}. ${fieldMsg}` : msg);
+    toastError(fieldMsg ? `${msg}. ${fieldMsg}` : msg);
   }
 }
 
-function confirmarAccion(tipo) {
+async function confirmarAccion(tipo) {
   if (npnState.readOnly && tipo !== "CANCELAR") {
-    toast("Esta nota no admite cambios en su estado actual.");
+    toastInfo("Esta nota no admite cambios en su estado actual.");
+    return;
+  }
+  if (tipo === "CANCELAR" && !npnIsDirty) {
+    window.location.href = "/nota-pedido";
     return;
   }
   const mensajes = {
@@ -1171,38 +1215,52 @@ function confirmarAccion(tipo) {
     APROBAR: "¿Deseas aprobar y guardar la Nota de Pedido?",
     CANCELAR: "¿Deseas cancelar y salir sin guardar?"
   };
-  const ok = window.confirm(mensajes[tipo] || "¿Confirmar acción?");
+  // Antes: window.confirm(...) para confirmar acciones.
+  const ok = await uiConfirm({
+    title: "Confirmar acción",
+    message: mensajes[tipo] || "¿Confirmar acción?",
+    confirmText: "Confirmar",
+    cancelText: "Cancelar",
+    variant: tipo === "CANCELAR" ? "warning" : "info"
+  });
   if (!ok) return;
   if (tipo === "GUARDAR") {
     guardarNota(false);
   } else if (tipo === "APROBAR") {
     guardarNota(true);
   } else if (tipo === "CANCELAR") {
-    toast("Operación cancelada");
+    toastInfo("Operación cancelada");
     window.location.href = "/nota-pedido";
   }
 }
 
 async function confirmarEmision(tipo) {
   if (!npnState.notaId) {
-    toast("Primero aprueba la nota de pedido.");
+    toastInfo("Primero aprueba la nota de pedido.");
     return;
   }
   if (npnState.notaEstado !== "CONFIRMADA") {
-    toast("La nota de pedido debe estar confirmada para emitir.");
+    toastInfo("La nota de pedido debe estar confirmada para emitir.");
     return;
   }
-  const ok = window.confirm(`¿Emitir ${tipo} para esta Nota de Pedido?`);
+  // Antes: window.confirm(...) para confirmar emisión.
+  const ok = await uiConfirm({
+    title: "Emitir comprobante",
+    message: `¿Emitir ${tipo} para esta Nota de Pedido?`,
+    confirmText: "Emitir",
+    cancelText: "Cancelar",
+    variant: "warning"
+  });
   if (!ok) return;
   try {
     const resp = await window.http.post(`/api/nota-pedido/${npnState.notaId}/emitir-comprobante`, { tipo });
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toast(`Comprobante emitido: ${numero}`);
+    toastSuccess(`Comprobante emitido: ${numero}`);
     window.location.href = "/nota-pedido";
   } catch (e) {
     console.error("Error emitiendo comprobante", e?.response?.data || e);
     const msg = e?.response?.data?.message || "No se pudo emitir el comprobante";
-    toast(msg);
+    toastError(msg);
   }
 }
 
@@ -1280,9 +1338,56 @@ function esc(texto) {
 }
 
 function toast(msg) {
+  toastInfo(msg);
+}
+
+function uiConfirm(options) {
+  if (window.UIFeedback?.confirm) {
+    return window.UIFeedback.confirm(options);
+  }
+  return Promise.resolve(window.confirm(options?.message || "¿Confirmar accion?"));
+}
+
+function toastInfo(msg) {
+  if (window.UIFeedback?.toastInfo) {
+    window.UIFeedback.toastInfo(msg);
+    return;
+  }
   if (typeof window.showToast === "function") {
     window.showToast(msg, 3500);
   } else {
     alert(msg);
   }
+}
+
+function toastSuccess(msg) {
+  if (window.UIFeedback?.toastSuccess) {
+    window.UIFeedback.toastSuccess(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 3500, "success");
+  } else {
+    alert(msg);
+  }
+}
+
+function toastError(msg) {
+  if (window.UIFeedback?.toastError) {
+    window.UIFeedback.toastError(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 5500, "danger");
+  } else {
+    alert(msg);
+  }
+}
+
+function markDirty() {
+  if (!npnState.readOnly) npnIsDirty = true;
+}
+
+function resetDirty() {
+  npnIsDirty = false;
 }

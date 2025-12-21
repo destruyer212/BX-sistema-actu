@@ -51,7 +51,7 @@ async function cargarListado() {
       estadoTxt.textContent = "Error al cargar notas";
       estadoTxt.classList.remove("d-none");
     }
-    toast(e?.response?.data?.message || e.message || "No se pudieron cargar las notas");
+    toastError(e?.response?.data?.message || e.message || "No se pudieron cargar las notas");
   }
 }
 
@@ -120,7 +120,11 @@ function esc(texto) {
     .replace(/'/g, "&#039;");
 }
 
-function toast(msg) {
+function toastInfo(msg) {
+  if (window.UIFeedback?.toastInfo) {
+    window.UIFeedback.toastInfo(msg);
+    return;
+  }
   if (typeof window.showToast === "function") {
     window.showToast(msg, 3500);
   } else {
@@ -128,20 +132,58 @@ function toast(msg) {
   }
 }
 
+function toastSuccess(msg) {
+  if (window.UIFeedback?.toastSuccess) {
+    window.UIFeedback.toastSuccess(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 3500, "success");
+  } else {
+    alert(msg);
+  }
+}
+
+function toastError(msg) {
+  if (window.UIFeedback?.toastError) {
+    window.UIFeedback.toastError(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 5500, "danger");
+  } else {
+    alert(msg);
+  }
+}
+
+function uiConfirm(options) {
+  if (window.UIFeedback?.confirm) {
+    return window.UIFeedback.confirm(options);
+  }
+  return Promise.resolve(window.confirm(options?.message || "¿Confirmar accion?"));
+}
+
 function editarNota(id) {
   window.location.href = `/nota-pedido/nuevo?id=${id}`;
 }
 
 async function aprobarNota(id) {
-  const ok = window.confirm("¿Aprobar esta Nota de Pedido?");
+  // Antes: window.confirm(...) para aprobar nota.
+  const ok = await uiConfirm({
+    title: "Aprobar nota",
+    message: "¿Aprobar esta Nota de Pedido?",
+    confirmText: "Aprobar",
+    cancelText: "Cancelar",
+    variant: "warning"
+  });
   if (!ok) return;
   try {
     await window.http.post(`/api/nota-pedido/${id}/aprobar`);
-    toast("Nota aprobada");
+    toastSuccess("Nota aprobada");
     cargarListado();
   } catch (e) {
     console.error("Error aprobando nota", e?.response?.data || e);
-    toast(e?.response?.data?.message || "No se pudo aprobar la nota");
+    toastError(e?.response?.data?.message || "No se pudo aprobar la nota");
   }
 }
 
@@ -160,7 +202,7 @@ async function abrirFacturacion(id) {
     setFacturacionLoading(false);
   } catch (e) {
     console.error("Error cargando nota para facturación", e?.response || e);
-    toast(e?.response?.data?.message || "No se pudo obtener la nota");
+    toastError(e?.response?.data?.message || "No se pudo obtener la nota");
     facturacionModal.hide();
   }
 }
@@ -300,13 +342,13 @@ async function guardarBorrador(silencioso = false) {
     const resp = await window.http.post(`/api/nota-pedido/${facturacionState.notaId}/facturar/borrador`, payload);
     facturacionState.borrador = resp.data;
     if (!silencioso) {
-      toast("Borrador guardado");
+      toastSuccess("Borrador guardado");
     }
     renderModalFacturacion();
     return resp.data;
   } catch (e) {
     console.error("Error guardando borrador", e?.response || e);
-    toast(e?.response?.data?.message || "No se pudo guardar el borrador");
+    toastError(e?.response?.data?.message || "No se pudo guardar el borrador");
     return null;
   } finally {
     btn?.removeAttribute("disabled");
@@ -317,7 +359,7 @@ async function emitirComprobante() {
   const borradorResp = await guardarBorrador(true);
   const borradorId = borradorResp?.id || facturacionState.borrador?.id;
   if (!borradorId) {
-    toast("No se pudo preparar el borrador para emitir");
+    toastError("No se pudo preparar el borrador para emitir");
     return;
   }
   const btn = document.getElementById("factEmitirBtn");
@@ -325,12 +367,12 @@ async function emitirComprobante() {
   try {
     const resp = await window.http.post(`/api/comprobante-venta/${borradorId}/emitir`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toast(`Comprobante emitido: ${numero}`);
+    toastSuccess(`Comprobante emitido: ${numero}`);
     facturacionModal.hide();
     cargarListado();
   } catch (e) {
     console.error("Error emitiendo comprobante", e?.response || e);
-    toast(e?.response?.data?.message || "No se pudo emitir el comprobante");
+    toastError(e?.response?.data?.message || "No se pudo emitir el comprobante");
   } finally {
     btn?.removeAttribute("disabled");
   }

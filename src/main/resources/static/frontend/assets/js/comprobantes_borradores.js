@@ -108,28 +108,44 @@ function cvVer(id) {
 }
 
 async function cvEmitir(id) {
-  if (!window.confirm("¿Emitir este comprobante?")) return;
+  // Antes: window.confirm(...) para emitir comprobante.
+  const ok = await uiConfirm({
+    title: "Emitir comprobante",
+    message: "¿Emitir este comprobante?",
+    confirmText: "Emitir",
+    cancelText: "Cancelar",
+    variant: "warning"
+  });
+  if (!ok) return;
   try {
     const resp = await window.http.post(`/api/comprobante-venta/${id}/emitir`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toast(`Comprobante emitido: ${numero}`);
+    toastSuccess(`Comprobante emitido: ${numero}`);
     activarTab("BORRADOR");
   } catch (e) {
     console.error("Error emitiendo borrador", e?.response || e);
-    toast(e?.response?.data?.message || "No se pudo emitir el comprobante");
+    toastError(e?.response?.data?.message || "No se pudo emitir el comprobante");
   }
 }
 
 async function cvCancelar(id) {
-  if (!window.confirm("¿Seguro que deseas anular este comprobante?")) return;
+  // Antes: window.confirm(...) para anular comprobante.
+  const ok = await uiConfirm({
+    title: "Anular comprobante",
+    message: "¿Seguro que deseas anular este comprobante?",
+    confirmText: "Anular",
+    cancelText: "Cancelar",
+    variant: "danger"
+  });
+  if (!ok) return;
   try {
     const resp = await window.http.post(`/api/comprobante-venta/${id}/anular`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toast(`Comprobante anulado: ${numero}`);
+    toastSuccess(`Comprobante anulado: ${numero}`);
     activarTab("EMITIDA");
   } catch (e) {
     console.error("Error anulando comprobante", e?.response || e);
-    toast(e?.response?.data?.message || "No se pudo anular el comprobante");
+    toastError(e?.response?.data?.message || "No se pudo anular el comprobante");
   }
 }
 
@@ -193,10 +209,33 @@ function esc(texto) {
     .replace(/'/g, "&#039;");
 }
 
-function toast(msg) {
+function toastSuccess(msg) {
+  if (window.UIFeedback?.toastSuccess) {
+    window.UIFeedback.toastSuccess(msg);
+    return;
+  }
   if (typeof window.showToast === "function") {
-    window.showToast(msg, 3500);
+    window.showToast(msg, 3500, "success");
   } else {
     alert(msg);
   }
+}
+
+function toastError(msg) {
+  if (window.UIFeedback?.toastError) {
+    window.UIFeedback.toastError(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 5500, "danger");
+  } else {
+    alert(msg);
+  }
+}
+
+function uiConfirm(options) {
+  if (window.UIFeedback?.confirm) {
+    return window.UIFeedback.confirm(options);
+  }
+  return Promise.resolve(window.confirm(options?.message || "¿Confirmar accion?"));
 }

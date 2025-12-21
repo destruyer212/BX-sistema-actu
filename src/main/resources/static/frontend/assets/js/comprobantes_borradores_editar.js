@@ -7,6 +7,7 @@ const cvState = {
   id: null,
   detalle: null
 };
+let cvIsDirty = false;
 
 document.addEventListener("DOMContentLoaded", () => {
   const params = new URLSearchParams(window.location.search);
@@ -20,8 +21,9 @@ document.addEventListener("DOMContentLoaded", () => {
     actualizarTipoPago();
     actualizarCamposCredito();
   });
-  document.getElementById("cvGuardarBtn")?.addEventListener("click", guardarBorrador);
-  document.getElementById("cvEmitirBtn")?.addEventListener("click", emitirBorrador);
+  document.getElementById("cvGuardarBtn")?.addEventListener("click", confirmarGuardar);
+  document.getElementById("cvEmitirBtn")?.addEventListener("click", confirmarEmitir);
+  document.getElementById("cvVolverBtn")?.addEventListener("click", confirmarVolver);
   cargarDetalle();
 });
 
@@ -79,6 +81,8 @@ function renderDetalle(data) {
       el.disabled = !esBorrador;
     }
   });
+  bindDirtyEvents();
+  resetDirty();
 }
 
 function renderDetalleTabla(detalles) {
@@ -138,24 +142,25 @@ async function guardarBorrador() {
   const payload = obtenerPayload();
   try {
     await window.http.put(`/api/comprobante-venta/${cvState.id}`, payload);
-    toast("Borrador actualizado");
+    toastSuccess("Guardado correctamente");
+    resetDirty();
     cargarDetalle();
   } catch (e) {
     console.error("Error actualizando borrador", e?.response || e);
-    toast(e?.response?.data?.message || "No se pudo actualizar el borrador");
+    toastError(e?.response?.data?.message || "No se pudo actualizar el borrador");
   }
 }
 
 async function emitirBorrador() {
-  if (!cvState.id || !window.confirm("¿Emitir este comprobante?")) return;
+  if (!cvState.id) return;
   try {
     const resp = await window.http.post(`/api/comprobante-venta/${cvState.id}/emitir`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toast(`Comprobante emitido: ${numero}`);
+    toastSuccess("Emitido correctamente");
     window.location.href = "/facturacion/borradores";
   } catch (e) {
     console.error("Error emitiendo borrador", e?.response || e);
-    toast(e?.response?.data?.message || "No se pudo emitir el comprobante");
+    toastError(e?.response?.data?.message || "No se pudo emitir el comprobante");
   }
 }
 
@@ -181,12 +186,93 @@ function esc(texto) {
     .replace(/'/g, "&#039;");
 }
 
-function toast(msg) {
+function toastSuccess(msg) {
+  if (window.UIFeedback?.toastSuccess) {
+    window.UIFeedback.toastSuccess(msg);
+    return;
+  }
   if (typeof window.showToast === "function") {
-    window.showToast(msg, 3500);
+    window.showToast(msg, 3500, "success");
   } else {
     alert(msg);
   }
+}
+
+function toastError(msg) {
+  if (window.UIFeedback?.toastError) {
+    window.UIFeedback.toastError(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 5500, "danger");
+  } else {
+    alert(msg);
+  }
+}
+
+function uiConfirm(options) {
+  if (window.UIFeedback?.confirm) {
+    return window.UIFeedback.confirm(options);
+  }
+  return Promise.resolve(window.confirm(options?.message || "¿Confirmar accion?"));
+}
+
+async function confirmarVolver(ev) {
+  if (!cvIsDirty) return;
+  ev.preventDefault();
+  const ok = await uiConfirm({
+    title: "Salir sin guardar",
+    message: "Tienes cambios sin guardar. ¿Deseas volver y perder los cambios?",
+    confirmText: "Si, salir",
+    cancelText: "No",
+    variant: "warning"
+  });
+  if (ok) {
+    window.location.href = "/facturacion/borradores";
+  }
+}
+
+async function confirmarGuardar() {
+  const ok = await uiConfirm({
+    title: "Guardar cambios",
+    message: "¿Deseas guardar los cambios del borrador?",
+    confirmText: "Guardar",
+    cancelText: "Cancelar",
+    variant: "info"
+  });
+  if (!ok) return;
+  await guardarBorrador();
+}
+
+async function confirmarEmitir() {
+  const ok = await uiConfirm({
+    title: "Emitir comprobante",
+    message: "Al emitir, el comprobante pasara a EMITIDA y se registrara el movimiento de stock. ¿Deseas continuar?",
+    confirmText: "Si, emitir",
+    cancelText: "Cancelar",
+    variant: "warning"
+  });
+  if (!ok) return;
+  await emitirBorrador();
+}
+
+function bindDirtyEvents() {
+  const form = document.getElementById("cvEditarForm");
+  if (!form || form.dataset.dirtyBound) return;
+  form.dataset.dirtyBound = "true";
+  document.querySelectorAll("#cvEditarForm input, #cvEditarForm select, #cvEditarForm textarea").forEach(el => {
+    if (["cvTipo", "cvNumero"].includes(el.id)) return;
+    el.addEventListener("input", markDirty);
+    el.addEventListener("change", markDirty);
+  });
+}
+
+function markDirty() {
+  cvIsDirty = true;
+}
+
+function resetDirty() {
+  cvIsDirty = false;
 }
 
 function parseFecha(valor) {
