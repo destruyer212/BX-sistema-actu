@@ -1,0 +1,18 @@
+package com.factura.sistemafactura.service;
+
+import com.factura.sistemafactura.dto.CatalogoItemResponse;
+import com.factura.sistemafactura.dto.ConductorRequest;
+import com.factura.sistemafactura.dto.ConductorResponse;
+
+import java.util.List;
+
+public interface ConductorService {
+    List<ConductorResponse> listar();
+    ConductorResponse obtener(Long id);
+    ConductorResponse crear(ConductorRequest request);
+    ConductorResponse actualizar(Long id, ConductorRequest request);
+    ConductorResponse inactivar(Long id);
+    ConductorResponse activar(Long id);
+    List<CatalogoItemResponse> listarTiposPersona();
+    List<CatalogoItemResponse> listarTiposDocumento();
+}

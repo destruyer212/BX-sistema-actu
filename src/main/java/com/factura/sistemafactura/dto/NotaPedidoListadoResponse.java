@@ -14,6 +14,8 @@ public class NotaPedidoListadoResponse {
     private boolean tieneComprobante;
     private String comprobanteNumero;
     private Long comprobanteBorradorId;
+    private Long comprobanteId;
+    private String comprobanteEstado;
 
     public Long getId() {
         return id;
@@ -93,5 +95,21 @@ public class NotaPedidoListadoResponse {
 
     public void setComprobanteBorradorId(Long comprobanteBorradorId) {
         this.comprobanteBorradorId = comprobanteBorradorId;
+    }
+
+    public Long getComprobanteId() {
+        return comprobanteId;
+    }
+
+    public void setComprobanteId(Long comprobanteId) {
+        this.comprobanteId = comprobanteId;
+    }
+
+    public String getComprobanteEstado() {
+        return comprobanteEstado;
+    }
+
+    public void setComprobanteEstado(String comprobanteEstado) {
+        this.comprobanteEstado = comprobanteEstado;
     }
 }

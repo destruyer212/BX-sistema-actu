@@ -285,9 +285,14 @@ async function cargarNotaExistente(id) {
     npnState.totalesPrecargaCalculados = false;
     recalcularTotales();
     renderTotales();
-    const esEditable = nota.estado === "PENDIENTE" && !nota.tieneComprobante;
-    toggleEmitirButtons(nota.estado === "CONFIRMADA" && !nota.tieneComprobante);
+    const comprobanteEstado = (nota.comprobanteEstado || "").toUpperCase();
+    const cerrada = comprobanteEstado === "EMITIDA" || comprobanteEstado === "ANULADA";
+    const esEditable = nota.estado === "PENDIENTE" && !cerrada;
+    toggleEmitirButtons(nota.estado === "CONFIRMADA" && !cerrada);
     aplicarModoLectura(!esEditable);
+    if (cerrada) {
+      toastInfo(`NP cerrada: comprobante ${comprobanteEstado}`);
+    }
     validarBotonesAccion();
     resetDirty();
   } catch (e) {

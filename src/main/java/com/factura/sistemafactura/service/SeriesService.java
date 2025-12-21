@@ -17,16 +17,40 @@ public class SeriesService {
     }
 
     @Transactional
+    public int getNextCorrelativoAndUpdate(TipoSerie tipo) {
+        Series serie = seriesRepository.findActiveByTipoForUpdate(tipo)
+                .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo));
+        int nuevo = (serie.getCorrelativoActual() == null ? 0 : serie.getCorrelativoActual()) + 1;
+        serie.setCorrelativoActual(nuevo);
+        seriesRepository.save(serie);
+        return nuevo;
+    }
+
+    @Transactional
+    public int getNextCorrelativoAndUpdate(TipoSerie tipo, String seriePreferida) {
+        if (seriePreferida == null || seriePreferida.isBlank()) {
+            return getNextCorrelativoAndUpdate(tipo);
+        }
+        Series serie = seriesRepository.findByTipoAndSerieAndActivoTrue(tipo, seriePreferida.trim())
+                .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo + " " + seriePreferida.trim()));
+        int nuevo = (serie.getCorrelativoActual() == null ? 0 : serie.getCorrelativoActual()) + 1;
+        serie.setCorrelativoActual(nuevo);
+        seriesRepository.save(serie);
+        return nuevo;
+    }
+
+    @Transactional
     public NumeroDocumento siguiente(TipoSerie tipo, String seriePreferida) {
         Series serie = seriePreferida != null && !seriePreferida.isBlank()
                 ? seriesRepository.findByTipoAndSerieAndActivoTrue(tipo, seriePreferida.trim())
-                        .orElseThrow(() -> new IllegalStateException("Serie no encontrada o inactiva: " + seriePreferida))
+                        .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo + " " + seriePreferida.trim()))
                 : seriesRepository.findFirstByTipoAndActivoTrue(tipo)
-                        .orElseThrow(() -> new IllegalStateException("No hay series activas para: " + tipo));
+                        .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo));
         int nuevo = (serie.getCorrelativoActual() == null ? 0 : serie.getCorrelativoActual()) + 1;
         serie.setCorrelativoActual(nuevo);
         seriesRepository.save(serie);
         String numero = serie.getSerie() + "-" + String.format("%08d", nuevo);
         return new NumeroDocumento(serie.getSerie(), nuevo, numero);
     }
+
 }

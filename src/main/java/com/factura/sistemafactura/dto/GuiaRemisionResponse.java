@@ -1,0 +1,274 @@
+package com.factura.sistemafactura.dto;
+
+import com.factura.sistemafactura.entity.GuiaRemisionEstado;
+import com.factura.sistemafactura.entity.GuiaRemisionModalidadTraslado;
+import com.factura.sistemafactura.entity.GuiaRemisionMotivoTraslado;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+public class GuiaRemisionResponse {
+    private Long id;
+    private String serie;
+    private Integer correlativo;
+    private String numero;
+    private GuiaRemisionEstado estado;
+    private Long clienteId;
+    private Long notaPedidoId;
+    private Long comprobanteVentaId;
+    private String direccionPartida;
+    private Long departamentoPartidaId;
+    private Long provinciaPartidaId;
+    private Long distritoPartidaId;
+    private String direccionLlegada;
+    private Long departamentoLlegadaId;
+    private Long provinciaLlegadaId;
+    private Long distritoLlegadaId;
+    private GuiaRemisionModalidadTraslado modalidadTraslado;
+    private Long conductorId;
+    private String placaVehiculo;
+    private String empresaTransporte;
+    private String empresaTransporteRuc;
+    private String empresaTransporteDireccion;
+    private LocalDate fechaInicioTraslado;
+    private BigDecimal pesoBrutoTotal;
+    private String unidadMedida;
+    private GuiaRemisionMotivoTraslado motivoTraslado;
+    private String descripcionMotivo;
+    private GuiaRemisionClienteResponse cliente;
+    private List<GuiaRemisionDetalleResponse> detalles = new ArrayList<>();
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getSerie() {
+        return serie;
+    }
+
+    public void setSerie(String serie) {
+        this.serie = serie;
+    }
+
+    public Integer getCorrelativo() {
+        return correlativo;
+    }
+
+    public void setCorrelativo(Integer correlativo) {
+        this.correlativo = correlativo;
+    }
+
+    public String getNumero() {
+        return numero;
+    }
+
+    public void setNumero(String numero) {
+        this.numero = numero;
+    }
+
+    public GuiaRemisionEstado getEstado() {
+        return estado;
+    }
+
+    public void setEstado(GuiaRemisionEstado estado) {
+        this.estado = estado;
+    }
+
+    public Long getClienteId() {
+        return clienteId;
+    }
+
+    public void setClienteId(Long clienteId) {
+        this.clienteId = clienteId;
+    }
+
+    public Long getNotaPedidoId() {
+        return notaPedidoId;
+    }
+
+    public void setNotaPedidoId(Long notaPedidoId) {
+        this.notaPedidoId = notaPedidoId;
+    }
+
+    public Long getComprobanteVentaId() {
+        return comprobanteVentaId;
+    }
+
+    public void setComprobanteVentaId(Long comprobanteVentaId) {
+        this.comprobanteVentaId = comprobanteVentaId;
+    }
+
+    public String getDireccionPartida() {
+        return direccionPartida;
+    }
+
+    public void setDireccionPartida(String direccionPartida) {
+        this.direccionPartida = direccionPartida;
+    }
+
+    public Long getDepartamentoPartidaId() {
+        return departamentoPartidaId;
+    }
+
+    public void setDepartamentoPartidaId(Long departamentoPartidaId) {
+        this.departamentoPartidaId = departamentoPartidaId;
+    }
+
+    public Long getProvinciaPartidaId() {
+        return provinciaPartidaId;
+    }
+
+    public void setProvinciaPartidaId(Long provinciaPartidaId) {
+        this.provinciaPartidaId = provinciaPartidaId;
+    }
+
+    public Long getDistritoPartidaId() {
+        return distritoPartidaId;
+    }
+
+    public void setDistritoPartidaId(Long distritoPartidaId) {
+        this.distritoPartidaId = distritoPartidaId;
+    }
+
+    public String getDireccionLlegada() {
+        return direccionLlegada;
+    }
+
+    public void setDireccionLlegada(String direccionLlegada) {
+        this.direccionLlegada = direccionLlegada;
+    }
+
+    public Long getDepartamentoLlegadaId() {
+        return departamentoLlegadaId;
+    }
+
+    public void setDepartamentoLlegadaId(Long departamentoLlegadaId) {
+        this.departamentoLlegadaId = departamentoLlegadaId;
+    }
+
+    public Long getProvinciaLlegadaId() {
+        return provinciaLlegadaId;
+    }
+
+    public void setProvinciaLlegadaId(Long provinciaLlegadaId) {
+        this.provinciaLlegadaId = provinciaLlegadaId;
+    }
+
+    public Long getDistritoLlegadaId() {
+        return distritoLlegadaId;
+    }
+
+    public void setDistritoLlegadaId(Long distritoLlegadaId) {
+        this.distritoLlegadaId = distritoLlegadaId;
+    }
+
+    public GuiaRemisionModalidadTraslado getModalidadTraslado() {
+        return modalidadTraslado;
+    }
+
+    public void setModalidadTraslado(GuiaRemisionModalidadTraslado modalidadTraslado) {
+        this.modalidadTraslado = modalidadTraslado;
+    }
+
+    public Long getConductorId() {
+        return conductorId;
+    }
+
+    public void setConductorId(Long conductorId) {
+        this.conductorId = conductorId;
+    }
+
+    public String getPlacaVehiculo() {
+        return placaVehiculo;
+    }
+
+    public void setPlacaVehiculo(String placaVehiculo) {
+        this.placaVehiculo = placaVehiculo;
+    }
+
+    public String getEmpresaTransporte() {
+        return empresaTransporte;
+    }
+
+    public void setEmpresaTransporte(String empresaTransporte) {
+        this.empresaTransporte = empresaTransporte;
+    }
+
+    public String getEmpresaTransporteRuc() {
+        return empresaTransporteRuc;
+    }
+
+    public void setEmpresaTransporteRuc(String empresaTransporteRuc) {
+        this.empresaTransporteRuc = empresaTransporteRuc;
+    }
+
+    public String getEmpresaTransporteDireccion() {
+        return empresaTransporteDireccion;
+    }
+
+    public void setEmpresaTransporteDireccion(String empresaTransporteDireccion) {
+        this.empresaTransporteDireccion = empresaTransporteDireccion;
+    }
+
+    public LocalDate getFechaInicioTraslado() {
+        return fechaInicioTraslado;
+    }
+
+    public void setFechaInicioTraslado(LocalDate fechaInicioTraslado) {
+        this.fechaInicioTraslado = fechaInicioTraslado;
+    }
+
+    public BigDecimal getPesoBrutoTotal() {
+        return pesoBrutoTotal;
+    }
+
+    public void setPesoBrutoTotal(BigDecimal pesoBrutoTotal) {
+        this.pesoBrutoTotal = pesoBrutoTotal;
+    }
+
+    public String getUnidadMedida() {
+        return unidadMedida;
+    }
+
+    public void setUnidadMedida(String unidadMedida) {
+        this.unidadMedida = unidadMedida;
+    }
+
+    public GuiaRemisionMotivoTraslado getMotivoTraslado() {
+        return motivoTraslado;
+    }
+
+    public void setMotivoTraslado(GuiaRemisionMotivoTraslado motivoTraslado) {
+        this.motivoTraslado = motivoTraslado;
+    }
+
+    public String getDescripcionMotivo() {
+        return descripcionMotivo;
+    }
+
+    public void setDescripcionMotivo(String descripcionMotivo) {
+        this.descripcionMotivo = descripcionMotivo;
+    }
+
+    public GuiaRemisionClienteResponse getCliente() {
+        return cliente;
+    }
+
+    public void setCliente(GuiaRemisionClienteResponse cliente) {
+        this.cliente = cliente;
+    }
+
+    public List<GuiaRemisionDetalleResponse> getDetalles() {
+        return detalles;
+    }
+
+    public void setDetalles(List<GuiaRemisionDetalleResponse> detalles) {
+        this.detalles = detalles;
+    }
+}

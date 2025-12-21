@@ -16,6 +16,7 @@ import com.factura.sistemafactura.entity.Producto;
 import com.factura.sistemafactura.entity.Funcionario;
 import com.factura.sistemafactura.entity.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.EstadoMovimiento;
+import com.factura.sistemafactura.entity.TipoSerie;
 import com.factura.sistemafactura.entity.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
@@ -58,6 +59,7 @@ public class ComprobanteVentaService {
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
     private final UsuarioRepository usuarioRepository;
+    private final SeriesService seriesService;
 
     public ComprobanteVentaService(ComprobanteVentaRepository comprobanteVentaRepository,
             ClienteRepository clienteRepository,
@@ -66,7 +68,8 @@ public class ComprobanteVentaService {
             NotaPedidoRepository notaPedidoRepository,
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            SeriesService seriesService) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.clienteRepository = clienteRepository;
         this.almacenRepository = almacenRepository;
@@ -75,6 +78,7 @@ public class ComprobanteVentaService {
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
         this.usuarioRepository = usuarioRepository;
+        this.seriesService = seriesService;
     }
 
     @Transactional(readOnly = true)
@@ -152,8 +156,8 @@ public class ComprobanteVentaService {
         }
 
         String serie = request.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
-        Integer ultimo = comprobanteVentaRepository.obtenerUltimoCorrelativo(serie);
-        int correlativo = (ultimo == null ? 0 : ultimo) + 1;
+        TipoSerie tipoSerie = request.getTipo() == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
+        int correlativo = seriesService.getNextCorrelativoAndUpdate(tipoSerie, serie);
         ComprobanteVenta comp = new ComprobanteVenta();
         comp.setTipo(request.getTipo());
         comp.setSerie(serie);

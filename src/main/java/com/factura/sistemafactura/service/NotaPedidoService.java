@@ -35,6 +35,8 @@ import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
 import com.factura.sistemafactura.entity.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.Funcionario;
 import com.factura.sistemafactura.entity.EstadoRegistro;
+import com.factura.sistemafactura.exception.ConflictException;
+import com.factura.sistemafactura.entity.TipoSerie;
 import com.factura.sistemafactura.repository.ClienteRepository;
 import com.factura.sistemafactura.repository.AlmacenRepository;
 import com.factura.sistemafactura.repository.ComprobanteVentaRepository;
@@ -78,6 +80,7 @@ public class NotaPedidoService {
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
     private final FuncionarioRepository funcionarioRepository;
+    private final SeriesService seriesService;
 
     public NotaPedidoService(NotaPedidoRepository notaPedidoRepository,
             ClienteRepository clienteRepository,
@@ -88,7 +91,8 @@ public class NotaPedidoService {
             ComprobanteVentaRepository comprobanteVentaRepository,
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
-            FuncionarioRepository funcionarioRepository) {
+            FuncionarioRepository funcionarioRepository,
+            SeriesService seriesService) {
         this.notaPedidoRepository = notaPedidoRepository;
         this.clienteRepository = clienteRepository;
         this.productoRepository = productoRepository;
@@ -99,15 +103,13 @@ public class NotaPedidoService {
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
         this.funcionarioRepository = funcionarioRepository;
+        this.seriesService = seriesService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public NumeroDocumento siguienteNumero() {
         String serie = "C001";
-        Integer max = notaPedidoRepository.findTopBySerieOrderByCorrelativoDesc(serie)
-                .map(NotaPedido::getCorrelativo)
-                .orElse(null);
-        int siguiente = (max == null || max < 1) ? 1 : max + 1;
+        int siguiente = seriesService.getNextCorrelativoAndUpdate(TipoSerie.NOTA_PEDIDO, serie);
         String numero = serie + "-" + String.format("%08d", siguiente);
         return new NumeroDocumento(serie, siguiente, numero);
     }
@@ -201,6 +203,7 @@ public class NotaPedidoService {
         }
         NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        validarNotaNoCerrada(notaPedidoId);
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("Solo se pueden facturar notas confirmadas");
         }
@@ -211,10 +214,6 @@ public class NotaPedidoService {
             throw new IllegalArgumentException("Debe seleccionar un vendedor en la Nota de Pedido");
         }
         validarParametrosFacturacion(request);
-        if (comprobanteVentaRepository.existsByNotaPedidoIdAndEstado(notaPedidoId, EstadoComprobanteVenta.EMITIDA)) {
-            throw new IllegalStateException("La nota de pedido ya tiene un comprobante emitido");
-        }
-
         Almacen almacenPrincipal = obtenerPrimerAlmacen(nota);
         if (almacenPrincipal == null) {
             throw new IllegalArgumentException("No se pudo determinar el almacén de retiro para el comprobante");
@@ -305,6 +304,7 @@ public class NotaPedidoService {
         if (nota == null) {
             throw new IllegalStateException("El comprobante no tiene nota de pedido asociada");
         }
+        validarNotaNoCerrada(nota.getId());
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido no está confirmada");
         }
@@ -336,8 +336,8 @@ public class NotaPedidoService {
         }
 
         String seriePreferida = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
-        Integer ultimo = comprobanteVentaRepository.obtenerUltimoCorrelativo(seriePreferida);
-        int correlativo = (ultimo == null ? 0 : ultimo) + 1;
+        TipoSerie tipoSerie = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
+        int correlativo = seriesService.getNextCorrelativoAndUpdate(tipoSerie, seriePreferida);
         comprobante.setSerie(seriePreferida);
         comprobante.setCorrelativo(correlativo);
         comprobante.setNumero(construirNumero(seriePreferida, correlativo));
@@ -361,6 +361,7 @@ public class NotaPedidoService {
     public NotaPedidoResponse aprobar(Long id) {
         NotaPedido nota = notaPedidoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        validarNotaNoCerrada(id);
         if (nota.getEstado() == EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido ya se encuentra confirmada");
         }
@@ -372,8 +373,19 @@ public class NotaPedidoService {
     public NotaPedidoResponse cancelar(Long id) {
         NotaPedido nota = notaPedidoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        validarNotaNoCerrada(id);
         nota.setEstado(EstadoNotaPedido.CANCELADA);
         return mapearRespuesta(notaPedidoRepository.save(nota));
+    }
+
+    private void validarNotaNoCerrada(Long notaPedidoId) {
+        if (notaPedidoId == null) {
+            return;
+        }
+        if (comprobanteVentaRepository.existsByNotaPedidoIdAndEstadoIn(notaPedidoId,
+                List.of(EstadoComprobanteVenta.EMITIDA, EstadoComprobanteVenta.ANULADA))) {
+            throw new ConflictException("Nota de Pedido cerrada: ya tiene comprobante EMITIDA/ANULADA");
+        }
     }
 
     private NotaPedidoResponse mapearRespuesta(NotaPedido nota) {
@@ -445,7 +457,17 @@ public class NotaPedidoService {
                 resp.setTieneComprobante(true);
                 resp.setComprobanteNumero(comp.getNumero());
                 resp.setComprobanteEmitidoId(comp.getId());
+                resp.setComprobanteEstado(EstadoComprobanteVenta.EMITIDA.name());
+                resp.setComprobanteId(comp.getId());
             });
+            if (resp.getComprobanteEstado() == null) {
+                comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.ANULADA).ifPresent(comp -> {
+                    resp.setTieneComprobante(true);
+                    resp.setComprobanteNumero(comp.getNumero());
+                    resp.setComprobanteEstado(EstadoComprobanteVenta.ANULADA.name());
+                    resp.setComprobanteId(comp.getId());
+                });
+            }
             comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.BORRADOR).ifPresent(comp -> {
                 resp.setComprobanteBorradorId(comp.getId());
                 resp.setComprobanteBorrador(mapearComprobanteRespuesta(comp, nota, List.of()));
@@ -656,7 +678,17 @@ public class NotaPedidoService {
         comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.EMITIDA).ifPresent(comp -> {
             dto.setTieneComprobante(true);
             dto.setComprobanteNumero(comp.getNumero());
+            dto.setComprobanteEstado(EstadoComprobanteVenta.EMITIDA.name());
+            dto.setComprobanteId(comp.getId());
         });
+        if (dto.getComprobanteEstado() == null) {
+            comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.ANULADA).ifPresent(comp -> {
+                dto.setTieneComprobante(true);
+                dto.setComprobanteNumero(comp.getNumero());
+                dto.setComprobanteEstado(EstadoComprobanteVenta.ANULADA.name());
+                dto.setComprobanteId(comp.getId());
+            });
+        }
         comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.BORRADOR)
                 .ifPresent(comp -> dto.setComprobanteBorradorId(comp.getId()));
         return dto;

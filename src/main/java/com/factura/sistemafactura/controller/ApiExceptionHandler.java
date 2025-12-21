@@ -2,10 +2,14 @@ package com.factura.sistemafactura.controller;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import com.factura.sistemafactura.exception.ConflictException;
+import com.factura.sistemafactura.exception.ValidationException;
 
 import javax.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
@@ -58,6 +62,32 @@ public class ApiExceptionHandler {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", ex.getMessage());
         body.put("fieldErrors", List.of());
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException ex) {
+        log.error("Configuración inválida: {}", ex.getMessage());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "Configuración inválida del sistema");
+        body.put("detail", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleConflict(ConflictException ex) {
+        log.warn("Conflicto: {}", ex.getMessage());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", ex.getMessage());
+        body.put("fieldErrors", List.of());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    @ExceptionHandler(ValidationException.class)
+    public ResponseEntity<Map<String, Object>> handleValidationErrors(ValidationException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "Validación fallida");
+        body.put("errors", ex.getErrors());
         return ResponseEntity.badRequest().body(body);
     }
 }

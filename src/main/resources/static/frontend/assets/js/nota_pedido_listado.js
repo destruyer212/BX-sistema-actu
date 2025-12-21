@@ -12,6 +12,7 @@ let facturacionModal;
 
 document.addEventListener("DOMContentLoaded", () => {
   inicializarFacturacionModal();
+  ensureGuiaModal();
   cargarListado();
 });
 
@@ -67,14 +68,37 @@ function renderListado(lista) {
     const esPendiente = estado === "PENDIENTE";
     const esConfirmada = estado === "CONFIRMADA";
     const tieneEmitido = Boolean(n.tieneComprobante);
+    const tieneBorrador = Boolean(n.comprobanteBorradorId);
+    const comprobanteEstado = (n.comprobanteEstado || "").toUpperCase();
+    const cerrada = comprobanteEstado === "EMITIDA" || comprobanteEstado === "ANULADA";
+    const guiaId = n.guiaRemisionId || n.guiaId || null;
+    const guiaNumero = n.guiaRemisionNumero || n.guiaNumero || "";
     const acciones = [];
-    acciones.push(`<button class="btn btn-sm btn-outline-primary me-1" title="Editar" aria-label="Editar" onclick="editarNota(${n.id})"><i class="bi bi-pencil"></i></button>`);
-    if (esPendiente) {
+    if (cerrada) {
+      acciones.push(`<button class="btn btn-sm btn-outline-primary me-1 disabled" title="NP cerrada" aria-label="Editar" disabled><i class="bi bi-pencil"></i></button>`);
+    } else {
+      acciones.push(`<button class="btn btn-sm btn-outline-primary me-1" title="Editar" aria-label="Editar" onclick="editarNota(${n.id})"><i class="bi bi-pencil"></i></button>`);
+    }
+    if (esPendiente && !cerrada) {
       acciones.push(`<button class="btn btn-sm btn-success me-1" onclick="aprobarNota(${n.id})" title="Aprobar"><i class="bi bi-check2"></i></button>`);
     }
-    if (esConfirmada && !tieneEmitido) {
-      const borradorBadge = n.comprobanteBorradorId ? '<span class="badge text-bg-warning ms-2">Borrador</span>' : "";
-      acciones.push(`<button class="btn btn-sm btn-warning" onclick="abrirFacturacion(${n.id})">Facturar</button>${borradorBadge}`);
+    if (esConfirmada && !tieneEmitido && !tieneBorrador && !cerrada) {
+      acciones.push(`<button class="btn btn-sm btn-warning" onclick="abrirFacturacion(${n.id})">Facturar</button>`);
+    }
+    if (esConfirmada && tieneBorrador) {
+      acciones.push(`<span class="badge text-bg-warning me-1">Facturada (BORRADOR)</span>`);
+      acciones.push(`<button class="btn btn-sm btn-outline-secondary" onclick="irBorrador(${n.comprobanteBorradorId})">Editar borrador</button>`);
+    }
+    if (esConfirmada && cerrada) {
+      const numero = n.comprobanteNumero ? ` ${esc(n.comprobanteNumero)}` : "";
+      const badgeClass = comprobanteEstado === "ANULADA" ? "text-bg-secondary" : "text-bg-success";
+      acciones.push(`<span class="badge ${badgeClass}">Cerrada (${comprobanteEstado || "EMITIDA"})${numero}</span>`);
+    }
+    if (esConfirmada && guiaId) {
+      const numeroGuia = guiaNumero ? ` ${esc(guiaNumero)}` : "";
+      acciones.push(`<button class="btn btn-sm btn-outline-info ms-1" onclick="verGuiaRemision(${guiaId})" title="Ver guía de remisión"><i class="bi bi-truck"></i>${numeroGuia}</button>`);
+    } else if (esConfirmada && !guiaId) {
+      acciones.push(`<button class="btn btn-sm btn-outline-info ms-1" onclick="abrirGuiaDesdeNota(${n.id})" title="Crear guía de remisión"><i class="bi bi-truck"></i> Guía</button>`);
     }
     return `
       <tr>
@@ -120,6 +144,15 @@ function esc(texto) {
     .replace(/'/g, "&#039;");
 }
 
+function escAttr(texto) {
+  if (texto == null) return "";
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function toastInfo(msg) {
   if (window.UIFeedback?.toastInfo) {
     window.UIFeedback.toastInfo(msg);
@@ -163,8 +196,215 @@ function uiConfirm(options) {
   return Promise.resolve(window.confirm(options?.message || "¿Confirmar accion?"));
 }
 
+let guiaModalInstance;
+let guiaContext = null;
+
+function ensureGuiaModal() {
+  if (document.getElementById("guiaRemisionModal")) return;
+  const modalHtml = `
+    <div class="modal fade" id="guiaRemisionModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Guía de Remisión</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <form id="guiaRemisionForm">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Modalidad de traslado</label>
+                  <select class="form-select form-select-sm" id="guiaModalidad" required>
+                    <option value="">Seleccione</option>
+                    <option value="PRIVADA">Privada</option>
+                    <option value="PUBLICA">Pública</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Motivo de traslado</label>
+                  <select class="form-select form-select-sm" id="guiaMotivo" required>
+                    <option value="">Seleccione</option>
+                    <option value="VENTA">VENTA</option>
+                    <option value="CONSIGNACION">CONSIGNACION</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Fecha inicio traslado</label>
+                  <input type="date" class="form-control form-control-sm" id="guiaFechaInicio">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Peso bruto total (KGM)</label>
+                  <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="guiaPesoBruto" required>
+                </div>
+                <div class="col-12">
+                  <label class="form-label small fw-semibold">Descripción de motivo</label>
+                  <input type="text" class="form-control form-control-sm" id="guiaDescripcionMotivo">
+                </div>
+              </div>
+
+              <div class="mt-3 p-3 border rounded" id="guiaPrivadaBlock">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Conductor ID</label>
+                    <input type="number" class="form-control form-control-sm" id="guiaConductorId">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Placa vehículo</label>
+                    <input type="text" class="form-control form-control-sm" id="guiaPlacaVehiculo">
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-3 p-3 border rounded d-none" id="guiaPublicaBlock">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">Empresa transporte</label>
+                    <input type="text" class="form-control form-control-sm" id="guiaEmpresaTransporte">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold">RUC transporte</label>
+                    <input type="text" class="form-control form-control-sm" id="guiaEmpresaRuc">
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold">Dirección transporte</label>
+                    <input type="text" class="form-control form-control-sm" id="guiaEmpresaDireccion">
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-primary" id="guiaGuardarBtn">Crear guía</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+  const modalEl = document.getElementById("guiaRemisionModal");
+  guiaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+  document.getElementById("guiaModalidad")?.addEventListener("change", actualizarModalidadGuia);
+  document.getElementById("guiaGuardarBtn")?.addEventListener("click", enviarGuiaDesdeModal);
+}
+
+function actualizarModalidadGuia() {
+  const modalidad = document.getElementById("guiaModalidad")?.value || "";
+  const privada = document.getElementById("guiaPrivadaBlock");
+  const publica = document.getElementById("guiaPublicaBlock");
+  if (!privada || !publica) return;
+  if (modalidad === "PUBLICA") {
+    privada.classList.add("d-none");
+    publica.classList.remove("d-none");
+  } else {
+    privada.classList.remove("d-none");
+    publica.classList.add("d-none");
+  }
+}
+
+function abrirGuiaDesdeNota(id) {
+  guiaContext = { tipo: "NOTA", id };
+  limpiarGuiaModal();
+  guiaModalInstance?.show();
+}
+
+function verGuiaRemision(id) {
+  if (!id) {
+    toastError("No se encontró la guía");
+    return;
+  }
+  window.location.href = `/guias-remision/ver?id=${id}`;
+}
+
+function limpiarGuiaModal() {
+  document.getElementById("guiaModalidad").value = "";
+  document.getElementById("guiaMotivo").value = "";
+  document.getElementById("guiaFechaInicio").value = "";
+  document.getElementById("guiaPesoBruto").value = "";
+  document.getElementById("guiaDescripcionMotivo").value = "";
+  document.getElementById("guiaConductorId").value = "";
+  document.getElementById("guiaPlacaVehiculo").value = "";
+  document.getElementById("guiaEmpresaTransporte").value = "";
+  document.getElementById("guiaEmpresaRuc").value = "";
+  document.getElementById("guiaEmpresaDireccion").value = "";
+  actualizarModalidadGuia();
+}
+
+function construirPayloadGuia() {
+  const modalidad = document.getElementById("guiaModalidad").value;
+  const motivo = document.getElementById("guiaMotivo").value;
+  const fecha = document.getElementById("guiaFechaInicio").value || null;
+  const peso = Number(document.getElementById("guiaPesoBruto").value || 0);
+  const descripcion = document.getElementById("guiaDescripcionMotivo").value?.trim() || null;
+  const conductorId = Number(document.getElementById("guiaConductorId").value || 0) || null;
+  const placa = document.getElementById("guiaPlacaVehiculo").value?.trim() || null;
+  const empresa = document.getElementById("guiaEmpresaTransporte").value?.trim() || null;
+  const ruc = document.getElementById("guiaEmpresaRuc").value?.trim() || null;
+  const direccion = document.getElementById("guiaEmpresaDireccion").value?.trim() || null;
+
+  const errors = [];
+  if (!modalidad) errors.push("Modalidad es obligatoria");
+  if (!motivo) errors.push("Motivo es obligatorio");
+  if (!peso || peso <= 0) errors.push("Peso bruto total es obligatorio");
+  if (modalidad === "PRIVADA") {
+    if (!conductorId) errors.push("Conductor es obligatorio");
+    if (!placa) errors.push("Placa es obligatoria");
+  }
+  if (modalidad === "PUBLICA") {
+    if (!empresa) errors.push("Empresa transporte es obligatoria");
+    if (!ruc || !/^\d{11}$/.test(ruc)) errors.push("RUC transporte inválido");
+    if (!direccion) errors.push("Dirección transporte es obligatoria");
+  }
+  return {
+    errors,
+    payload: {
+      modalidadTraslado: modalidad || null,
+      conductorId,
+      placaVehiculo: placa,
+      empresaTransporte: empresa,
+      empresaTransporteRuc: ruc,
+      empresaTransporteDireccion: direccion,
+      fechaInicioTraslado: fecha,
+      pesoBrutoTotal: peso || null,
+      motivoTraslado: motivo || null,
+      descripcionMotivo: descripcion
+    }
+  };
+}
+
+async function enviarGuiaDesdeModal() {
+  if (!guiaContext?.id) return;
+  const { errors, payload } = construirPayloadGuia();
+  if (errors.length) {
+    toastError(errors[0]);
+    return;
+  }
+  const btn = document.getElementById("guiaGuardarBtn");
+  btn?.setAttribute("disabled", "disabled");
+  try {
+    const url = `/api/nota-pedido/${guiaContext.id}/guia-remision`;
+    const resp = await window.http.post(url, payload);
+    const serie = resp.data?.serie || "T001";
+    const correlativo = resp.data?.correlativo || "";
+    const numero = resp.data?.numero || `${serie}-${String(correlativo).padStart(8, "0")}`;
+    toastSuccess(`Guía creada correctamente: ${numero}`);
+    guiaModalInstance?.hide();
+    cargarListado();
+  } catch (e) {
+    const msg = e?.response?.data?.message || "No se pudo crear la guía";
+    toastError(`No se pudo crear guía: ${msg}`);
+  } finally {
+    btn?.removeAttribute("disabled");
+  }
+}
+
 function editarNota(id) {
   window.location.href = `/nota-pedido/nuevo?id=${id}`;
+}
+
+function irBorrador(id) {
+  if (!id) return;
+  window.location.href = `/facturacion/borradores/editar?id=${id}`;
 }
 
 async function aprobarNota(id) {

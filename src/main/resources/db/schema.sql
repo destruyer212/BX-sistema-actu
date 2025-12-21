@@ -75,3 +75,42 @@ CREATE TABLE nota_pedido_detalle_almacen (
   CONSTRAINT fk_npda_det FOREIGN KEY (nota_pedido_detalle_id) REFERENCES nota_pedido_detalle(id),
   CONSTRAINT fk_npda_alm FOREIGN KEY (almacen_id) REFERENCES almacen(id)
 );
+
+CREATE TABLE conductores (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  tipo_persona_id INT NOT NULL,
+  tipo_documento_id INT NOT NULL,
+  numero_documento VARCHAR(20) NOT NULL,
+  nombres VARCHAR(120) NOT NULL,
+  apellidos VARCHAR(120) NOT NULL,
+  telefono VARCHAR(20) NULL,
+  celular VARCHAR(20) NULL,
+  email VARCHAR(120) NULL,
+  direccion VARCHAR(200) NULL,
+  numero_licencia VARCHAR(30) NOT NULL,
+  categoria_licencia VARCHAR(20) NULL,
+  fecha_emision_licencia DATE NULL,
+  fecha_vencimiento_licencia DATE NULL,
+  estado ENUM('ACTIVO','INACTIVO') NOT NULL DEFAULT 'ACTIVO',
+  fecha_baja TIMESTAMP NULL DEFAULT NULL,
+  creado_por INT NOT NULL,
+  editado_por INT NULL,
+  inactivado_por INT NULL,
+  fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  fecha_actualizacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT uk_conductor_documento
+    UNIQUE (tipo_documento_id, numero_documento),
+  CONSTRAINT uk_conductor_licencia
+    UNIQUE (numero_licencia),
+  CONSTRAINT fk_conductor_tipo_persona
+    FOREIGN KEY (tipo_persona_id) REFERENCES tipo_persona(id),
+  CONSTRAINT fk_conductor_tipo_documento
+    FOREIGN KEY (tipo_documento_id) REFERENCES tipo_documento(id),
+  CONSTRAINT fk_conductor_creado_por
+    FOREIGN KEY (creado_por) REFERENCES usuarios(id),
+  CONSTRAINT fk_conductor_editado_por
+    FOREIGN KEY (editado_por) REFERENCES usuarios(id),
+  CONSTRAINT fk_conductor_inactivado_por
+    FOREIGN KEY (inactivado_por) REFERENCES usuarios(id)
+);

@@ -1,0 +1,490 @@
+let conductoresCache = [];
+let modalInstance;
+let isSubmitting = false;
+
+const formState = {
+  mode: "create",
+  currentId: null
+};
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (window.httpReady) {
+    await window.httpReady;
+  }
+  modalInstance = new bootstrap.Modal(document.getElementById("conductorModal"));
+  document.querySelectorAll(".field-error").forEach(el => el.classList.add("invalid-feedback"));
+  document.getElementById("btnNuevoConductor")?.addEventListener("click", () => abrirModal());
+  document.getElementById("btnGuardarConductor")?.addEventListener("click", guardarConductor);
+  bindValidation();
+  await cargarCatalogos();
+  await cargarConductores();
+});
+
+async function cargarCatalogos() {
+  try {
+    const [tipoPersonaResp, tipoDocumentoResp] = await Promise.all([
+      window.http.get("/api/catalogos/tipo-persona"),
+      window.http.get("/api/catalogos/tipo-documento")
+    ]);
+    renderSelect("condTipoPersona", tipoPersonaResp.data);
+    renderSelect("condTipoDocumento", tipoDocumentoResp.data);
+  } catch (e) {
+    console.error("Error cargando catalogos", e);
+    toastError(e?.response?.data?.message || "No se pudieron cargar los catálogos");
+  }
+}
+
+function renderSelect(id, items) {
+  const select = document.getElementById(id);
+  if (!select) return;
+  const opts = ["<option value=\"\">Seleccione</option>"]
+    .concat((items || []).map(it => `<option value="${escAttr(it.id)}" data-code="${escAttr(it.codigo || "")}" data-name="${escAttr(it.nombre || "")}">${esc(it.nombre || it.codigo || "")}</option>`));
+  select.innerHTML = opts.join("");
+}
+
+async function cargarConductores() {
+  const estado = document.getElementById("conductoresEstado");
+  const tbody = document.getElementById("conductoresBody");
+  if (!tbody) return;
+  estado.textContent = "Cargando...";
+  try {
+    const resp = await window.http.get("/api/conductores");
+    conductoresCache = Array.isArray(resp.data) ? resp.data : [];
+    renderTabla(conductoresCache);
+    estado.textContent = "";
+  } catch (e) {
+    console.error("Error cargando conductores", e);
+    estado.textContent = "No se pudieron cargar los conductores";
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-3">Error al cargar</td></tr>';
+  }
+}
+
+function renderTabla(lista) {
+  const tbody = document.getElementById("conductoresBody");
+  if (!tbody) return;
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Sin conductores</td></tr>';
+    return;
+  }
+  tbody.innerHTML = lista.map(c => {
+    const estado = (c.estado || "").toUpperCase();
+    const badgeClass = estado === "INACTIVO" ? "text-bg-secondary" : "text-bg-success";
+    return `
+      <tr>
+        <td>${esc(c.tipoDocumentoNombre || "-")} ${esc(c.numeroDocumento || "-")}</td>
+        <td>${esc(`${c.nombres || ""} ${c.apellidos || ""}`.trim())}</td>
+        <td>${esc(c.numeroLicencia || "-")}</td>
+        <td>${esc(c.celular || "-")}${c.email ? `<div class="text-muted small">${esc(c.email)}</div>` : ""}</td>
+        <td><span class="badge ${badgeClass}">${esc(estado || "-")}</span></td>
+        <td class="text-center">
+          <button class="btn btn-sm btn-outline-primary me-1" onclick="editarConductor(${c.id})"><i class="bi bi-pencil"></i></button>
+          ${estado === "INACTIVO"
+            ? `<button class="btn btn-sm btn-outline-success" onclick="activarConductor(${c.id})">Activar</button>`
+            : `<button class="btn btn-sm btn-outline-danger" onclick="inactivarConductor(${c.id})">Inactivar</button>`
+          }
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function abrirModal(conductor) {
+  formState.mode = conductor ? "edit" : "create";
+  formState.currentId = conductor?.id || null;
+  document.getElementById("conductorModalTitle").textContent = conductor ? "Editar Conductor" : "Nuevo Conductor";
+  document.getElementById("conductorId").value = conductor?.id || "";
+  setValue("condTipoPersona", conductor?.tipoPersonaId);
+  setValue("condTipoDocumento", conductor?.tipoDocumentoId);
+  setValue("condNumeroDocumento", conductor?.numeroDocumento);
+  setValue("condNombres", conductor?.nombres);
+  setValue("condApellidos", conductor?.apellidos);
+  setValue("condTelefono", conductor?.telefono);
+  setValue("condCelular", conductor?.celular);
+  setValue("condEmail", conductor?.email);
+  setValue("condDireccion", conductor?.direccion);
+  setValue("condNumeroLicencia", conductor?.numeroLicencia);
+  setValue("condCategoriaLicencia", conductor?.categoriaLicencia);
+  setValue("condFechaEmision", conductor?.fechaEmisionLicencia);
+  setValue("condFechaVencimiento", conductor?.fechaVencimientoLicencia);
+  const estadoWrap = document.getElementById("condEstadoWrap");
+  const estadoInput = document.getElementById("condEstado");
+  if (conductor) {
+    estadoWrap?.classList.remove("d-none");
+    if (estadoInput) estadoInput.value = conductor.estado || "";
+  } else {
+    estadoWrap?.classList.add("d-none");
+    if (estadoInput) estadoInput.value = "";
+  }
+  limpiarErrores();
+  validarFormulario();
+  modalInstance.show();
+}
+
+function setValue(id, value) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.value = value == null ? "" : value;
+}
+
+function bindValidation() {
+  [
+    "condTipoPersona",
+    "condTipoDocumento",
+    "condNumeroDocumento",
+    "condRuc",
+    "condNombres",
+    "condApellidos",
+    "condTelefono",
+    "condCelular",
+    "condEmail",
+    "condNumeroLicencia",
+    "condCategoriaLicencia",
+    "condFechaEmision",
+    "condFechaVencimiento"
+  ].forEach(id => {
+    document.getElementById(id)?.addEventListener("input", validarFormulario);
+    document.getElementById(id)?.addEventListener("change", validarFormulario);
+  });
+}
+
+function validarFormulario() {
+  const errors = {};
+  const tipoPersona = getValue("condTipoPersona");
+  const tipoDocumento = getValue("condTipoDocumento");
+  const numeroDocumento = getValue("condNumeroDocumento");
+  const ruc = getValue("condRuc");
+  const nombres = getValue("condNombres");
+  const apellidos = getValue("condApellidos");
+  const telefono = getValue("condTelefono");
+  const celular = getValue("condCelular");
+  const email = getValue("condEmail");
+  const numeroLicencia = getValue("condNumeroLicencia");
+  const categoriaLicencia = getValue("condCategoriaLicencia");
+  const fechaEmision = getValue("condFechaEmision");
+  const fechaVenc = getValue("condFechaVencimiento");
+
+  if (!tipoPersona) errors.condTipoPersona = "Campo obligatorio";
+  if (!tipoDocumento) errors.condTipoDocumento = "Campo obligatorio";
+  if (!nombres || nombres.length < 2) errors.condNombres = "Mínimo 2 caracteres";
+  if (!apellidos || apellidos.length < 2) errors.condApellidos = "Mínimo 2 caracteres";
+  if (!numeroLicencia || numeroLicencia.length < 2) errors.condNumeroLicencia = "Mínimo 2 caracteres";
+  if (!categoriaLicencia) errors.condCategoriaLicencia = "Campo obligatorio";
+  if (!fechaEmision) errors.condFechaEmision = "Campo obligatorio";
+  if (!fechaVenc) errors.condFechaVencimiento = "Campo obligatorio";
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.condEmail = "Email inválido";
+  }
+  if (telefono && !/^\d+$/.test(telefono)) {
+    errors.condTelefono = "Solo dígitos";
+  } else if (telefono && telefono.length < 7) {
+    errors.condTelefono = "Mínimo 7 dígitos";
+  }
+  if (celular && !/^\d+$/.test(celular)) {
+    errors.condCelular = "Solo dígitos";
+  } else if (celular && celular.length !== 9) {
+    errors.condCelular = "Debe tener 9 dígitos";
+  } else if (!celular) {
+    errors.condCelular = "Celular es obligatorio";
+  }
+  if (fechaEmision && fechaVenc) {
+    const fe = new Date(fechaEmision);
+    const fv = new Date(fechaVenc);
+    if (fv <= fe) {
+      errors.condFechaVencimiento = "Debe ser mayor a la fecha de emisión";
+    }
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    if (fv < hoy && !errors.condFechaVencimiento) {
+      errors.condFechaVencimiento = "Debe ser hoy o posterior";
+    }
+  } else if (fechaVenc) {
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const fv = new Date(fechaVenc);
+    if (fv < hoy) {
+      errors.condFechaVencimiento = "Debe ser hoy o posterior";
+    }
+  }
+  validarDocumentoPorPersona(tipoPersona, tipoDocumento, numeroDocumento, ruc, errors);
+
+  aplicarErrores(errors);
+  const valido = Object.keys(errors).length === 0;
+  document.getElementById("btnGuardarConductor").disabled = !valido || isSubmitting;
+  return valido;
+}
+
+function aplicarErrores(errors) {
+  document.querySelectorAll(".field-error").forEach(el => {
+    const field = el.dataset.field;
+    el.textContent = errors[field] || "";
+  });
+  [
+    "condTipoPersona",
+    "condTipoDocumento",
+    "condNumeroDocumento",
+    "condRuc",
+    "condNombres",
+    "condApellidos",
+    "condTelefono",
+    "condCelular",
+    "condEmail",
+    "condNumeroLicencia",
+    "condCategoriaLicencia",
+    "condFechaEmision",
+    "condFechaVencimiento"
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const hasError = errors[id];
+    el.classList.toggle("is-invalid", Boolean(hasError));
+    el.classList.toggle("is-valid", !hasError && el.value);
+  });
+}
+
+function limpiarErrores() {
+  aplicarErrores({});
+}
+
+async function guardarConductor() {
+  if (!validarFormulario()) {
+    if (!getValue("condCategoriaLicencia")) {
+      document.getElementById("condCategoriaLicencia")?.focus();
+    }
+    return;
+  }
+  const payload = construirPayload();
+  const isEdit = formState.mode === "edit" && formState.currentId;
+  let hadBackendErrors = false;
+  isSubmitting = true;
+  document.getElementById("btnGuardarConductor").disabled = true;
+  try {
+    if (isEdit) {
+      await window.http.put(`/api/conductores/${formState.currentId}`, payload);
+    } else {
+      await window.http.post("/api/conductores", payload);
+    }
+    toastSuccess("Guardado correctamente");
+    modalInstance.hide();
+    await cargarConductores();
+  } catch (e) {
+    const status = e?.response?.status;
+    const errors = e?.response?.data?.errors;
+    if (status === 400 && errors && typeof errors === "object") {
+      hadBackendErrors = true;
+      renderBackendErrors(errors);
+      return;
+    }
+    console.error("Error guardando conductor", e);
+    toastError(e?.response?.data?.message || "No se pudo guardar el conductor");
+  } finally {
+    isSubmitting = false;
+    if (!hadBackendErrors) {
+      validarFormulario();
+    }
+  }
+}
+
+function construirPayload() {
+  return {
+    tipoPersonaId: toNumber(getValue("condTipoPersona")),
+    tipoDocumentoId: toNumber(getValue("condTipoDocumento")),
+    numeroDocumento: getValue("condNumeroDocumento"),
+    ruc: getValue("condRuc") || null,
+    nombres: getValue("condNombres"),
+    apellidos: getValue("condApellidos"),
+    telefono: getValue("condTelefono") || null,
+    celular: getValue("condCelular") || null,
+    email: getValue("condEmail") || null,
+    direccion: getValue("condDireccion") || null,
+    numeroLicencia: getValue("condNumeroLicencia"),
+    categoriaLicencia: getValue("condCategoriaLicencia") || null,
+    fechaEmisionLicencia: getValue("condFechaEmision") || null,
+    fechaVencimientoLicencia: getValue("condFechaVencimiento") || null
+  };
+}
+
+async function editarConductor(id) {
+  const conductor = conductoresCache.find(c => c.id === id);
+  if (conductor) {
+    abrirModal(conductor);
+    return;
+  }
+  try {
+    const resp = await window.http.get(`/api/conductores/${id}`);
+    abrirModal(resp.data);
+  } catch (e) {
+    console.error("Error obteniendo conductor", e);
+    toastError(e?.response?.data?.message || "No se pudo obtener el conductor");
+  }
+}
+
+async function inactivarConductor(id) {
+  const ok = await uiConfirm({
+    title: "Inactivar conductor",
+    message: "¿Deseas inactivar este conductor?",
+    confirmText: "Inactivar",
+    cancelText: "Cancelar",
+    variant: "warning"
+  });
+  if (!ok) return;
+  try {
+    await window.http.post(`/api/conductores/${id}/inactivar`);
+    toastSuccess("Conductor inactivado");
+    await cargarConductores();
+  } catch (e) {
+    console.error("Error inactivando conductor", e);
+    toastError(e?.response?.data?.message || "No se pudo inactivar el conductor");
+  }
+}
+
+async function activarConductor(id) {
+  const ok = await uiConfirm({
+    title: "Activar conductor",
+    message: "¿Deseas activar este conductor?",
+    confirmText: "Activar",
+    cancelText: "Cancelar",
+    variant: "info"
+  });
+  if (!ok) return;
+  try {
+    await window.http.post(`/api/conductores/${id}/activar`);
+    toastSuccess("Conductor activado");
+    await cargarConductores();
+  } catch (e) {
+    console.error("Error activando conductor", e);
+    toastError(e?.response?.data?.message || "No se pudo activar el conductor");
+  }
+}
+
+function getValue(id) {
+  const el = document.getElementById(id);
+  return el ? String(el.value || "").trim() : "";
+}
+
+function getSelectedCode(id) {
+  const el = document.getElementById(id);
+  if (!el) return "";
+  const option = el.options[el.selectedIndex];
+  const code = option?.dataset?.code || option?.dataset?.name || option?.textContent || "";
+  return String(code).trim().toUpperCase();
+}
+
+function validarDocumentoPorPersona(tipoPersonaId, tipoDocumentoId, numeroDocumento, ruc, errors) {
+  const personaCode = getSelectedCode("condTipoPersona");
+  const documentoCode = getSelectedCode("condTipoDocumento");
+  const esJuridica = personaCode.includes("JURIDIC");
+  const esNatural = personaCode.includes("NATURAL");
+
+  if (!numeroDocumento) {
+    errors.condNumeroDocumento = "Campo obligatorio";
+  }
+
+  if (esJuridica) {
+    if (documentoCode !== "RUC") {
+      errors.condTipoDocumento = "Debe ser RUC";
+    }
+    if (!ruc) {
+      errors.condRuc = "RUC es obligatorio";
+    } else if (!/^\d{11}$/.test(ruc)) {
+      errors.condRuc = "RUC inválido";
+    }
+    if (numeroDocumento && !/^\d{11}$/.test(numeroDocumento)) {
+      errors.condNumeroDocumento = "RUC inválido";
+    }
+    if (ruc && numeroDocumento && ruc !== numeroDocumento) {
+      errors.condNumeroDocumento = "Debe coincidir con el RUC";
+    }
+  } else if (esNatural) {
+    if (documentoCode === "DNI" && !/^\d{8}$/.test(numeroDocumento || "")) {
+      errors.condNumeroDocumento = "DNI inválido";
+    }
+    if (documentoCode === "RUC" && !/^\d{11}$/.test(numeroDocumento || "")) {
+      errors.condNumeroDocumento = "RUC inválido";
+    }
+    if (ruc && !/^\d{11}$/.test(ruc)) {
+      errors.condRuc = "RUC inválido";
+    }
+  }
+}
+
+function renderBackendErrors(errorsObj) {
+  const map = {
+    tipo_persona_id: "condTipoPersona",
+    tipo_documento_id: "condTipoDocumento",
+    numero_documento: "condNumeroDocumento",
+    ruc: "condRuc",
+    nombres: "condNombres",
+    apellidos: "condApellidos",
+    telefono: "condTelefono",
+    celular: "condCelular",
+    email: "condEmail",
+    direccion: "condDireccion",
+    numero_licencia: "condNumeroLicencia",
+    categoria_licencia: "condCategoriaLicencia",
+    fecha_emision_licencia: "condFechaEmision",
+    fecha_vencimiento_licencia: "condFechaVencimiento",
+    estado: "condEstado"
+  };
+  const mapped = {};
+  Object.keys(errorsObj || {}).forEach(key => {
+    const id = map[key] || key;
+    mapped[id] = errorsObj[key];
+  });
+  aplicarErrores(mapped);
+  const firstField = Object.keys(mapped)[0];
+  if (firstField) {
+    document.getElementById(firstField)?.focus();
+  }
+}
+
+function toNumber(valor) {
+  const n = Number(valor);
+  return Number.isNaN(n) ? null : n;
+}
+
+function esc(texto) {
+  if (texto == null) return "";
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function escAttr(valor) {
+  if (valor == null) return "";
+  return String(valor)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function uiConfirm(options) {
+  if (window.UIFeedback?.confirm) {
+    return window.UIFeedback.confirm(options);
+  }
+  return Promise.resolve(window.confirm(options?.message || "Confirmar accion?"));
+}
+
+function toastSuccess(msg) {
+  if (window.UIFeedback?.toastSuccess) {
+    window.UIFeedback.toastSuccess(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 3500, "success");
+  }
+}
+
+function toastError(msg) {
+  if (window.UIFeedback?.toastError) {
+    window.UIFeedback.toastError(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 5500, "danger");
+  }
+}
