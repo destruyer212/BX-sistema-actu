@@ -39,6 +39,16 @@ public class SeriesService {
         return nuevo;
     }
 
+    @Transactional(readOnly = true)
+    public int peekNextCorrelativo(TipoSerie tipo, String seriePreferida) {
+        Series serie = seriePreferida != null && !seriePreferida.isBlank()
+                ? seriesRepository.findFirstByTipoAndSerieAndActivoTrue(tipo, seriePreferida.trim())
+                        .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo + " " + seriePreferida.trim()))
+                : seriesRepository.findFirstByTipoAndActivoTrue(tipo)
+                        .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo));
+        return (serie.getCorrelativoActual() == null ? 0 : serie.getCorrelativoActual()) + 1;
+    }
+
     @Transactional
     public NumeroDocumento siguiente(TipoSerie tipo, String seriePreferida) {
         Series serie = seriePreferida != null && !seriePreferida.isBlank()

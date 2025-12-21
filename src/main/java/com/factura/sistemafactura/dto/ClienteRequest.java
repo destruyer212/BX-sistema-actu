@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
+import javax.validation.constraints.Size;
 import java.time.LocalDate;
 
 public class ClienteRequest {
@@ -24,26 +25,29 @@ public class ClienteRequest {
 
     private String razonSocial;
 
-    @NotBlank
     private String apellidoPaterno;
 
-    @NotBlank
     private String apellidoMaterno;
 
-    @NotBlank
     private String nombres;
 
+    @NotBlank
     private String sexo;
 
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate fechaNacimiento;
 
+    @NotNull
     private Long departamentoId;
 
+    @NotNull
     private Long provinciaId;
 
+    @NotNull
     private Long distritoId;
 
+    @NotBlank
+    @Size(min = 5, message = "La dirección debe tener al menos 5 caracteres")
     private String direccion;
 
     private String telefono;

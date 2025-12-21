@@ -106,10 +106,10 @@ public class NotaPedidoService {
         this.seriesService = seriesService;
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public NumeroDocumento siguienteNumero() {
         String serie = "C001";
-        int siguiente = seriesService.getNextCorrelativoAndUpdate(TipoSerie.NOTA_PEDIDO, serie);
+        int siguiente = seriesService.peekNextCorrelativo(TipoSerie.NOTA_PEDIDO, serie);
         String numero = serie + "-" + String.format("%08d", siguiente);
         return new NumeroDocumento(serie, siguiente, numero);
     }
@@ -126,13 +126,12 @@ public class NotaPedidoService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
 
-        NumeroDocumento numero = siguienteNumero();
         NotaPedido nota = new NotaPedido();
         nota.setCliente(cliente);
         nota.setUsuario(crearReferenciaUsuario(usuario.getId()));
-        nota.setSerie(numero.getSerie());
-        nota.setCorrelativo(numero.getCorrelativo());
-        nota.setNumero(numero.getNumero());
+        nota.setSerie(null);
+        nota.setCorrelativo(null);
+        nota.setNumero(null);
         if (request.getVendedorFuncionarioId() != null) {
             nota.setVendedor(validarVendedor(request.getVendedorFuncionarioId()));
         } else {
@@ -335,12 +334,14 @@ public class NotaPedidoService {
             comprobante.setAlmacen(almacen);
         }
 
-        String seriePreferida = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
-        TipoSerie tipoSerie = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
-        int correlativo = seriesService.getNextCorrelativoAndUpdate(tipoSerie, seriePreferida);
-        comprobante.setSerie(seriePreferida);
-        comprobante.setCorrelativo(correlativo);
-        comprobante.setNumero(construirNumero(seriePreferida, correlativo));
+        if (comprobante.getCorrelativo() == null) {
+            String seriePreferida = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
+            TipoSerie tipoSerie = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
+            int correlativo = seriesService.getNextCorrelativoAndUpdate(tipoSerie, seriePreferida);
+            comprobante.setSerie(seriePreferida);
+            comprobante.setCorrelativo(correlativo);
+            comprobante.setNumero(construirNumero(seriePreferida, correlativo));
+        }
         comprobante.setEstado(EstadoComprobanteVenta.EMITIDA);
         if (comprobante.getFechaEmision() == null) {
             comprobante.setFechaEmision(LocalDate.now(ZONA_LIMA).atStartOfDay());
@@ -364,6 +365,13 @@ public class NotaPedidoService {
         validarNotaNoCerrada(id);
         if (nota.getEstado() == EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido ya se encuentra confirmada");
+        }
+        if (nota.getCorrelativo() == null) {
+            String serie = "C001";
+            int correlativo = seriesService.getNextCorrelativoAndUpdate(TipoSerie.NOTA_PEDIDO, serie);
+            nota.setSerie(serie);
+            nota.setCorrelativo(correlativo);
+            nota.setNumero(serie + "-" + String.format("%08d", correlativo));
         }
         nota.setEstado(EstadoNotaPedido.CONFIRMADA);
         return mapearRespuesta(notaPedidoRepository.save(nota));

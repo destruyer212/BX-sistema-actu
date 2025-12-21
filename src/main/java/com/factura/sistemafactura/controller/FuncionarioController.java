@@ -1,12 +1,14 @@
 package com.factura.sistemafactura.controller;
 
+import com.factura.sistemafactura.dto.FuncionarioCatalogosResponse;
+import com.factura.sistemafactura.dto.FuncionarioRequest;
+import com.factura.sistemafactura.dto.FuncionarioResponse;
 import com.factura.sistemafactura.entity.EstadoRegistro;
 import com.factura.sistemafactura.entity.Funcionario;
 import com.factura.sistemafactura.repository.FuncionarioRepository;
+import com.factura.sistemafactura.service.FuncionarioService;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
@@ -17,9 +19,43 @@ import java.util.stream.Collectors;
 public class FuncionarioController {
 
     private final FuncionarioRepository funcionarioRepository;
+    private final FuncionarioService funcionarioService;
 
-    public FuncionarioController(FuncionarioRepository funcionarioRepository) {
+    public FuncionarioController(FuncionarioRepository funcionarioRepository,
+                                 FuncionarioService funcionarioService) {
         this.funcionarioRepository = funcionarioRepository;
+        this.funcionarioService = funcionarioService;
+    }
+
+    @GetMapping
+    public ResponseEntity<List<FuncionarioResponse>> listar(@RequestParam(value = "q", required = false) String termino,
+                                                            @RequestParam(value = "estado", required = false) String estado) {
+        return ResponseEntity.ok(funcionarioService.listar(termino, estado));
+    }
+
+    @GetMapping("/catalogos")
+    public ResponseEntity<FuncionarioCatalogosResponse> obtenerCatalogos() {
+        return ResponseEntity.ok(funcionarioService.obtenerCatalogos());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<FuncionarioResponse> obtener(@PathVariable Long id) {
+        return ResponseEntity.ok(funcionarioService.obtenerPorId(id));
+    }
+
+    @PostMapping
+    public ResponseEntity<FuncionarioResponse> crear(@RequestBody FuncionarioRequest request) {
+        return ResponseEntity.ok(funcionarioService.crear(request));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<FuncionarioResponse> actualizar(@PathVariable Long id, @RequestBody FuncionarioRequest request) {
+        return ResponseEntity.ok(funcionarioService.actualizar(id, request));
+    }
+
+    @PostMapping("/{id}/toggle-estado")
+    public ResponseEntity<FuncionarioResponse> toggleEstado(@PathVariable Long id) {
+        return ResponseEntity.ok(funcionarioService.toggleEstado(id));
     }
 
     @GetMapping("/vendedores")

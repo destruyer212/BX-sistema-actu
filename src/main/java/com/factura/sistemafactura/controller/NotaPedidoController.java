@@ -28,13 +28,15 @@ public class NotaPedidoController {
     }
 
     @GetMapping("/next-number")
-    public ResponseEntity<NumeroDocumento> siguienteNumero() {
-        try {
-            return ResponseEntity.ok(notaPedidoService.siguienteNumero());
-        } catch (Exception ex) {
-            log.error("Error obteniendo siguiente número de nota de pedido", ex);
-            return ResponseEntity.internalServerError().build();
-        }
+    @Deprecated
+    public ResponseEntity<Map<String, Object>> siguienteNumero() {
+        // Endpoint legacy, UI ya no lo usa. No consulta series ni consume correlativo.
+        return ResponseEntity.ok(Map.of(
+                "serie", null,
+                "correlativo", null,
+                "numero", null,
+                "mensaje", "Pendiente"
+        ));
     }
 
     @PostMapping

@@ -32,14 +32,13 @@
             </div>
             <div class="col-md-4">
               <label class="form-label small fw-semibold">Número</label>
-              <input id="npnNumero" class="form-control form-control-sm" readonly value="C001-________">
+              <input id="npnNumero" class="form-control form-control-sm" readonly value="Pendiente">
             </div>
             <div class="col-md-3">
               <label class="form-label small fw-semibold">Fecha</label>
               <input id="npnFecha" class="form-control form-control-sm" type="date" readonly>
             </div>
             <div class="col-md-2 d-flex align-items-end">
-              <button id="npnRefrescarNumero" class="btn btn-outline-light w-100" type="button"><i class="bi bi-arrow-repeat me-1"></i>Refrescar</button>
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-semibold">Vendedor</label>
@@ -61,6 +60,7 @@
               <div class="col-lg-6">
                 <label class="form-label small fw-semibold">Buscar cliente</label>
                 <div class="position-relative">
+                  <input type="hidden" id="npnClienteId">
                   <input id="npnClienteBuscar" class="form-control form-control-sm" placeholder="Nombre, RUC o DNI">
                   <div id="npnClienteResultados" class="npn-resultados list-group shadow"></div>
                 </div>

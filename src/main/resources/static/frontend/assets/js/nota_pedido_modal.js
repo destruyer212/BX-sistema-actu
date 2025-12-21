@@ -13,6 +13,9 @@ let clienteSearchTimer = null;
 let productoSearchTimer = null;
 let clienteResultadosHideTimer = null;
 let direccionEditable = false;
+let clientesCache = [];
+let clientesCachePromise = null;
+const MAX_CLIENTE_RESULTADOS = 12;
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
@@ -25,7 +28,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     modalTraslado = bootstrap.Modal.getOrCreateInstance(document.getElementById("modalTraslado"));
 
     document.getElementById("modalNotaPedido")?.addEventListener("show.bs.modal", inicializarModalNota);
-    document.getElementById("btnRefrescarNext")?.addEventListener("click", cargarSiguienteNumero);
     document.getElementById("npClienteBusqueda")?.addEventListener("input", programarBusquedaCliente);
     document.getElementById("npClienteBusqueda")?.addEventListener("focus", () => {
         toggleResultadosClientes(false);
@@ -73,6 +75,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     document.getElementById("modalCantidadPrecio")?.addEventListener("shown.bs.modal", () => ajustarBackdrop("modal-cantidad-backdrop"));
     document.getElementById("modalTraslado")?.addEventListener("shown.bs.modal", () => ajustarBackdrop("modal-traslado-backdrop"));
+
+    await cargarClientesCache();
 });
 
 function toggleEdicionDireccion(event) {
@@ -127,6 +131,11 @@ function programarBusquedaCliente() {
     if (clienteSearchTimer) {
         clearTimeout(clienteSearchTimer);
     }
+    if (!termino) {
+        limpiarSeleccionCliente();
+        if (resultados) resultados.innerHTML = "";
+        return;
+    }
     if (!termino || termino.length < 2) {
         if (resultados) resultados.innerHTML = "";
         return;
@@ -152,21 +161,9 @@ function openModalNotaPedido() {
 }
 
 async function cargarSiguienteNumero() {
-    const defaults = { serie: "C001", correlativo: 1 };
-    try {
-        const resp = await window.http.get("/api/nota-pedido/next-number");
-        const data = resp.data;
-        const serie = data?.serie || defaults.serie;
-        const correlativo = data?.correlativo != null ? data.correlativo : defaults.correlativo;
-        const numero = data?.numero || `${serie}-${String(correlativo).padStart(8, "0")}`;
-        document.getElementById("npSerie").value = serie;
-        document.getElementById("npNumero").value = numero;
-    } catch (e) {
-        console.error("No se pudo obtener el correlativo", e);
-        document.getElementById("npSerie").value = defaults.serie;
-        document.getElementById("npNumero").value = `${defaults.serie}-${String(defaults.correlativo).padStart(8, "0")}`;
-        toast("No se pudo obtener el siguiente número");
-    }
+    const defaults = { serie: "C001", numero: "Pendiente" };
+    document.getElementById("npSerie").value = defaults.serie;
+    document.getElementById("npNumero").value = defaults.numero;
 }
 
 async function cargarAlmacenesActivos() {
@@ -186,8 +183,8 @@ async function buscarClientes() {
         resultados.innerHTML = '<div class="list-group-item text-muted">Buscando...</div>';
     }
     try {
-        const resp = await window.http.get("/api/clientes", { params: { q: termino } });
-        const lista = Array.isArray(resp.data) ? resp.data : [];
+        await cargarClientesCache();
+        const lista = filtrarClientes(termino);
         renderResultadosClientes(lista);
     } catch (e) {
         console.error("Error buscando clientes", e);
@@ -204,9 +201,9 @@ function renderResultadosClientes(lista) {
         return;
     }
     cont.innerHTML = lista.map(c => {
-        const nombre = c.razonSocial || c.nombres || "Sin nombre";
+        const nombre = resolverNombreCliente(c);
         const doc = c.ruc || c.numeroDocumento || "";
-        return `<button type="button" class="list-group-item list-group-item-action" data-id="${c.id}" data-nombre="${esc(nombre)}" data-doc="${esc(doc)}" data-dir="${esc(c.direccion || "")}">${esc(nombre)} <span class="text-muted">(${esc(doc)})</span></button>`;
+        return `<button type="button" class="list-group-item list-group-item-action" data-id="${escAttr(c.id)}" data-nombre="${escAttr(nombre)}" data-doc="${escAttr(doc)}" data-dir="${escAttr(c.direccion || "")}">${esc(nombre)} <span class="text-muted">(${esc(doc)})</span></button>`;
     }).join("");
     cont.querySelectorAll("button").forEach(btn => btn.addEventListener("mousedown", (ev) => {
         ev.preventDefault();
@@ -234,6 +231,60 @@ function seleccionarCliente(btn) {
         cont.innerHTML = "";
         toggleResultadosClientes(true);
     }
+}
+
+function limpiarSeleccionCliente() {
+    clienteSeleccionado = null;
+    const docInput = document.getElementById("npClienteDoc");
+    const nombreInput = document.getElementById("npClienteNombre");
+    if (docInput) docInput.value = "";
+    if (nombreInput) nombreInput.value = "";
+}
+
+async function cargarClientesCache(force = false) {
+    if (!force && clientesCachePromise) {
+        return clientesCachePromise;
+    }
+    clientesCachePromise = window.http.get("/api/clientes")
+        .then(resp => {
+            clientesCache = Array.isArray(resp.data) ? resp.data : [];
+            return clientesCache;
+        })
+        .catch(e => {
+            console.error("No se pudieron cargar clientes", e);
+            clientesCache = [];
+            clientesCachePromise = null;
+            return clientesCache;
+        });
+    return clientesCachePromise;
+}
+
+function filtrarClientes(termino) {
+    const filtro = normalizarTexto(termino);
+    if (!filtro) return [];
+    const resultados = [];
+    for (const c of clientesCache) {
+        const search = normalizarTexto([
+            c.razonSocial,
+            c.nombres,
+            c.apellidoPaterno,
+            c.apellidoMaterno,
+            c.numeroDocumento,
+            c.ruc
+        ].filter(Boolean).join(" "));
+        if (search.includes(filtro)) {
+            resultados.push(c);
+            if (resultados.length >= MAX_CLIENTE_RESULTADOS) break;
+        }
+    }
+    return resultados;
+}
+
+function resolverNombreCliente(c) {
+    if (!c) return "Sin nombre";
+    if (c.razonSocial) return c.razonSocial;
+    const partes = [c.apellidoPaterno, c.apellidoMaterno, c.nombres].filter(Boolean);
+    return partes.join(" ").trim() || c.nombres || "Sin nombre";
 }
 
 function limpiarCliente() {
@@ -934,6 +985,19 @@ function esc(texto) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
+}
+
+function escAttr(texto) {
+    if (texto == null) return "";
+    return String(texto)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
+function normalizarTexto(valor) {
+    return String(valor || "").toLowerCase().trim();
 }
 
 function toast(msg) {

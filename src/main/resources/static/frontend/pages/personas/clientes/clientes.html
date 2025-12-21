@@ -133,7 +133,7 @@
                     <div class="field-error text-danger small mt-1" data-field="cliTipoCliente"></div>
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label small fw-semibold">Tipo de documento *</label>
+                    <label class="form-label small fw-semibold">Tipo de documento del representante *</label>
                     <select class="form-select form-select-sm" id="cliTipoDocumento" required>
                       <option value="">Cargando...</option>
                     </select>
@@ -148,17 +148,21 @@
                   </div>
 
                   <div class="col-md-4">
-                    <label class="form-label small fw-semibold">Núm. documento *</label>
-                    <input type="text" class="form-control form-control-sm" id="cliNumeroDocumento" required inputmode="numeric">
+                    <label class="form-label small fw-semibold" id="cliNumeroDocumentoLabel">N° documento del representante *</label>
+                    <input type="text" class="form-control form-control-sm" id="cliNumeroDocumento" required inputmode="numeric"
+                      placeholder="DNI del representante (8 dígitos)">
                     <div class="field-error text-danger small mt-1" data-field="cliNumeroDocumento"></div>
                   </div>
-                  <div class="col-md-4">
-                    <label class="form-label small fw-semibold">RUC (opcional)</label>
-                    <input type="text" class="form-control form-control-sm" id="cliRuc" inputmode="numeric">
+                  <div class="col-md-4" id="cliRucGroup">
+                    <label class="form-label small fw-semibold" id="cliRucLabel">RUC (obligatorio)</label>
+                    <input type="text" class="form-control form-control-sm" id="cliRuc" inputmode="numeric"
+                      placeholder="RUC (11 dígitos)">
+                    <div class="field-error text-danger small mt-1" data-field="cliRuc"></div>
                   </div>
-                  <div class="col-md-4">
-                    <label class="form-label small fw-semibold">Razón social / nombre</label>
+                  <div class="col-md-4" id="cliRazonSocialGroup">
+                    <label class="form-label small fw-semibold" id="cliRazonSocialLabel">Razón social / nombre *</label>
                     <input type="text" class="form-control form-control-sm" id="cliRazonSocial">
+                    <div class="field-error text-danger small mt-1" data-field="cliRazonSocial"></div>
                   </div>
 
                   <div class="col-md-4">
@@ -175,16 +179,18 @@
                     <label class="form-label small fw-semibold">Nombres *</label>
                     <input type="text" class="form-control form-control-sm" id="cliNombres" required>
                     <div class="field-error text-danger small mt-1" data-field="cliNombres"></div>
+                    <div class="small text-muted mt-1" data-field-hint="cliNombres"></div>
                   </div>
 
                   <div class="col-md-3">
-                    <label class="form-label small fw-semibold">Sexo</label>
+                    <label class="form-label small fw-semibold">Sexo *</label>
                     <select class="form-select form-select-sm" id="cliSexo">
                       <option value="">---</option>
                       <option value="M">M</option>
                       <option value="F">F</option>
                       <option value="O">O</option>
                     </select>
+                    <div class="field-error text-danger small mt-1" data-field="cliSexo"></div>
                   </div>
                   <div class="col-md-6">
                     <label class="form-label small fw-semibold">Fecha nacimiento</label>
@@ -207,29 +213,30 @@
               <div class="tab-pane fade" id="tab-direcciones" role="tabpanel" aria-labelledby="tab-direcciones-tab">
                 <div class="row g-3">
                   <div class="col-md-4">
-                    <label class="form-label small fw-semibold">Departamento</label>
+                    <label class="form-label small fw-semibold">Departamento *</label>
                     <select class="form-select form-select-sm" id="cliDepartamento">
                       <option value="">Cargando...</option>
                     </select>
                     <div class="field-error text-danger small mt-1" data-field="cliDepartamento"></div>
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label small fw-semibold">Provincia</label>
+                    <label class="form-label small fw-semibold">Provincia *</label>
                     <select class="form-select form-select-sm" id="cliProvincia">
                       <option value="">Selecciona un departamento primero</option>
                     </select>
                     <div class="field-error text-danger small mt-1" data-field="cliProvincia"></div>
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label small fw-semibold">Distrito</label>
+                    <label class="form-label small fw-semibold">Distrito *</label>
                     <select class="form-select form-select-sm" id="cliDistrito">
                       <option value="">Selecciona una provincia primero</option>
                     </select>
                     <div class="field-error text-danger small mt-1" data-field="cliDistrito"></div>
                   </div>
                   <div class="col-12">
-                    <label class="form-label small fw-semibold">Dirección</label>
+                    <label class="form-label small fw-semibold">Dirección *</label>
                     <input type="text" class="form-control form-control-sm" id="cliDireccion">
+                    <div class="field-error text-danger small mt-1" data-field="cliDireccion"></div>
                   </div>
                 </div>
               </div>
@@ -237,7 +244,7 @@
                 <div class="row g-3">
                   <div class="col-md-4">
                     <label class="form-label small fw-semibold">Teléfono fijo</label>
-                    <input type="text" class="form-control form-control-sm" id="cliTelefono" inputmode="numeric" maxlength="7">
+                    <input type="text" class="form-control form-control-sm" id="cliTelefono" inputmode="numeric">
                     <div class="field-error text-danger small mt-1" data-field="cliTelefono"></div>
                   </div>
                   <div class="col-md-4">

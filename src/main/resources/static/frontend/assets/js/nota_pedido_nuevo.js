@@ -29,6 +29,9 @@ let npnCatalogSearchTimer = null;
 let clienteTimer = null;
 let clienteHideTimer = null;
 let vendedoresCache = [];
+let clientesCache = [];
+let clientesCachePromise = null;
+const MAX_CLIENTE_RESULTADOS = 12;
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.httpReady) {
@@ -40,13 +43,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   npnAjusteModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("npnAjusteModal"), { backdrop: "static" });
   bindEvents();
   setFechaHoy();
+  await cargarClientesCache();
   await cargarVendedores();
   await ensureAlmacenes();
   const idParam = new URLSearchParams(window.location.search).get("id");
   if (idParam && !Number.isNaN(Number(idParam))) {
     npnState.notaId = Number(idParam);
   }
-  await loadNextNumber(!npnState.notaId);
+  if (!npnState.notaId) {
+    loadNextNumber(true);
+  }
   if (npnState.notaId) {
     await cargarNotaExistente(npnState.notaId);
   }
@@ -54,7 +60,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 function bindEvents() {
-  document.getElementById("npnRefrescarNumero")?.addEventListener("click", () => loadNextNumber(true));
   document.getElementById("npnAgregarProductos")?.addEventListener("click", () => {
     if (npnState.readOnly) return;
     npnCatalogModal.show();
@@ -148,15 +153,8 @@ function formatFechaInput(valor) {
 }
 
 async function loadNextNumber(updateBadge) {
-  const defaults = { serie: "C001", correlativo: null, numero: "C001-________" };
-  try {
-    const resp = await window.http.get("/api/nota-pedido/next-number");
-    npnState.next = resp.data || defaults;
-  } catch (e) {
-    console.error("No se pudo obtener el correlativo", e);
-    npnState.next = defaults;
-    toastError("No se pudo obtener el siguiente número");
-  }
+  const defaults = { serie: "C001", correlativo: null, numero: "Pendiente" };
+  npnState.next = defaults;
   const serieInput = document.getElementById("npnSerie");
   const numInput = document.getElementById("npnNumero");
   if (serieInput) serieInput.value = npnState.next?.serie || defaults.serie;
@@ -183,9 +181,12 @@ async function cargarNotaExistente(id) {
     npnState.notaEstado = nota.estado || null;
     npnState.next = { serie: nota.serie, correlativo: nota.correlativo, numero: nota.numero };
     const serieInput = document.getElementById("npnSerie");
-    if (serieInput) serieInput.value = nota.serie || serieInput.value;
+    if (serieInput) serieInput.value = nota.serie || "C001";
     const numInput = document.getElementById("npnNumero");
-    if (numInput) numInput.value = nota.numero || numInput.value;
+    if (numInput) {
+      const numeroReal = construirNumeroNota(nota);
+      numInput.value = numeroReal || "Pendiente";
+    }
     const fechaInput = document.getElementById("npnFecha");
     if (fechaInput && nota.fechaCreacion) {
       const fechaFormateada = formatFechaInput(nota.fechaCreacion);
@@ -403,11 +404,16 @@ function programarBusquedaCliente() {
   const termino = (document.getElementById("npnClienteBuscar").value || "").trim();
   if (clienteTimer) clearTimeout(clienteTimer);
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
+  if (!termino) {
+    limpiarSeleccionCliente();
+    limpiarResultadosClientes();
+    return;
+  }
   if (termino.length < 2) {
     limpiarResultadosClientes();
     return;
   }
-  clienteTimer = setTimeout(() => buscarClientes(termino), 280);
+  clienteTimer = setTimeout(() => buscarClientes(termino), 220);
 }
 
 async function buscarClientes(termino) {
@@ -418,8 +424,8 @@ async function buscarClientes(termino) {
     cont.classList.add("show");
   }
   try {
-    const resp = await window.http.get("/api/clientes", { params: { q: termino } });
-    const lista = Array.isArray(resp.data) ? resp.data : [];
+    await cargarClientesCache();
+    const lista = filtrarClientes(termino);
     renderResultadosClientes(lista);
   } catch (e) {
     console.error("Error buscando clientes", e);
@@ -437,14 +443,14 @@ function renderResultadosClientes(lista) {
     return;
   }
   cont.innerHTML = lista.map(c => {
-    const nombre = c.razonSocial || c.nombres || "Sin nombre";
+    const nombre = resolverNombreCliente(c);
     const doc = c.ruc || c.numeroDocumento || "-";
     const direccion = c.direccion || "";
     return `<button type="button" class="list-group-item list-group-item-action"
-              data-id="${c.id}"
-              data-nombre="${esc(nombre)}"
-              data-doc="${esc(doc)}"
-              data-dir="${esc(direccion)}"
+              data-id="${escAttr(c.id)}"
+              data-nombre="${escAttr(nombre)}"
+              data-doc="${escAttr(doc)}"
+              data-dir="${escAttr(direccion)}"
               data-tipo-cliente="${c.tipoClienteId != null ? c.tipoClienteId : ""}">
               ${esc(nombre)} <span class="text-muted small">(${esc(doc)})</span>
             </button>`;
@@ -468,6 +474,8 @@ function seleccionarCliente(btn) {
     direccion: btn.getAttribute("data-dir") || "",
     tipoClienteId: Number(btn.getAttribute("data-tipo-cliente")) || null
   };
+  const idInput = document.getElementById("npnClienteId");
+  if (idInput) idInput.value = id ? String(id) : "";
   document.getElementById("npnClienteDocumento").value = npnState.cliente.doc;
   document.getElementById("npnClienteNombre").value = npnState.cliente.nombre;
   if (!document.getElementById("npnDireccion").value) {
@@ -489,6 +497,64 @@ function limpiarResultadosClientes() {
     cont.innerHTML = "";
     cont.classList.remove("show");
   }
+}
+
+function limpiarSeleccionCliente() {
+  npnState.cliente = null;
+  const buscarInput = document.getElementById("npnClienteBuscar");
+  if (buscarInput && buscarInput.value) return;
+  const docInput = document.getElementById("npnClienteDocumento");
+  const nombreInput = document.getElementById("npnClienteNombre");
+  const idInput = document.getElementById("npnClienteId");
+  if (docInput) docInput.value = "";
+  if (nombreInput) nombreInput.value = "";
+  if (idInput) idInput.value = "";
+}
+
+async function cargarClientesCache(force = false) {
+  if (!force && clientesCachePromise) {
+    return clientesCachePromise;
+  }
+  clientesCachePromise = window.http.get("/api/clientes")
+    .then(resp => {
+      clientesCache = Array.isArray(resp.data) ? resp.data : [];
+      return clientesCache;
+    })
+    .catch(e => {
+      console.error("No se pudieron cargar clientes", e);
+      clientesCache = [];
+      clientesCachePromise = null;
+      return clientesCache;
+    });
+  return clientesCachePromise;
+}
+
+function filtrarClientes(termino) {
+  const filtro = normalizarTexto(termino);
+  if (!filtro) return [];
+  const resultados = [];
+  for (const c of clientesCache) {
+    const search = normalizarTexto([
+      c.razonSocial,
+      c.nombres,
+      c.apellidoPaterno,
+      c.apellidoMaterno,
+      c.numeroDocumento,
+      c.ruc
+    ].filter(Boolean).join(" "));
+    if (search.includes(filtro)) {
+      resultados.push(c);
+      if (resultados.length >= MAX_CLIENTE_RESULTADOS) break;
+    }
+  }
+  return resultados;
+}
+
+function resolverNombreCliente(c) {
+  if (!c) return "Sin nombre";
+  if (c.razonSocial) return c.razonSocial;
+  const partes = [c.apellidoPaterno, c.apellidoMaterno, c.nombres].filter(Boolean);
+  return partes.join(" ").trim() || c.nombres || "Sin nombre";
 }
 
 function mostrarResultadosClientes(show) {
@@ -1162,8 +1228,6 @@ async function guardarNota(aprobar) {
   const totales = actualizarTotales();
   const payload = {
     clienteId: npnState.cliente.id,
-    serie: npnState.next?.serie,
-    correlativo: npnState.next?.correlativo,
     detalles: construirDetallesPayload(npnState.cart),
     aprobar: Boolean(aprobar),
     direccion: document.getElementById("npnDireccion").value || null,
@@ -1293,8 +1357,7 @@ function aplicarModoLectura(readOnly) {
     "npnAgregarProductos",
     "npnDescuentoBtn",
     "npnIncrementoBtn",
-    "npnQuitarAjuste",
-    "npnRefrescarNumero"
+    "npnQuitarAjuste"
   ];
   ids.forEach(id => {
     const el = document.getElementById(id);
@@ -1340,6 +1403,29 @@ function esc(texto) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+function escAttr(texto) {
+  if (texto == null) return "";
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function normalizarTexto(valor) {
+  return String(valor || "").toLowerCase().trim();
+}
+
+function construirNumeroNota(nota) {
+  if (!nota) return "";
+  if (nota.numero) return nota.numero;
+  if (nota.correlativo != null) {
+    const serie = nota.serie || "C001";
+    return `${serie}-${String(nota.correlativo).padStart(8, "0")}`;
+  }
+  return "";
 }
 
 function toast(msg) {

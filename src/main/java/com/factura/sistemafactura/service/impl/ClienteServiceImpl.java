@@ -24,13 +24,16 @@ import com.factura.sistemafactura.repository.ProvinciaRepository;
 import com.factura.sistemafactura.repository.DistritoRepository;
 import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.ClienteService;
+import com.factura.sistemafactura.exception.ValidationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -99,7 +102,8 @@ public class ClienteServiceImpl implements ClienteService {
         TipoCliente tipoCliente = obtenerTipoCliente(request.getTipoClienteId());
         TipoPersona tipoPersona = obtenerTipoPersona(request.getTipoPersonaId());
         TipoDocumento tipoDocumento = obtenerTipoDocumento(request.getTipoDocumentoId());
-        validarDocumentoUnico(request, null);
+        validarRequest(request, tipoPersona, tipoDocumento, null);
+        ajustarRucSegunTipoPersona(request, tipoPersona);
         Cliente cliente = new Cliente();
         Departamento departamento = obtenerDepartamento(request.getDepartamentoId());
         Provincia provincia = obtenerProvincia(request.getProvinciaId());
@@ -126,7 +130,8 @@ public class ClienteServiceImpl implements ClienteService {
         TipoCliente tipoCliente = obtenerTipoCliente(request.getTipoClienteId());
         TipoPersona tipoPersona = obtenerTipoPersona(request.getTipoPersonaId());
         TipoDocumento tipoDocumento = obtenerTipoDocumento(request.getTipoDocumentoId());
-        validarDocumentoUnico(request, cliente.getId());
+        validarRequest(request, tipoPersona, tipoDocumento, cliente.getId());
+        ajustarRucSegunTipoPersona(request, tipoPersona);
         Departamento departamento = obtenerDepartamento(request.getDepartamentoId());
         Provincia provincia = obtenerProvincia(request.getProvinciaId());
         Distrito distrito = obtenerDistrito(request.getDistritoId());
@@ -169,19 +174,110 @@ public class ClienteServiceImpl implements ClienteService {
         return new CatalogoItemResponse();
     }
 
-    private void validarDocumentoUnico(ClienteRequest request, Long excluirId) {
-        if (request == null || request.getTipoDocumentoId() == null || request.getNumeroDocumento() == null) {
+    private void validarRequest(ClienteRequest request, TipoPersona tipoPersona, TipoDocumento tipoDocumento, Long excluirId) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (request == null) {
+            errors.put("request", "Datos de cliente inválidos");
+            throw new ValidationException(errors);
+        }
+        String codigoPersona = tipoPersona != null && tipoPersona.getCodigo() != null
+                ? tipoPersona.getCodigo().trim().toUpperCase(Locale.ROOT)
+                : "";
+        if (codigoPersona.isEmpty()) {
+            errors.put("tipoPersonaId", "Tipo de persona inválido");
+        }
+        String codigoDocumento = tipoDocumento != null && tipoDocumento.getCodigo() != null
+                ? tipoDocumento.getCodigo().trim().toUpperCase(Locale.ROOT)
+                : "";
+        if (codigoDocumento.isEmpty()) {
+            errors.put("tipoDocumentoId", "Tipo de documento inválido");
+        }
+        String numeroDocumento = request.getNumeroDocumento() == null ? "" : request.getNumeroDocumento().trim();
+        if (numeroDocumento.isEmpty()) {
+            errors.put("numeroDocumento", "El documento del representante es obligatorio");
+        } else if ("JURIDICA".equals(codigoPersona)) {
+            if (!"RUC".equals(codigoDocumento)) {
+                errors.put("tipoDocumentoId", "El tipo de documento debe ser RUC para persona jurídica");
+            }
+            if (!numeroDocumento.matches("\\d{11}")) {
+                errors.put("numeroDocumento", "El RUC debe tener 11 dígitos");
+            }
+        } else if ("NATURAL".equals(codigoPersona)) {
+            if ("RUC".equals(codigoDocumento)) {
+                errors.put("tipoDocumentoId", "El tipo de documento no puede ser RUC para persona natural");
+            } else if ("DNI".equals(codigoDocumento)) {
+                if (!numeroDocumento.matches("\\d{8}")) {
+                    errors.put("numeroDocumento", "El DNI debe tener 8 dígitos");
+                }
+            } else if (!numeroDocumento.matches("[A-Za-z0-9]{6,15}")) {
+                errors.put("numeroDocumento", "El documento debe tener 6 a 15 caracteres");
+            }
+        } else if (!numeroDocumento.matches("[A-Za-z0-9]{6,15}")) {
+            errors.put("numeroDocumento", "El documento debe tener 6 a 15 caracteres");
+        }
+        String ruc = request.getRuc() == null ? "" : request.getRuc().trim();
+        if ("NATURAL".equals(codigoPersona)) {
+            if (!ruc.isEmpty() && !ruc.matches("\\d{11}")) {
+                errors.put("ruc", "El RUC debe tener 11 dígitos");
+            }
+        }
+        if ("JURIDICA".equals(codigoPersona)) {
+            if (request.getRazonSocial() == null || request.getRazonSocial().trim().isEmpty()) {
+                errors.put("razonSocial", "La razón social es obligatoria");
+            }
+        } else if ("NATURAL".equals(codigoPersona)) {
+            if (request.getApellidoPaterno() == null || request.getApellidoPaterno().trim().isEmpty()) {
+                errors.put("apellidoPaterno", "El apellido paterno es obligatorio");
+            }
+            if (request.getApellidoMaterno() == null || request.getApellidoMaterno().trim().isEmpty()) {
+                errors.put("apellidoMaterno", "El apellido materno es obligatorio");
+            }
+            if (request.getNombres() == null || request.getNombres().trim().isEmpty()) {
+                errors.put("nombres", "Los nombres son obligatorios");
+            }
+        }
+        if (request.getSexo() == null || request.getSexo().trim().isEmpty()) {
+            errors.put("sexo", "Selecciona un sexo");
+        }
+        if (request.getDepartamentoId() == null) {
+            errors.put("departamentoId", "Selecciona un departamento");
+        }
+        if (request.getProvinciaId() == null) {
+            errors.put("provinciaId", "Selecciona una provincia");
+        }
+        if (request.getDistritoId() == null) {
+            errors.put("distritoId", "Selecciona un distrito");
+        }
+        if (request.getDireccion() == null || request.getDireccion().trim().isEmpty()) {
+            errors.put("direccion", "La dirección es obligatoria");
+        } else if (request.getDireccion().trim().length() < 5) {
+            errors.put("direccion", "La dirección debe tener al menos 5 caracteres");
+        }
+        if (request.getFechaNacimiento() != null && request.getFechaNacimiento().isAfter(java.time.LocalDate.now())) {
+            errors.put("fechaNacimiento", "La fecha de nacimiento no puede ser futura");
+        }
+        if (!numeroDocumento.isEmpty()) {
+            clienteRepository.findByTipoDocumentoIdAndNumeroDocumento(request.getTipoDocumentoId(), numeroDocumento)
+                    .filter(c -> excluirId == null || !c.getId().equals(excluirId))
+                    .ifPresent(c -> errors.put("numeroDocumento", "Ya existe un cliente registrado con ese documento"));
+        }
+        if (!ruc.isEmpty() && "NATURAL".equals(codigoPersona)) {
+            clienteRepository.findByRuc(ruc)
+                    .filter(c -> excluirId == null || !c.getId().equals(excluirId))
+                    .ifPresent(c -> errors.put("ruc", "Ya existe un cliente registrado con ese RUC"));
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+    }
+
+    private void ajustarRucSegunTipoPersona(ClienteRequest request, TipoPersona tipoPersona) {
+        if (request == null || tipoPersona == null || tipoPersona.getCodigo() == null) {
             return;
         }
-        String numero = request.getNumeroDocumento().trim();
-        if (numero.isEmpty()) {
-            return;
+        if ("JURIDICA".equalsIgnoreCase(tipoPersona.getCodigo().trim())) {
+            request.setRuc(null);
         }
-        clienteRepository.findByTipoDocumentoIdAndNumeroDocumento(request.getTipoDocumentoId(), numero)
-                .filter(c -> excluirId == null || !c.getId().equals(excluirId))
-                .ifPresent(c -> {
-                    throw new IllegalArgumentException("Ya existe un cliente registrado con ese documento");
-                });
     }
 
     private TipoCliente obtenerTipoCliente(Long id) {

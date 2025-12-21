@@ -102,7 +102,7 @@ function renderListado(lista) {
     }
     return `
       <tr>
-        <td>${esc(n.numero || "")}</td>
+        <td>${esc(n.numero || (estado === "PENDIENTE" ? "Pendiente" : "—"))}</td>
         <td>${n.fechaCreacion ? formatearFecha(n.fechaCreacion) : "-"}</td>
         <td>${esc(n.clienteNombre || "")}</td>
         <td>${esc(n.vendedorNombre || "–")}</td>

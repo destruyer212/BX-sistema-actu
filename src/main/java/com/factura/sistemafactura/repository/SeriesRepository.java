@@ -15,6 +15,8 @@ public interface SeriesRepository extends JpaRepository<Series, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Series> findByTipoAndSerieAndActivoTrue(TipoSerie tipo, String serie);
 
+    Optional<Series> findFirstByTipoAndSerieAndActivoTrue(TipoSerie tipo, String serie);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Series> findFirstByTipoAndActivoTrue(TipoSerie tipo);
 

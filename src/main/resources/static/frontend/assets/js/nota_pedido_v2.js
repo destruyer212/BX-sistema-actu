@@ -12,6 +12,9 @@ let npv2CatalogModal;
 let npv2PriceModal;
 let clienteTimer = null;
 let clienteHideTimer = null;
+let clientesCache = [];
+let clientesCachePromise = null;
+const MAX_CLIENTE_RESULTADOS = 12;
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.httpReady) {
@@ -20,6 +23,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupModals();
   bindEvents();
   setFechaHoy();
+  await cargarClientesCache();
 });
 
 function setupModals() {
@@ -49,7 +53,6 @@ function bindEvents() {
   document.getElementById("npv2AbrirCatalogo")?.addEventListener("click", () => {
     npv2CatalogModal.show();
   });
-  document.getElementById("npv2RefrescarNumero")?.addEventListener("click", () => loadNextNumber(true));
   document.getElementById("npv2CatalogBuscar")?.addEventListener("click", buscarProductos);
   document.getElementById("npv2CatalogReset")?.addEventListener("click", resetCatalogo);
   document.getElementById("npv2CatalogSearch")?.addEventListener("keydown", (ev) => {
@@ -98,15 +101,8 @@ function setFechaHoy() {
 }
 
 async function loadNextNumber(updateBadge) {
-  const defaults = { serie: "C001", correlativo: null, numero: "C001-________" };
-  try {
-    const resp = await window.http.get("/api/nota-pedido/next-number");
-    npv2State.next = resp.data || defaults;
-  } catch (e) {
-    console.error("No se pudo obtener el correlativo", e);
-    npv2State.next = defaults;
-    toast("No se pudo obtener el siguiente número");
-  }
+  const defaults = { serie: "C001", correlativo: null, numero: "Pendiente" };
+  npv2State.next = defaults;
   const serieInput = document.getElementById("npv2Serie");
   const corInput = document.getElementById("npv2Correlativo");
   const badge = document.getElementById("npv2NumeroBadge");
@@ -122,11 +118,16 @@ function programarBusquedaCliente() {
   const termino = (document.getElementById("npv2ClienteBuscar").value || "").trim();
   if (clienteTimer) clearTimeout(clienteTimer);
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
+  if (!termino) {
+    limpiarSeleccionCliente();
+    limpiarResultadosClientes();
+    return;
+  }
   if (termino.length < 2) {
     limpiarResultadosClientes();
     return;
   }
-  clienteTimer = setTimeout(() => buscarClientes(termino), 280);
+  clienteTimer = setTimeout(() => buscarClientes(termino), 220);
 }
 
 async function buscarClientes(termino) {
@@ -136,8 +137,8 @@ async function buscarClientes(termino) {
     cont.classList.add("show");
   }
   try {
-    const resp = await window.http.get("/api/clientes", { params: { q: termino } });
-    const lista = Array.isArray(resp.data) ? resp.data : [];
+    await cargarClientesCache();
+    const lista = filtrarClientes(termino);
     renderResultadosClientes(lista);
   } catch (e) {
     console.error("Error buscando clientes", e);
@@ -154,14 +155,14 @@ function renderResultadosClientes(lista) {
     return;
   }
   cont.innerHTML = lista.map(c => {
-    const nombre = c.razonSocial || c.nombres || "Sin nombre";
+    const nombre = resolverNombreCliente(c);
     const doc = c.ruc || c.numeroDocumento || "-";
     const direccion = c.direccion || "";
     return `<button type="button" class="list-group-item list-group-item-action"
-              data-id="${c.id}"
-              data-nombre="${esc(nombre)}"
-              data-doc="${esc(doc)}"
-              data-dir="${esc(direccion)}">
+              data-id="${escAttr(c.id)}"
+              data-nombre="${escAttr(nombre)}"
+              data-doc="${escAttr(doc)}"
+              data-dir="${escAttr(direccion)}">
               ${esc(nombre)} <span class="text-muted small">(${esc(doc)})</span>
             </button>`;
   }).join("");
@@ -189,6 +190,62 @@ function seleccionarCliente(btn) {
   }
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
   limpiarResultadosClientes();
+}
+
+function limpiarSeleccionCliente() {
+  npv2State.cliente = null;
+  const buscarInput = document.getElementById("npv2ClienteBuscar");
+  if (buscarInput && buscarInput.value) return;
+  const docInput = document.getElementById("npv2ClienteDocumento");
+  const nombreInput = document.getElementById("npv2ClienteNombre");
+  if (docInput) docInput.value = "";
+  if (nombreInput) nombreInput.value = "";
+}
+
+async function cargarClientesCache(force = false) {
+  if (!force && clientesCachePromise) {
+    return clientesCachePromise;
+  }
+  clientesCachePromise = window.http.get("/api/clientes")
+    .then(resp => {
+      clientesCache = Array.isArray(resp.data) ? resp.data : [];
+      return clientesCache;
+    })
+    .catch(e => {
+      console.error("No se pudieron cargar clientes", e);
+      clientesCache = [];
+      clientesCachePromise = null;
+      return clientesCache;
+    });
+  return clientesCachePromise;
+}
+
+function filtrarClientes(termino) {
+  const filtro = normalizarTexto(termino);
+  if (!filtro) return [];
+  const resultados = [];
+  for (const c of clientesCache) {
+    const search = normalizarTexto([
+      c.razonSocial,
+      c.nombres,
+      c.apellidoPaterno,
+      c.apellidoMaterno,
+      c.numeroDocumento,
+      c.ruc
+    ].filter(Boolean).join(" "));
+    if (search.includes(filtro)) {
+      resultados.push(c);
+      if (resultados.length >= MAX_CLIENTE_RESULTADOS) break;
+    }
+  }
+  return resultados;
+}
+
+function resolverNombreCliente(c) {
+  if (!c) return "Sin nombre";
+  if (c.razonSocial) return c.razonSocial;
+  const partes = [c.apellidoPaterno, c.apellidoMaterno, c.nombres].filter(Boolean);
+  return partes.join(" ").trim() || c.nombres || "Sin nombre";
 }
 
 function limpiarResultadosClientes() {
@@ -572,6 +629,19 @@ function esc(texto) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+function escAttr(texto) {
+  if (texto == null) return "";
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function normalizarTexto(valor) {
+  return String(valor || "").toLowerCase().trim();
 }
 
 function toast(msg) {

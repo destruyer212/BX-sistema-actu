@@ -29,10 +29,10 @@ public class NotaPedido {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 4)
+    @Column(length = 4)
     private String serie;
 
-    @Column(nullable = false)
+    @Column
     private Integer correlativo;
 
     @Column(insertable = false, updatable = false, length = 20)
