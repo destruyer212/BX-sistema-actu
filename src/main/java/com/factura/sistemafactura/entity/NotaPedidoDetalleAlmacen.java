@@ -11,7 +11,7 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 
 @Entity
-@Table(name = "nota_pedido_detalle_almacen")
+@Table(name = "nota_pedido_retiro")
 public class NotaPedidoDetalleAlmacen {
 
     @Id

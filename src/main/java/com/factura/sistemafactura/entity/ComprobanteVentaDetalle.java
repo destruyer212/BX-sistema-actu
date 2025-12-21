@@ -3,8 +3,6 @@ package com.factura.sistemafactura.entity;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.FetchType;
-import javax.persistence.EnumType;
-import javax.persistence.Enumerated;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
@@ -34,20 +32,6 @@ public class ComprobanteVentaDetalle {
 
     @Column(name = "precio_unitario", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioUnitario;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "descuento_tipo", length = 12)
-    private DescuentoTipo descuentoTipo;
-
-    @Column(name = "descuento_valor", nullable = false, precision = 12, scale = 2)
-    private BigDecimal descuentoValor = BigDecimal.ZERO;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "incremento_tipo", length = 12)
-    private DescuentoTipo incrementoTipo;
-
-    @Column(name = "incremento_valor", nullable = false, precision = 12, scale = 2)
-    private BigDecimal incrementoValor = BigDecimal.ZERO;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total;
@@ -90,38 +74,6 @@ public class ComprobanteVentaDetalle {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
-    }
-
-    public DescuentoTipo getDescuentoTipo() {
-        return descuentoTipo;
-    }
-
-    public void setDescuentoTipo(DescuentoTipo descuentoTipo) {
-        this.descuentoTipo = descuentoTipo;
-    }
-
-    public BigDecimal getDescuentoValor() {
-        return descuentoValor;
-    }
-
-    public void setDescuentoValor(BigDecimal descuentoValor) {
-        this.descuentoValor = descuentoValor;
-    }
-
-    public DescuentoTipo getIncrementoTipo() {
-        return incrementoTipo;
-    }
-
-    public void setIncrementoTipo(DescuentoTipo incrementoTipo) {
-        this.incrementoTipo = incrementoTipo;
-    }
-
-    public BigDecimal getIncrementoValor() {
-        return incrementoValor;
-    }
-
-    public void setIncrementoValor(BigDecimal incrementoValor) {
-        this.incrementoValor = incrementoValor;
     }
 
     public BigDecimal getTotal() {

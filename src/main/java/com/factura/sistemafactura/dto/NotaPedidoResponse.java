@@ -10,6 +10,9 @@ public class NotaPedidoResponse {
     private Integer correlativo;
     private String numero;
     private Long clienteId;
+    private String clienteNombre;
+    private String clienteDocumento;
+    private String clienteDireccion;
     private String estado;
     private BigDecimal subtotal;
     private BigDecimal igv;
@@ -20,6 +23,10 @@ public class NotaPedidoResponse {
     private String ajusteForma;
     private BigDecimal ajusteValor;
     private BigDecimal ajusteMonto;
+    private Long vendedorFuncionarioId;
+    private String vendedorNombre;
+    private boolean tieneComprobante;
+    private String comprobanteNumero;
 
     public Long getId() {
         return id;
@@ -59,6 +66,30 @@ public class NotaPedidoResponse {
 
     public void setClienteId(Long clienteId) {
         this.clienteId = clienteId;
+    }
+
+    public String getClienteNombre() {
+        return clienteNombre;
+    }
+
+    public void setClienteNombre(String clienteNombre) {
+        this.clienteNombre = clienteNombre;
+    }
+
+    public String getClienteDocumento() {
+        return clienteDocumento;
+    }
+
+    public void setClienteDocumento(String clienteDocumento) {
+        this.clienteDocumento = clienteDocumento;
+    }
+
+    public String getClienteDireccion() {
+        return clienteDireccion;
+    }
+
+    public void setClienteDireccion(String clienteDireccion) {
+        this.clienteDireccion = clienteDireccion;
     }
 
     public String getEstado() {
@@ -139,5 +170,37 @@ public class NotaPedidoResponse {
 
     public void setAjusteMonto(BigDecimal ajusteMonto) {
         this.ajusteMonto = ajusteMonto;
+    }
+
+    public Long getVendedorFuncionarioId() {
+        return vendedorFuncionarioId;
+    }
+
+    public void setVendedorFuncionarioId(Long vendedorFuncionarioId) {
+        this.vendedorFuncionarioId = vendedorFuncionarioId;
+    }
+
+    public String getVendedorNombre() {
+        return vendedorNombre;
+    }
+
+    public void setVendedorNombre(String vendedorNombre) {
+        this.vendedorNombre = vendedorNombre;
+    }
+
+    public boolean isTieneComprobante() {
+        return tieneComprobante;
+    }
+
+    public void setTieneComprobante(boolean tieneComprobante) {
+        this.tieneComprobante = tieneComprobante;
+    }
+
+    public String getComprobanteNumero() {
+        return comprobanteNumero;
+    }
+
+    public void setComprobanteNumero(String comprobanteNumero) {
+        this.comprobanteNumero = comprobanteNumero;
     }
 }

@@ -22,9 +22,12 @@ public class ComprobanteVentaResponse {
     private BigDecimal subtotal;
     private BigDecimal igv;
     private BigDecimal total;
+    private BigDecimal ajusteMonto;
     private LocalDateTime fechaEmision;
     private List<ComprobanteVentaDetalleResponse> detalles;
     private List<Long> movimientoStockIds;
+    private Long vendedorFuncionarioId;
+    private String vendedorNombre;
 
     public Long getId() {
         return id;
@@ -130,6 +133,14 @@ public class ComprobanteVentaResponse {
         this.total = total;
     }
 
+    public BigDecimal getAjusteMonto() {
+        return ajusteMonto;
+    }
+
+    public void setAjusteMonto(BigDecimal ajusteMonto) {
+        this.ajusteMonto = ajusteMonto;
+    }
+
     public LocalDateTime getFechaEmision() {
         return fechaEmision;
     }
@@ -152,5 +163,21 @@ public class ComprobanteVentaResponse {
 
     public void setMovimientoStockIds(List<Long> movimientoStockIds) {
         this.movimientoStockIds = movimientoStockIds;
+    }
+
+    public Long getVendedorFuncionarioId() {
+        return vendedorFuncionarioId;
+    }
+
+    public void setVendedorFuncionarioId(Long vendedorFuncionarioId) {
+        this.vendedorFuncionarioId = vendedorFuncionarioId;
+    }
+
+    public String getVendedorNombre() {
+        return vendedorNombre;
+    }
+
+    public void setVendedorNombre(String vendedorNombre) {
+        this.vendedorNombre = vendedorNombre;
     }
 }

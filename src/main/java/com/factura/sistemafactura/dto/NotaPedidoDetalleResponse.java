@@ -5,10 +5,13 @@ import java.util.List;
 
 public class NotaPedidoDetalleResponse {
     private Long productoId;
+    private String productoNombre;
+    private String productoSku;
     private Integer cantidad;
     private BigDecimal precioUnitario;
     private BigDecimal total;
     private List<RetirosDetalleResponse> retiros;
+    private List<StockPorAlmacenResponse> stockPorAlmacen;
 
     public Long getProductoId() {
         return productoId;
@@ -16,6 +19,22 @@ public class NotaPedidoDetalleResponse {
 
     public void setProductoId(Long productoId) {
         this.productoId = productoId;
+    }
+
+    public String getProductoNombre() {
+        return productoNombre;
+    }
+
+    public void setProductoNombre(String productoNombre) {
+        this.productoNombre = productoNombre;
+    }
+
+    public String getProductoSku() {
+        return productoSku;
+    }
+
+    public void setProductoSku(String productoSku) {
+        this.productoSku = productoSku;
     }
 
     public Integer getCantidad() {
@@ -48,5 +67,13 @@ public class NotaPedidoDetalleResponse {
 
     public void setRetiros(List<RetirosDetalleResponse> retiros) {
         this.retiros = retiros;
+    }
+
+    public List<StockPorAlmacenResponse> getStockPorAlmacen() {
+        return stockPorAlmacen;
+    }
+
+    public void setStockPorAlmacen(List<StockPorAlmacenResponse> stockPorAlmacen) {
+        this.stockPorAlmacen = stockPorAlmacen;
     }
 }

@@ -1,6 +1,10 @@
 const npnState = {
   cliente: null,
   next: null,
+  notaId: null,
+  notaEstado: null,
+  readOnly: false,
+  vendedorId: null,
   cart: [],
   productos: new Map(),
   almacenes: [],
@@ -22,6 +26,7 @@ let npnAjusteModal;
 let npnCatalogSearchTimer = null;
 let clienteTimer = null;
 let clienteHideTimer = null;
+let vendedoresCache = [];
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.httpReady) {
@@ -33,13 +38,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   npnAjusteModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("npnAjusteModal"), { backdrop: "static" });
   bindEvents();
   setFechaHoy();
+  await cargarVendedores();
   await ensureAlmacenes();
-  await loadNextNumber(true);
+  const idParam = new URLSearchParams(window.location.search).get("id");
+  if (idParam && !Number.isNaN(Number(idParam))) {
+    npnState.notaId = Number(idParam);
+  }
+  await loadNextNumber(!npnState.notaId);
+  if (npnState.notaId) {
+    await cargarNotaExistente(npnState.notaId);
+  }
 });
 
 function bindEvents() {
   document.getElementById("npnRefrescarNumero")?.addEventListener("click", () => loadNextNumber(true));
   document.getElementById("npnAgregarProductos")?.addEventListener("click", () => {
+    if (npnState.readOnly) return;
     npnCatalogModal.show();
     buscarProductos();
   });
@@ -68,6 +82,8 @@ function bindEvents() {
   document.getElementById("npnPriceValor")?.addEventListener("input", recalcularPrecioModal);
   document.getElementById("npnGuardar")?.addEventListener("click", () => confirmarAccion("GUARDAR"));
   document.getElementById("npnAprobar")?.addEventListener("click", () => confirmarAccion("APROBAR"));
+  document.getElementById("npnEmitirFactura")?.addEventListener("click", () => confirmarEmision("FACTURA"));
+  document.getElementById("npnEmitirBoleta")?.addEventListener("click", () => confirmarEmision("BOLETA"));
   document.getElementById("npnCancelar")?.addEventListener("click", (ev) => {
     ev.preventDefault();
     confirmarAccion("CANCELAR");
@@ -80,6 +96,10 @@ function bindEvents() {
     const err = document.getElementById("npnAjusteError");
     if (err) err.textContent = "";
   });
+  document.getElementById("npnVendedor")?.addEventListener("change", () => {
+    npnState.vendedorId = Number(document.getElementById("npnVendedor").value) || null;
+    validarBotonesAccion();
+  });
   document.getElementById("npnTrasladoOrigen")?.addEventListener("change", actualizarPreviewTraslado);
   document.getElementById("npnTrasladoDestino")?.addEventListener("change", actualizarPreviewTraslado);
   document.getElementById("npnTrasladoCantidad")?.addEventListener("input", actualizarPreviewTraslado);
@@ -91,6 +111,16 @@ function setFechaHoy() {
   const val = hoy.toISOString().substring(0, 10);
   const input = document.getElementById("npnFecha");
   if (input) input.value = val;
+}
+
+function formatFechaInput(valor) {
+  if (!valor) return "";
+  const fecha = new Date(valor);
+  if (!Number.isNaN(fecha.getTime())) {
+    return fecha.toISOString().substring(0, 10);
+  }
+  const partes = String(valor).split("T");
+  return partes[0] || "";
 }
 
 async function loadNextNumber(updateBadge) {
@@ -107,9 +137,120 @@ async function loadNextNumber(updateBadge) {
   const numInput = document.getElementById("npnNumero");
   if (serieInput) serieInput.value = npnState.next?.serie || defaults.serie;
   if (numInput && updateBadge) numInput.value = npnState.next?.numero || defaults.numero;
+  validarBotonesAccion();
+}
+
+async function cargarNotaExistente(id) {
+  try {
+    const resp = await window.http.get(`/api/nota-pedido/${id}`);
+    const nota = resp.data;
+    if (!nota || !nota.id) {
+      toast("Nota de pedido no encontrada.");
+      return;
+    }
+    npnState.notaId = nota.id;
+    npnState.notaEstado = nota.estado || null;
+    npnState.next = { serie: nota.serie, correlativo: nota.correlativo, numero: nota.numero };
+    const serieInput = document.getElementById("npnSerie");
+    if (serieInput) serieInput.value = nota.serie || serieInput.value;
+    const numInput = document.getElementById("npnNumero");
+    if (numInput) numInput.value = nota.numero || numInput.value;
+    const fechaInput = document.getElementById("npnFecha");
+    if (fechaInput && nota.fechaCreacion) {
+      const fechaFormateada = formatFechaInput(nota.fechaCreacion);
+      if (fechaFormateada) fechaInput.value = fechaFormateada;
+    }
+    npnState.cliente = {
+      id: nota.clienteId,
+      nombre: nota.clienteNombre || "",
+      doc: nota.clienteDocumento || "",
+      direccion: nota.clienteDireccion || ""
+    };
+    const buscarInput = document.getElementById("npnClienteBuscar");
+    if (buscarInput) buscarInput.value = npnState.cliente.nombre || "";
+    const docInput = document.getElementById("npnClienteDocumento");
+    if (docInput) docInput.value = npnState.cliente.doc || "";
+    const nombreInput = document.getElementById("npnClienteNombre");
+    if (nombreInput) nombreInput.value = npnState.cliente.nombre || "";
+    const dirInput = document.getElementById("npnDireccion");
+    if (dirInput) dirInput.value = nota.clienteDireccion || dirInput.value || "";
+    limpiarResultadosClientes();
+
+    npnState.vendedorId = nota.vendedorFuncionarioId ? Number(nota.vendedorFuncionarioId) : null;
+    const vendedorSel = document.getElementById("npnVendedor");
+    if (vendedorSel) vendedorSel.value = npnState.vendedorId || "";
+
+    npnState.ajuste = {
+      tipo: nota.ajusteTipo || null,
+      forma: nota.ajusteForma || "PORCENTAJE",
+      valor: nota.ajusteValor != null ? Number(nota.ajusteValor) : null,
+      monto: Number(nota.ajusteMonto || 0)
+    };
+    const ajusteFormaSel = document.getElementById("npnAjusteForma");
+    if (ajusteFormaSel && npnState.ajuste.forma) {
+      ajusteFormaSel.value = npnState.ajuste.forma;
+    }
+
+    const detalles = Array.isArray(nota.detalles) ? nota.detalles : [];
+    npnState.cart = detalles.map(det => {
+      const retiros = Array.isArray(det.retiros)
+        ? det.retiros.map(r => ({
+          almacenId: Number(r.almacenId),
+          cantidad: Number(r.cantidad)
+        }))
+        : [];
+      if (det.productoId && !npnState.productos.has(det.productoId)) {
+        npnState.productos.set(det.productoId, {
+          id: det.productoId,
+          nombre: det.productoNombre || "",
+          codigoInventario: det.productoSku || "",
+          stockPorAlmacen: det.stockPorAlmacen || []
+        });
+      }
+      return {
+        productoId: det.productoId,
+        nombre: det.productoNombre || "",
+        sku: det.productoSku || "",
+        precioUnitario: Number(det.precioUnitario || 0),
+        cantidad: Number(det.cantidad || 0),
+        retiros
+      };
+    });
+    renderCarrito();
+    actualizarTotales();
+    const esEditable = nota.estado === "PENDIENTE" && !nota.tieneComprobante;
+    toggleEmitirButtons(nota.estado === "CONFIRMADA" && !nota.tieneComprobante);
+    aplicarModoLectura(!esEditable);
+    validarBotonesAccion();
+  } catch (e) {
+    console.error("Error cargando nota existente", e?.response?.data || e);
+    const msg = e?.response?.data?.message || "No se pudo cargar la nota de pedido.";
+    toast(msg);
+    setTimeout(() => window.location.href = "/nota-pedido", 1800);
+  }
+}
+
+async function cargarVendedores() {
+  try {
+    const resp = await window.http.get("/api/funcionarios/vendedores");
+    vendedoresCache = Array.isArray(resp.data) ? resp.data : [];
+  } catch (e) {
+    console.error("No se pudieron cargar vendedores", e);
+    vendedoresCache = [];
+  }
+  const sel = document.getElementById("npnVendedor");
+  if (sel) {
+    const opciones = ['<option value="">Seleccione vendedor</option>'].concat(
+      vendedoresCache.map(v => `<option value="${v.id}">${esc(v.nombreCompleto || "")}</option>`)
+    );
+    sel.innerHTML = opciones.join("");
+    sel.value = npnState.vendedorId || "";
+  }
+  validarBotonesAccion();
 }
 
 function programarBusquedaCliente() {
+  if (npnState.readOnly) return;
   const termino = (document.getElementById("npnClienteBuscar").value || "").trim();
   if (clienteTimer) clearTimeout(clienteTimer);
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
@@ -121,6 +262,7 @@ function programarBusquedaCliente() {
 }
 
 async function buscarClientes(termino) {
+  if (npnState.readOnly) return;
   const cont = document.getElementById("npnClienteResultados");
   if (cont) {
     cont.innerHTML = '<div class="list-group-item text-muted small">Buscando...</div>';
@@ -137,6 +279,7 @@ async function buscarClientes(termino) {
 }
 
 function renderResultadosClientes(lista) {
+  if (npnState.readOnly) return;
   const cont = document.getElementById("npnClienteResultados");
   if (!cont) return;
   if (!lista.length) {
@@ -166,6 +309,7 @@ function renderResultadosClientes(lista) {
 }
 
 function seleccionarCliente(btn) {
+  if (npnState.readOnly) return;
   const id = Number(btn.getAttribute("data-id"));
   npnState.cliente = {
     id,
@@ -207,6 +351,7 @@ function resetCatalogo() {
 }
 
 async function buscarProductos() {
+  if (npnState.readOnly) return;
   const query = document.getElementById("npnCatalogSearch").value || "";
   const tbody = document.getElementById("npnCatalogTbody");
   if (tbody) {
@@ -315,6 +460,7 @@ async function ensureAlmacenes() {
 }
 
 async function openPriceModal(productoId, precio, opts = {}) {
+  if (npnState.readOnly) return;
   const producto = npnState.productos.get(productoId);
   if (!producto) {
     toast("Producto no disponible en el catálogo actual");
@@ -330,6 +476,7 @@ async function openPriceModal(productoId, precio, opts = {}) {
 }
 
 async function openTrasladoModal(productoId) {
+  if (npnState.readOnly) return;
   const producto = npnState.productos.get(productoId);
   if (!producto) {
     toast("Producto no disponible");
@@ -395,6 +542,7 @@ function actualizarPreviewTraslado() {
 }
 
 async function confirmarTraslado() {
+  if (npnState.readOnly) return;
   const origenId = Number(document.getElementById("npnTrasladoOrigen")?.value);
   const destinoId = Number(document.getElementById("npnTrasladoDestino")?.value);
   const cantidad = parseInt(document.getElementById("npnTrasladoCantidad")?.value, 10) || 0;
@@ -510,6 +658,7 @@ function recalcularPrecioModal() {
 }
 
 function confirmarSeleccionPrecio() {
+  if (npnState.readOnly) return;
   const productoId = npnState.seleccion?.productoId;
   if (!productoId) return;
   const producto = npnState.productos.get(productoId);
@@ -549,6 +698,7 @@ function confirmarSeleccionPrecio() {
 }
 
 function agregarAlCarrito(item, reemplazar) {
+  if (npnState.readOnly) return;
   const idx = npnState.cart.findIndex(c => c.productoId === item.productoId);
   if (idx >= 0) {
     if (reemplazar) {
@@ -586,6 +736,12 @@ function renderCarrito() {
   }
   tbody.innerHTML = npnState.cart.map(item => {
     const total = (item.cantidad * item.precioUnitario).toFixed(2);
+    const accionesHtml = npnState.readOnly
+      ? '<span class="text-muted small">-</span>'
+      : `<div class="btn-group btn-group-sm">
+          <button class="btn btn-outline-light npn-cart-edit">Editar</button>
+          <button class="btn btn-outline-danger npn-cart-remove">✕</button>
+        </div>`;
     return `<tr data-id="${item.productoId}">
       <td>
         <div class="fw-bold">x${item.cantidad}</div>
@@ -597,32 +753,29 @@ function renderCarrito() {
       </td>
       <td>S/. ${item.precioUnitario.toFixed(2)}</td>
       <td class="text-end fw-semibold">S/ ${total}</td>
-      <td class="text-center">
-        <div class="btn-group btn-group-sm">
-          <button class="btn btn-outline-light npn-cart-edit">Editar</button>
-          <button class="btn btn-outline-danger npn-cart-remove">✕</button>
-        </div>
-      </td>
+      <td class="text-center">${accionesHtml}</td>
     </tr>`;
   }).join("");
 
-  tbody.querySelectorAll(".npn-cart-remove").forEach(btn => {
-    btn.addEventListener("click", (ev) => {
-      const row = ev.target.closest("tr");
-      const id = Number(row.dataset.id);
-      npnState.cart = npnState.cart.filter(c => c.productoId !== id);
-      renderCarrito();
+  if (!npnState.readOnly) {
+    tbody.querySelectorAll(".npn-cart-remove").forEach(btn => {
+      btn.addEventListener("click", (ev) => {
+        const row = ev.target.closest("tr");
+        const id = Number(row.dataset.id);
+        npnState.cart = npnState.cart.filter(c => c.productoId !== id);
+        renderCarrito();
+      });
     });
-  });
-  tbody.querySelectorAll(".npn-cart-edit").forEach(btn => {
-    btn.addEventListener("click", (ev) => {
-      const row = ev.target.closest("tr");
-      const id = Number(row.dataset.id);
-      const item = npnState.cart.find(c => c.productoId === id);
-      if (!item) return;
-      openPriceModal(id, item.precioUnitario, { editar: true, retiros: item.retiros });
+    tbody.querySelectorAll(".npn-cart-edit").forEach(btn => {
+      btn.addEventListener("click", (ev) => {
+        const row = ev.target.closest("tr");
+        const id = Number(row.dataset.id);
+        const item = npnState.cart.find(c => c.productoId === id);
+        if (!item) return;
+        openPriceModal(id, item.precioUnitario, { editar: true, retiros: item.retiros });
+      });
     });
-  });
+  }
   actualizarTotales();
 }
 
@@ -692,6 +845,7 @@ function renderAjusteInfo(baseSubtotal) {
 }
 
 function abrirAjusteModal(tipo) {
+  if (npnState.readOnly) return;
   npnState.ajuste.tipo = tipo;
   const title = document.getElementById("npnAjusteTitulo");
   if (title) title.textContent = tipo === "DESCUENTO" ? "Aplicar Descuento" : "Aplicar Incremento";
@@ -706,6 +860,7 @@ function abrirAjusteModal(tipo) {
 }
 
 function aplicarAjusteDesdeModal() {
+  if (npnState.readOnly) return;
   const formaSel = document.getElementById("npnAjusteForma");
   const valorInput = document.getElementById("npnAjusteValor");
   const err = document.getElementById("npnAjusteError");
@@ -743,13 +898,22 @@ function aplicarAjusteDesdeModal() {
 }
 
 function limpiarAjuste() {
+  if (npnState.readOnly) return;
   npnState.ajuste = { tipo: null, forma: "PORCENTAJE", valor: null, monto: 0 };
   actualizarTotales();
 }
 
 async function guardarNota(aprobar) {
+  if (npnState.readOnly) {
+    toast("Esta nota no permite edición en su estado actual.");
+    return;
+  }
   if (!npnState.cliente?.id) {
     toast("Selecciona un cliente antes de continuar.");
+    return;
+  }
+  if (!npnState.vendedorId) {
+    toast("Debe seleccionar un vendedor.");
     return;
   }
   if (!npnState.cart.length) {
@@ -772,16 +936,24 @@ async function guardarNota(aprobar) {
     ajusteTipo: npnState.ajuste.tipo,
     ajusteForma: npnState.ajuste.forma,
     ajusteValor: npnState.ajuste.valor,
-    ajusteMonto: Number((npnState.ajuste.monto || 0).toFixed(2))
+    ajusteMonto: Number((npnState.ajuste.monto || 0).toFixed(2)),
+    vendedorFuncionarioId: npnState.vendedorId
   };
   try {
     const resp = await window.http.post("/api/nota-pedido", payload);
     const id = resp.data?.id;
+    const estado = resp.data?.estado;
+    npnState.notaId = id;
+    npnState.notaEstado = estado;
+    const confirmada = estado === "CONFIRMADA";
     toast(aprobar ? "Nota aprobada correctamente" : "Nota de pedido guardada exitosamente");
-    if (aprobar && id) {
-      await window.http.post(`/api/nota-pedido/${id}/aprobar`);
+    toggleEmitirButtons(confirmada);
+    if (confirmada) {
+      aplicarModoLectura(true);
     }
-    window.location.href = "/nota-pedido";
+    if (!confirmada) {
+      window.location.href = "/nota-pedido";
+    }
   } catch (e) {
     const backendData = e?.response?.data;
     console.error("Error guardando nota de pedido", backendData, e);
@@ -794,6 +966,10 @@ async function guardarNota(aprobar) {
 }
 
 function confirmarAccion(tipo) {
+  if (npnState.readOnly && tipo !== "CANCELAR") {
+    toast("Esta nota no admite cambios en su estado actual.");
+    return;
+  }
   const mensajes = {
     GUARDAR: "¿Deseas guardar la Nota de Pedido?",
     APROBAR: "¿Deseas aprobar y guardar la Nota de Pedido?",
@@ -809,6 +985,87 @@ function confirmarAccion(tipo) {
     toast("Operación cancelada");
     window.location.href = "/nota-pedido";
   }
+}
+
+async function confirmarEmision(tipo) {
+  if (!npnState.notaId) {
+    toast("Primero aprueba la nota de pedido.");
+    return;
+  }
+  if (npnState.notaEstado !== "CONFIRMADA") {
+    toast("La nota de pedido debe estar confirmada para emitir.");
+    return;
+  }
+  const ok = window.confirm(`¿Emitir ${tipo} para esta Nota de Pedido?`);
+  if (!ok) return;
+  try {
+    const resp = await window.http.post(`/api/nota-pedido/${npnState.notaId}/emitir-comprobante`, { tipo });
+    const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
+    toast(`Comprobante emitido: ${numero}`);
+    window.location.href = "/nota-pedido";
+  } catch (e) {
+    console.error("Error emitiendo comprobante", e?.response?.data || e);
+    const msg = e?.response?.data?.message || "No se pudo emitir el comprobante";
+    toast(msg);
+  }
+}
+
+function toggleEmitirButtons(visible) {
+  const facturaBtn = document.getElementById("npnEmitirFactura");
+  const boletaBtn = document.getElementById("npnEmitirBoleta");
+  [facturaBtn, boletaBtn].forEach(btn => {
+    if (!btn) return;
+    if (visible) {
+      btn.classList.remove("d-none");
+      btn.disabled = false;
+    } else {
+      btn.classList.add("d-none");
+      btn.disabled = true;
+    }
+  });
+}
+
+function aplicarModoLectura(readOnly) {
+  npnState.readOnly = Boolean(readOnly);
+  const ids = [
+    "npnClienteBuscar",
+    "npnDireccion",
+    "npnVendedor",
+    "npnAgregarProductos",
+    "npnDescuentoBtn",
+    "npnIncrementoBtn",
+    "npnQuitarAjuste",
+    "npnRefrescarNumero"
+  ];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (npnState.readOnly) {
+      el.setAttribute("disabled", "disabled");
+    } else {
+      el.removeAttribute("disabled");
+    }
+  });
+  if (npnState.readOnly) {
+    mostrarResultadosClientes(false);
+  }
+  renderCarrito();
+  validarBotonesAccion();
+}
+
+function validarBotonesAccion() {
+  const disabled = !npnState.vendedorId;
+  ["npnGuardar", "npnAprobar"].forEach(id => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    if (npnState.readOnly) {
+      btn.classList.add("d-none");
+      btn.disabled = true;
+      return;
+    }
+    btn.classList.remove("d-none");
+    btn.disabled = disabled;
+  });
 }
 
 function formatMoney(num) {

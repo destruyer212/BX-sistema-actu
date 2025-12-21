@@ -41,6 +41,12 @@
             <div class="col-md-2 d-flex align-items-end">
               <button id="npnRefrescarNumero" class="btn btn-outline-light w-100" type="button"><i class="bi bi-arrow-repeat me-1"></i>Refrescar</button>
             </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Vendedor</label>
+              <select id="npnVendedor" class="form-select form-select-sm">
+                <option value="">Seleccione vendedor</option>
+              </select>
+            </div>
           </div>
 
           <div class="npn-block mb-3">
@@ -126,6 +132,8 @@
         <div class="card-footer d-flex justify-content-center gap-2 flex-wrap">
           <button id="npnGuardar" class="btn btn-warning fw-bold px-4" type="button">Guardar</button>
           <button id="npnAprobar" class="btn btn-success fw-bold px-4 text-white" type="button">Aprobar</button>
+          <button id="npnEmitirFactura" class="btn btn-primary fw-bold px-4 d-none" type="button">Emitir Factura</button>
+          <button id="npnEmitirBoleta" class="btn btn-secondary fw-bold px-4 text-white d-none" type="button">Emitir Boleta</button>
           <a id="npnCancelar" href="/nota-pedido" class="btn btn-outline-light px-4">Cancelar</a>
         </div>
       </section>

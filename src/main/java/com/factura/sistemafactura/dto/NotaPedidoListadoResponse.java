@@ -1,0 +1,88 @@
+package com.factura.sistemafactura.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+public class NotaPedidoListadoResponse {
+    private Long id;
+    private String numero;
+    private LocalDateTime fechaCreacion;
+    private String clienteNombre;
+    private String estado;
+    private BigDecimal total;
+    private String vendedorNombre;
+    private boolean tieneComprobante;
+    private String comprobanteNumero;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getNumero() {
+        return numero;
+    }
+
+    public void setNumero(String numero) {
+        this.numero = numero;
+    }
+
+    public LocalDateTime getFechaCreacion() {
+        return fechaCreacion;
+    }
+
+    public void setFechaCreacion(LocalDateTime fechaCreacion) {
+        this.fechaCreacion = fechaCreacion;
+    }
+
+    public String getClienteNombre() {
+        return clienteNombre;
+    }
+
+    public void setClienteNombre(String clienteNombre) {
+        this.clienteNombre = clienteNombre;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public void setEstado(String estado) {
+        this.estado = estado;
+    }
+
+    public BigDecimal getTotal() {
+        return total;
+    }
+
+    public void setTotal(BigDecimal total) {
+        this.total = total;
+    }
+
+    public String getVendedorNombre() {
+        return vendedorNombre;
+    }
+
+    public void setVendedorNombre(String vendedorNombre) {
+        this.vendedorNombre = vendedorNombre;
+    }
+
+    public boolean isTieneComprobante() {
+        return tieneComprobante;
+    }
+
+    public void setTieneComprobante(boolean tieneComprobante) {
+        this.tieneComprobante = tieneComprobante;
+    }
+
+    public String getComprobanteNumero() {
+        return comprobanteNumero;
+    }
+
+    public void setComprobanteNumero(String comprobanteNumero) {
+        this.comprobanteNumero = comprobanteNumero;
+    }
+}

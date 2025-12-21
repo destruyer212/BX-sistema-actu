@@ -3,10 +3,14 @@ package com.factura.sistemafactura.controller;
 import com.factura.sistemafactura.dto.NotaPedidoRequest;
 import com.factura.sistemafactura.dto.NotaPedidoResponse;
 import com.factura.sistemafactura.dto.NumeroDocumento;
+import com.factura.sistemafactura.dto.NotaPedidoEmitirRequest;
+import com.factura.sistemafactura.dto.ComprobanteVentaResponse;
+import com.factura.sistemafactura.dto.NotaPedidoListadoResponse;
 import com.factura.sistemafactura.service.NotaPedidoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import java.util.List;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -45,9 +49,31 @@ public class NotaPedidoController {
         }
     }
 
+    @GetMapping
+    public ResponseEntity<List<NotaPedidoListadoResponse>> listar() {
+        return ResponseEntity.ok(notaPedidoService.listar());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<NotaPedidoResponse> obtener(@PathVariable Long id) {
+        return ResponseEntity.ok(notaPedidoService.obtener(id));
+    }
+
+    @PostMapping("/{id}/emitir-comprobante")
+    public ResponseEntity<ComprobanteVentaResponse> emitir(@PathVariable Long id,
+            @Validated @RequestBody NotaPedidoEmitirRequest request) {
+        return ResponseEntity.ok(notaPedidoService.emitirComprobante(id, request));
+    }
+
     @PostMapping("/{id}/aprobar")
-    public ResponseEntity<NotaPedidoResponse> aprobar(@PathVariable Long id) {
-        return ResponseEntity.ok(notaPedidoService.aprobar(id));
+    public ResponseEntity<?> aprobar(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(notaPedidoService.aprobar(id));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(409).body(Map.of("message", ex.getMessage()));
+        }
     }
 
     @PostMapping("/{id}/cancelar")
