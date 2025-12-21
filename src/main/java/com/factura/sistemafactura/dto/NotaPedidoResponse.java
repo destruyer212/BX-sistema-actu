@@ -13,6 +13,8 @@ public class NotaPedidoResponse {
     private String clienteNombre;
     private Long clienteTipoId;
     private String clienteDocumento;
+    private String clienteTipoPersonaCodigo;
+    private String clienteRuc;
     private String clienteDireccion;
     private String estado;
     private BigDecimal subtotal;
@@ -96,6 +98,22 @@ public class NotaPedidoResponse {
 
     public void setClienteDocumento(String clienteDocumento) {
         this.clienteDocumento = clienteDocumento;
+    }
+
+    public String getClienteTipoPersonaCodigo() {
+        return clienteTipoPersonaCodigo;
+    }
+
+    public void setClienteTipoPersonaCodigo(String clienteTipoPersonaCodigo) {
+        this.clienteTipoPersonaCodigo = clienteTipoPersonaCodigo;
+    }
+
+    public String getClienteRuc() {
+        return clienteRuc;
+    }
+
+    public void setClienteRuc(String clienteRuc) {
+        this.clienteRuc = clienteRuc;
     }
 
     public String getClienteDireccion() {

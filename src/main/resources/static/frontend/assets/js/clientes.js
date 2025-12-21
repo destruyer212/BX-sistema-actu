@@ -1,7 +1,7 @@
 const DIGITOS_DNI = 8;
 const DIGITOS_RUC = 11;
 const DOC_EXTRANJERO_MIN = 6;
-const DOC_EXTRANJERO_MAX = 15;
+const DOC_EXTRANJERO_MAX = 20;
 const MESES_NACIMIENTO = [
     { valor: "01", etiqueta: "Enero" },
     { valor: "02", etiqueta: "Febrero" },
@@ -28,9 +28,7 @@ let guardarClienteBtn;
 let catalogosPromise;
 let recursosFormularioPromise = null;
 let tipoDocumentoDniId = null;
-let tipoDocumentoRucId = null;
-let tipoPersonaNaturalId = null;
-let tipoPersonaJuridicaId = null;
+let ultimoTipoPersonaCodigo = "";
 const camposObligatorios = [
     "cliTipoCliente",
     "cliTipoDocumento",
@@ -51,6 +49,9 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clienteState = {
     departamentosPromise: null
 };
+const cacheProvinciasPorDep = new Map();
+const cacheDistritosPorProv = new Map();
+let departamentosCache = [];
 
 function asegurarRecursosFormularioClientes(force = false) {
     if (!force && recursosFormularioPromise) {
@@ -82,8 +83,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("cliTipoDocumento")?.addEventListener("change", () => {
         const tipoId = document.getElementById("cliTipoDocumento")?.value;
-        aplicarReglaPersonaPorDocumento(tipoId);
-        aplicarReglasTipoPersona();
+        forzarTipoDocumentoSegunPersona(tipoId);
+        aplicarRestriccionesDocumento(document.getElementById("cliTipoDocumento")?.value);
+        forzarDocumentoRepresentante(document.getElementById("cliTipoDocumento")?.value);
+        actualizarEstadoGuardar();
+    });
+    document.getElementById("cliTipoCliente")?.addEventListener("change", () => {
+        actualizarMensajeTipoCliente();
         actualizarEstadoGuardar();
     });
     document.getElementById("cliTipoPersona")?.addEventListener("change", () => {
@@ -124,10 +130,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("cliDepartamento")?.addEventListener("change", () => {
         const deptId = Number(document.getElementById("cliDepartamento")?.value);
+        limpiarMensajeCampo("cliUbigeo");
         cargarProvinciasClientes(deptId, null).then(() => cargarDistritosClientes(null, null));
     });
     document.getElementById("cliProvincia")?.addEventListener("change", () => {
         const provId = Number(document.getElementById("cliProvincia")?.value);
+        limpiarMensajeCampo("cliUbigeo");
         cargarDistritosClientes(provId, null);
     });
 
@@ -192,14 +200,16 @@ function cargarCatalogos(force = false) {
             poblarSelect("cliTipoDocumento", catalogos.tiposDocumento, "Selecciona un documento");
             tipoDocumentoDniId = obtenerTipoDocumentoIdPorCodigo(catalogos.tiposDocumento, "DNI");
             tipoDocumentoRucId = obtenerTipoDocumentoIdPorCodigo(catalogos.tiposDocumento, "RUC");
-            tipoPersonaNaturalId = obtenerTipoPersonaIdPorCodigo(catalogos.tiposPersona, "NATURAL");
-            tipoPersonaJuridicaId = obtenerTipoPersonaIdPorCodigo(catalogos.tiposPersona, "JURIDICA");
+            catalogos.tiposDocumentoOriginal = Array.isArray(catalogos.tiposDocumento)
+                ? [...catalogos.tiposDocumento]
+                : [];
             if (tipoDocumentoDniId) {
                 document.getElementById("cliTipoDocumento").value = tipoDocumentoDniId;
                 aplicarRestriccionesDocumento(tipoDocumentoDniId);
                 forzarDocumentoRepresentante(tipoDocumentoDniId);
             }
             aplicarReglasTipoPersona();
+            actualizarMensajeTipoCliente();
             return catalogos;
         })
         .catch(() => {
@@ -318,7 +328,7 @@ function handlePaginationClick(event) {
     renderTabla();
 }
 
-function openClienteModal(cliente = null) {
+async function openClienteModal(cliente = null) {
     asegurarRecursosFormularioClientes().catch(() => {});
     const modalTitle = document.getElementById("clienteModalTitle");
     const clienteId = document.getElementById("clienteId");
@@ -333,7 +343,7 @@ function openClienteModal(cliente = null) {
         modalTitle.innerHTML = '<i class="bi bi-pencil-square me-2"></i> EDITAR CLIENTE';
         modalTitle.parentElement?.classList.replace("bg-success", "bg-primary");
         clienteId.value = cliente.id;
-        llenarCamposCliente(cliente);
+        await llenarCamposCliente(cliente);
     } else {
         modalTitle.innerHTML = '<i class="bi bi-person-badge me-2"></i> CREAR CLIENTE';
         modalTitle.parentElement?.classList.replace("bg-primary", "bg-success");
@@ -341,6 +351,7 @@ function openClienteModal(cliente = null) {
         form.reset();
         reiniciarSelectNacimiento();
         limpiarUbigeos();
+        setDireccionBlockEnabled(true);
     }
     actualizarSugerenciaNombres();
     actualizarEstadoGuardar();
@@ -356,7 +367,7 @@ function editarCliente(id) {
     openClienteModal(cliente);
 }
 
-function llenarCamposCliente(cliente) {
+async function llenarCamposCliente(cliente) {
     document.getElementById("cliTipoCliente").value = cliente.tipoClienteId || "";
     document.getElementById("cliTipoPersona").value = cliente.tipoPersonaId || "";
     document.getElementById("cliTipoDocumento").value = cliente.tipoDocumentoId || "";
@@ -373,29 +384,29 @@ function llenarCamposCliente(cliente) {
     document.getElementById("cliEmail").value = cliente.email || "";
     establecerFechaNacimientoEnSelects(cliente.fechaNacimiento);
 
+    setDireccionBlockEnabled(false);
     if (clienteState.departamentosPromise) {
-        clienteState.departamentosPromise.then(() => {
-            llenarUbigeosCliente(cliente.departamentoId, cliente.provinciaId, cliente.distritoId);
-        });
+        await clienteState.departamentosPromise.catch(() => {});
     } else {
-        llenarUbigeosCliente(cliente.departamentoId, cliente.provinciaId, cliente.distritoId);
+        await cargarDepartamentosClientes().catch(() => {});
     }
+    await llenarUbigeosCliente(cliente.departamentoId, cliente.provinciaId, cliente.distritoId);
+    setDireccionBlockEnabled(true);
     aplicarReglasTipoPersona();
+    actualizarMensajeTipoCliente();
     cancelarErrores();
 }
 
-function llenarUbigeosCliente(departamentoId, provinciaId, distritoId) {
+async function llenarUbigeosCliente(departamentoId, provinciaId, distritoId) {
     if (!departamentoId) {
         limpiarUbigeos();
         return;
     }
     document.getElementById("cliDepartamento").value = departamentoId;
-    cargarProvinciasClientes(departamentoId, provinciaId)
-        .then(() => {
-            if (provinciaId) {
-                return cargarDistritosClientes(provinciaId, distritoId);
-            }
-        });
+    await cargarProvinciasClientes(departamentoId, provinciaId);
+    if (provinciaId) {
+        await cargarDistritosClientes(provinciaId, distritoId);
+    }
 }
 
 function limpiarUbigeos() {
@@ -403,6 +414,7 @@ function limpiarUbigeos() {
     setSelectPlaceholder("cliProvincia", "Selecciona un departamento primero");
     setSelectPlaceholder("cliDistrito", "Selecciona una provincia primero");
     document.getElementById("cliDireccion").value = "";
+    limpiarMensajeCampo("cliUbigeo");
 }
 
 function guardarCliente() {
@@ -448,6 +460,11 @@ function construirPayload() {
     const personaCodigo = obtenerTipoPersonaCodigo();
     const razonSocialValor = (document.getElementById("cliRazonSocial")?.value || "").trim();
     const rucValor = (document.getElementById("cliRuc")?.value || "").trim();
+    const nombresValor = (document.getElementById("cliNombres")?.value || "").trim();
+    const apellidoPaternoValor = (document.getElementById("cliApellidoPaterno")?.value || "").trim();
+    const apellidoMaternoValor = (document.getElementById("cliApellidoMaterno")?.value || "").trim();
+    const sexoValor = (document.getElementById("cliSexo")?.value || "").trim();
+    const fechaNacimientoValor = document.getElementById("cliNacimiento")?.value || null;
     return {
         tipoClienteId: Number(document.getElementById("cliTipoCliente")?.value) || null,
         tipoPersonaId: Number(document.getElementById("cliTipoPersona")?.value) || null,
@@ -455,11 +472,11 @@ function construirPayload() {
         numeroDocumento: (document.getElementById("cliNumeroDocumento")?.value || "").trim(),
         ruc: personaCodigo === "JURIDICA" ? null : (rucValor || null),
         razonSocial: razonSocialValor || null,
-        apellidoPaterno: (document.getElementById("cliApellidoPaterno")?.value || "").trim(),
-        apellidoMaterno: (document.getElementById("cliApellidoMaterno")?.value || "").trim(),
-        nombres: (document.getElementById("cliNombres")?.value || "").trim(),
-        sexo: (document.getElementById("cliSexo")?.value || "").trim(),
-        fechaNacimiento: document.getElementById("cliNacimiento")?.value || null,
+        apellidoPaterno: personaCodigo === "JURIDICA" ? null : (apellidoPaternoValor || null),
+        apellidoMaterno: personaCodigo === "JURIDICA" ? null : (apellidoMaternoValor || null),
+        nombres: personaCodigo === "JURIDICA" ? null : (nombresValor || null),
+        sexo: personaCodigo === "JURIDICA" ? null : (sexoValor || null),
+        fechaNacimiento: personaCodigo === "JURIDICA" ? null : fechaNacimientoValor,
         departamentoId: Number(document.getElementById("cliDepartamento")?.value) || null,
         provinciaId: Number(document.getElementById("cliProvincia")?.value) || null,
         distritoId: Number(document.getElementById("cliDistrito")?.value) || null,
@@ -475,13 +492,12 @@ function aplicarRestriccionesDocumento(tipoId) {
     if (!input) return;
     const label = document.getElementById("cliNumeroDocumentoLabel");
     const codigo = obtenerTipoDocumentoCodigo(tipoId);
-    const personaCodigo = obtenerTipoPersonaCodigo();
     if (codigo === "DNI") {
         input.dataset.maxlength = DIGITOS_DNI;
         input.maxLength = DIGITOS_DNI;
         input.inputMode = "numeric";
         if (label) {
-            label.textContent = personaCodigo === "JURIDICA" ? "RUC *" : "N° documento del representante *";
+            label.textContent = "N° documento del representante *";
         }
         input.placeholder = "DNI del representante (8 dígitos)";
     } else if (codigo === "RUC") {
@@ -523,16 +539,33 @@ function aplicarReglaPersonaPorDocumento(tipoId) {
 function forzarDocumentoRepresentante(tipoId) {
     const select = document.getElementById("cliTipoDocumento");
     if (!select) return;
-    const personaCodigo = obtenerTipoPersonaCodigo();
     const codigo = obtenerTipoDocumentoCodigo(tipoId);
-    if (codigo === "RUC" && personaCodigo !== "JURIDICA") {
-        mostrarMensajeCampo("cliTipoDocumento", "Aquí va DNI del representante; el RUC va en el campo RUC");
+    if (codigo === "RUC") {
+        limpiarMensajeCampo("cliTipoDocumento");
+    } else {
+        limpiarMensajeCampo("cliTipoDocumento");
+    }
+}
+
+function forzarTipoDocumentoSegunPersona(tipoId) {
+    const personaCodigo = obtenerTipoPersonaCodigo();
+    const select = document.getElementById("cliTipoDocumento");
+    if (!select) return;
+    const codigo = obtenerTipoDocumentoCodigo(tipoId);
+    if (personaCodigo === "JURIDICA" && codigo !== "RUC") {
+        if (tipoDocumentoRucId) {
+            select.value = tipoDocumentoRucId;
+        } else {
+            select.value = "";
+        }
+        mostrarMensajeCampo("cliTipoDocumento", "Para persona jurídica el documento debe ser RUC");
+    } else if (personaCodigo === "NATURAL" && codigo === "RUC") {
         if (tipoDocumentoDniId) {
             select.value = tipoDocumentoDniId;
         } else {
             select.value = "";
         }
-        aplicarRestriccionesDocumento(select.value);
+        mostrarMensajeCampo("cliTipoDocumento", "El tipo de documento no puede ser RUC para persona natural");
     } else {
         limpiarMensajeCampo("cliTipoDocumento");
     }
@@ -692,11 +725,15 @@ function cargarDepartamentosClientes(force = false) {
     }
     const promise = http.get("/api/ubicaciones/departamentos")
         .then(response => {
-            poblarSelect("cliDepartamento", response?.data || [], "Selecciona un departamento");
-            return response?.data || [];
+            departamentosCache = response?.data || [];
+            poblarSelect("cliDepartamento", departamentosCache, "Selecciona un departamento");
+            habilitarSelect("cliDepartamento", true);
+            return departamentosCache;
         })
         .catch(() => {
             setSelectPlaceholder("cliDepartamento", "Sin datos");
+            habilitarSelect("cliDepartamento", false);
+            mostrarMensajeCampo("cliUbigeo", "No se pudieron cargar los departamentos");
             clienteState.departamentosPromise = null;
         });
     clienteState.departamentosPromise = promise;
@@ -706,35 +743,72 @@ function cargarDepartamentosClientes(force = false) {
 function cargarProvinciasClientes(departamentoId, seleccionId) {
     if (!departamentoId) {
         setSelectPlaceholder("cliProvincia", "Selecciona un departamento primero");
+        habilitarSelect("cliProvincia", false);
         return Promise.resolve();
     }
+    if (cacheProvinciasPorDep.has(departamentoId)) {
+        const lista = cacheProvinciasPorDep.get(departamentoId) || [];
+        poblarSelect("cliProvincia", lista, "Selecciona una provincia");
+        habilitarSelect("cliProvincia", true);
+        if (seleccionId) {
+            document.getElementById("cliProvincia").value = seleccionId;
+        }
+        return Promise.resolve(lista);
+    }
+    setSelectPlaceholder("cliProvincia", "Cargando...");
+    habilitarSelect("cliProvincia", false);
+    setSelectPlaceholder("cliDistrito", "Selecciona una provincia primero");
+    habilitarSelect("cliDistrito", false);
     return http.get(`/api/ubicaciones/provincias?departamentoId=${departamentoId}`)
         .then(response => {
-            poblarSelect("cliProvincia", response?.data || [], "Selecciona una provincia");
+            const lista = response?.data || [];
+            cacheProvinciasPorDep.set(departamentoId, lista);
+            poblarSelect("cliProvincia", lista, "Selecciona una provincia");
+            habilitarSelect("cliProvincia", true);
             if (seleccionId) {
                 document.getElementById("cliProvincia").value = seleccionId;
             }
-            return response?.data || [];
+            return lista;
         })
         .catch(() => {
             setSelectPlaceholder("cliProvincia", "Sin datos");
+            habilitarSelect("cliProvincia", false);
+            mostrarMensajeCampo("cliUbigeo", "No se pudieron cargar las provincias");
         });
 }
 
 function cargarDistritosClientes(provinciaId, seleccionId) {
     if (!provinciaId) {
         setSelectPlaceholder("cliDistrito", "Selecciona una provincia primero");
+        habilitarSelect("cliDistrito", false);
         return Promise.resolve();
     }
+    if (cacheDistritosPorProv.has(provinciaId)) {
+        const lista = cacheDistritosPorProv.get(provinciaId) || [];
+        poblarSelect("cliDistrito", lista, "Selecciona un distrito");
+        habilitarSelect("cliDistrito", true);
+        if (seleccionId) {
+            document.getElementById("cliDistrito").value = seleccionId;
+        }
+        return Promise.resolve(lista);
+    }
+    setSelectPlaceholder("cliDistrito", "Cargando...");
+    habilitarSelect("cliDistrito", false);
     return http.get(`/api/ubicaciones/distritos?provinciaId=${provinciaId}`)
         .then(response => {
-            poblarSelect("cliDistrito", response?.data || [], "Selecciona un distrito");
+            const lista = response?.data || [];
+            cacheDistritosPorProv.set(provinciaId, lista);
+            poblarSelect("cliDistrito", lista, "Selecciona un distrito");
+            habilitarSelect("cliDistrito", true);
             if (seleccionId) {
                 document.getElementById("cliDistrito").value = seleccionId;
             }
+            return lista;
         })
         .catch(() => {
             setSelectPlaceholder("cliDistrito", "Sin datos");
+            habilitarSelect("cliDistrito", false);
+            mostrarMensajeCampo("cliUbigeo", "No se pudieron cargar los distritos");
         });
 }
 
@@ -767,7 +841,6 @@ function validarCamposObligatorios() {
         "cliTipoPersona",
         "cliTipoDocumento",
         "cliNumeroDocumento",
-        "cliSexo",
         "cliDepartamento",
         "cliProvincia",
         "cliDistrito",
@@ -776,7 +849,7 @@ function validarCamposObligatorios() {
     if (personaCodigo === "JURIDICA") {
         requeridosBase.push("cliRazonSocial");
     } else if (personaCodigo === "NATURAL") {
-        requeridosBase.push("cliApellidoPaterno", "cliApellidoMaterno", "cliNombres");
+        requeridosBase.push("cliApellidoPaterno", "cliApellidoMaterno", "cliNombres", "cliSexo");
     }
     requeridosBase.forEach(id => {
         const element = document.getElementById(id);
@@ -820,8 +893,8 @@ function validarDocumento() {
         mostrarMensajeCampo("cliTipoDocumento", "El tipo de documento no puede ser RUC para persona natural");
         return false;
     } else {
-        if (!/^[A-Za-z0-9]{6,15}$/.test(valor)) {
-            mostrarMensajeCampo("cliNumeroDocumento", "El documento del representante debe tener 6 a 15 caracteres");
+        if (!/^[A-Za-z0-9]{6,20}$/.test(valor)) {
+            mostrarMensajeCampo("cliNumeroDocumento", "El documento del representante debe tener 6 a 20 caracteres");
             return false;
         }
     }
@@ -946,6 +1019,9 @@ function cancelarErrores() {
     camposObligatorios.forEach(id => limpiarMensajeCampo(id));
     limpiarMensajeCampo("cliNumeroDocumento");
     limpiarMensajeCampo("cliRuc");
+    limpiarMensajeCampo("cliRazonSocial");
+    limpiarMensajeCampo("cliSexo");
+    limpiarMensajeCampo("cliDireccion");
     limpiarMensajeCampo("cliTelefono");
     limpiarMensajeCampo("cliCelular");
     limpiarMensajeCampo("cliEmail");
@@ -963,6 +1039,27 @@ function limpiarMensajeCampo(id) {
     mostrarMensajeCampo(id, "");
 }
 
+function actualizarMensajeTipoCliente() {
+    const select = document.getElementById("cliTipoCliente");
+    const info = document.getElementById("cliTipoClienteInfo");
+    if (!select || !info) return;
+    const texto = (select.options[select.selectedIndex]?.textContent || "").trim().toUpperCase();
+    if (!texto) {
+        info.textContent = "";
+        info.classList.remove("text-success", "text-muted");
+        return;
+    }
+    if (texto.includes("ESPECIAL")) {
+        info.textContent = "Puede acceder al precio oferta";
+        info.classList.add("text-success");
+        info.classList.remove("text-muted");
+    } else {
+        info.textContent = "No puede acceder al precio oferta";
+        info.classList.add("text-muted");
+        info.classList.remove("text-success");
+    }
+}
+
 function actualizarSugerenciaNombres() {
     const input = document.getElementById("cliNombres");
     const hintEl = document.querySelector('[data-field-hint="cliNombres"]');
@@ -978,6 +1075,66 @@ function actualizarSugerenciaNombres() {
     } else {
         hintEl.textContent = "";
     }
+}
+
+function limpiarCamposPersonaNatural() {
+    const apellidoPaterno = document.getElementById("cliApellidoPaterno");
+    const apellidoMaterno = document.getElementById("cliApellidoMaterno");
+    const nombres = document.getElementById("cliNombres");
+    const sexo = document.getElementById("cliSexo");
+    const nacimientoDay = document.getElementById("cliNacimientoDay");
+    const nacimientoMonth = document.getElementById("cliNacimientoMonth");
+    const nacimientoYear = document.getElementById("cliNacimientoYear");
+    const nacimientoHidden = document.getElementById("cliNacimiento");
+
+    if (apellidoPaterno) {
+        apellidoPaterno.value = "";
+        apellidoPaterno.disabled = true;
+    }
+    if (apellidoMaterno) {
+        apellidoMaterno.value = "";
+        apellidoMaterno.disabled = true;
+    }
+    if (nombres) {
+        nombres.value = "";
+        nombres.disabled = true;
+    }
+    if (sexo) {
+        sexo.value = "";
+        sexo.disabled = true;
+    }
+    if (nacimientoDay) {
+        nacimientoDay.value = "";
+        nacimientoDay.disabled = true;
+    }
+    if (nacimientoMonth) {
+        nacimientoMonth.value = "";
+        nacimientoMonth.disabled = true;
+    }
+    if (nacimientoYear) {
+        nacimientoYear.value = "";
+        nacimientoYear.disabled = true;
+    }
+    if (nacimientoHidden) nacimientoHidden.value = "";
+
+    limpiarMensajeCampo("cliApellidoPaterno");
+    limpiarMensajeCampo("cliApellidoMaterno");
+    limpiarMensajeCampo("cliNombres");
+    limpiarMensajeCampo("cliSexo");
+    limpiarMensajeCampo("cliNacimiento");
+    const hintEl = document.querySelector('[data-field-hint="cliNombres"]');
+    if (hintEl) hintEl.textContent = "";
+}
+
+function habilitarCamposPersonaNatural() {
+    ["cliApellidoPaterno", "cliApellidoMaterno", "cliNombres", "cliSexo"].forEach(id => {
+        const field = document.getElementById(id);
+        if (field) field.disabled = false;
+    });
+    ["cliNacimientoDay", "cliNacimientoMonth", "cliNacimientoYear"].forEach(id => {
+        const field = document.getElementById(id);
+        if (field) field.disabled = false;
+    });
 }
 
 function aplicarSoloNumeros(element, maxLength) {
@@ -1023,6 +1180,23 @@ function setSelectPlaceholder(id, placeholder) {
     }
 }
 
+function habilitarSelect(id, enabled) {
+    const select = document.getElementById(id);
+    if (select) {
+        select.disabled = !enabled;
+    }
+}
+
+function setDireccionBlockEnabled(enabled) {
+    habilitarSelect("cliDepartamento", enabled);
+    habilitarSelect("cliProvincia", enabled);
+    habilitarSelect("cliDistrito", enabled);
+    const direccion = document.getElementById("cliDireccion");
+    if (direccion) {
+        direccion.disabled = !enabled;
+    }
+}
+
 function setSelectByCodigo(id, codigo, lista) {
     const select = document.getElementById(id);
     if (!select || !Array.isArray(lista) || !codigo) return;
@@ -1033,12 +1207,6 @@ function setSelectByCodigo(id, codigo, lista) {
 }
 
 function obtenerTipoDocumentoIdPorCodigo(items, codigo) {
-    if (!Array.isArray(items) || !codigo) return null;
-    const objetivo = items.find(item => (item.codigo || "").toString().toUpperCase() === codigo.toUpperCase());
-    return objetivo?.id || null;
-}
-
-function obtenerTipoPersonaIdPorCodigo(items, codigo) {
     if (!Array.isArray(items) || !codigo) return null;
     const objetivo = items.find(item => (item.codigo || "").toString().toUpperCase() === codigo.toUpperCase());
     return objetivo?.id || null;
@@ -1058,19 +1226,25 @@ function obtenerTipoPersonaCodigo() {
 function aplicarReglasTipoPersona() {
     const personaCodigo = obtenerTipoPersonaCodigo();
     const tipoDocumentoSelect = document.getElementById("cliTipoDocumento");
-    const rucGroup = document.getElementById("cliRucGroup");
     const rucInput = document.getElementById("cliRuc");
     const rucLabel = document.getElementById("cliRucLabel");
     const razonLabel = document.getElementById("cliRazonSocialLabel");
+    const bloqueEmpresa = document.getElementById("bloqueEmpresa");
+    const bloquePersona = document.getElementById("bloquePersona");
+    const razonInput = document.getElementById("cliRazonSocial");
     if (!tipoDocumentoSelect) return;
 
     if (personaCodigo === "JURIDICA") {
+        if (bloqueEmpresa) bloqueEmpresa.classList.remove("d-none");
+        if (bloquePersona) bloquePersona.classList.add("d-none");
         if (tipoDocumentoRucId) {
             tipoDocumentoSelect.value = tipoDocumentoRucId;
         }
+        filtrarTipoDocumentoSoloRuc();
         tipoDocumentoSelect.disabled = true;
-        if (rucGroup) {
-            rucGroup.classList.add("d-none");
+        const numeroInput = document.getElementById("cliNumeroDocumento");
+        if (numeroInput) {
+            numeroInput.value = "";
         }
         if (rucInput) {
             rucInput.value = "";
@@ -1082,12 +1256,26 @@ function aplicarReglasTipoPersona() {
         if (razonLabel) {
             razonLabel.textContent = "Razón social *";
         }
-        limpiarMensajeCampo("cliRuc");
-        limpiarMensajeCampo("cliApellidoPaterno");
-        limpiarMensajeCampo("cliApellidoMaterno");
-        limpiarMensajeCampo("cliNombres");
+        if (razonInput) {
+            razonInput.disabled = false;
+        }
+        limpiarCamposPersonaNatural();
     } else if (personaCodigo === "NATURAL") {
+        if (bloqueEmpresa) bloqueEmpresa.classList.add("d-none");
+        if (bloquePersona) bloquePersona.classList.remove("d-none");
         tipoDocumentoSelect.disabled = false;
+        habilitarCamposPersonaNatural();
+        if (ultimoTipoPersonaCodigo === "JURIDICA") {
+            const numeroInput = document.getElementById("cliNumeroDocumento");
+            if (razonInput) {
+                razonInput.value = "";
+            }
+            if (numeroInput) {
+                numeroInput.value = "";
+            }
+            limpiarMensajeCampo("cliRazonSocial");
+        }
+        filtrarTipoDocumentoSinRuc();
         if (tipoDocumentoSelect.value && obtenerTipoDocumentoCodigo(tipoDocumentoSelect.value) === "RUC") {
             if (tipoDocumentoDniId) {
                 tipoDocumentoSelect.value = tipoDocumentoDniId;
@@ -1096,9 +1284,6 @@ function aplicarReglasTipoPersona() {
             }
             mostrarMensajeCampo("cliTipoDocumento", "El tipo de documento no puede ser RUC para persona natural");
         }
-        if (rucGroup) {
-            rucGroup.classList.remove("d-none");
-        }
         if (rucInput) {
             rucInput.disabled = false;
         }
@@ -1106,14 +1291,17 @@ function aplicarReglasTipoPersona() {
             rucLabel.textContent = "RUC (opcional)";
         }
         if (razonLabel) {
-            razonLabel.textContent = "Razón social / nombre (opcional)";
+            razonLabel.textContent = "Nombre completo";
         }
-        limpiarMensajeCampo("cliRazonSocial");
+        if (razonInput) {
+            razonInput.disabled = true;
+        }
     } else {
+        if (bloqueEmpresa) bloqueEmpresa.classList.add("d-none");
+        if (bloquePersona) bloquePersona.classList.add("d-none");
         tipoDocumentoSelect.disabled = false;
-        if (rucGroup) {
-            rucGroup.classList.remove("d-none");
-        }
+        habilitarCamposPersonaNatural();
+        restaurarTipoDocumentoCompleto();
         if (rucInput) {
             rucInput.disabled = false;
         }
@@ -1123,9 +1311,13 @@ function aplicarReglasTipoPersona() {
         if (razonLabel) {
             razonLabel.textContent = "Razón social / nombre";
         }
+        if (razonInput) {
+            razonInput.disabled = false;
+        }
     }
     aplicarRestriccionesDocumento(tipoDocumentoSelect.value);
     forzarDocumentoRepresentante(tipoDocumentoSelect.value);
+    ultimoTipoPersonaCodigo = personaCodigo || "";
 }
 
 function normalizarNumeroDocumento() {
@@ -1133,9 +1325,8 @@ function normalizarNumeroDocumento() {
     if (!input) return;
     const tipoId = document.getElementById("cliTipoDocumento")?.value;
     const codigo = obtenerTipoDocumentoCodigo(tipoId);
-    const personaCodigo = obtenerTipoPersonaCodigo();
     let valor = input.value || "";
-    if (personaCodigo === "JURIDICA" || codigo === "RUC") {
+    if (codigo === "RUC") {
         valor = valor.replace(/\D/g, "").slice(0, DIGITOS_RUC);
     } else if (codigo === "DNI") {
         valor = valor.replace(/\D/g, "").slice(0, DIGITOS_DNI);
@@ -1143,6 +1334,43 @@ function normalizarNumeroDocumento() {
         valor = valor.replace(/[^A-Za-z0-9]/g, "").slice(0, DOC_EXTRANJERO_MAX);
     }
     input.value = valor;
+}
+
+function filtrarTipoDocumentoSoloRuc() {
+    if (!Array.isArray(catalogos.tiposDocumentoOriginal)) return;
+    const select = document.getElementById("cliTipoDocumento");
+    if (!select) return;
+    const soloRuc = catalogos.tiposDocumentoOriginal.filter(item => (item.codigo || "").toUpperCase() === "RUC");
+    poblarSelect("cliTipoDocumento", soloRuc, "Selecciona un documento");
+    if (tipoDocumentoRucId) {
+        select.value = tipoDocumentoRucId;
+    }
+}
+
+function filtrarTipoDocumentoSinRuc() {
+    if (!Array.isArray(catalogos.tiposDocumentoOriginal)) return;
+    const select = document.getElementById("cliTipoDocumento");
+    if (!select) return;
+    const sinRuc = catalogos.tiposDocumentoOriginal.filter(item => (item.codigo || "").toUpperCase() !== "RUC");
+    const actual = select.value;
+    poblarSelect("cliTipoDocumento", sinRuc, "Selecciona un documento");
+    if (actual) {
+        const codigoActual = obtenerTipoDocumentoCodigo(actual);
+        if (codigoActual && codigoActual !== "RUC") {
+            select.value = actual;
+        }
+    }
+}
+
+function restaurarTipoDocumentoCompleto() {
+    if (!Array.isArray(catalogos.tiposDocumentoOriginal)) return;
+    const select = document.getElementById("cliTipoDocumento");
+    if (!select) return;
+    const actual = select.value;
+    poblarSelect("cliTipoDocumento", catalogos.tiposDocumentoOriginal, "Selecciona un documento");
+    if (actual) {
+        select.value = actual;
+    }
 }
 
 function formatFecha(valor) {

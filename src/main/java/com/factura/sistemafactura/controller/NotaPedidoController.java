@@ -31,12 +31,12 @@ public class NotaPedidoController {
     @Deprecated
     public ResponseEntity<Map<String, Object>> siguienteNumero() {
         // Endpoint legacy, UI ya no lo usa. No consulta series ni consume correlativo.
-        return ResponseEntity.ok(Map.of(
-                "serie", null,
-                "correlativo", null,
-                "numero", null,
-                "mensaje", "Pendiente"
-        ));
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("serie", null);
+        body.put("correlativo", null);
+        body.put("numero", null);
+        body.put("mensaje", "Pendiente");
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping

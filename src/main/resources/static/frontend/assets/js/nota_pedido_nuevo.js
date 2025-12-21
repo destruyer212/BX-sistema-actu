@@ -197,7 +197,9 @@ async function cargarNotaExistente(id) {
       nombre: nota.clienteNombre || "",
       doc: nota.clienteDocumento || "",
       direccion: nota.clienteDireccion || "",
-      tipoClienteId: nota.clienteTipoId != null ? Number(nota.clienteTipoId) : null
+      tipoClienteId: nota.clienteTipoId != null ? Number(nota.clienteTipoId) : null,
+      tipoPersonaCodigo: nota.clienteTipoPersonaCodigo || "",
+      ruc: nota.clienteRuc || ""
     };
     const buscarInput = document.getElementById("npnClienteBuscar");
     if (buscarInput) buscarInput.value = npnState.cliente.nombre || "";
@@ -446,12 +448,16 @@ function renderResultadosClientes(lista) {
     const nombre = resolverNombreCliente(c);
     const doc = c.ruc || c.numeroDocumento || "-";
     const direccion = c.direccion || "";
+    const persona = (c.tipoPersonaCodigo || "").toUpperCase();
+    const ruc = persona === "JURIDICA" ? (c.numeroDocumento || "") : (c.ruc || "");
     return `<button type="button" class="list-group-item list-group-item-action"
               data-id="${escAttr(c.id)}"
               data-nombre="${escAttr(nombre)}"
               data-doc="${escAttr(doc)}"
               data-dir="${escAttr(direccion)}"
-              data-tipo-cliente="${c.tipoClienteId != null ? c.tipoClienteId : ""}">
+              data-tipo-cliente="${c.tipoClienteId != null ? c.tipoClienteId : ""}"
+              data-tipo-persona="${escAttr(persona)}"
+              data-ruc="${escAttr(ruc)}">
               ${esc(nombre)} <span class="text-muted small">(${esc(doc)})</span>
             </button>`;
   }).join("");
@@ -472,7 +478,9 @@ function seleccionarCliente(btn) {
     nombre: btn.getAttribute("data-nombre") || "",
     doc: btn.getAttribute("data-doc") || "",
     direccion: btn.getAttribute("data-dir") || "",
-    tipoClienteId: Number(btn.getAttribute("data-tipo-cliente")) || null
+    tipoClienteId: Number(btn.getAttribute("data-tipo-cliente")) || null,
+    tipoPersonaCodigo: btn.getAttribute("data-tipo-persona") || "",
+    ruc: btn.getAttribute("data-ruc") || ""
   };
   const idInput = document.getElementById("npnClienteId");
   if (idInput) idInput.value = id ? String(id) : "";
@@ -482,6 +490,9 @@ function seleccionarCliente(btn) {
     document.getElementById("npnDireccion").value = npnState.cliente.direccion;
   }
   markDirty();
+  if (npnState.notaEstado === "CONFIRMADA") {
+    toggleEmitirButtons(true);
+  }
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
   limpiarResultadosClientes();
   renderProductos(npnState.catalogLista || []);
@@ -1312,6 +1323,9 @@ async function confirmarEmision(tipo) {
     toastInfo("La nota de pedido debe estar confirmada para emitir.");
     return;
   }
+  if (!validarTipoComprobanteCliente(tipo)) {
+    return;
+  }
   // Antes: window.confirm(...) para confirmar emisión.
   const ok = await uiConfirm({
     title: "Emitir comprobante",
@@ -1333,9 +1347,25 @@ async function confirmarEmision(tipo) {
   }
 }
 
+function validarTipoComprobanteCliente(tipo) {
+  const persona = (npnState.cliente?.tipoPersonaCodigo || "").toUpperCase();
+  const ruc = (npnState.cliente?.ruc || "").toString().trim();
+  if (persona === "JURIDICA" && tipo !== "FACTURA") {
+    toastError("Cliente jurídico solo puede emitir FACTURA.");
+    return false;
+  }
+  if (persona === "NATURAL" && tipo === "FACTURA" && !ruc) {
+    toastError("Para emitir FACTURA el cliente debe tener RUC.");
+    return false;
+  }
+  return true;
+}
+
 function toggleEmitirButtons(visible) {
   const facturaBtn = document.getElementById("npnEmitirFactura");
   const boletaBtn = document.getElementById("npnEmitirBoleta");
+  const persona = (npnState.cliente?.tipoPersonaCodigo || "").toUpperCase();
+  const ruc = (npnState.cliente?.ruc || "").toString().trim();
   [facturaBtn, boletaBtn].forEach(btn => {
     if (!btn) return;
     if (visible) {
@@ -1346,6 +1376,17 @@ function toggleEmitirButtons(visible) {
       btn.disabled = true;
     }
   });
+  if (!visible) return;
+  if (persona === "JURIDICA") {
+    if (boletaBtn) {
+      boletaBtn.classList.add("d-none");
+      boletaBtn.disabled = true;
+    }
+  } else if (persona === "NATURAL") {
+    if (facturaBtn) {
+      facturaBtn.disabled = !ruc;
+    }
+  }
 }
 
 function aplicarModoLectura(readOnly) {

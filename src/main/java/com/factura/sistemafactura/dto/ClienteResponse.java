@@ -10,6 +10,7 @@ public class ClienteResponse {
     private String tipoClienteNombre;
     private Long tipoPersonaId;
     private String tipoPersonaNombre;
+    private String tipoPersonaCodigo;
     private Long tipoDocumentoId;
     private String tipoDocumentoNombre;
     private String numeroDocumento;
@@ -72,6 +73,14 @@ public class ClienteResponse {
 
     public void setTipoPersonaNombre(String tipoPersonaNombre) {
         this.tipoPersonaNombre = tipoPersonaNombre;
+    }
+
+    public String getTipoPersonaCodigo() {
+        return tipoPersonaCodigo;
+    }
+
+    public void setTipoPersonaCodigo(String tipoPersonaCodigo) {
+        this.tipoPersonaCodigo = tipoPersonaCodigo;
     }
 
     public Long getTipoDocumentoId() {

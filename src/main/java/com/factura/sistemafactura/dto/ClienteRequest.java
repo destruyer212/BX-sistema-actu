@@ -31,7 +31,6 @@ public class ClienteRequest {
 
     private String nombres;
 
-    @NotBlank
     private String sexo;
 
     @JsonFormat(pattern = "yyyy-MM-dd")

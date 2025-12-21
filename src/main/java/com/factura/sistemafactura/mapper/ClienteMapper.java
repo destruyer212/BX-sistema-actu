@@ -31,6 +31,7 @@ public final class ClienteMapper {
         Optional.ofNullable(cliente.getTipoPersona()).ifPresent(tipo -> {
             response.setTipoPersonaId(tipo.getId());
             response.setTipoPersonaNombre(tipo.getNombre());
+            response.setTipoPersonaCodigo(tipo.getCodigo());
         });
         Optional.ofNullable(cliente.getTipoDocumento()).ifPresent(tipo -> {
             response.setTipoDocumentoId(tipo.getId());

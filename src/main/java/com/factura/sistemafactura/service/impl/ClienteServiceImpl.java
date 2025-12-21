@@ -103,7 +103,7 @@ public class ClienteServiceImpl implements ClienteService {
         TipoPersona tipoPersona = obtenerTipoPersona(request.getTipoPersonaId());
         TipoDocumento tipoDocumento = obtenerTipoDocumento(request.getTipoDocumentoId());
         validarRequest(request, tipoPersona, tipoDocumento, null);
-        ajustarRucSegunTipoPersona(request, tipoPersona);
+        ajustarCamposSegunTipoPersona(request, tipoPersona);
         Cliente cliente = new Cliente();
         Departamento departamento = obtenerDepartamento(request.getDepartamentoId());
         Provincia provincia = obtenerProvincia(request.getProvinciaId());
@@ -131,7 +131,7 @@ public class ClienteServiceImpl implements ClienteService {
         TipoPersona tipoPersona = obtenerTipoPersona(request.getTipoPersonaId());
         TipoDocumento tipoDocumento = obtenerTipoDocumento(request.getTipoDocumentoId());
         validarRequest(request, tipoPersona, tipoDocumento, cliente.getId());
-        ajustarRucSegunTipoPersona(request, tipoPersona);
+        ajustarCamposSegunTipoPersona(request, tipoPersona);
         Departamento departamento = obtenerDepartamento(request.getDepartamentoId());
         Provincia provincia = obtenerProvincia(request.getProvinciaId());
         Distrito distrito = obtenerDistrito(request.getDistritoId());
@@ -209,11 +209,11 @@ public class ClienteServiceImpl implements ClienteService {
                 if (!numeroDocumento.matches("\\d{8}")) {
                     errors.put("numeroDocumento", "El DNI debe tener 8 dígitos");
                 }
-            } else if (!numeroDocumento.matches("[A-Za-z0-9]{6,15}")) {
-                errors.put("numeroDocumento", "El documento debe tener 6 a 15 caracteres");
+            } else if (!numeroDocumento.matches("[A-Za-z0-9]{6,20}")) {
+                errors.put("numeroDocumento", "El documento debe tener 6 a 20 caracteres");
             }
-        } else if (!numeroDocumento.matches("[A-Za-z0-9]{6,15}")) {
-            errors.put("numeroDocumento", "El documento debe tener 6 a 15 caracteres");
+        } else if (!numeroDocumento.matches("[A-Za-z0-9]{6,20}")) {
+            errors.put("numeroDocumento", "El documento debe tener 6 a 20 caracteres");
         }
         String ruc = request.getRuc() == null ? "" : request.getRuc().trim();
         if ("NATURAL".equals(codigoPersona)) {
@@ -236,8 +236,10 @@ public class ClienteServiceImpl implements ClienteService {
                 errors.put("nombres", "Los nombres son obligatorios");
             }
         }
-        if (request.getSexo() == null || request.getSexo().trim().isEmpty()) {
-            errors.put("sexo", "Selecciona un sexo");
+        if ("NATURAL".equals(codigoPersona)) {
+            if (request.getSexo() == null || request.getSexo().trim().isEmpty()) {
+                errors.put("sexo", "Selecciona un sexo");
+            }
         }
         if (request.getDepartamentoId() == null) {
             errors.put("departamentoId", "Selecciona un departamento");
@@ -271,12 +273,17 @@ public class ClienteServiceImpl implements ClienteService {
         }
     }
 
-    private void ajustarRucSegunTipoPersona(ClienteRequest request, TipoPersona tipoPersona) {
+    private void ajustarCamposSegunTipoPersona(ClienteRequest request, TipoPersona tipoPersona) {
         if (request == null || tipoPersona == null || tipoPersona.getCodigo() == null) {
             return;
         }
         if ("JURIDICA".equalsIgnoreCase(tipoPersona.getCodigo().trim())) {
             request.setRuc(null);
+            request.setApellidoPaterno(null);
+            request.setApellidoMaterno(null);
+            request.setNombres(null);
+            request.setSexo(null);
+            request.setFechaNacimiento(null);
         }
     }
 

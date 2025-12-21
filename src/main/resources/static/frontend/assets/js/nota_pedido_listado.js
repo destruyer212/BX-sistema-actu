@@ -20,7 +20,10 @@ function inicializarFacturacionModal() {
   const modalEl = document.getElementById("facturacionModal");
   if (!modalEl) return;
   facturacionModal = new bootstrap.Modal(modalEl);
-  document.getElementById("factTipo")?.addEventListener("change", actualizarSeriePreview);
+  document.getElementById("factTipo")?.addEventListener("change", () => {
+    aplicarReglasComprobanteCliente(facturacionState.nota, true);
+    actualizarSeriePreview();
+  });
   document.getElementById("factFormaPago")?.addEventListener("change", () => {
     actualizarOpcionesTipoPago();
     actualizarCamposCredito();
@@ -463,6 +466,7 @@ function renderModalFacturacion() {
 
   const tipoSelect = document.getElementById("factTipo");
   tipoSelect.value = borrador?.tipo || "FACTURA";
+  aplicarReglasComprobanteCliente(nota, false);
   actualizarSeriePreview();
   const formaSelect = document.getElementById("factFormaPago");
   formaSelect.value = borrador?.formaPago || "CONTADO";
@@ -506,6 +510,36 @@ function actualizarSeriePreview() {
   const tipo = document.getElementById("factTipo")?.value || "FACTURA";
   const serie = SERIES_MAP[tipo] || "";
   document.getElementById("factSerieLbl").textContent = serie || "—";
+}
+
+function aplicarReglasComprobanteCliente(nota, informar) {
+  const tipoSelect = document.getElementById("factTipo");
+  if (!tipoSelect || !nota) return;
+  const persona = (nota.clienteTipoPersonaCodigo || "").toUpperCase();
+  const ruc = (nota.clienteRuc || "").toString().trim();
+  const facturaOption = tipoSelect.querySelector('option[value="FACTURA"]');
+  const boletaOption = tipoSelect.querySelector('option[value="BOLETA"]');
+
+  if (persona === "JURIDICA") {
+    if (facturaOption) facturaOption.disabled = false;
+    if (boletaOption) boletaOption.disabled = true;
+    tipoSelect.value = "FACTURA";
+    tipoSelect.disabled = true;
+  } else if (persona === "NATURAL") {
+    if (boletaOption) boletaOption.disabled = false;
+    if (facturaOption) facturaOption.disabled = !ruc;
+    tipoSelect.disabled = false;
+    if (!ruc && tipoSelect.value === "FACTURA") {
+      tipoSelect.value = "BOLETA";
+      if (informar) {
+        toastInfo("Cliente natural sin RUC: solo se permite BOLETA.");
+      }
+    }
+  } else {
+    if (facturaOption) facturaOption.disabled = false;
+    if (boletaOption) boletaOption.disabled = false;
+    tipoSelect.disabled = false;
+  }
 }
 
 function actualizarOpcionesTipoPago(prefValue) {
@@ -573,8 +607,26 @@ function obtenerFacturacionPayload() {
   };
 }
 
+function validarTipoComprobanteClienteUI() {
+  const nota = facturacionState.nota;
+  if (!nota) return true;
+  const tipo = document.getElementById("factTipo")?.value || "FACTURA";
+  const persona = (nota.clienteTipoPersonaCodigo || "").toUpperCase();
+  const ruc = (nota.clienteRuc || "").toString().trim();
+  if (persona === "JURIDICA" && tipo !== "FACTURA") {
+    toastError("Cliente jurídico solo puede emitir FACTURA.");
+    return false;
+  }
+  if (persona === "NATURAL" && tipo === "FACTURA" && !ruc) {
+    toastError("Para emitir FACTURA el cliente debe tener RUC.");
+    return false;
+  }
+  return true;
+}
+
 async function guardarBorrador(silencioso = false) {
   if (!facturacionState.notaId) return null;
+  if (!validarTipoComprobanteClienteUI()) return null;
   const btn = document.getElementById("factGuardarBtn");
   btn?.setAttribute("disabled", "disabled");
   try {
@@ -596,6 +648,7 @@ async function guardarBorrador(silencioso = false) {
 }
 
 async function emitirComprobante() {
+  if (!validarTipoComprobanteClienteUI()) return;
   const borradorResp = await guardarBorrador(true);
   const borradorId = borradorResp?.id || facturacionState.borrador?.id;
   if (!borradorId) {

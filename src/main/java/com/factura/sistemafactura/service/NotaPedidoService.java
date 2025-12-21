@@ -212,6 +212,7 @@ public class NotaPedidoService {
         if (nota.getVendedor() == null) {
             throw new IllegalArgumentException("Debe seleccionar un vendedor en la Nota de Pedido");
         }
+        validarTipoComprobanteCliente(nota.getCliente(), request.getTipo());
         validarParametrosFacturacion(request);
         Almacen almacenPrincipal = obtenerPrimerAlmacen(nota);
         if (almacenPrincipal == null) {
@@ -303,6 +304,7 @@ public class NotaPedidoService {
         if (nota == null) {
             throw new IllegalStateException("El comprobante no tiene nota de pedido asociada");
         }
+        validarTipoComprobanteCliente(nota.getCliente(), comprobante.getTipo());
         validarNotaNoCerrada(nota.getId());
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido no está confirmada");
@@ -406,11 +408,19 @@ public class NotaPedidoService {
             resp.setClienteId(nota.getCliente().getId());
             resp.setClienteNombre(buildNombreCliente(nota.getCliente()));
             resp.setClienteTipoId(nota.getCliente().getTipoCliente() != null ? nota.getCliente().getTipoCliente().getId() : null);
+            resp.setClienteTipoPersonaCodigo(nota.getCliente().getTipoPersona() != null
+                    ? nota.getCliente().getTipoPersona().getCodigo()
+                    : null);
             String doc = nota.getCliente().getRuc();
             if (doc == null || doc.isBlank()) {
                 doc = nota.getCliente().getNumeroDocumento();
             }
             resp.setClienteDocumento(doc);
+            String rucCliente = nota.getCliente().getTipoPersona() != null
+                    && "JURIDICA".equalsIgnoreCase(nota.getCliente().getTipoPersona().getCodigo())
+                    ? nota.getCliente().getNumeroDocumento()
+                    : nota.getCliente().getRuc();
+            resp.setClienteRuc(rucCliente);
             resp.setClienteDireccion(nota.getCliente().getDireccion());
         }
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
@@ -568,6 +578,31 @@ public class NotaPedidoService {
                 }
                 if (request.getFrecuenciaDias() == null || request.getFrecuenciaDias() < 1) {
                     throw new IllegalArgumentException("La frecuencia en días debe ser mayor a cero");
+                }
+            }
+        }
+    }
+
+    private void validarTipoComprobanteCliente(Cliente cliente, TipoComprobanteVenta tipo) {
+        if (cliente == null) {
+            throw new IllegalArgumentException("Cliente no encontrado");
+        }
+        String tipoPersona = cliente.getTipoPersona() != null ? cliente.getTipoPersona().getCodigo() : null;
+        if (tipoPersona == null || tipoPersona.isBlank()) {
+            throw new IllegalArgumentException("Tipo de persona del cliente inválido");
+        }
+        if ("JURIDICA".equalsIgnoreCase(tipoPersona)) {
+            if (tipo != TipoComprobanteVenta.FACTURA) {
+                throw new IllegalArgumentException("Clientes jurídicos solo pueden emitir FACTURA");
+            }
+            if (cliente.getNumeroDocumento() == null || !cliente.getNumeroDocumento().matches("\\d{11}")) {
+                throw new IllegalArgumentException("El RUC del cliente jurídico es inválido");
+            }
+        } else {
+            if (tipo == TipoComprobanteVenta.FACTURA) {
+                String ruc = cliente.getRuc();
+                if (ruc == null || !ruc.matches("\\d{11}")) {
+                    throw new IllegalArgumentException("Para emitir FACTURA el cliente debe tener RUC válido");
                 }
             }
         }
