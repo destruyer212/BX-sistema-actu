@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/nota-pedido")
+@RequestMapping({"/api/notas-pedido", "/api/nota-pedido"})
 public class NotaPedidoController {
 
     private final NotaPedidoService notaPedidoService;
@@ -86,5 +86,15 @@ public class NotaPedidoController {
     @PostMapping("/{id}/cancelar")
     public ResponseEntity<NotaPedidoResponse> cancelar(@PathVariable Long id) {
         return ResponseEntity.ok(notaPedidoService.cancelar(id));
+    }
+
+    @PutMapping("/{id}/confirmar")
+    public ResponseEntity<?> confirmar(@PathVariable Long id) {
+        return aprobar(id);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<NotaPedidoResponse> eliminar(@PathVariable Long id) {
+        return cancelar(id);
     }
 }

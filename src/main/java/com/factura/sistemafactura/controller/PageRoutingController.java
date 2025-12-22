@@ -102,41 +102,6 @@ public class PageRoutingController {
         return "forward:/frontend/pages/almacen/bajo-stock/BajoStock.html";
     }
 
-    @GetMapping("/facturacion/pedidos")
-    public String pedidos() {
-        return "forward:/frontend/pages/facturacion/pedidos/NotasDePedido.html";
-    }
-
-    @GetMapping("/facturacion/pedidos/v2")
-    public String pedidosV2() {
-        return "forward:/frontend/pages/nota_pedido_v2.html";
-    }
-
-    @GetMapping("/facturacion/comprobantes")
-    public String comprobantes() {
-        return "forward:/frontend/pages/facturacion/comprobantes/FacturasBoletas.html";
-    }
-
-    @GetMapping("/facturacion/borradores")
-    public String borradores() {
-        return "forward:/frontend/pages/facturacion/borradores/index.html";
-    }
-
-    @GetMapping("/facturacion/borradores/editar")
-    public String editarBorrador() {
-        return "forward:/frontend/pages/facturacion/borradores/editar.html";
-    }
-
-    @GetMapping("/facturacion/guia-remision")
-    public String guiaRemision() {
-        return "forward:/frontend/pages/facturacion/guia-remision/guias_remision_listado.html";
-    }
-
-    @GetMapping("/facturacion/guia-remision/registro")
-    public String registroGuiaRemision() {
-        return "forward:/frontend/pages/facturacion/guia-remision/RegistroGuiaRemision.html";
-    }
-
     @GetMapping("/guia-remision/nueva")
     public String nuevaGuiaRemision() {
         return "forward:/frontend/pages/facturacion/guia-remision/guia_remision_nueva.html";
@@ -150,45 +115,5 @@ public class PageRoutingController {
     @GetMapping("/guias-remision")
     public String listadoGuiasRemisionAlias() {
         return "forward:/frontend/pages/facturacion/guia-remision/guias_remision_listado.html";
-    }
-
-    @GetMapping("/facturacion/cobranzas")
-    public String cobranzas() {
-        return "forward:/frontend/pages/facturacion/cobranzas/ListaCobranzas.html";
-    }
-
-    @GetMapping("/facturacion/letras")
-    public String letras() {
-        return "forward:/frontend/pages/facturacion/letras/ListaLetras.html";
-    }
-
-    @GetMapping("/facturacion/notas-debito")
-    public String notasDebito() {
-        return "forward:/frontend/pages/facturacion/notas-debito/ListaNotasDebito.html";
-    }
-
-    @GetMapping("/facturacion/notas-credito")
-    public String notasCredito() {
-        return "forward:/frontend/pages/facturacion/notas-credito/NotasCredito.html";
-    }
-
-    @GetMapping("/facturacion/notas-credito/comprobantes")
-    public String notasCreditoComprobantes() {
-        return "forward:/frontend/pages/facturacion/notas-credito/ListaComprobantes.html";
-    }
-
-    @GetMapping("/facturacion/comprobantes/form")
-    public String comprobanteForm() {
-        return "forward:/frontend/pages/facturacion/comprobantes/factura_form.html";
-    }
-
-    @GetMapping("/facturacion/notas-credito/form")
-    public String notaCreditoForm() {
-        return "forward:/frontend/pages/facturacion/notas-credito/nota_credito_form.html";
-    }
-
-    @GetMapping("/facturacion/reportes")
-    public String reportes() {
-        return "forward:/frontend/pages/facturacion/reportes/ReportesConsolidados.html";
     }
 }

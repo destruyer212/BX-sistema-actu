@@ -426,6 +426,10 @@ public class ComprobanteVentaService {
         dto.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
         dto.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
         dto.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
+        dto.setSunatEstado(comp.getSunatEstado() != null ? comp.getSunatEstado().name() : null);
+        dto.setSunatMensaje(comp.getSunatMensaje());
+        dto.setFechaEnvioSunat(convertirUtcALima(comp.getFechaEnvioSunat()));
+        dto.setFechaRespuestaSunat(convertirUtcALima(comp.getFechaRespuestaSunat()));
         dto.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
         dto.setTipoPago(comp.getTipoPago() != null ? comp.getTipoPago().name() : null);
         dto.setFechaVencimiento(comp.getFechaVencimiento());

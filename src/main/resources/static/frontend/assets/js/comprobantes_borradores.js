@@ -1,3 +1,8 @@
+const cvListState = {
+  estado: "BORRADOR",
+  cache: {}
+};
+
 document.addEventListener("DOMContentLoaded", () => {
   configurarTabs();
   activarTab("BORRADOR");
@@ -10,6 +15,7 @@ function configurarTabs() {
 }
 
 function activarTab(estado) {
+  cvListState.estado = estado;
   document.querySelectorAll("[data-estado-tab]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.estadoTab === estado);
   });
@@ -24,12 +30,13 @@ async function cargarComprobantes(estado) {
   try {
     const resp = await window.http.get(`/api/comprobantes?estado=${estado}`);
     const datos = Array.isArray(resp.data) ? resp.data : [];
+    cvListState.cache[estado] = datos;
     renderBorradores(datos, estado);
     estadoEl.textContent = datos.length ? "" : `Sin comprobantes ${estadoTexto(estado)}.`;
   } catch (e) {
     console.error("Error cargando comprobantes", e?.response || e);
     estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los comprobantes";
-    tbody.innerHTML = '<tr><td colspan="12" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="16" class="text-center text-danger py-4">Error al cargar</td></tr>';
   }
 }
 
@@ -37,7 +44,7 @@ function renderBorradores(lista, estadoActual) {
   const tbody = document.getElementById("cvBorradoresBody");
   if (!tbody) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="16" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
     return;
   }
   tbody.innerHTML = lista.map(item => {
@@ -46,8 +53,12 @@ function renderBorradores(lista, estadoActual) {
     const numero = obtenerNumeroDisplay(item);
     const formaTipo = `${item.formaPago || "-"} / ${item.tipoPago || "-"}`;
     const acciones = construirAcciones(item, estadoActual);
+    const sunatBadge = renderSunatEstado(item.sunatEstado);
+    const sunatMsg = truncarTexto(item.sunatMensaje, 40);
+    const envio = formatearFechaHora(item.fechaEnvioSunat);
+    const respuesta = formatearFechaHora(item.fechaRespuestaSunat);
     return `
-      <tr>
+      <tr data-id="${item.id}">
         <td>${esc(item.tipo) || "-"}</td>
         <td>${esc(numero)}</td>
         <td>${fecha}</td>
@@ -59,6 +70,10 @@ function renderBorradores(lista, estadoActual) {
         <td class="text-end">${formatearMoneda(item.total)}</td>
         <td>${estadoLabel(item.estado)}</td>
         <td>${esc(item.notaPedidoNumero) || "-"}</td>
+        <td>${sunatBadge}</td>
+        <td title="${esc(sunatMsg.full)}">${esc(sunatMsg.short)}</td>
+        <td>${envio}</td>
+        <td>${respuesta}</td>
         <td>${acciones}</td>
       </tr>
     `;
@@ -91,6 +106,11 @@ function construirAcciones(item, estadoActual) {
       : `<button class="btn btn-sm btn-outline-info ms-1" onclick="abrirGuiaDesdeComprobante(${item.id})" title="Crear guía de remisión">
           <i class="bi bi-truck"></i> Guía
         </button>`;
+    const sunatBtn = `
+      <button class="btn btn-sm btn-outline-warning ms-1" onclick="cvEnviarSunat(${item.id}, this)" title="Enviar a SUNAT" data-numero="${esc(obtenerNumeroDisplay(item))}">
+        <span class="sunat-btn-text">SUNAT</span>
+      </button>
+    `;
     return `
       <button class="btn btn-sm btn-outline-secondary me-1" onclick="cvVer(${item.id})" title="Ver">
         <i class="bi bi-eye"></i>
@@ -100,6 +120,7 @@ function construirAcciones(item, estadoActual) {
       </button>
       ${imprimir}
       ${guiaBtn}
+      ${sunatBtn}
     `;
   }
   return `
@@ -159,6 +180,58 @@ async function cvCancelar(id) {
   }
 }
 
+async function cvEnviarSunat(id, btn) {
+  const numero = btn?.dataset?.numero || id;
+  const ok = await uiConfirm({
+    title: "Enviar a SUNAT",
+    message: `¿Enviar a SUNAT el comprobante ${numero}?`,
+    confirmText: "Enviar",
+    cancelText: "Cancelar",
+    variant: "warning"
+  });
+  if (!ok) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enviando';
+  }
+  try {
+    const token = localStorage.getItem("AUTH_TOKEN");
+    const config = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+    const resp = await window.http.post(`/api/comprobantes/${id}/enviar-sunat`, null, config);
+    const data = resp.data || {};
+    if (data.sunatEstado === "ACEPTADA") {
+      toastSuccess("Enviado y ACEPTADO por SUNAT");
+    } else {
+      toastError(`SUNAT rechazó: ${data.sunatMensaje || "Error"}`);
+    }
+    actualizarFilaSunat(id, data);
+  } catch (e) {
+    const msg = e?.response?.data?.message || "No se pudo enviar a SUNAT.";
+    toastError(msg);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<span class="sunat-btn-text">SUNAT</span>';
+    }
+  }
+}
+
+function actualizarFilaSunat(id, data) {
+  const estado = cvListState.estado;
+  const lista = cvListState.cache[estado];
+  if (!Array.isArray(lista)) {
+    cargarComprobantes(estado);
+    return;
+  }
+  const idx = lista.findIndex(item => item.id === id);
+  if (idx === -1) {
+    cargarComprobantes(estado);
+    return;
+  }
+  lista[idx] = { ...lista[idx], ...data };
+  renderBorradores(lista, estado);
+}
+
 function cvImprimir(url) {
   if (!url) return;
   const safeUrl = esc(url);
@@ -213,9 +286,32 @@ function formatearFecha(valor) {
   return d.toISOString().substring(0, 10);
 }
 
+function formatearFechaHora(valor) {
+  if (!valor) return "-";
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return valor;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function formatearMoneda(valor) {
   const num = Number(valor || 0);
   return `S/ ${num.toFixed(2)}`;
+}
+
+function renderSunatEstado(estado) {
+  if (!estado) return '<span class="badge bg-secondary">-</span>';
+  const clase = estado === "ACEPTADA" ? "bg-success"
+    : estado === "RECHAZADA" ? "bg-danger"
+      : "bg-secondary";
+  return `<span class="badge ${clase}">${esc(estado)}</span>`;
+}
+
+function truncarTexto(texto, maxLen) {
+  if (!texto) return { short: "-", full: "" };
+  const limpio = String(texto);
+  if (limpio.length <= maxLen) return { short: limpio, full: limpio };
+  return { short: `${limpio.slice(0, maxLen)}...`, full: limpio };
 }
 
 function esc(texto) {

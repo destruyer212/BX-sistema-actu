@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/comprobantes-venta")
+@RequestMapping({"/api/comprobantes", "/api/comprobantes-venta"})
 public class ComprobanteVentaController {
 
     private final ComprobanteVentaService comprobanteVentaService;

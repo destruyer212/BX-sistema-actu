@@ -19,6 +19,10 @@ public class ComprobanteBorradorListadoResponse {
     private LocalDateTime fechaBorrador;
     private LocalDateTime fechaEmisionReal;
     private LocalDateTime fechaAnulacion;
+    private String sunatEstado;
+    private String sunatMensaje;
+    private LocalDateTime fechaEnvioSunat;
+    private LocalDateTime fechaRespuestaSunat;
     private String formaPago;
     private String tipoPago;
     private LocalDate fechaVencimiento;
@@ -133,6 +137,38 @@ public class ComprobanteBorradorListadoResponse {
 
     public void setFechaAnulacion(LocalDateTime fechaAnulacion) {
         this.fechaAnulacion = fechaAnulacion;
+    }
+
+    public String getSunatEstado() {
+        return sunatEstado;
+    }
+
+    public void setSunatEstado(String sunatEstado) {
+        this.sunatEstado = sunatEstado;
+    }
+
+    public String getSunatMensaje() {
+        return sunatMensaje;
+    }
+
+    public void setSunatMensaje(String sunatMensaje) {
+        this.sunatMensaje = sunatMensaje;
+    }
+
+    public LocalDateTime getFechaEnvioSunat() {
+        return fechaEnvioSunat;
+    }
+
+    public void setFechaEnvioSunat(LocalDateTime fechaEnvioSunat) {
+        this.fechaEnvioSunat = fechaEnvioSunat;
+    }
+
+    public LocalDateTime getFechaRespuestaSunat() {
+        return fechaRespuestaSunat;
+    }
+
+    public void setFechaRespuestaSunat(LocalDateTime fechaRespuestaSunat) {
+        this.fechaRespuestaSunat = fechaRespuestaSunat;
     }
 
     public String getFormaPago() {
