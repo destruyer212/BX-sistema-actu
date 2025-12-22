@@ -51,9 +51,10 @@ function renderDetalle(data) {
   loader.classList.add("d-none");
   form.classList.remove("d-none");
   const esBorrador = data.estado === "BORRADOR";
-  document.getElementById("cvEditTitulo").textContent = `${data.tipo || ""} ${data.numero || "-"} - ${data.estado}`;
+  const numeroDisplay = obtenerNumeroDisplay(data);
+  document.getElementById("cvEditTitulo").textContent = `${data.tipo || ""} ${numeroDisplay} - ${data.estado}`;
   setCampo("cvTipo", data.tipo || "-");
-  setCampo("cvNumero", data.numero || "-");
+  setCampo("cvNumero", numeroDisplay);
   document.getElementById("cvFechaEmision").value = formatearFechaInput(data.fechaEmision) || new Date().toISOString().substring(0, 10);
   document.getElementById("cvFormaPago").value = data.formaPago || "CONTADO";
   actualizarTipoPago(data.tipoPago);
@@ -184,6 +185,13 @@ function esc(texto) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+function obtenerNumeroDisplay(data) {
+  const numero = (data?.numero || "").trim();
+  if (numero && numero !== "-" && numero !== "—") return numero;
+  if (!data?.serie || !data?.correlativo) return "Pendiente";
+  return `${data.serie}-${String(data.correlativo).padStart(8, "0")}`;
 }
 
 function toastSuccess(msg) {

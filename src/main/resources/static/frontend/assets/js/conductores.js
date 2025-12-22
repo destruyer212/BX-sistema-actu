@@ -1,6 +1,7 @@
 let conductoresCache = [];
 let modalInstance;
 let isSubmitting = false;
+let tipoDocumentoOpciones = [];
 
 const formState = {
   mode: "create",
@@ -28,6 +29,7 @@ async function cargarCatalogos() {
     ]);
     renderSelect("condTipoPersona", tipoPersonaResp.data);
     renderSelect("condTipoDocumento", tipoDocumentoResp.data);
+    cachearOpcionesTipoDocumento();
   } catch (e) {
     console.error("Error cargando catalogos", e);
     toastError(e?.response?.data?.message || "No se pudieron cargar los catálogos");
@@ -115,6 +117,10 @@ function abrirModal(conductor) {
     estadoWrap?.classList.add("d-none");
     if (estadoInput) estadoInput.value = "";
   }
+  if (!conductor) {
+    setDefaultTipoPersona();
+  }
+  aplicarReglasTipoPersona({ preserveDocumento: Boolean(conductor) });
   limpiarErrores();
   validarFormulario();
   modalInstance.show();
@@ -145,6 +151,10 @@ function bindValidation() {
     document.getElementById(id)?.addEventListener("input", validarFormulario);
     document.getElementById(id)?.addEventListener("change", validarFormulario);
   });
+  document.getElementById("condTipoPersona")?.addEventListener("change", () => {
+    aplicarReglasTipoPersona({ preserveDocumento: false });
+    validarFormulario();
+  });
 }
 
 function validarFormulario() {
@@ -165,9 +175,17 @@ function validarFormulario() {
 
   if (!tipoPersona) errors.condTipoPersona = "Campo obligatorio";
   if (!tipoDocumento) errors.condTipoDocumento = "Campo obligatorio";
-  if (!nombres || nombres.length < 2) errors.condNombres = "Mínimo 2 caracteres";
-  if (!apellidos || apellidos.length < 2) errors.condApellidos = "Mínimo 2 caracteres";
-  if (!numeroLicencia || numeroLicencia.length < 2) errors.condNumeroLicencia = "Mínimo 2 caracteres";
+  const personaCode = getSelectedCode("condTipoPersona");
+  const esJuridica = personaCode.includes("JURIDIC");
+  if (!esJuridica) {
+    if (!nombres || nombres.length < 2) errors.condNombres = "Mínimo 2 caracteres";
+    if (!apellidos || apellidos.length < 2) errors.condApellidos = "Mínimo 2 caracteres";
+  }
+  if (!numeroLicencia) {
+    errors.condNumeroLicencia = "Campo obligatorio";
+  } else if (!/^[A-Za-z0-9]{5,15}$/.test(numeroLicencia)) {
+    errors.condNumeroLicencia = "Debe tener 5 a 15 caracteres alfanuméricos";
+  }
   if (!categoriaLicencia) errors.condCategoriaLicencia = "Campo obligatorio";
   if (!fechaEmision) errors.condFechaEmision = "Campo obligatorio";
   if (!fechaVenc) errors.condFechaVencimiento = "Campo obligatorio";
@@ -190,8 +208,8 @@ function validarFormulario() {
   if (fechaEmision && fechaVenc) {
     const fe = new Date(fechaEmision);
     const fv = new Date(fechaVenc);
-    if (fv <= fe) {
-      errors.condFechaVencimiento = "Debe ser mayor a la fecha de emisión";
+    if (fv < fe) {
+      errors.condFechaVencimiento = "Debe ser mayor o igual a la fecha de emisión";
     }
     const hoy = new Date();
     hoy.setHours(0, 0, 0, 0);
@@ -384,23 +402,16 @@ function validarDocumentoPorPersona(tipoPersonaId, tipoDocumentoId, numeroDocume
     if (documentoCode !== "RUC") {
       errors.condTipoDocumento = "Debe ser RUC";
     }
-    if (!ruc) {
-      errors.condRuc = "RUC es obligatorio";
-    } else if (!/^\d{11}$/.test(ruc)) {
-      errors.condRuc = "RUC inválido";
-    }
     if (numeroDocumento && !/^\d{11}$/.test(numeroDocumento)) {
       errors.condNumeroDocumento = "RUC inválido";
     }
-    if (ruc && numeroDocumento && ruc !== numeroDocumento) {
-      errors.condNumeroDocumento = "Debe coincidir con el RUC";
-    }
   } else if (esNatural) {
-    if (documentoCode === "DNI" && !/^\d{8}$/.test(numeroDocumento || "")) {
+    if (documentoCode === "RUC") {
+      errors.condTipoDocumento = "RUC no aplica a persona natural";
+    } else if (documentoCode === "DNI" && !/^\d{8}$/.test(numeroDocumento || "")) {
       errors.condNumeroDocumento = "DNI inválido";
-    }
-    if (documentoCode === "RUC" && !/^\d{11}$/.test(numeroDocumento || "")) {
-      errors.condNumeroDocumento = "RUC inválido";
+    } else if (documentoCode && !/^[A-Za-z0-9]{6,20}$/.test(numeroDocumento || "")) {
+      errors.condNumeroDocumento = "Documento inválido";
     }
     if (ruc && !/^\d{11}$/.test(ruc)) {
       errors.condRuc = "RUC inválido";
@@ -460,6 +471,69 @@ function escAttr(valor) {
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+function cachearOpcionesTipoDocumento() {
+  const select = document.getElementById("condTipoDocumento");
+  if (!select) return;
+  tipoDocumentoOpciones = Array.from(select.options).map(opt => ({
+    value: opt.value,
+    label: opt.textContent,
+    code: String(opt.dataset.code || "").trim().toUpperCase()
+  }));
+}
+
+function aplicarReglasTipoPersona({ preserveDocumento }) {
+  const personaCode = getSelectedCode("condTipoPersona");
+  const esJuridica = personaCode.includes("JURIDIC");
+  const tipoDocumentoSelect = document.getElementById("condTipoDocumento");
+  if (!tipoDocumentoSelect) return;
+  if (esJuridica) {
+    renderOpcionesTipoDocumento(["RUC"]);
+    tipoDocumentoSelect.disabled = true;
+    if (!preserveDocumento) {
+      setValue("condTipoDocumento", obtenerValorDocumentoPorCodigo("RUC"));
+    }
+    setValue("condNombres", "");
+    setValue("condApellidos", "");
+  } else {
+    renderOpcionesTipoDocumento(tipoDocumentoOpciones.map(opt => opt.code).filter(code => code && code !== "RUC"));
+    tipoDocumentoSelect.disabled = false;
+    if (!preserveDocumento) {
+      const actualCode = getSelectedCode("condTipoDocumento");
+      if (!actualCode || actualCode === "RUC") {
+        setValue("condTipoDocumento", obtenerValorDocumentoPorCodigo("DNI") || "");
+      }
+    }
+  }
+}
+
+function renderOpcionesTipoDocumento(codigosPermitidos) {
+  const select = document.getElementById("condTipoDocumento");
+  if (!select) return;
+  const permitidos = new Set((codigosPermitidos || []).map(code => String(code || "").toUpperCase()));
+  const opciones = tipoDocumentoOpciones
+    .filter(opt => !opt.code || permitidos.has(opt.code))
+    .map(opt => `<option value="${escAttr(opt.value)}" data-code="${escAttr(opt.code)}">${esc(opt.label)}</option>`);
+  select.innerHTML = ["<option value=\"\">Seleccione</option>"].concat(opciones).join("");
+}
+
+function obtenerValorDocumentoPorCodigo(codigo) {
+  const target = String(codigo || "").toUpperCase();
+  const match = tipoDocumentoOpciones.find(opt => opt.code === target);
+  return match ? match.value : "";
+}
+
+function setDefaultTipoPersona() {
+  const select = document.getElementById("condTipoPersona");
+  if (!select) return;
+  const natural = Array.from(select.options).find(opt => {
+    const code = String(opt.dataset.code || "").toUpperCase();
+    return code.includes("NATURAL");
+  });
+  if (natural) {
+    select.value = natural.value;
+  }
 }
 
 function uiConfirm(options) {

@@ -44,7 +44,7 @@ function renderBorradores(lista, estadoActual) {
   tbody.innerHTML = lista.map(item => {
     const fecha = formatearFecha(item.fechaEmisionReal || item.fechaEmision || item.fechaBorrador || item.fechaAnulacion);
     const venc = formatearFecha(item.fechaVencimiento);
-    const numero = item.numero || construirNumero(item.serie, item.correlativo) || "—";
+    const numero = obtenerNumeroDisplay(item);
     const formaTipo = `${item.formaPago || "-"} / ${item.tipoPago || "-"}`;
     const acciones = construirAcciones(item, estadoActual);
     return `
@@ -177,8 +177,17 @@ function cvImprimir(url) {
 }
 
 function construirNumero(serie, correlativo) {
-  if (!serie || !correlativo) return "";
+  if (!serie || !correlativo) return "Pendiente";
   return `${serie}-${String(correlativo).padStart(8, "0")}`;
+}
+
+function obtenerNumeroDisplay(item) {
+  const numero = (item?.numero || "").trim();
+  if (numero && numero !== "-" && numero !== "—") {
+    return numero;
+  }
+  if (!item?.serie || !item?.correlativo) return "Pendiente";
+  return `${item.serie}-${String(item.correlativo).padStart(8, "0")}`;
 }
 
 function estadoTexto(estado) {
