@@ -14,7 +14,7 @@ public class ComprobanteBorradorListadoResponse {
     private Long clienteId;
     private String clienteNombre;
     private String clienteDocumento;
-    private String vendedorNombre;
+    private String funcionarioNombre;
     private LocalDateTime fechaEmision;
     private LocalDateTime fechaBorrador;
     private LocalDateTime fechaEmisionReal;
@@ -95,12 +95,12 @@ public class ComprobanteBorradorListadoResponse {
         this.clienteDocumento = clienteDocumento;
     }
 
-    public String getVendedorNombre() {
-        return vendedorNombre;
+    public String getFuncionarioNombre() {
+        return funcionarioNombre;
     }
 
-    public void setVendedorNombre(String vendedorNombre) {
-        this.vendedorNombre = vendedorNombre;
+    public void setFuncionarioNombre(String funcionarioNombre) {
+        this.funcionarioNombre = funcionarioNombre;
     }
 
     public LocalDateTime getFechaEmision() {

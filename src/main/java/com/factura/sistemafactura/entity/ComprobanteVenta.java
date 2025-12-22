@@ -98,10 +98,6 @@ public class ComprobanteVenta {
     @JoinColumn(name = "funcionario_id")
     private Funcionario funcionario;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "vendedor_funcionario_id")
-    private Funcionario vendedor;
-
     @Column(name = "fecha_emision")
     private LocalDateTime fechaEmision;
 
@@ -315,13 +311,6 @@ public class ComprobanteVenta {
         this.funcionario = funcionario;
     }
 
-    public Funcionario getVendedor() {
-        return vendedor;
-    }
-
-    public void setVendedor(Funcionario vendedor) {
-        this.vendedor = vendedor;
-    }
 
     public LocalDateTime getFechaEmision() {
         return fechaEmision;

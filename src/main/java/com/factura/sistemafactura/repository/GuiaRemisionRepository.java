@@ -2,6 +2,7 @@ package com.factura.sistemafactura.repository;
 
 import com.factura.sistemafactura.entity.GuiaRemision;
 import com.factura.sistemafactura.entity.GuiaRemisionEstado;
+import com.factura.sistemafactura.entity.GuiaRemisionOrigenTipo;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,6 +14,8 @@ public interface GuiaRemisionRepository extends JpaRepository<GuiaRemision, Long
 
     List<GuiaRemision> findByEstado(GuiaRemisionEstado estado, Sort sort);
 
-    @EntityGraph(attributePaths = {"cliente", "notaPedido", "comprobanteVenta", "detalles", "detalles.producto"})
+    boolean existsByOrigenTipoAndOrigenId(GuiaRemisionOrigenTipo origenTipo, Long origenId);
+
+    @EntityGraph(attributePaths = {"cliente", "detalles", "detalles.producto"})
     Optional<GuiaRemision> findWithDetallesById(Long id);
 }

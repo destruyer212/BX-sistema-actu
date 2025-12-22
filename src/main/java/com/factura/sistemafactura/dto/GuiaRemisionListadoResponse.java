@@ -18,11 +18,10 @@ public class GuiaRemisionListadoResponse {
     private LocalDate fechaInicioTraslado;
     private String motivoTraslado;
     private String modalidadTraslado;
-    private Long notaPedidoId;
-    private Long comprobanteVentaId;
     private String origenTipo;
+    private Long origenId;
+    private String origenDescripcion;
     private String origenNumero;
-    private String origenDisplay;
     private LocalDateTime creadoEn;
 
     public Long getId() {
@@ -121,22 +120,6 @@ public class GuiaRemisionListadoResponse {
         this.modalidadTraslado = modalidadTraslado;
     }
 
-    public Long getNotaPedidoId() {
-        return notaPedidoId;
-    }
-
-    public void setNotaPedidoId(Long notaPedidoId) {
-        this.notaPedidoId = notaPedidoId;
-    }
-
-    public Long getComprobanteVentaId() {
-        return comprobanteVentaId;
-    }
-
-    public void setComprobanteVentaId(Long comprobanteVentaId) {
-        this.comprobanteVentaId = comprobanteVentaId;
-    }
-
     public String getOrigenTipo() {
         return origenTipo;
     }
@@ -145,20 +128,28 @@ public class GuiaRemisionListadoResponse {
         this.origenTipo = origenTipo;
     }
 
+    public Long getOrigenId() {
+        return origenId;
+    }
+
+    public void setOrigenId(Long origenId) {
+        this.origenId = origenId;
+    }
+
+    public String getOrigenDescripcion() {
+        return origenDescripcion;
+    }
+
+    public void setOrigenDescripcion(String origenDescripcion) {
+        this.origenDescripcion = origenDescripcion;
+    }
+
     public String getOrigenNumero() {
         return origenNumero;
     }
 
     public void setOrigenNumero(String origenNumero) {
         this.origenNumero = origenNumero;
-    }
-
-    public String getOrigenDisplay() {
-        return origenDisplay;
-    }
-
-    public void setOrigenDisplay(String origenDisplay) {
-        this.origenDisplay = origenDisplay;
     }
 
     public LocalDateTime getCreadoEn() {

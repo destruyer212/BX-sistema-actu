@@ -2,13 +2,14 @@ package com.factura.sistemafactura.dto;
 
 import com.factura.sistemafactura.entity.GuiaRemisionModalidadTraslado;
 import com.factura.sistemafactura.entity.GuiaRemisionMotivoTraslado;
+import com.factura.sistemafactura.entity.GuiaRemisionOrigenTipo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public class GuiaRemisionCreateRequest {
-    private Long comprobanteVentaId;
-    private Long notaPedidoId;
+    private GuiaRemisionOrigenTipo origenTipo;
+    private Long origenId;
     private GuiaRemisionModalidadTraslado modalidadTraslado;
     private Long conductorId;
     private String placaVehiculo;
@@ -20,20 +21,20 @@ public class GuiaRemisionCreateRequest {
     private GuiaRemisionMotivoTraslado motivoTraslado;
     private String descripcionMotivo;
 
-    public Long getComprobanteVentaId() {
-        return comprobanteVentaId;
+    public GuiaRemisionOrigenTipo getOrigenTipo() {
+        return origenTipo;
     }
 
-    public void setComprobanteVentaId(Long comprobanteVentaId) {
-        this.comprobanteVentaId = comprobanteVentaId;
+    public void setOrigenTipo(GuiaRemisionOrigenTipo origenTipo) {
+        this.origenTipo = origenTipo;
     }
 
-    public Long getNotaPedidoId() {
-        return notaPedidoId;
+    public Long getOrigenId() {
+        return origenId;
     }
 
-    public void setNotaPedidoId(Long notaPedidoId) {
-        this.notaPedidoId = notaPedidoId;
+    public void setOrigenId(Long origenId) {
+        this.origenId = origenId;
     }
 
     public GuiaRemisionModalidadTraslado getModalidadTraslado() {

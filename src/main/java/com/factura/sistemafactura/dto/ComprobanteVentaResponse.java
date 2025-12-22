@@ -33,8 +33,8 @@ public class ComprobanteVentaResponse {
     private LocalDateTime fechaAnulacion;
     private List<ComprobanteVentaDetalleResponse> detalles;
     private List<Long> movimientoStockIds;
-    private Long vendedorFuncionarioId;
-    private String vendedorNombre;
+    private Long funcionarioId;
+    private String funcionarioNombre;
     private Long emitidoPorId;
     private String emitidoPorNombre;
     private Long anuladoPorId;
@@ -231,20 +231,20 @@ public class ComprobanteVentaResponse {
         this.movimientoStockIds = movimientoStockIds;
     }
 
-    public Long getVendedorFuncionarioId() {
-        return vendedorFuncionarioId;
+    public Long getFuncionarioId() {
+        return funcionarioId;
     }
 
-    public void setVendedorFuncionarioId(Long vendedorFuncionarioId) {
-        this.vendedorFuncionarioId = vendedorFuncionarioId;
+    public void setFuncionarioId(Long funcionarioId) {
+        this.funcionarioId = funcionarioId;
     }
 
-    public String getVendedorNombre() {
-        return vendedorNombre;
+    public String getFuncionarioNombre() {
+        return funcionarioNombre;
     }
 
-    public void setVendedorNombre(String vendedorNombre) {
-        this.vendedorNombre = vendedorNombre;
+    public void setFuncionarioNombre(String funcionarioNombre) {
+        this.funcionarioNombre = funcionarioNombre;
     }
 
     public Long getEmitidoPorId() {

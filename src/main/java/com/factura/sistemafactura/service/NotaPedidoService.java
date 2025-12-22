@@ -49,6 +49,7 @@ import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.repository.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.FuncionarioRepository;
 import com.factura.sistemafactura.service.MovimientoStockService;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -131,9 +132,8 @@ public class NotaPedidoService {
         nota.setUsuario(crearReferenciaUsuario(usuario.getId()));
         nota.setSerie(null);
         nota.setCorrelativo(null);
-        nota.setNumero(null);
-        if (request.getVendedorFuncionarioId() != null) {
-            nota.setVendedor(validarVendedor(request.getVendedorFuncionarioId()));
+        if (request.getFuncionarioId() != null) {
+            nota.setVendedor(validarVendedor(request.getFuncionarioId()));
         } else {
             throw new IllegalArgumentException("Debe seleccionar un vendedor");
         }
@@ -224,7 +224,8 @@ public class NotaPedidoService {
         if (borrador.getId() == null) {
             borrador.setNotaPedido(nota);
             borrador.setCliente(nota.getCliente());
-            borrador.setVendedor(nota.getVendedor());
+            Funcionario funcionarioNota = validarFuncionarioRequerido(nota.getVendedor());
+            borrador.setFuncionario(funcionarioNota);
             Usuario usuario = obtenerUsuarioActual();
             if (usuario == null || usuario.getId() == null) {
                 throw new IllegalStateException("No se pudo resolver el usuario autenticado");
@@ -241,7 +242,6 @@ public class NotaPedidoService {
         borrador.setEstado(EstadoComprobanteVenta.BORRADOR);
         borrador.setSerie(null);
         borrador.setCorrelativo(null);
-        borrador.setNumero(null);
         borrador.setAlmacen(almacenPrincipal);
         LocalDateTime fechaEmision = request.getFechaEmision() != null
                 ? request.getFechaEmision().atStartOfDay(ZONA_LIMA).toLocalDateTime()
@@ -392,11 +392,10 @@ public class NotaPedidoService {
         if (nota.getEstado() == EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido ya se encuentra confirmada");
         }
-        if (nota.getSerie() == null || nota.getCorrelativo() == null || nota.getNumero() == null) {
+        if (nota.getSerie() == null || nota.getCorrelativo() == null) {
             NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.NOTA_PEDIDO, "NOTA_PEDIDO");
             nota.setSerie(numero.getSerie());
             nota.setCorrelativo(numero.getCorrelativo());
-            nota.setNumero(numero.getNumero());
         }
         nota.setEstado(EstadoNotaPedido.CONFIRMADA);
         NotaPedido guardado = guardarNotaPedidoConReintento(nota);
@@ -461,7 +460,7 @@ public class NotaPedidoService {
         resp.setAjusteValor(nota.getAjusteValor());
         resp.setAjusteMonto(nota.getAjusteMonto());
         if (nota.getVendedor() != null) {
-            resp.setVendedorFuncionarioId(nota.getVendedor().getId());
+            resp.setFuncionarioId(nota.getVendedor().getId());
             resp.setVendedorNombre(buildNombreCompleto(nota.getVendedor().getApellidoPaterno(),
                     nota.getVendedor().getApellidoMaterno(), nota.getVendedor().getNombres()));
         }
@@ -670,7 +669,7 @@ public class NotaPedidoService {
         if (funcionario == null && comprobante != null) {
             funcionario = comprobante.getFuncionario();
             if (funcionario == null) {
-                funcionario = comprobante.getVendedor();
+                funcionario = comprobante.getFuncionario();
             }
         }
         return funcionario;
@@ -688,7 +687,7 @@ public class NotaPedidoService {
             return;
         }
         comprobante.setFuncionario(funcionario);
-        comprobante.setVendedor(funcionario);
+        comprobante.setFuncionario(funcionario);
     }
 
     private Funcionario validarVendedor(Long id) {
@@ -734,7 +733,6 @@ public class NotaPedidoService {
                 NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.NOTA_PEDIDO, "NOTA_PEDIDO");
                 nota.setSerie(numero.getSerie());
                 nota.setCorrelativo(numero.getCorrelativo());
-                nota.setNumero(numero.getNumero());
             }
         }
         return notaPedidoRepository.save(nota);
@@ -795,7 +793,8 @@ public class NotaPedidoService {
 
     @Transactional(readOnly = true)
     public List<NotaPedidoListadoResponse> listar() {
-        List<NotaPedido> lista = notaPedidoRepository.findAll();
+        List<NotaPedido> lista = notaPedidoRepository.findAll(
+                Sort.by(Sort.Direction.DESC, "fechaCreacion", "id"));
         return lista.stream().map(this::mapearListado).collect(Collectors.toList());
     }
 
@@ -1020,10 +1019,10 @@ public class NotaPedidoService {
         resp.setIgv(comp.getIgv());
         resp.setTotal(comp.getTotal());
         resp.setAjusteMonto(nota != null ? nota.getAjusteMonto() : null);
-        resp.setVendedorFuncionarioId(nota != null && nota.getVendedor() != null ? nota.getVendedor().getId() : null);
+        resp.setFuncionarioId(nota != null && nota.getVendedor() != null ? nota.getVendedor().getId() : null);
         if (nota != null && nota.getVendedor() != null) {
             String nombreVend = buildNombreCompleto(nota.getVendedor().getApellidoPaterno(), nota.getVendedor().getApellidoMaterno(), nota.getVendedor().getNombres());
-            resp.setVendedorNombre(nombreVend);
+            resp.setFuncionarioNombre(nombreVend);
         }
         resp.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
         resp.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
@@ -1049,15 +1048,10 @@ public class NotaPedidoService {
                     return d;
                 }).collect(Collectors.toList());
         resp.setDetalles(dets);
-        resp.setVendedorFuncionarioId(comp.getVendedor() != null ? comp.getVendedor().getId() : null);
-        if (comp.getVendedor() != null) {
-            String nombre = buildNombreCompleto(comp.getVendedor().getApellidoPaterno(), comp.getVendedor().getApellidoMaterno(), comp.getVendedor().getNombres());
-            resp.setVendedorNombre(nombre);
-        }
-        resp.setVendedorFuncionarioId(comp.getVendedor() != null ? comp.getVendedor().getId() : null);
-        if (comp.getVendedor() != null) {
-            String nombre = buildNombreCompleto(comp.getVendedor().getApellidoPaterno(), comp.getVendedor().getApellidoMaterno(), comp.getVendedor().getNombres());
-            resp.setVendedorNombre(nombre);
+        resp.setFuncionarioId(comp.getFuncionario() != null ? comp.getFuncionario().getId() : null);
+        if (comp.getFuncionario() != null) {
+            String nombre = buildNombreCompleto(comp.getFuncionario().getApellidoPaterno(), comp.getFuncionario().getApellidoMaterno(), comp.getFuncionario().getNombres());
+            resp.setFuncionarioNombre(nombre);
         }
         if (comp.getEmitidoPor() != null) {
             resp.setEmitidoPorId(comp.getEmitidoPor().getId());

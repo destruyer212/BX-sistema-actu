@@ -3,6 +3,7 @@ package com.factura.sistemafactura.dto;
 import com.factura.sistemafactura.entity.GuiaRemisionEstado;
 import com.factura.sistemafactura.entity.GuiaRemisionModalidadTraslado;
 import com.factura.sistemafactura.entity.GuiaRemisionMotivoTraslado;
+import com.factura.sistemafactura.entity.GuiaRemisionOrigenTipo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -16,8 +17,8 @@ public class GuiaRemisionResponse {
     private String numero;
     private GuiaRemisionEstado estado;
     private Long clienteId;
-    private Long notaPedidoId;
-    private Long comprobanteVentaId;
+    private GuiaRemisionOrigenTipo origenTipo;
+    private Long origenId;
     private String direccionPartida;
     private Long departamentoPartidaId;
     private Long provinciaPartidaId;
@@ -88,20 +89,20 @@ public class GuiaRemisionResponse {
         this.clienteId = clienteId;
     }
 
-    public Long getNotaPedidoId() {
-        return notaPedidoId;
+    public GuiaRemisionOrigenTipo getOrigenTipo() {
+        return origenTipo;
     }
 
-    public void setNotaPedidoId(Long notaPedidoId) {
-        this.notaPedidoId = notaPedidoId;
+    public void setOrigenTipo(GuiaRemisionOrigenTipo origenTipo) {
+        this.origenTipo = origenTipo;
     }
 
-    public Long getComprobanteVentaId() {
-        return comprobanteVentaId;
+    public Long getOrigenId() {
+        return origenId;
     }
 
-    public void setComprobanteVentaId(Long comprobanteVentaId) {
-        this.comprobanteVentaId = comprobanteVentaId;
+    public void setOrigenId(Long origenId) {
+        this.origenId = origenId;
     }
 
     public String getDireccionPartida() {

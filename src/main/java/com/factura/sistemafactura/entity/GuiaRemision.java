@@ -53,14 +53,6 @@ public class GuiaRemision {
     @Column(name = "origen_id", nullable = false)
     private Long origenId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "nota_pedido_id", foreignKey = @ForeignKey(name = "fk_guia_nota_pedido"))
-    private NotaPedido notaPedido;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "comprobante_venta_id", foreignKey = @ForeignKey(name = "fk_guia_comprobante_venta"))
-    private ComprobanteVenta comprobanteVenta;
-
     @Column(name = "direccion_partida", nullable = false, length = 255)
     private String direccionPartida;
 
@@ -241,22 +233,6 @@ public class GuiaRemision {
 
     public void setOrigenId(Long origenId) {
         this.origenId = origenId;
-    }
-
-    public NotaPedido getNotaPedido() {
-        return notaPedido;
-    }
-
-    public void setNotaPedido(NotaPedido notaPedido) {
-        this.notaPedido = notaPedido;
-    }
-
-    public ComprobanteVenta getComprobanteVenta() {
-        return comprobanteVenta;
-    }
-
-    public void setComprobanteVenta(ComprobanteVenta comprobanteVenta) {
-        this.comprobanteVenta = comprobanteVenta;
     }
 
     public Funcionario getFuncionario() {

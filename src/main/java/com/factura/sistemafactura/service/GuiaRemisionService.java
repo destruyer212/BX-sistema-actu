@@ -21,6 +21,7 @@ import com.factura.sistemafactura.entity.GuiaRemisionDetalle;
 import com.factura.sistemafactura.entity.GuiaRemisionEstado;
 import com.factura.sistemafactura.entity.GuiaRemisionModalidadTraslado;
 import com.factura.sistemafactura.entity.GuiaRemisionMotivoTraslado;
+import com.factura.sistemafactura.entity.GuiaRemisionOrigenTipo;
 import com.factura.sistemafactura.entity.NotaPedido;
 import com.factura.sistemafactura.entity.Provincia;
 import com.factura.sistemafactura.entity.TipoSerie;
@@ -106,34 +107,32 @@ public class GuiaRemisionService {
         if (request == null) {
             throw new ValidationException(Map.of("guia", "Datos de guía obligatorios"));
         }
-        validarOrigenXor(request.getNotaPedidoId(), request.getComprobanteVentaId(), errors);
+        validarOrigenRequest(request, errors);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
-        if (request.getNotaPedidoId() != null) {
-            return crearDesdeNotaPedido(request.getNotaPedidoId(), request);
+        validarOrigenUnico(request.getOrigenTipo(), request.getOrigenId());
+        if (request.getOrigenTipo() == GuiaRemisionOrigenTipo.NOTA_PEDIDO) {
+            return crearDesdeNotaPedido(request.getOrigenId(), request);
         }
-        return crearDesdeComprobante(request.getComprobanteVentaId(), request);
+        if (request.getOrigenTipo() == GuiaRemisionOrigenTipo.COMPROBANTE) {
+            return crearDesdeComprobante(request.getOrigenId(), request);
+        }
+        throw new ValidationException(Map.of("origen_tipo", "Tipo de origen inválido"));
     }
 
     @Transactional
     public GuiaRemisionResponse crearDesdeNotaPedido(Long notaPedidoId, GuiaRemisionCreateRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
-        if (request != null) {
-            if (request.getComprobanteVentaId() != null) {
-                errors.put("comprobante_venta_id", "No aplica comprobante cuando se crea desde nota de pedido");
-            }
-            if (request.getNotaPedidoId() != null && !notaPedidoId.equals(request.getNotaPedidoId())) {
-                errors.put("nota_pedido_id", "La nota de pedido no coincide con la solicitud");
-            }
-        }
+        asegurarOrigenRequest(request, GuiaRemisionOrigenTipo.NOTA_PEDIDO, notaPedidoId, errors);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
+        validarOrigenUnico(GuiaRemisionOrigenTipo.NOTA_PEDIDO, notaPedidoId);
         NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
-            throw new IllegalArgumentException("La nota de pedido debe estar CONFIRMADA");
+            throw new ValidationException(Map.of("nota_pedido_id", "La Nota Pedido debe estar APROBADA para generar guía"));
         }
         if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
             throw new IllegalArgumentException("La nota de pedido no tiene detalles");
@@ -145,8 +144,8 @@ public class GuiaRemisionService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
         GuiaRemision guia = construirGuiaBase(request, cliente, usuario);
-        guia.setNotaPedido(nota);
-        guia.setComprobanteVenta(null);
+        guia.setOrigenTipo(GuiaRemisionOrigenTipo.NOTA_PEDIDO);
+        guia.setOrigenId(nota.getId());
         Funcionario funcionario = validarFuncionarioRequerido(resolverFuncionario(nota));
         guia.setFuncionario(funcionario);
 
@@ -169,21 +168,15 @@ public class GuiaRemisionService {
     @Transactional
     public GuiaRemisionResponse crearDesdeComprobante(Long comprobanteId, GuiaRemisionCreateRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
-        if (request != null) {
-            if (request.getNotaPedidoId() != null) {
-                errors.put("nota_pedido_id", "No aplica nota de pedido cuando se crea desde comprobante");
-            }
-            if (request.getComprobanteVentaId() != null && !comprobanteId.equals(request.getComprobanteVentaId())) {
-                errors.put("comprobante_venta_id", "El comprobante no coincide con la solicitud");
-            }
-        }
+        asegurarOrigenRequest(request, GuiaRemisionOrigenTipo.COMPROBANTE, comprobanteId, errors);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
+        validarOrigenUnico(GuiaRemisionOrigenTipo.COMPROBANTE, comprobanteId);
         ComprobanteVenta comprobante = comprobanteVentaRepository.findById(comprobanteId)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
-            throw new IllegalArgumentException("El comprobante debe estar EMITIDA");
+            throw new ValidationException(Map.of("comprobante_venta_id", "El Comprobante debe estar EMITIDO para generar guía"));
         }
         if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
             throw new IllegalArgumentException("El comprobante no tiene detalles");
@@ -195,8 +188,8 @@ public class GuiaRemisionService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
         GuiaRemision guia = construirGuiaBase(request, cliente, usuario);
-        guia.setComprobanteVenta(comprobante);
-        guia.setNotaPedido(null);
+        guia.setOrigenTipo(GuiaRemisionOrigenTipo.COMPROBANTE);
+        guia.setOrigenId(comprobante.getId());
         Funcionario funcionario = validarFuncionarioRequerido(resolverFuncionario(comprobante));
         guia.setFuncionario(funcionario);
 
@@ -225,7 +218,7 @@ public class GuiaRemisionService {
 
     @Transactional(readOnly = true)
     public List<GuiaRemisionListadoResponse> listar(GuiaRemisionEstado estado) {
-        Sort sort = Sort.by(Sort.Direction.DESC, "id");
+        Sort sort = Sort.by(Sort.Direction.DESC, "creadoEn", "id");
         List<GuiaRemision> guias = estado == null
                 ? guiaRemisionRepository.findAll(sort)
                 : guiaRemisionRepository.findByEstado(estado, sort);
@@ -252,22 +245,30 @@ public class GuiaRemisionService {
             item.setMotivoTraslado(guia.getMotivoTraslado() != null ? guia.getMotivoTraslado().name() : null);
             item.setModalidadTraslado(guia.getModalidadTraslado() != null ? guia.getModalidadTraslado().name() : null);
             item.setCreadoEn(guia.getCreadoEn());
-            NotaPedido nota = guia.getNotaPedido();
-            ComprobanteVenta comprobante = guia.getComprobanteVenta();
-            if (nota != null) {
-                item.setNotaPedidoId(nota.getId());
-                item.setOrigenTipo("NOTA_PEDIDO");
-                String origenNumero = construirNumeroDocumento(nota.getNumero(), nota.getSerie(), nota.getCorrelativo());
+            GuiaRemisionOrigenTipo origenTipo = guia.getOrigenTipo();
+            Long origenId = guia.getOrigenId();
+            item.setOrigenTipo(origenTipo != null ? origenTipo.name() : null);
+            item.setOrigenId(origenId);
+            if (origenTipo == GuiaRemisionOrigenTipo.NOTA_PEDIDO && origenId != null) {
+                NotaPedido nota = notaPedidoRepository.findById(origenId).orElse(null);
+                item.setOrigenDescripcion("NOTA PEDIDO");
+                String origenNumero = nota != null
+                        ? construirNumeroDocumento(nota.getNumero(), nota.getSerie(), nota.getCorrelativo())
+                        : null;
                 item.setOrigenNumero(origenNumero);
-                String display = origenNumero != null ? origenNumero : String.valueOf(nota.getId());
-                item.setOrigenDisplay("NP: " + display);
-            } else if (comprobante != null) {
-                item.setComprobanteVentaId(comprobante.getId());
-                item.setOrigenTipo("COMPROBANTE");
-                String origenNumero = construirNumeroDocumento(comprobante.getNumero(), comprobante.getSerie(), comprobante.getCorrelativo());
-                item.setOrigenNumero(origenNumero);
-                String display = origenNumero != null ? origenNumero : String.valueOf(comprobante.getId());
-                item.setOrigenDisplay("CV: " + display);
+                String display = origenNumero != null ? origenNumero : String.valueOf(origenId);
+                item.setOrigenNumero(display);
+            } else if (origenTipo == GuiaRemisionOrigenTipo.COMPROBANTE && origenId != null) {
+                ComprobanteVenta comprobante = comprobanteVentaRepository.findById(origenId).orElse(null);
+                if (comprobante != null && comprobante.getTipo() != null) {
+                    item.setOrigenDescripcion(comprobante.getTipo().name());
+                } else {
+                    item.setOrigenDescripcion("COMPROBANTE");
+                }
+                String origenNumero = comprobante != null
+                        ? construirNumeroDocumento(comprobante.getNumero(), comprobante.getSerie(), comprobante.getCorrelativo())
+                        : null;
+                item.setOrigenNumero(origenNumero != null ? origenNumero : String.valueOf(origenId));
             }
             resp.add(item);
         }
@@ -284,16 +285,11 @@ public class GuiaRemisionService {
         }
         validarOrigenGuia(guia, errors);
         if (request != null) {
-            if (request.getNotaPedidoId() != null) {
-                if (guia.getNotaPedido() == null || !request.getNotaPedidoId().equals(guia.getNotaPedido().getId())) {
-                    errors.put("nota_pedido_id", "La nota de pedido no coincide con la guía");
-                }
+            if (request.getOrigenTipo() != null && request.getOrigenTipo() != guia.getOrigenTipo()) {
+                errors.put("origen_tipo", "El origen no coincide con la guía");
             }
-            if (request.getComprobanteVentaId() != null) {
-                if (guia.getComprobanteVenta() == null
-                        || !request.getComprobanteVentaId().equals(guia.getComprobanteVenta().getId())) {
-                    errors.put("comprobante_venta_id", "El comprobante no coincide con la guía");
-                }
+            if (request.getOrigenId() != null && !request.getOrigenId().equals(guia.getOrigenId())) {
+                errors.put("origen_id", "El origen no coincide con la guía");
             }
         }
         validarRequestBase(request, errors);
@@ -339,10 +335,12 @@ public class GuiaRemisionService {
         }
         Funcionario funcionario = guia.getFuncionario();
         if (funcionario == null) {
-            if (guia.getNotaPedido() != null) {
-                funcionario = resolverFuncionario(guia.getNotaPedido());
-            } else if (guia.getComprobanteVenta() != null) {
-                funcionario = resolverFuncionario(guia.getComprobanteVenta());
+            if (guia.getOrigenTipo() == GuiaRemisionOrigenTipo.NOTA_PEDIDO && guia.getOrigenId() != null) {
+                NotaPedido nota = notaPedidoRepository.findById(guia.getOrigenId()).orElse(null);
+                funcionario = resolverFuncionario(nota);
+            } else if (guia.getOrigenTipo() == GuiaRemisionOrigenTipo.COMPROBANTE && guia.getOrigenId() != null) {
+                ComprobanteVenta comprobante = comprobanteVentaRepository.findById(guia.getOrigenId()).orElse(null);
+                funcionario = resolverFuncionario(comprobante);
             }
         }
         guia.setFuncionario(validarFuncionarioRequerido(funcionario));
@@ -430,49 +428,94 @@ public class GuiaRemisionService {
         validarModalidadTraslado(request, errors);
     }
 
-    private void validarOrigenXor(Long notaPedidoId, Long comprobanteId, Map<String, String> errors) {
-        if (notaPedidoId == null && comprobanteId == null) {
-            errors.put("nota_pedido_id", "Debe indicar nota de pedido o comprobante");
-            errors.put("comprobante_venta_id", "Debe indicar nota de pedido o comprobante");
-        } else if (notaPedidoId != null && comprobanteId != null) {
-            errors.put("nota_pedido_id", "No puede asociar nota de pedido y comprobante a la vez");
-            errors.put("comprobante_venta_id", "No puede asociar nota de pedido y comprobante a la vez");
+    private void validarOrigenRequest(GuiaRemisionCreateRequest request, Map<String, String> errors) {
+        if (request == null) {
+            errors.put("guia", "Datos de guía obligatorios");
+            return;
+        }
+        if (request.getOrigenTipo() == null) {
+            errors.put("origen_tipo", "Origen tipo es obligatorio");
+        }
+        if (request.getOrigenId() == null) {
+            errors.put("origen_id", "Origen id es obligatorio");
         }
     }
 
+    private void asegurarOrigenRequest(GuiaRemisionCreateRequest request,
+                                       GuiaRemisionOrigenTipo tipo,
+                                       Long origenId,
+                                       Map<String, String> errors) {
+        if (request == null) {
+            errors.put("guia", "Datos de guía obligatorios");
+            return;
+        }
+        if (tipo == null) {
+            errors.put("origen_tipo", "Origen tipo es obligatorio");
+            return;
+        }
+        if (origenId == null) {
+            errors.put("origen_id", "Origen id es obligatorio");
+            return;
+        }
+        if (request.getOrigenTipo() != null && request.getOrigenTipo() != tipo) {
+            errors.put("origen_tipo", "El origen no coincide con la solicitud");
+        }
+        if (request.getOrigenId() != null && !origenId.equals(request.getOrigenId())) {
+            errors.put("origen_id", "El origen no coincide con la solicitud");
+        }
+        request.setOrigenTipo(tipo);
+        request.setOrigenId(origenId);
+    }
+
     private void validarOrigenGuia(GuiaRemision guia, Map<String, String> errors) {
-        Long notaId = guia.getNotaPedido() != null ? guia.getNotaPedido().getId() : null;
-        Long compId = guia.getComprobanteVenta() != null ? guia.getComprobanteVenta().getId() : null;
-        validarOrigenXor(notaId, compId, errors);
+        GuiaRemisionOrigenTipo origenTipo = guia.getOrigenTipo();
+        Long origenId = guia.getOrigenId();
+        if (origenTipo == null) {
+            errors.put("origen_tipo", "Origen tipo es obligatorio");
+        }
+        if (origenId == null) {
+            errors.put("origen_id", "Origen id es obligatorio");
+        }
         if (!errors.isEmpty()) {
             return;
         }
-        if (notaId != null) {
-            NotaPedido nota = notaPedidoRepository.findById(notaId).orElse(null);
+        if (origenTipo == GuiaRemisionOrigenTipo.NOTA_PEDIDO) {
+            NotaPedido nota = notaPedidoRepository.findById(origenId).orElse(null);
             if (nota == null) {
                 errors.put("nota_pedido_id", "Nota de pedido no encontrada");
                 return;
             }
             if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
-                errors.put("nota_pedido_id", "La nota de pedido debe estar CONFIRMADA");
+                errors.put("nota_pedido_id", "La Nota Pedido debe estar APROBADA para generar guía");
             }
             if (guia.getCliente() == null || nota.getCliente() == null
                     || !guia.getCliente().getId().equals(nota.getCliente().getId())) {
                 errors.put("cliente_id", "El cliente no coincide con la nota de pedido");
             }
-        } else if (compId != null) {
-            ComprobanteVenta comprobante = comprobanteVentaRepository.findById(compId).orElse(null);
+        } else if (origenTipo == GuiaRemisionOrigenTipo.COMPROBANTE) {
+            ComprobanteVenta comprobante = comprobanteVentaRepository.findById(origenId).orElse(null);
             if (comprobante == null) {
                 errors.put("comprobante_venta_id", "Comprobante no encontrado");
                 return;
             }
             if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
-                errors.put("comprobante_venta_id", "El comprobante debe estar EMITIDA");
+                errors.put("comprobante_venta_id", "El Comprobante debe estar EMITIDO para generar guía");
             }
             if (guia.getCliente() == null || comprobante.getCliente() == null
                     || !guia.getCliente().getId().equals(comprobante.getCliente().getId())) {
                 errors.put("cliente_id", "El cliente no coincide con el comprobante");
             }
+        } else {
+            errors.put("origen_tipo", "Tipo de origen inválido");
+        }
+    }
+
+    private void validarOrigenUnico(GuiaRemisionOrigenTipo origenTipo, Long origenId) {
+        if (origenTipo == null || origenId == null) {
+            return;
+        }
+        if (guiaRemisionRepository.existsByOrigenTipoAndOrigenId(origenTipo, origenId)) {
+            throw new ValidationException(Map.of("origen_id", "Ya existe una guía para este origen"));
         }
     }
 
@@ -587,11 +630,7 @@ public class GuiaRemisionService {
         if (comprobante == null) {
             return null;
         }
-        Funcionario funcionario = comprobante.getFuncionario();
-        if (funcionario == null) {
-            funcionario = comprobante.getVendedor();
-        }
-        return funcionario;
+        return comprobante.getFuncionario();
     }
 
     private Funcionario validarFuncionarioRequerido(Funcionario funcionario) {
@@ -636,8 +675,10 @@ public class GuiaRemisionService {
         resp.setNumero(numero);
         resp.setEstado(guia.getEstado());
         resp.setClienteId(cliente != null ? cliente.getId() : null);
-        resp.setNotaPedidoId(guia.getNotaPedido() != null ? guia.getNotaPedido().getId() : null);
-        resp.setComprobanteVentaId(guia.getComprobanteVenta() != null ? guia.getComprobanteVenta().getId() : null);
+        GuiaRemisionOrigenTipo origenTipo = guia.getOrigenTipo();
+        Long origenId = guia.getOrigenId();
+        resp.setOrigenTipo(origenTipo);
+        resp.setOrigenId(origenId);
         resp.setDireccionPartida(guia.getDireccionPartida());
         resp.setDepartamentoPartidaId(guia.getDepartamentoPartida() != null ? guia.getDepartamentoPartida().getId() : null);
         resp.setProvinciaPartidaId(guia.getProvinciaPartida() != null ? guia.getProvinciaPartida().getId() : null);

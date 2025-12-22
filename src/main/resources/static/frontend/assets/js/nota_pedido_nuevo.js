@@ -212,7 +212,7 @@ async function cargarNotaExistente(id) {
     limpiarResultadosClientes();
     renderProductos(npnState.catalogLista || []);
 
-    npnState.vendedorId = nota.vendedorFuncionarioId ? Number(nota.vendedorFuncionarioId) : null;
+    npnState.vendedorId = nota.funcionarioId ? Number(nota.funcionarioId) : null;
     const vendedorSel = document.getElementById("npnVendedor");
     if (vendedorSel) vendedorSel.value = npnState.vendedorId || "";
 
@@ -1246,7 +1246,7 @@ async function guardarNota(aprobar) {
     ajusteForma: npnState.ajuste.forma,
     ajusteValor: npnState.ajuste.valor,
     ajusteMonto: Number((npnState.ajuste.monto || 0).toFixed(2)),
-    vendedorFuncionarioId: npnState.vendedorId
+    funcionarioId: npnState.vendedorId
   };
   // DEBUG: activar temporalmente para verificar payload de edicion.
   const DEBUG = false;

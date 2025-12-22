@@ -35,7 +35,7 @@ public class NotaPedido {
     @Column
     private Integer correlativo;
 
-    @Column(length = 20)
+    @Column(length = 20, insertable = false, updatable = false)
     private String numero;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -60,7 +60,7 @@ public class NotaPedido {
     private Usuario usuario;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "vendedor_funcionario_id")
+    @JoinColumn(name = "funcionario_id")
     private Funcionario vendedor;
 
     @Column(name = "fecha_creacion", insertable = false, updatable = false)
@@ -119,10 +119,6 @@ public class NotaPedido {
 
     public String getNumero() {
         return numero;
-    }
-
-    public void setNumero(String numero) {
-        this.numero = numero;
     }
 
     public Cliente getCliente() {

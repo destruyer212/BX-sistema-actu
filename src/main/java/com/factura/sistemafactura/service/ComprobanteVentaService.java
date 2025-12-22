@@ -235,24 +235,25 @@ public class ComprobanteVentaService {
             }
         }
 
+        final ComprobanteVenta guardadoFinal = guardado;
         List<Long> movimientos = new ArrayList<>();
-        for (ComprobanteVentaDetalle det : guardado.getDetalles()) {
+        for (ComprobanteVentaDetalle det : guardadoFinal.getDetalles()) {
             com.factura.sistemafactura.dto.MovimientoRequest movimiento = new com.factura.sistemafactura.dto.MovimientoRequest();
             movimiento.setProductoId(det.getProducto().getId());
-            movimiento.setAlmacenId(guardado.getAlmacen().getId());
+            movimiento.setAlmacenId(guardadoFinal.getAlmacen().getId());
             movimiento.setTipoMovimientoId(request.getTipoMovimientoId());
             movimiento.setCantidad(det.getCantidad());
-            movimiento.setMotivo("Venta " + guardado.getSerie() + "-" + String.format("%08d", guardado.getCorrelativo()));
-            movimiento.setDetalle("Comprobante " + guardado.getTipo().name());
+            movimiento.setMotivo("Venta " + guardadoFinal.getSerie() + "-" + String.format("%08d", guardadoFinal.getCorrelativo()));
+            movimiento.setDetalle("Comprobante " + guardadoFinal.getTipo().name());
             movimiento.setSalida(true);
             var kardex = movimientoStockService.registrarMovimiento(movimiento);
             movimientoStockRepository.findById(kardex.getId()).ifPresent(ms -> {
-                ms.setComprobanteVenta(guardado);
+                ms.setComprobanteVenta(guardadoFinal);
                 movimientoStockRepository.save(ms);
             });
             movimientos.add(kardex.getId());
         }
-        return mapearRespuesta(guardado, movimientos);
+        return mapearRespuesta(guardadoFinal, movimientos);
     }
 
     private void validarTipoComprobanteCliente(Cliente cliente, TipoComprobanteVenta tipo) {
@@ -343,8 +344,8 @@ public class ComprobanteVentaService {
         resp.setMovimientoStockIds(movimientoIds);
         Funcionario funcionario = resolverFuncionario(comp);
         if (funcionario != null) {
-            resp.setVendedorFuncionarioId(funcionario.getId());
-            resp.setVendedorNombre(buildNombreFuncionario(funcionario));
+            resp.setFuncionarioId(funcionario.getId());
+            resp.setFuncionarioNombre(buildNombreFuncionario(funcionario));
         }
         if (comp.getEmitidoPor() != null) {
             resp.setEmitidoPorId(comp.getEmitidoPor().getId());
@@ -420,10 +421,9 @@ public class ComprobanteVentaService {
         dto.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
         dto.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
         Funcionario funcionario = resolverFuncionario(comp);
-        dto.setVendedorNombre(funcionario != null ? buildNombreFuncionario(funcionario) : null);
+        dto.setFuncionarioNombre(funcionario != null ? buildNombreFuncionario(funcionario) : null);
         dto.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
         dto.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
-        dto.setFechaBorrador(comp.getFechaBorrador());
         dto.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
         dto.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
         dto.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
@@ -606,11 +606,7 @@ public class ComprobanteVentaService {
         if (comp == null) {
             return null;
         }
-        Funcionario funcionario = comp.getFuncionario();
-        if (funcionario == null) {
-            funcionario = comp.getVendedor();
-        }
-        return funcionario;
+        return comp.getFuncionario();
     }
 
     private Funcionario resolverFuncionario(NotaPedido notaPedido) {
@@ -632,7 +628,6 @@ public class ComprobanteVentaService {
             return;
         }
         comp.setFuncionario(funcionario);
-        comp.setVendedor(funcionario);
     }
 
     private LocalDateTime convertirUtcALima(LocalDateTime fechaUtc) {

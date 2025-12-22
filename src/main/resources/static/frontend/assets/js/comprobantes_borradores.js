@@ -52,7 +52,7 @@ function renderBorradores(lista, estadoActual) {
         <td>${esc(numero)}</td>
         <td>${fecha}</td>
         <td>${esc(item.clienteNombre) || "-"}</td>
-        <td>${esc(item.vendedorNombre) || "–"}</td>
+        <td>${esc(item.funcionarioNombre) || "–"}</td>
         <td>${esc(formaTipo)}</td>
         <td>${venc}</td>
         <td class="text-center">${item.cuotas ?? "-"}</td>

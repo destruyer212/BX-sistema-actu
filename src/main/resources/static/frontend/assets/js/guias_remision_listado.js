@@ -74,7 +74,7 @@ function textoBusqueda(item) {
     item.fechaInicioTraslado,
     item.motivoTraslado,
     item.modalidadTraslado,
-    item.origenDisplay,
+    item.origenDescripcion,
     item.origenNumero,
     item.origenTipo
   ].filter(Boolean).join(" ");
@@ -94,6 +94,7 @@ function renderListado(lista) {
       : estado === "EMITIDA" ? "text-bg-success"
       : "text-bg-warning";
     const acciones = construirAcciones(item);
+    const origen = [item.origenDescripcion, item.origenNumero].filter(Boolean).join(" ");
     return `
       <tr>
         <td>${esc(numero)}</td>
@@ -102,7 +103,7 @@ function renderListado(lista) {
         <td>${esc(formatearFecha(item.fechaInicioTraslado))}</td>
         <td>${esc(item.motivoTraslado || "-")}</td>
         <td>${esc(item.modalidadTraslado || "-")}</td>
-        <td>${esc(item.origenDisplay || "-")}</td>
+        <td>${esc(origen || "-")}</td>
         <td><span class="badge ${badgeClass}">${esc(estado || "-")}</span></td>
         <td class="text-center">${acciones}</td>
       </tr>

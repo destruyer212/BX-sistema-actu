@@ -26,7 +26,7 @@ public class NotaPedidoResponse {
     private String ajusteForma;
     private BigDecimal ajusteValor;
     private BigDecimal ajusteMonto;
-    private Long vendedorFuncionarioId;
+    private Long funcionarioId;
     private String vendedorNombre;
     private boolean tieneComprobante;
     private String comprobanteNumero;
@@ -204,12 +204,12 @@ public class NotaPedidoResponse {
         this.ajusteMonto = ajusteMonto;
     }
 
-    public Long getVendedorFuncionarioId() {
-        return vendedorFuncionarioId;
+    public Long getFuncionarioId() {
+        return funcionarioId;
     }
 
-    public void setVendedorFuncionarioId(Long vendedorFuncionarioId) {
-        this.vendedorFuncionarioId = vendedorFuncionarioId;
+    public void setFuncionarioId(Long funcionarioId) {
+        this.funcionarioId = funcionarioId;
     }
 
     public String getVendedorNombre() {

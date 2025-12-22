@@ -66,7 +66,7 @@ function renderDetalle(data) {
 
   document.getElementById("cvCliente").textContent = data.clienteNombre || "-";
   document.getElementById("cvClienteDoc").textContent = data.clienteDocumento || "";
-  document.getElementById("cvVendedor").textContent = data.vendedorNombre || "–";
+  document.getElementById("cvVendedor").textContent = data.funcionarioNombre || "–";
   document.getElementById("cvNotaNumero").textContent = data.notaPedidoNumero || "-";
   document.getElementById("cvSubtotal").textContent = formatearMoneda(data.subtotal);
   document.getElementById("cvIgv").textContent = formatearMoneda(data.igv);

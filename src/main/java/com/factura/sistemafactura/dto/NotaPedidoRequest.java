@@ -23,7 +23,7 @@ public class NotaPedidoRequest {
     private String ajusteForma; // MONTO / PORCENTAJE
     private BigDecimal ajusteValor;
     private BigDecimal ajusteMonto;
-    private Long vendedorFuncionarioId;
+    private Long funcionarioId;
 
     public String getSerie() {
         return serie;
@@ -129,11 +129,11 @@ public class NotaPedidoRequest {
         this.ajusteMonto = ajusteMonto;
     }
 
-    public Long getVendedorFuncionarioId() {
-        return vendedorFuncionarioId;
+    public Long getFuncionarioId() {
+        return funcionarioId;
     }
 
-    public void setVendedorFuncionarioId(Long vendedorFuncionarioId) {
-        this.vendedorFuncionarioId = vendedorFuncionarioId;
+    public void setFuncionarioId(Long funcionarioId) {
+        this.funcionarioId = funcionarioId;
     }
 }
