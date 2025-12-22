@@ -132,6 +132,10 @@ public class GuiaRemision {
             foreignKey = @ForeignKey(name = "fk_guia_creado_por"))
     private Usuario creadoPor;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "funcionario_id", foreignKey = @ForeignKey(name = "fk_guia_funcionario"))
+    private Funcionario funcionario;
+
     @Column(name = "creado_en", updatable = false)
     private LocalDateTime creadoEn;
 
@@ -219,6 +223,14 @@ public class GuiaRemision {
 
     public void setComprobanteVenta(ComprobanteVenta comprobanteVenta) {
         this.comprobanteVenta = comprobanteVenta;
+    }
+
+    public Funcionario getFuncionario() {
+        return funcionario;
+    }
+
+    public void setFuncionario(Funcionario funcionario) {
+        this.funcionario = funcionario;
     }
 
     public String getDireccionPartida() {

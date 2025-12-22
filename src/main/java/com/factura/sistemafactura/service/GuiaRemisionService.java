@@ -229,14 +229,37 @@ public class GuiaRemisionService {
             item.setId(guia.getId());
             item.setSerie(guia.getSerie());
             item.setCorrelativo(guia.getCorrelativo());
-            item.setNumero(construirNumero(guia.getSerie(), guia.getCorrelativo()));
+            String numero = construirNumero(guia.getSerie(), guia.getCorrelativo());
+            item.setNumero(numero);
+            item.setNumeroDisplay(numero);
             item.setEstado(guia.getEstado());
             Cliente cliente = guia.getCliente();
             if (cliente != null) {
                 item.setClienteId(cliente.getId());
                 item.setClienteNombre(resolverNombreCliente(cliente));
+                item.setClienteDocumento(resolverDocumentoCliente(cliente));
             }
             item.setFechaInicioTraslado(guia.getFechaInicioTraslado());
+            item.setMotivoTraslado(guia.getMotivoTraslado() != null ? guia.getMotivoTraslado().name() : null);
+            item.setModalidadTraslado(guia.getModalidadTraslado() != null ? guia.getModalidadTraslado().name() : null);
+            item.setCreadoEn(guia.getCreadoEn());
+            NotaPedido nota = guia.getNotaPedido();
+            ComprobanteVenta comprobante = guia.getComprobanteVenta();
+            if (nota != null) {
+                item.setNotaPedidoId(nota.getId());
+                item.setOrigenTipo("NOTA_PEDIDO");
+                String origenNumero = construirNumeroDocumento(nota.getNumero(), nota.getSerie(), nota.getCorrelativo());
+                item.setOrigenNumero(origenNumero);
+                String display = origenNumero != null ? origenNumero : String.valueOf(nota.getId());
+                item.setOrigenDisplay("NP: " + display);
+            } else if (comprobante != null) {
+                item.setComprobanteVentaId(comprobante.getId());
+                item.setOrigenTipo("COMPROBANTE");
+                String origenNumero = construirNumeroDocumento(comprobante.getNumero(), comprobante.getSerie(), comprobante.getCorrelativo());
+                item.setOrigenNumero(origenNumero);
+                String display = origenNumero != null ? origenNumero : String.valueOf(comprobante.getId());
+                item.setOrigenDisplay("CV: " + display);
+            }
             resp.add(item);
         }
         return resp;
@@ -251,6 +274,19 @@ public class GuiaRemisionService {
             errors.put("estado", "Solo se puede editar una guía en estado REGISTRADA");
         }
         validarOrigenGuia(guia, errors);
+        if (request != null) {
+            if (request.getNotaPedidoId() != null) {
+                if (guia.getNotaPedido() == null || !request.getNotaPedidoId().equals(guia.getNotaPedido().getId())) {
+                    errors.put("nota_pedido_id", "La nota de pedido no coincide con la guía");
+                }
+            }
+            if (request.getComprobanteVentaId() != null) {
+                if (guia.getComprobanteVenta() == null
+                        || !request.getComprobanteVentaId().equals(guia.getComprobanteVenta().getId())) {
+                    errors.put("comprobante_venta_id", "El comprobante no coincide con la guía");
+                }
+            }
+        }
         validarRequestBase(request, errors);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
@@ -300,8 +336,8 @@ public class GuiaRemisionService {
         if (guia.getEstado() == GuiaRemisionEstado.ANULADA) {
             throw new IllegalArgumentException("La guía ya está anulada");
         }
-        if (guia.getEstado() != GuiaRemisionEstado.EMITIDA) {
-            throw new ValidationException(Map.of("estado", "Solo se puede anular una guía en estado EMITIDA"));
+        if (guia.getEstado() != GuiaRemisionEstado.EMITIDA && guia.getEstado() != GuiaRemisionEstado.REGISTRADA) {
+            throw new ValidationException(Map.of("estado", "Estado inválido para anular la guía"));
         }
         Usuario usuario = obtenerUsuarioActual();
         if (usuario == null) {
@@ -434,8 +470,10 @@ public class GuiaRemisionService {
         guia.setMotivoTraslado(request.getMotivoTraslado());
         guia.setDescripcionMotivo(request.getDescripcionMotivo());
         if (request.getModalidadTraslado() == GuiaRemisionModalidadTraslado.PRIVADA) {
-            Conductor conductor = conductorRepository.findById(request.getConductorId())
-                    .orElseThrow(() -> new IllegalArgumentException("Conductor no encontrado"));
+            Conductor conductor = conductorRepository.findById(request.getConductorId()).orElse(null);
+            if (conductor == null) {
+                throw new ValidationException(Map.of("conductor_id", "Conductor no encontrado"));
+            }
             guia.setConductor(conductor);
             guia.setPlacaVehiculo(request.getPlacaVehiculo());
             guia.setEmpresaTransporte(null);
@@ -599,6 +637,31 @@ public class GuiaRemisionService {
             sb.append(cliente.getApellidoMaterno());
         }
         return sb.toString().trim();
+    }
+
+    private String resolverDocumentoCliente(Cliente cliente) {
+        if (cliente == null) {
+            return null;
+        }
+        if (cliente.getRuc() != null && !cliente.getRuc().isBlank()) {
+            return "RUC " + cliente.getRuc();
+        }
+        String numero = cliente.getNumeroDocumento();
+        String tipo = cliente.getTipoDocumento() != null ? cliente.getTipoDocumento().getCodigo() : null;
+        if (tipo != null && !tipo.isBlank() && numero != null && !numero.isBlank()) {
+            return tipo + " " + numero;
+        }
+        return numero;
+    }
+
+    private String construirNumeroDocumento(String numero, String serie, Integer correlativo) {
+        if (numero != null && !numero.isBlank()) {
+            return numero;
+        }
+        if (serie == null || correlativo == null) {
+            return null;
+        }
+        return serie + "-" + String.format("%08d", correlativo);
     }
 
     private String construirNumero(String serie, Integer correlativo) {

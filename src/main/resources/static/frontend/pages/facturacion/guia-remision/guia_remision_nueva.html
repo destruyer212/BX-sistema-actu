@@ -18,7 +18,8 @@
         <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
           <div>
             <h5 class="mb-1 fw-bold"><i class="bi bi-truck me-2"></i>Guia de Remision</h5>
-            <p class="text-muted small mb-0" id="grComprobanteRef">Cargando comprobante...</p>
+            <p class="text-muted small mb-0" id="grComprobanteRef">Cargando origen...</p>
+            <p class="text-muted small mb-0" id="grGuiaNumero"></p>
           </div>
           <span class="badge text-bg-light border" id="grEstadoCarga">Preparando</span>
         </div>
@@ -198,6 +199,7 @@
         <div class="card-footer bg-white d-flex justify-content-end gap-2">
           <button type="button" class="btn btn-outline-secondary" id="grCancelarBtn">Cancelar</button>
           <button type="button" class="btn btn-primary" id="grGuardarBtn" disabled>Guardar guia</button>
+          <button type="button" class="btn btn-success" id="grEmitirBtn" disabled>Emitir guia</button>
         </div>
       </section>
     </main>

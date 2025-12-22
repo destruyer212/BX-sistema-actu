@@ -1,11 +1,16 @@
 const grState = {
   comprobanteId: null,
+  notaPedidoId: null,
   comprobante: null,
+  notaPedido: null,
   cliente: null,
   partida: null,
   conductores: [],
   llegadaInvalida: false,
-  isSubmitting: false
+  isSubmitting: false,
+  guiaId: null,
+  guiaEstado: null,
+  descripcionMotivo: null
 };
 
 const DESCRIPCIONES_MOTIVO = {
@@ -39,7 +44,7 @@ function bindEvents() {
     validarFormulario();
   });
   document.getElementById("grDescripcionMotivoSelect")?.addEventListener("change", () => {
-    actualizarMotivoDescripcion();
+    toggleDescripcionMotivoInput();
     validarFormulario();
   });
   [
@@ -56,40 +61,65 @@ function bindEvents() {
     document.getElementById(id)?.addEventListener("change", validarFormulario);
   });
   document.getElementById("grGuardarBtn")?.addEventListener("click", guardarGuia);
+  document.getElementById("grEmitirBtn")?.addEventListener("click", emitirGuia);
   document.getElementById("grCancelarBtn")?.addEventListener("click", () => window.history.back());
 }
 
 async function cargarDatosIniciales() {
   const params = new URLSearchParams(window.location.search);
+  const guiaId = Number(params.get("id") || 0);
   const comprobanteId = Number(params.get("comprobanteVentaId") || 0);
+  const notaPedidoId = Number(params.get("notaPedidoId") || 0);
+  grState.guiaId = guiaId || null;
   grState.comprobanteId = comprobanteId || null;
-  if (!grState.comprobanteId) {
-    mostrarError("Falta comprobanteVentaId en la URL.");
-    return;
-  }
+  grState.notaPedidoId = notaPedidoId || null;
   setEstadoCarga("Cargando");
   try {
-    const [partidaResp, comprobanteResp, conductoresResp] = await Promise.all([
+    if (grState.guiaId) {
+      await cargarGuiaExistente(grState.guiaId);
+      return;
+    }
+    if ((!grState.comprobanteId && !grState.notaPedidoId)
+      || (grState.comprobanteId && grState.notaPedidoId)) {
+      mostrarError("Debe indicar comprobanteVentaId o notaPedidoId (solo uno).");
+      return;
+    }
+    const origenPromise = grState.comprobanteId
+      ? window.http.get(`/api/comprobante-venta/${grState.comprobanteId}`)
+      : window.http.get(`/api/nota-pedido/${grState.notaPedidoId}`);
+    const [partidaResp, origenResp, conductoresResp] = await Promise.all([
       window.http.get("/api/guia-remision/config/partida"),
-      window.http.get(`/api/comprobante-venta/${grState.comprobanteId}`),
+      origenPromise,
       window.http.get("/api/conductores?activos=true")
     ]);
     grState.partida = partidaResp.data || null;
-    grState.comprobante = comprobanteResp.data || null;
     grState.conductores = Array.isArray(conductoresResp.data) ? conductoresResp.data : [];
-
-    if (!grState.comprobante?.clienteId) {
-      throw new Error("El comprobante no tiene cliente asociado.");
+    let clienteId = null;
+    if (grState.comprobanteId) {
+      grState.comprobante = origenResp.data || null;
+      if (!grState.comprobante?.clienteId) {
+        throw new Error("El comprobante no tiene cliente asociado.");
+      }
+      if (grState.comprobante?.estado && grState.comprobante.estado !== "EMITIDA") {
+        throw new Error("El comprobante debe estar EMITIDA para generar la guia.");
+      }
+      clienteId = grState.comprobante.clienteId;
+    } else {
+      grState.notaPedido = origenResp.data || null;
+      if (!grState.notaPedido?.clienteId) {
+        throw new Error("La nota de pedido no tiene cliente asociado.");
+      }
+      if (grState.notaPedido?.estado && grState.notaPedido.estado !== "CONFIRMADA") {
+        throw new Error("La nota de pedido debe estar CONFIRMADA para generar la guia.");
+      }
+      clienteId = grState.notaPedido.clienteId;
     }
-    if (grState.comprobante?.estado && grState.comprobante.estado !== "EMITIDA") {
-      throw new Error("El comprobante debe estar EMITIDA para generar la guía.");
-    }
 
-    const clienteResp = await window.http.get(`/api/clientes/${grState.comprobante.clienteId}`);
+    const clienteResp = await window.http.get(`/api/clientes/${clienteId}`);
     grState.cliente = clienteResp.data || null;
 
     renderPartida();
-    renderComprobante();
+    renderOrigen();
     renderCliente();
     renderConductores();
     setDefaultFechaInicio();
@@ -104,6 +134,56 @@ async function cargarDatosIniciales() {
   }
 }
 
+async function cargarGuiaExistente(id) {
+  try {
+    const [partidaResp, guiaResp, conductoresResp] = await Promise.all([
+      window.http.get("/api/guia-remision/config/partida"),
+      window.http.get(`/api/guias-remision/${id}`),
+      window.http.get("/api/conductores?activos=true")
+    ]);
+    grState.partida = partidaResp.data || null;
+    grState.conductores = Array.isArray(conductoresResp.data) ? conductoresResp.data : [];
+
+    const guia = guiaResp.data || {};
+    actualizarGuiaInfo(guia);
+    grState.comprobanteId = guia.comprobanteVentaId || null;
+    grState.notaPedidoId = guia.notaPedidoId || null;
+
+    let origenResp = null;
+    if (grState.comprobanteId) {
+      origenResp = await window.http.get(`/api/comprobante-venta/${grState.comprobanteId}`);
+      grState.comprobante = origenResp.data || null;
+    } else if (grState.notaPedidoId) {
+      origenResp = await window.http.get(`/api/nota-pedido/${grState.notaPedidoId}`);
+      grState.notaPedido = origenResp.data || null;
+    } else {
+      throw new Error("La guía no tiene origen asociado.");
+    }
+
+    const clienteId = guia.clienteId || guia?.cliente?.id;
+    if (!clienteId) {
+      throw new Error("La guía no tiene cliente asociado.");
+    }
+    const clienteResp = await window.http.get(`/api/clientes/${clienteId}`);
+    grState.cliente = clienteResp.data || null;
+
+    renderPartida();
+    renderOrigen();
+    renderCliente();
+    renderConductores();
+    aplicarGuiaExistente(guia);
+    actualizarModalidad();
+    actualizarMotivoDescripcion();
+    setFormularioEditable(grState.guiaEstado === "REGISTRADA");
+    validarFormulario();
+    setEstadoCarga(grState.guiaEstado || "Listo");
+  } catch (e) {
+    console.error("Error cargando guía", e?.response || e);
+    const msg = e?.response?.data?.message || e?.message || "No se pudo cargar la guía";
+    mostrarError(msg);
+  }
+}
+
 function renderPartida() {
   const partida = grState.partida || {};
   setValue("grPartidaDireccion", partida.direccion);
@@ -112,13 +192,26 @@ function renderPartida() {
   setValue("grPartidaDistrito", partida.distritoNombre);
 }
 
-function renderComprobante() {
-  const comp = grState.comprobante || {};
-  const numero = comp.numero || construirNumero(comp.serie, comp.correlativo);
-  setText("grComprobanteRef", `Comprobante ${numero || "-"}`);
-  setValue("grTipoComprobante", comp.tipo || "");
-  setValue("grSerieComprobante", comp.serie || "");
-  setValue("grNumeroComprobante", comp.correlativo != null ? String(comp.correlativo).padStart(8, "0") : "");
+function renderOrigen() {
+  if (grState.comprobanteId) {
+    const comp = grState.comprobante || {};
+    const numero = comp.numero || construirNumero(comp.serie, comp.correlativo);
+    setText("grComprobanteRef", `Comprobante ${numero || "-"}`);
+    setValue("grTipoComprobante", comp.tipo || "");
+    setValue("grSerieComprobante", comp.serie || "");
+    setValue("grNumeroComprobante", comp.correlativo != null ? String(comp.correlativo).padStart(8, "0") : "");
+    return;
+  }
+  const nota = grState.notaPedido || {};
+  const numero = nota.numero || construirNumero(nota.serie, nota.correlativo);
+  setText("grComprobanteRef", `Nota de pedido ${numero || "-"}`);
+  setValue("grTipoComprobante", "NOTA_PEDIDO");
+  setValue("grSerieComprobante", nota.serie || "");
+  if (nota.numero) {
+    setValue("grNumeroComprobante", nota.numero);
+  } else {
+    setValue("grNumeroComprobante", nota.correlativo != null ? String(nota.correlativo).padStart(8, "0") : "");
+  }
 }
 
 function renderCliente() {
@@ -161,6 +254,44 @@ function renderConductores() {
   select.innerHTML = ["<option value=\"\">Seleccione</option>"].concat(options).join("");
 }
 
+function aplicarGuiaExistente(guia) {
+  if (!guia) return;
+  if (guia.estado && !grState.guiaEstado) {
+    grState.guiaEstado = guia.estado;
+  }
+  setValue("grModalidadTraslado", guia.modalidadTraslado || "");
+  setValue("grFechaInicioTraslado", guia.fechaInicioTraslado || "");
+  setValue("grEmpresaTransporte", guia.empresaTransporte || "");
+  setValue("grEmpresaRuc", guia.empresaTransporteRuc || "");
+  setValue("grEmpresaDireccion", guia.empresaTransporteDireccion || "");
+  setValue("grConductorId", guia.conductorId != null ? String(guia.conductorId) : "");
+  setValue("grPlacaVehiculo", guia.placaVehiculo || "");
+  setValue("grPesoBrutoTotal", guia.pesoBrutoTotal != null ? guia.pesoBrutoTotal : "");
+  setValue("grUnidadMedida", guia.unidadMedida || "KGM");
+  setValue("grMotivoTraslado", guia.motivoTraslado || "");
+  grState.descripcionMotivo = guia.descripcionMotivo || null;
+}
+
+function setFormularioEditable(editable) {
+  [
+    "grModalidadTraslado",
+    "grFechaInicioTraslado",
+    "grEmpresaTransporte",
+    "grEmpresaRuc",
+    "grEmpresaDireccion",
+    "grConductorId",
+    "grPlacaVehiculo",
+    "grPesoBrutoTotal",
+    "grMotivoTraslado",
+    "grDescripcionMotivoSelect",
+    "grDescripcionMotivoTexto"
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = !editable;
+  });
+}
+
 function setDefaultFechaInicio() {
   const input = document.getElementById("grFechaInicioTraslado");
   if (!input || input.value) return;
@@ -193,6 +324,7 @@ function actualizarMotivoDescripcion() {
   const selectWrap = document.getElementById("grDescripcionSelectWrap");
   const inputWrap = document.getElementById("grDescripcionInputWrap");
   const select = document.getElementById("grDescripcionMotivoSelect");
+  const pendiente = grState.descripcionMotivo;
 
   if (!selectWrap || !inputWrap || !select) return;
   if (!motivo) {
@@ -206,16 +338,38 @@ function actualizarMotivoDescripcion() {
     selectWrap.classList.add("d-none");
     inputWrap.classList.remove("d-none");
     select.innerHTML = "";
+    if (pendiente) {
+      setValue("grDescripcionMotivoTexto", pendiente);
+      grState.descripcionMotivo = null;
+    }
     return;
   }
 
   const opciones = DESCRIPCIONES_MOTIVO[motivo] || [];
+  const valorActual = getValue("grDescripcionMotivoSelect");
   const html = ["<option value=\"\">Seleccione</option>"]
     .concat(opciones.map(opt => `<option value="${escAttr(opt)}">${esc(opt)}</option>`))
     .join("");
   select.innerHTML = html;
   selectWrap.classList.remove("d-none");
 
+  if (pendiente) {
+    if (opciones.includes(pendiente)) {
+      setValue("grDescripcionMotivoSelect", pendiente);
+    } else {
+      setValue("grDescripcionMotivoSelect", "Otro");
+      setValue("grDescripcionMotivoTexto", pendiente);
+    }
+    grState.descripcionMotivo = null;
+  } else if (valorActual && opciones.includes(valorActual)) {
+    setValue("grDescripcionMotivoSelect", valorActual);
+  }
+  toggleDescripcionMotivoInput();
+}
+
+function toggleDescripcionMotivoInput() {
+  const inputWrap = document.getElementById("grDescripcionInputWrap");
+  if (!inputWrap) return;
   if (getValue("grDescripcionMotivoSelect") === "Otro") {
     inputWrap.classList.remove("d-none");
   } else {
@@ -225,8 +379,8 @@ function actualizarMotivoDescripcion() {
 
 function validarFormulario() {
   const errors = {};
-  if (!grState.comprobanteId) {
-    errors.grModalidadTraslado = "Comprobante no definido";
+  if (!grState.comprobanteId && !grState.notaPedidoId) {
+    errors.grModalidadTraslado = "Origen no definido";
   }
   if (grState.llegadaInvalida) {
     errors.grLlegadaDireccion = "Direccion llegada invalida";
@@ -277,8 +431,13 @@ function validarFormulario() {
 
   aplicarErrores(errors);
   const valido = Object.keys(errors).length === 0;
+  const puedeEditar = !grState.guiaEstado || grState.guiaEstado === "REGISTRADA";
   const btn = document.getElementById("grGuardarBtn");
-  if (btn) btn.disabled = !valido || grState.isSubmitting;
+  if (btn) btn.disabled = !valido || grState.isSubmitting || !puedeEditar;
+  const emitirBtn = document.getElementById("grEmitirBtn");
+  if (emitirBtn) {
+    emitirBtn.disabled = !valido || grState.isSubmitting || !grState.guiaId || grState.guiaEstado !== "REGISTRADA";
+  }
   return valido;
 }
 
@@ -317,18 +476,50 @@ async function guardarGuia() {
   grState.isSubmitting = true;
   validarFormulario();
   try {
-    const resp = await window.http.post("/api/guia-remision", payload);
+    const esEdicion = Boolean(grState.guiaId);
+    const url = esEdicion ? `/api/guias-remision/${grState.guiaId}` : "/api/guias-remision";
+    const resp = esEdicion
+      ? await window.http.put(url, payload)
+      : await window.http.post(url, payload);
+    actualizarGuiaInfo(resp.data);
     const numero = resp.data?.numero || construirNumero(resp.data?.serie, resp.data?.correlativo);
-    toastSuccess(`Guia creada: ${numero || "OK"}`);
-    window.location.href = "/facturacion/guia-remision";
+    toastSuccess(esEdicion ? `Guia actualizada: ${numero || "OK"}` : `Guia registrada: ${numero || "OK"}`);
   } catch (e) {
-    console.error("Error creando guia", e?.response || e);
+    console.error("Error guardando guia", e?.response || e);
     const apiErrors = e?.response?.data?.errors;
     if (apiErrors && typeof apiErrors === "object") {
       const first = Object.values(apiErrors)[0];
       toastError(first || "Validacion fallida");
     } else {
-      toastError(e?.response?.data?.message || "No se pudo crear la guia");
+      toastError(e?.response?.data?.message || "No se pudo guardar la guia");
+    }
+  } finally {
+    grState.isSubmitting = false;
+    validarFormulario();
+  }
+}
+
+async function emitirGuia() {
+  if (!grState.guiaId) {
+    toastError("Debe registrar la guia antes de emitir.");
+    return;
+  }
+  if (!validarFormulario()) return;
+  grState.isSubmitting = true;
+  validarFormulario();
+  try {
+    const resp = await window.http.post(`/api/guias-remision/${grState.guiaId}/emitir`);
+    actualizarGuiaInfo(resp.data);
+    const numero = resp.data?.numero || construirNumero(resp.data?.serie, resp.data?.correlativo);
+    toastSuccess(`Guia emitida: ${numero || "OK"}`);
+  } catch (e) {
+    console.error("Error emitiendo guia", e?.response || e);
+    const apiErrors = e?.response?.data?.errors;
+    if (apiErrors && typeof apiErrors === "object") {
+      const first = Object.values(apiErrors)[0];
+      toastError(first || "Validacion fallida");
+    } else {
+      toastError(e?.response?.data?.message || "No se pudo emitir la guia");
     }
   } finally {
     grState.isSubmitting = false;
@@ -349,8 +540,7 @@ function construirPayload() {
   } else {
     descripcionMotivo = descSelect || null;
   }
-  return {
-    comprobanteVentaId: grState.comprobanteId,
+  const payload = {
     modalidadTraslado: modalidad || null,
     conductorId: modalidad === "PRIVADA" ? toNumber(getValue("grConductorId")) : null,
     placaVehiculo: modalidad === "PRIVADA" ? getValue("grPlacaVehiculo") : null,
@@ -362,6 +552,13 @@ function construirPayload() {
     motivoTraslado: motivo || null,
     descripcionMotivo: descripcionMotivo
   };
+  if (grState.comprobanteId) {
+    payload.comprobanteVentaId = grState.comprobanteId;
+  }
+  if (grState.notaPedidoId) {
+    payload.notaPedidoId = grState.notaPedidoId;
+  }
+  return payload;
 }
 
 function resolverNombreCliente(cliente) {
@@ -385,6 +582,19 @@ function setEstadoCarga(texto) {
   setText("grEstadoCarga", texto || "");
 }
 
+function actualizarGuiaInfo(data) {
+  if (!data) return;
+  if (data.id) grState.guiaId = data.id;
+  if (data.estado) grState.guiaEstado = data.estado;
+  const numero = data.numero || "Pendiente";
+  if (grState.guiaId) {
+    setText("grGuiaNumero", `Guia: ${numero}`);
+  }
+  if (grState.guiaEstado) {
+    setEstadoCarga(grState.guiaEstado);
+  }
+}
+
 function mostrarError(msg) {
   const alertEl = document.getElementById("grAlert");
   if (alertEl) {
@@ -394,6 +604,8 @@ function mostrarError(msg) {
   setEstadoCarga("Error");
   const btn = document.getElementById("grGuardarBtn");
   if (btn) btn.disabled = true;
+  const emitirBtn = document.getElementById("grEmitirBtn");
+  if (emitirBtn) emitirBtn.disabled = true;
 }
 
 function getValue(id) {

@@ -45,6 +45,11 @@ public class GuiaRemisionController {
         return ResponseEntity.ok(guiaRemisionService.crear(request));
     }
 
+    @PostMapping("/guias-remision")
+    public ResponseEntity<GuiaRemisionResponse> crearAlias(@RequestBody GuiaRemisionCreateRequest request) {
+        return ResponseEntity.ok(guiaRemisionService.crear(request));
+    }
+
     @GetMapping("/guia-remision/config/partida")
     public ResponseEntity<GuiaRemisionPartidaConfigResponse> obtenerConfigPartida() {
         return ResponseEntity.ok(guiaRemisionService.obtenerConfigPartida());

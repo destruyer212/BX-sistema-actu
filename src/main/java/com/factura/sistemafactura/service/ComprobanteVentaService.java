@@ -22,6 +22,7 @@ import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
+import com.factura.sistemafactura.exception.ValidationException;
 import com.factura.sistemafactura.repository.AlmacenRepository;
 import com.factura.sistemafactura.repository.ClienteRepository;
 import com.factura.sistemafactura.repository.ComprobanteVentaRepository;
@@ -43,6 +44,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -167,6 +169,10 @@ public class ComprobanteVentaService {
         comp.setCliente(cliente);
         comp.setAlmacen(almacen);
         comp.setNotaPedido(notaPedido);
+        if (notaPedido != null) {
+            Funcionario funcionario = validarFuncionarioRequerido(resolverFuncionario(notaPedido));
+            asignarFuncionario(comp, funcionario);
+        }
         comp.setSubtotal(request.getSubtotal());
         comp.setIgv(request.getIgv());
         comp.setTotal(request.getTotal());
@@ -314,9 +320,10 @@ public class ComprobanteVentaService {
         resp.setFrecuenciaDias(comp.getFrecuenciaDias());
         resp.setObservaciones(comp.getObservaciones());
         resp.setMovimientoStockIds(movimientoIds);
-        if (comp.getVendedor() != null) {
-            resp.setVendedorFuncionarioId(comp.getVendedor().getId());
-            resp.setVendedorNombre(buildNombreFuncionario(comp.getVendedor()));
+        Funcionario funcionario = resolverFuncionario(comp);
+        if (funcionario != null) {
+            resp.setVendedorFuncionarioId(funcionario.getId());
+            resp.setVendedorNombre(buildNombreFuncionario(funcionario));
         }
         if (comp.getEmitidoPor() != null) {
             resp.setEmitidoPorId(comp.getEmitidoPor().getId());
@@ -391,7 +398,8 @@ public class ComprobanteVentaService {
         dto.setClienteId(comp.getCliente() != null ? comp.getCliente().getId() : null);
         dto.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
         dto.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
-        dto.setVendedorNombre(comp.getVendedor() != null ? buildNombreFuncionario(comp.getVendedor()) : null);
+        Funcionario funcionario = resolverFuncionario(comp);
+        dto.setVendedorNombre(funcionario != null ? buildNombreFuncionario(funcionario) : null);
         dto.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
         dto.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
         dto.setFechaBorrador(comp.getFechaBorrador());
@@ -565,6 +573,39 @@ public class ComprobanteVentaService {
         Usuario usuario = new Usuario();
         usuario.setId(id);
         return usuario;
+    }
+
+    private Funcionario resolverFuncionario(ComprobanteVenta comp) {
+        if (comp == null) {
+            return null;
+        }
+        Funcionario funcionario = comp.getFuncionario();
+        if (funcionario == null) {
+            funcionario = comp.getVendedor();
+        }
+        return funcionario;
+    }
+
+    private Funcionario resolverFuncionario(NotaPedido notaPedido) {
+        if (notaPedido == null) {
+            return null;
+        }
+        return notaPedido.getVendedor();
+    }
+
+    private Funcionario validarFuncionarioRequerido(Funcionario funcionario) {
+        if (funcionario == null) {
+            throw new ValidationException(Map.of("funcionario_id", "funcionario_id requerido"));
+        }
+        return funcionario;
+    }
+
+    private void asignarFuncionario(ComprobanteVenta comp, Funcionario funcionario) {
+        if (comp == null || funcionario == null) {
+            return;
+        }
+        comp.setFuncionario(funcionario);
+        comp.setVendedor(funcionario);
     }
 
     private LocalDateTime convertirUtcALima(LocalDateTime fechaUtc) {

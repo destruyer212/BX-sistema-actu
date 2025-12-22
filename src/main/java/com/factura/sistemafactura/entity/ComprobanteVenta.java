@@ -95,6 +95,10 @@ public class ComprobanteVenta {
     private Usuario usuario;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "funcionario_id")
+    private Funcionario funcionario;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "vendedor_funcionario_id")
     private Funcionario vendedor;
 
@@ -301,6 +305,14 @@ public class ComprobanteVenta {
 
     public void setUsuario(Usuario usuario) {
         this.usuario = usuario;
+    }
+
+    public Funcionario getFuncionario() {
+        return funcionario;
+    }
+
+    public void setFuncionario(Funcionario funcionario) {
+        this.funcionario = funcionario;
     }
 
     public Funcionario getVendedor() {

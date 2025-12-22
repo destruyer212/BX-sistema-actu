@@ -129,7 +129,7 @@ public class PageRoutingController {
 
     @GetMapping("/facturacion/guia-remision")
     public String guiaRemision() {
-        return "forward:/frontend/pages/facturacion/guia-remision/ListaGuiasRemision.html";
+        return "forward:/frontend/pages/facturacion/guia-remision/guias_remision_listado.html";
     }
 
     @GetMapping("/facturacion/guia-remision/registro")
@@ -140,6 +140,16 @@ public class PageRoutingController {
     @GetMapping("/guia-remision/nueva")
     public String nuevaGuiaRemision() {
         return "forward:/frontend/pages/facturacion/guia-remision/guia_remision_nueva.html";
+    }
+
+    @GetMapping("/guia-remision")
+    public String listadoGuiasRemision() {
+        return "forward:/frontend/pages/facturacion/guia-remision/guias_remision_listado.html";
+    }
+
+    @GetMapping("/guias-remision")
+    public String listadoGuiasRemisionAlias() {
+        return "forward:/frontend/pages/facturacion/guia-remision/guias_remision_listado.html";
     }
 
     @GetMapping("/facturacion/cobranzas")

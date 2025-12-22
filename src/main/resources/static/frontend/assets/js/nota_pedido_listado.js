@@ -12,7 +12,6 @@ let facturacionModal;
 
 document.addEventListener("DOMContentLoaded", () => {
   inicializarFacturacionModal();
-  ensureGuiaModal();
   cargarListado();
 });
 
@@ -306,9 +305,8 @@ function actualizarModalidadGuia() {
 }
 
 function abrirGuiaDesdeNota(id) {
-  guiaContext = { tipo: "NOTA", id };
-  limpiarGuiaModal();
-  guiaModalInstance?.show();
+  if (!id) return;
+  window.location.href = `/guia-remision/nueva?notaPedidoId=${id}`;
 }
 
 function verGuiaRemision(id) {
