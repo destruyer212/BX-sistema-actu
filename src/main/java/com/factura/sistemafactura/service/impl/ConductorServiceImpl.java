@@ -72,6 +72,15 @@ public class ConductorServiceImpl implements ConductorService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<ConductorResponse> listarActivos() {
+        return conductorRepository.findByEstado(EstadoRegistro.ACTIVO)
+                .stream()
+                .map(ConductorMapper::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public ConductorResponse obtener(Long id) {
         Conductor conductor = conductorRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Conductor no encontrado"));

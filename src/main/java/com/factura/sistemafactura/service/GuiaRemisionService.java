@@ -5,6 +5,7 @@ import com.factura.sistemafactura.dto.GuiaRemisionCreateRequest;
 import com.factura.sistemafactura.dto.GuiaRemisionDetalleResponse;
 import com.factura.sistemafactura.dto.GuiaRemisionClienteResponse;
 import com.factura.sistemafactura.dto.GuiaRemisionListadoResponse;
+import com.factura.sistemafactura.dto.GuiaRemisionPartidaConfigResponse;
 import com.factura.sistemafactura.dto.GuiaRemisionResponse;
 import com.factura.sistemafactura.entity.Cliente;
 import com.factura.sistemafactura.entity.ComprobanteVenta;
@@ -17,6 +18,7 @@ import com.factura.sistemafactura.entity.GuiaRemision;
 import com.factura.sistemafactura.entity.GuiaRemisionDetalle;
 import com.factura.sistemafactura.entity.GuiaRemisionEstado;
 import com.factura.sistemafactura.entity.GuiaRemisionModalidadTraslado;
+import com.factura.sistemafactura.entity.GuiaRemisionMotivoTraslado;
 import com.factura.sistemafactura.entity.NotaPedido;
 import com.factura.sistemafactura.entity.Provincia;
 import com.factura.sistemafactura.entity.TipoSerie;
@@ -97,7 +99,35 @@ public class GuiaRemisionService {
     }
 
     @Transactional
+    public GuiaRemisionResponse crear(GuiaRemisionCreateRequest request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (request == null) {
+            throw new ValidationException(Map.of("guia", "Datos de guía obligatorios"));
+        }
+        validarOrigenXor(request.getNotaPedidoId(), request.getComprobanteVentaId(), errors);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+        if (request.getNotaPedidoId() != null) {
+            return crearDesdeNotaPedido(request.getNotaPedidoId(), request);
+        }
+        return crearDesdeComprobante(request.getComprobanteVentaId(), request);
+    }
+
+    @Transactional
     public GuiaRemisionResponse crearDesdeNotaPedido(Long notaPedidoId, GuiaRemisionCreateRequest request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (request != null) {
+            if (request.getComprobanteVentaId() != null) {
+                errors.put("comprobante_venta_id", "No aplica comprobante cuando se crea desde nota de pedido");
+            }
+            if (request.getNotaPedidoId() != null && !notaPedidoId.equals(request.getNotaPedidoId())) {
+                errors.put("nota_pedido_id", "La nota de pedido no coincide con la solicitud");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
         NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
@@ -115,10 +145,6 @@ public class GuiaRemisionService {
         GuiaRemision guia = construirGuiaBase(request, cliente, usuario);
         guia.setNotaPedido(nota);
         guia.setComprobanteVenta(null);
-
-        guia.setSerie(SERIE_GUIA);
-        int correlativo = seriesService.getNextCorrelativoAndUpdate(TipoSerie.GUIA_REMISION, SERIE_GUIA);
-        guia.setCorrelativo(correlativo);
 
         nota.getDetalles().forEach(det -> {
             GuiaRemisionDetalle detalle = new GuiaRemisionDetalle();
@@ -138,6 +164,18 @@ public class GuiaRemisionService {
 
     @Transactional
     public GuiaRemisionResponse crearDesdeComprobante(Long comprobanteId, GuiaRemisionCreateRequest request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (request != null) {
+            if (request.getNotaPedidoId() != null) {
+                errors.put("nota_pedido_id", "No aplica nota de pedido cuando se crea desde comprobante");
+            }
+            if (request.getComprobanteVentaId() != null && !comprobanteId.equals(request.getComprobanteVentaId())) {
+                errors.put("comprobante_venta_id", "El comprobante no coincide con la solicitud");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
         ComprobanteVenta comprobante = comprobanteVentaRepository.findById(comprobanteId)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
@@ -155,10 +193,6 @@ public class GuiaRemisionService {
         GuiaRemision guia = construirGuiaBase(request, cliente, usuario);
         guia.setComprobanteVenta(comprobante);
         guia.setNotaPedido(null);
-
-        guia.setSerie(SERIE_GUIA);
-        int correlativo = seriesService.getNextCorrelativoAndUpdate(TipoSerie.GUIA_REMISION, SERIE_GUIA);
-        guia.setCorrelativo(correlativo);
 
         comprobante.getDetalles().forEach(det -> {
             GuiaRemisionDetalle detalle = new GuiaRemisionDetalle();
@@ -209,11 +243,65 @@ public class GuiaRemisionService {
     }
 
     @Transactional
+    public GuiaRemisionResponse actualizar(Long id, GuiaRemisionCreateRequest request) {
+        GuiaRemision guia = guiaRemisionRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Guía de remisión no encontrada"));
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (guia.getEstado() != GuiaRemisionEstado.REGISTRADA) {
+            errors.put("estado", "Solo se puede editar una guía en estado REGISTRADA");
+        }
+        validarOrigenGuia(guia, errors);
+        validarRequestBase(request, errors);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+        aplicarCambiosGuia(guia, request, usuario);
+        GuiaRemision guardada = guiaRemisionRepository.save(guia);
+        return mapearRespuesta(guardada, guardada.getCliente());
+    }
+
+    @Transactional
+    public GuiaRemisionResponse emitir(Long id) {
+        GuiaRemision guia = guiaRemisionRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Guía de remisión no encontrada"));
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (guia.getEstado() != GuiaRemisionEstado.REGISTRADA) {
+            errors.put("estado", "Solo se puede emitir una guía en estado REGISTRADA");
+        }
+        validarOrigenGuia(guia, errors);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+        if (guia.getSerie() == null || guia.getCorrelativo() == null) {
+            String serie = SERIE_GUIA;
+            int correlativo = seriesService.getNextCorrelativoAndUpdate(TipoSerie.GUIA_REMISION, serie);
+            guia.setSerie(serie);
+            guia.setCorrelativo(correlativo);
+        }
+        guia.setEstado(GuiaRemisionEstado.EMITIDA);
+        guia.setActualizadoPor(usuario);
+        guia.setActualizadoEn(LocalDateTime.now(ZONA_LIMA));
+        GuiaRemision guardada = guiaRemisionRepository.save(guia);
+        return mapearRespuesta(guardada, guardada.getCliente());
+    }
+
+    @Transactional
     public GuiaRemisionResponse anular(Long id) {
         GuiaRemision guia = guiaRemisionRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Guía de remisión no encontrada"));
         if (guia.getEstado() == GuiaRemisionEstado.ANULADA) {
             throw new IllegalArgumentException("La guía ya está anulada");
+        }
+        if (guia.getEstado() != GuiaRemisionEstado.EMITIDA) {
+            throw new ValidationException(Map.of("estado", "Solo se puede anular una guía en estado EMITIDA"));
         }
         Usuario usuario = obtenerUsuarioActual();
         if (usuario == null) {
@@ -228,10 +316,26 @@ public class GuiaRemisionService {
         return mapearRespuesta(guardada, guardada.getCliente());
     }
 
-    private GuiaRemision construirGuiaBase(GuiaRemisionCreateRequest request, Cliente cliente, Usuario usuario) {
-        Map<String, String> errors = new LinkedHashMap<>();
+    @Transactional(readOnly = true)
+    public GuiaRemisionPartidaConfigResponse obtenerConfigPartida() {
+        GuiaRemisionPartidaConfigResponse resp = new GuiaRemisionPartidaConfigResponse();
+        resp.setDireccion(direccionPartidaFija);
+        Departamento departamento = obtenerDepartamentoPartida();
+        Provincia provincia = obtenerProvinciaPartida();
+        Distrito distrito = obtenerDistritoPartida();
+        resp.setDepartamentoId(departamento.getId());
+        resp.setDepartamentoNombre(departamento.getNombre());
+        resp.setProvinciaId(provincia.getId());
+        resp.setProvinciaNombre(provincia.getNombre());
+        resp.setDistritoId(distrito.getId());
+        resp.setDistritoNombre(distrito.getNombre());
+        return resp;
+    }
+
+    private void validarRequestBase(GuiaRemisionCreateRequest request, Map<String, String> errors) {
         if (request == null) {
-            throw new ValidationException(Map.of("guia", "Datos de guía obligatorios"));
+            errors.put("guia", "Datos de guía obligatorios");
+            return;
         }
         if (request.getModalidadTraslado() == null) {
             errors.put("modalidad_traslado", "Modalidad de traslado es obligatoria");
@@ -244,7 +348,63 @@ public class GuiaRemisionService {
         } else if (request.getPesoBrutoTotal().compareTo(BigDecimal.ZERO) <= 0) {
             errors.put("peso_bruto_total", "Peso bruto total debe ser mayor a cero");
         }
+        if (request.getMotivoTraslado() == GuiaRemisionMotivoTraslado.OTROS) {
+            if (request.getDescripcionMotivo() == null || request.getDescripcionMotivo().trim().isEmpty()) {
+                errors.put("descripcion_motivo", "Descripcion de motivo es obligatoria para OTROS");
+            }
+        }
         validarModalidadTraslado(request, errors);
+    }
+
+    private void validarOrigenXor(Long notaPedidoId, Long comprobanteId, Map<String, String> errors) {
+        if (notaPedidoId == null && comprobanteId == null) {
+            errors.put("nota_pedido_id", "Debe indicar nota de pedido o comprobante");
+            errors.put("comprobante_venta_id", "Debe indicar nota de pedido o comprobante");
+        } else if (notaPedidoId != null && comprobanteId != null) {
+            errors.put("nota_pedido_id", "No puede asociar nota de pedido y comprobante a la vez");
+            errors.put("comprobante_venta_id", "No puede asociar nota de pedido y comprobante a la vez");
+        }
+    }
+
+    private void validarOrigenGuia(GuiaRemision guia, Map<String, String> errors) {
+        Long notaId = guia.getNotaPedido() != null ? guia.getNotaPedido().getId() : null;
+        Long compId = guia.getComprobanteVenta() != null ? guia.getComprobanteVenta().getId() : null;
+        validarOrigenXor(notaId, compId, errors);
+        if (!errors.isEmpty()) {
+            return;
+        }
+        if (notaId != null) {
+            NotaPedido nota = notaPedidoRepository.findById(notaId).orElse(null);
+            if (nota == null) {
+                errors.put("nota_pedido_id", "Nota de pedido no encontrada");
+                return;
+            }
+            if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
+                errors.put("nota_pedido_id", "La nota de pedido debe estar CONFIRMADA");
+            }
+            if (guia.getCliente() == null || nota.getCliente() == null
+                    || !guia.getCliente().getId().equals(nota.getCliente().getId())) {
+                errors.put("cliente_id", "El cliente no coincide con la nota de pedido");
+            }
+        } else if (compId != null) {
+            ComprobanteVenta comprobante = comprobanteVentaRepository.findById(compId).orElse(null);
+            if (comprobante == null) {
+                errors.put("comprobante_venta_id", "Comprobante no encontrado");
+                return;
+            }
+            if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
+                errors.put("comprobante_venta_id", "El comprobante debe estar EMITIDA");
+            }
+            if (guia.getCliente() == null || comprobante.getCliente() == null
+                    || !guia.getCliente().getId().equals(comprobante.getCliente().getId())) {
+                errors.put("cliente_id", "El cliente no coincide con el comprobante");
+            }
+        }
+    }
+
+    private GuiaRemision construirGuiaBase(GuiaRemisionCreateRequest request, Cliente cliente, Usuario usuario) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        validarRequestBase(request, errors);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
@@ -258,17 +418,21 @@ public class GuiaRemisionService {
         guia.setDepartamentoLlegada(cliente.getDepartamento());
         guia.setProvinciaLlegada(cliente.getProvincia());
         guia.setDistritoLlegada(cliente.getDistrito());
+        guia.setEstado(GuiaRemisionEstado.REGISTRADA);
+        guia.setCreadoPor(usuario);
+        aplicarCambiosGuia(guia, request, usuario);
+        return guia;
+    }
+
+    private void aplicarCambiosGuia(GuiaRemision guia, GuiaRemisionCreateRequest request, Usuario usuario) {
         guia.setModalidadTraslado(request.getModalidadTraslado());
         guia.setFechaInicioTraslado(request.getFechaInicioTraslado() != null
                 ? request.getFechaInicioTraslado()
-                : LocalDate.now(ZONA_LIMA));
+                : (guia.getFechaInicioTraslado() != null ? guia.getFechaInicioTraslado() : LocalDate.now(ZONA_LIMA)));
         guia.setPesoBrutoTotal(request.getPesoBrutoTotal());
         guia.setUnidadMedida(UNIDAD_MEDIDA);
         guia.setMotivoTraslado(request.getMotivoTraslado());
         guia.setDescripcionMotivo(request.getDescripcionMotivo());
-        guia.setEstado(GuiaRemisionEstado.REGISTRADA);
-        guia.setCreadoPor(usuario);
-        guia.setActualizadoPor(usuario);
         if (request.getModalidadTraslado() == GuiaRemisionModalidadTraslado.PRIVADA) {
             Conductor conductor = conductorRepository.findById(request.getConductorId())
                     .orElseThrow(() -> new IllegalArgumentException("Conductor no encontrado"));
@@ -277,14 +441,17 @@ public class GuiaRemisionService {
             guia.setEmpresaTransporte(null);
             guia.setEmpresaTransporteRuc(null);
             guia.setEmpresaTransporteDireccion(null);
-        } else {
+        } else if (request.getModalidadTraslado() == GuiaRemisionModalidadTraslado.PUBLICA) {
             guia.setConductor(null);
             guia.setPlacaVehiculo(null);
             guia.setEmpresaTransporte(request.getEmpresaTransporte());
             guia.setEmpresaTransporteRuc(request.getEmpresaTransporteRuc());
             guia.setEmpresaTransporteDireccion(request.getEmpresaTransporteDireccion());
         }
-        return guia;
+        if (usuario != null) {
+            guia.setActualizadoPor(usuario);
+            guia.setActualizadoEn(LocalDateTime.now(ZONA_LIMA));
+        }
     }
 
     private void validarModalidadTraslado(GuiaRemisionCreateRequest request, Map<String, String> errors) {
@@ -436,7 +603,7 @@ public class GuiaRemisionService {
 
     private String construirNumero(String serie, Integer correlativo) {
         if (serie == null || correlativo == null) {
-            return null;
+            return "Pendiente";
         }
         return serie + "-" + String.format("%08d", correlativo);
     }

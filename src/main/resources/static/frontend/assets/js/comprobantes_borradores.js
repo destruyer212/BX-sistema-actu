@@ -1,6 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
   configurarTabs();
-  ensureGuiaModal();
   activarTab("BORRADOR");
 });
 
@@ -339,9 +338,8 @@ function actualizarModalidadGuia() {
 }
 
 function abrirGuiaDesdeComprobante(id) {
-  guiaContext = { tipo: "COMPROBANTE", id };
-  limpiarGuiaModal();
-  guiaModalInstance?.show();
+  if (!id) return;
+  window.location.href = `/guia-remision/nueva?comprobanteVentaId=${id}`;
 }
 
 function verGuiaRemision(id) {

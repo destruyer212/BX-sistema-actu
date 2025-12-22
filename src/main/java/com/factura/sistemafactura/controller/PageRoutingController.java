@@ -137,6 +137,11 @@ public class PageRoutingController {
         return "forward:/frontend/pages/facturacion/guia-remision/RegistroGuiaRemision.html";
     }
 
+    @GetMapping("/guia-remision/nueva")
+    public String nuevaGuiaRemision() {
+        return "forward:/frontend/pages/facturacion/guia-remision/guia_remision_nueva.html";
+    }
+
     @GetMapping("/facturacion/cobranzas")
     public String cobranzas() {
         return "forward:/frontend/pages/facturacion/cobranzas/ListaCobranzas.html";

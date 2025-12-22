@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public class GuiaRemisionCreateRequest {
+    private Long comprobanteVentaId;
+    private Long notaPedidoId;
     private GuiaRemisionModalidadTraslado modalidadTraslado;
     private Long conductorId;
     private String placaVehiculo;
@@ -17,6 +19,22 @@ public class GuiaRemisionCreateRequest {
     private BigDecimal pesoBrutoTotal;
     private GuiaRemisionMotivoTraslado motivoTraslado;
     private String descripcionMotivo;
+
+    public Long getComprobanteVentaId() {
+        return comprobanteVentaId;
+    }
+
+    public void setComprobanteVentaId(Long comprobanteVentaId) {
+        this.comprobanteVentaId = comprobanteVentaId;
+    }
+
+    public Long getNotaPedidoId() {
+        return notaPedidoId;
+    }
+
+    public void setNotaPedidoId(Long notaPedidoId) {
+        this.notaPedidoId = notaPedidoId;
+    }
 
     public GuiaRemisionModalidadTraslado getModalidadTraslado() {
         return modalidadTraslado;

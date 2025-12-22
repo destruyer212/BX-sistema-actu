@@ -1,0 +1,458 @@
+const grState = {
+  comprobanteId: null,
+  comprobante: null,
+  cliente: null,
+  partida: null,
+  conductores: [],
+  llegadaInvalida: false,
+  isSubmitting: false
+};
+
+const DESCRIPCIONES_MOTIVO = {
+  VENTA: [
+    "Venta de mercaderia",
+    "Entrega por venta",
+    "Otro"
+  ],
+  CONSIGNACION: [
+    "Consignacion de mercaderia",
+    "Devolucion consignacion",
+    "Otro"
+  ]
+};
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (window.httpReady) {
+    await window.httpReady;
+  }
+  bindEvents();
+  await cargarDatosIniciales();
+});
+
+function bindEvents() {
+  document.getElementById("grModalidadTraslado")?.addEventListener("change", () => {
+    actualizarModalidad();
+    validarFormulario();
+  });
+  document.getElementById("grMotivoTraslado")?.addEventListener("change", () => {
+    actualizarMotivoDescripcion();
+    validarFormulario();
+  });
+  document.getElementById("grDescripcionMotivoSelect")?.addEventListener("change", () => {
+    actualizarMotivoDescripcion();
+    validarFormulario();
+  });
+  [
+    "grFechaInicioTraslado",
+    "grEmpresaTransporte",
+    "grEmpresaRuc",
+    "grEmpresaDireccion",
+    "grConductorId",
+    "grPlacaVehiculo",
+    "grPesoBrutoTotal",
+    "grDescripcionMotivoTexto"
+  ].forEach(id => {
+    document.getElementById(id)?.addEventListener("input", validarFormulario);
+    document.getElementById(id)?.addEventListener("change", validarFormulario);
+  });
+  document.getElementById("grGuardarBtn")?.addEventListener("click", guardarGuia);
+  document.getElementById("grCancelarBtn")?.addEventListener("click", () => window.history.back());
+}
+
+async function cargarDatosIniciales() {
+  const params = new URLSearchParams(window.location.search);
+  const comprobanteId = Number(params.get("comprobanteVentaId") || 0);
+  grState.comprobanteId = comprobanteId || null;
+  if (!grState.comprobanteId) {
+    mostrarError("Falta comprobanteVentaId en la URL.");
+    return;
+  }
+  setEstadoCarga("Cargando");
+  try {
+    const [partidaResp, comprobanteResp, conductoresResp] = await Promise.all([
+      window.http.get("/api/guia-remision/config/partida"),
+      window.http.get(`/api/comprobante-venta/${grState.comprobanteId}`),
+      window.http.get("/api/conductores?activos=true")
+    ]);
+    grState.partida = partidaResp.data || null;
+    grState.comprobante = comprobanteResp.data || null;
+    grState.conductores = Array.isArray(conductoresResp.data) ? conductoresResp.data : [];
+
+    if (!grState.comprobante?.clienteId) {
+      throw new Error("El comprobante no tiene cliente asociado.");
+    }
+    if (grState.comprobante?.estado && grState.comprobante.estado !== "EMITIDA") {
+      throw new Error("El comprobante debe estar EMITIDA para generar la guía.");
+    }
+
+    const clienteResp = await window.http.get(`/api/clientes/${grState.comprobante.clienteId}`);
+    grState.cliente = clienteResp.data || null;
+
+    renderPartida();
+    renderComprobante();
+    renderCliente();
+    renderConductores();
+    setDefaultFechaInicio();
+    actualizarModalidad();
+    actualizarMotivoDescripcion();
+    validarFormulario();
+    setEstadoCarga("Listo");
+  } catch (e) {
+    console.error("Error cargando guia", e?.response || e);
+    const msg = e?.response?.data?.message || e?.message || "No se pudo cargar la guia";
+    mostrarError(msg);
+  }
+}
+
+function renderPartida() {
+  const partida = grState.partida || {};
+  setValue("grPartidaDireccion", partida.direccion);
+  setValue("grPartidaDepartamento", partida.departamentoNombre);
+  setValue("grPartidaProvincia", partida.provinciaNombre);
+  setValue("grPartidaDistrito", partida.distritoNombre);
+}
+
+function renderComprobante() {
+  const comp = grState.comprobante || {};
+  const numero = comp.numero || construirNumero(comp.serie, comp.correlativo);
+  setText("grComprobanteRef", `Comprobante ${numero || "-"}`);
+  setValue("grTipoComprobante", comp.tipo || "");
+  setValue("grSerieComprobante", comp.serie || "");
+  setValue("grNumeroComprobante", comp.correlativo != null ? String(comp.correlativo).padStart(8, "0") : "");
+}
+
+function renderCliente() {
+  const cliente = grState.cliente || {};
+  const nombre = resolverNombreCliente(cliente);
+  const documento = resolverDocumentoCliente(cliente);
+  setValue("grDestinatarioNombre", nombre);
+  setValue("grDestinatarioDocumento", documento);
+  setValue("grDestinatarioDireccion", cliente.direccion || "");
+
+  setValue("grLlegadaDireccion", cliente.direccion || "");
+  setValue("grLlegadaDepartamento", cliente.departamentoNombre || "");
+  setValue("grLlegadaProvincia", cliente.provinciaNombre || "");
+  setValue("grLlegadaDistrito", cliente.distritoNombre || "");
+
+  grState.llegadaInvalida = !cliente.direccion
+    || !cliente.departamentoId
+    || !cliente.provinciaId
+    || !cliente.distritoId;
+
+  const llegadaError = document.getElementById("grLlegadaError");
+  if (grState.llegadaInvalida) {
+    if (llegadaError) {
+      llegadaError.textContent = "El cliente no tiene direccion o ubigeo completo. No se puede guardar la guia.";
+    }
+  } else if (llegadaError) {
+    llegadaError.textContent = "";
+  }
+}
+
+function renderConductores() {
+  const select = document.getElementById("grConductorId");
+  if (!select) return;
+  const options = grState.conductores.map(c => {
+    const doc = [c.tipoDocumentoNombre, c.numeroDocumento].filter(Boolean).join(" ");
+    const nombre = [c.nombres, c.apellidos].filter(Boolean).join(" ").trim();
+    const label = [doc, nombre].filter(Boolean).join(" - ") || `Conductor ${c.id}`;
+    return `<option value="${c.id}">${esc(label)}</option>`;
+  });
+  select.innerHTML = ["<option value=\"\">Seleccione</option>"].concat(options).join("");
+}
+
+function setDefaultFechaInicio() {
+  const input = document.getElementById("grFechaInicioTraslado");
+  if (!input || input.value) return;
+  const hoy = new Date();
+  const local = new Date(hoy.getTime() - hoy.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+  input.value = local;
+}
+
+function actualizarModalidad() {
+  const modalidad = getValue("grModalidadTraslado");
+  const publica = document.getElementById("grPublicaBlock");
+  const privada = document.getElementById("grPrivadaBlock");
+  if (!publica || !privada) return;
+  if (modalidad === "PUBLICA") {
+    publica.classList.remove("d-none");
+    privada.classList.add("d-none");
+  } else if (modalidad === "PRIVADA") {
+    privada.classList.remove("d-none");
+    publica.classList.add("d-none");
+  } else {
+    publica.classList.add("d-none");
+    privada.classList.add("d-none");
+  }
+}
+
+function actualizarMotivoDescripcion() {
+  const motivo = getValue("grMotivoTraslado");
+  const selectWrap = document.getElementById("grDescripcionSelectWrap");
+  const inputWrap = document.getElementById("grDescripcionInputWrap");
+  const select = document.getElementById("grDescripcionMotivoSelect");
+
+  if (!selectWrap || !inputWrap || !select) return;
+  if (!motivo) {
+    selectWrap.classList.add("d-none");
+    inputWrap.classList.add("d-none");
+    select.innerHTML = "";
+    return;
+  }
+
+  if (motivo === "OTROS") {
+    selectWrap.classList.add("d-none");
+    inputWrap.classList.remove("d-none");
+    select.innerHTML = "";
+    return;
+  }
+
+  const opciones = DESCRIPCIONES_MOTIVO[motivo] || [];
+  const html = ["<option value=\"\">Seleccione</option>"]
+    .concat(opciones.map(opt => `<option value="${escAttr(opt)}">${esc(opt)}</option>`))
+    .join("");
+  select.innerHTML = html;
+  selectWrap.classList.remove("d-none");
+
+  if (getValue("grDescripcionMotivoSelect") === "Otro") {
+    inputWrap.classList.remove("d-none");
+  } else {
+    inputWrap.classList.add("d-none");
+  }
+}
+
+function validarFormulario() {
+  const errors = {};
+  if (!grState.comprobanteId) {
+    errors.grModalidadTraslado = "Comprobante no definido";
+  }
+  if (grState.llegadaInvalida) {
+    errors.grLlegadaDireccion = "Direccion llegada invalida";
+  }
+
+  const modalidad = getValue("grModalidadTraslado");
+  const peso = Number(getValue("grPesoBrutoTotal") || 0);
+  const motivo = getValue("grMotivoTraslado");
+  const fechaInicio = getValue("grFechaInicioTraslado");
+
+  if (!modalidad) errors.grModalidadTraslado = "Campo obligatorio";
+  if (!fechaInicio) errors.grFechaInicioTraslado = "Campo obligatorio";
+  if (!peso || peso <= 0) errors.grPesoBrutoTotal = "Peso bruto obligatorio";
+  if (!motivo) errors.grMotivoTraslado = "Campo obligatorio";
+
+  if (modalidad === "PRIVADA") {
+    if (!getValue("grConductorId")) errors.grConductorId = "Seleccione conductor";
+    const placa = getValue("grPlacaVehiculo");
+    if (!placa) {
+      errors.grPlacaVehiculo = "Placa obligatoria";
+    } else if (!/^[A-Za-z0-9-]{5,10}$/.test(placa)) {
+      errors.grPlacaVehiculo = "Formato de placa invalido";
+    }
+  }
+
+  if (modalidad === "PUBLICA") {
+    if (!getValue("grEmpresaTransporte")) errors.grEmpresaTransporte = "Campo obligatorio";
+    const ruc = getValue("grEmpresaRuc");
+    if (!ruc) {
+      errors.grEmpresaRuc = "Campo obligatorio";
+    } else if (!/^\d{11}$/.test(ruc)) {
+      errors.grEmpresaRuc = "RUC invalido";
+    }
+    if (!getValue("grEmpresaDireccion")) errors.grEmpresaDireccion = "Campo obligatorio";
+  }
+
+  const descSelect = getValue("grDescripcionMotivoSelect");
+  const descTexto = getValue("grDescripcionMotivoTexto");
+  if (motivo === "OTROS") {
+    if (!descTexto) errors.grDescripcionMotivoTexto = "Campo obligatorio";
+  } else if (motivo) {
+    if (!descSelect) {
+      errors.grDescripcionMotivoSelect = "Campo obligatorio";
+    } else if (descSelect === "Otro" && !descTexto) {
+      errors.grDescripcionMotivoTexto = "Campo obligatorio";
+    }
+  }
+
+  aplicarErrores(errors);
+  const valido = Object.keys(errors).length === 0;
+  const btn = document.getElementById("grGuardarBtn");
+  if (btn) btn.disabled = !valido || grState.isSubmitting;
+  return valido;
+}
+
+function aplicarErrores(errors) {
+  document.querySelectorAll(".field-error").forEach(el => {
+    const field = el.dataset.field;
+    el.textContent = errors[field] || "";
+  });
+  [
+    "grModalidadTraslado",
+    "grFechaInicioTraslado",
+    "grEmpresaTransporte",
+    "grEmpresaRuc",
+    "grEmpresaDireccion",
+    "grConductorId",
+    "grPlacaVehiculo",
+    "grPesoBrutoTotal",
+    "grMotivoTraslado",
+    "grDescripcionMotivoSelect",
+    "grDescripcionMotivoTexto",
+    "grLlegadaDireccion"
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const hasError = errors[id];
+    el.classList.toggle("is-invalid", Boolean(hasError));
+    if (!hasError) {
+      el.classList.remove("is-valid");
+    }
+  });
+}
+
+async function guardarGuia() {
+  if (!validarFormulario()) return;
+  const payload = construirPayload();
+  grState.isSubmitting = true;
+  validarFormulario();
+  try {
+    const resp = await window.http.post("/api/guia-remision", payload);
+    const numero = resp.data?.numero || construirNumero(resp.data?.serie, resp.data?.correlativo);
+    toastSuccess(`Guia creada: ${numero || "OK"}`);
+    window.location.href = "/facturacion/guia-remision";
+  } catch (e) {
+    console.error("Error creando guia", e?.response || e);
+    const apiErrors = e?.response?.data?.errors;
+    if (apiErrors && typeof apiErrors === "object") {
+      const first = Object.values(apiErrors)[0];
+      toastError(first || "Validacion fallida");
+    } else {
+      toastError(e?.response?.data?.message || "No se pudo crear la guia");
+    }
+  } finally {
+    grState.isSubmitting = false;
+    validarFormulario();
+  }
+}
+
+function construirPayload() {
+  const modalidad = getValue("grModalidadTraslado");
+  const motivo = getValue("grMotivoTraslado");
+  const descSelect = getValue("grDescripcionMotivoSelect");
+  const descTexto = getValue("grDescripcionMotivoTexto");
+  let descripcionMotivo = null;
+  if (motivo === "OTROS") {
+    descripcionMotivo = descTexto || null;
+  } else if (descSelect === "Otro") {
+    descripcionMotivo = descTexto || null;
+  } else {
+    descripcionMotivo = descSelect || null;
+  }
+  return {
+    comprobanteVentaId: grState.comprobanteId,
+    modalidadTraslado: modalidad || null,
+    conductorId: modalidad === "PRIVADA" ? toNumber(getValue("grConductorId")) : null,
+    placaVehiculo: modalidad === "PRIVADA" ? getValue("grPlacaVehiculo") : null,
+    empresaTransporte: modalidad === "PUBLICA" ? getValue("grEmpresaTransporte") : null,
+    empresaTransporteRuc: modalidad === "PUBLICA" ? getValue("grEmpresaRuc") : null,
+    empresaTransporteDireccion: modalidad === "PUBLICA" ? getValue("grEmpresaDireccion") : null,
+    fechaInicioTraslado: getValue("grFechaInicioTraslado") || null,
+    pesoBrutoTotal: toNumber(getValue("grPesoBrutoTotal")),
+    motivoTraslado: motivo || null,
+    descripcionMotivo: descripcionMotivo
+  };
+}
+
+function resolverNombreCliente(cliente) {
+  if (cliente.razonSocial) return cliente.razonSocial;
+  const partes = [cliente.nombres, cliente.apellidoPaterno, cliente.apellidoMaterno].filter(Boolean);
+  return partes.join(" ").trim();
+}
+
+function resolverDocumentoCliente(cliente) {
+  if (cliente.ruc) return `RUC ${cliente.ruc}`;
+  if (cliente.numeroDocumento) return cliente.numeroDocumento;
+  return "";
+}
+
+function construirNumero(serie, correlativo) {
+  if (!serie || correlativo == null) return "";
+  return `${serie}-${String(correlativo).padStart(8, "0")}`;
+}
+
+function setEstadoCarga(texto) {
+  setText("grEstadoCarga", texto || "");
+}
+
+function mostrarError(msg) {
+  const alertEl = document.getElementById("grAlert");
+  if (alertEl) {
+    alertEl.textContent = msg || "Error inesperado";
+    alertEl.classList.remove("d-none");
+  }
+  setEstadoCarga("Error");
+  const btn = document.getElementById("grGuardarBtn");
+  if (btn) btn.disabled = true;
+}
+
+function getValue(id) {
+  const el = document.getElementById(id);
+  return el ? String(el.value || "").trim() : "";
+}
+
+function setValue(id, value) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.value = value == null ? "" : value;
+}
+
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = value == null ? "" : value;
+}
+
+function toNumber(valor) {
+  const n = Number(valor);
+  return Number.isNaN(n) ? null : n;
+}
+
+function esc(texto) {
+  if (texto == null) return "";
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function escAttr(valor) {
+  if (valor == null) return "";
+  return String(valor)
+    .replace(/&/g, "&amp;")
+    .replace(/\"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function toastSuccess(msg) {
+  if (window.UIFeedback?.toastSuccess) {
+    window.UIFeedback.toastSuccess(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 3500, "success");
+  }
+}
+
+function toastError(msg) {
+  if (window.UIFeedback?.toastError) {
+    window.UIFeedback.toastError(msg);
+    return;
+  }
+  if (typeof window.showToast === "function") {
+    window.showToast(msg, 5500, "danger");
+  }
+}

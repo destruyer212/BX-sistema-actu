@@ -32,10 +32,10 @@ public class GuiaRemision {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 10)
+    @Column(length = 10)
     private String serie;
 
-    @Column(nullable = false)
+    @Column
     private Integer correlativo;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

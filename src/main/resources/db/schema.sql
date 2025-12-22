@@ -114,3 +114,9 @@ CREATE TABLE conductores (
   CONSTRAINT fk_conductor_inactivado_por
     FOREIGN KEY (inactivado_por) REFERENCES usuarios(id)
 );
+
+-- Guia de remision: estado + numeracion nullable para borrador
+ALTER TABLE guia_remision
+  MODIFY estado ENUM('REGISTRADA','EMITIDA','ANULADA') NOT NULL DEFAULT 'REGISTRADA',
+  MODIFY serie VARCHAR(10) NULL,
+  MODIFY correlativo INT NULL;

@@ -20,7 +20,10 @@ public class ConductorController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ConductorResponse>> listar() {
+    public ResponseEntity<List<ConductorResponse>> listar(@RequestParam(value = "activos", required = false) Boolean activos) {
+        if (Boolean.TRUE.equals(activos)) {
+            return ResponseEntity.ok(conductorService.listarActivos());
+        }
         return ResponseEntity.ok(conductorService.listar());
     }
 
