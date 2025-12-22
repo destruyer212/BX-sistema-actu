@@ -14,9 +14,9 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException) throws IOException {
-        response.resetBuffer();
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", "/login");
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("application/json");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write("{\"status\":403,\"message\":\"FORBIDDEN\"}");
     }
 }

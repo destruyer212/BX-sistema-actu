@@ -61,13 +61,6 @@
                     if (shouldNotify(403)) {
                         notify("No tienes permisos para realizar esta acción.");
                     }
-                    try {
-                        sessionStorage.clear();
-                        localStorage.removeItem("AUTH_TOKEN");
-                    } catch (_) {
-                        // ignorar
-                    }
-                    setTimeout(() => window.location.href = `${window.location.origin}/login`, 200);
                 }
                 return Promise.reject(error);
             }

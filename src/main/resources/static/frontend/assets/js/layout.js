@@ -127,6 +127,13 @@ async function loadLayoutFragments() {
       fetch("/layout/sidebar", { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "include" }),
     ]);
 
+    if (headerRes.redirected || sidebarRes.redirected
+      || headerRes.url.includes("/login") || sidebarRes.url.includes("/login")) {
+      sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
+      window.location.href = LOGIN_URL;
+      return;
+    }
+
     if (headerRes.status === 401 || sidebarRes.status === 401) {
       sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
       window.location.href = LOGIN_URL;
@@ -219,6 +226,15 @@ function cargarAlmacenesDesdeAPI() {
     credentials: "include",
     headers: { "X-Requested-With": "XMLHttpRequest" },
   }).then((res) => {
+    if (res.redirected || res.url.includes("/login")) {
+      try {
+        sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
+      } catch (_) {
+        // ignorar
+      }
+      window.location.href = LOGIN_URL;
+      throw new Error("No autorizado");
+    }
     if (res.status === 401) {
       try {
         sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
@@ -449,6 +465,16 @@ async function fetchInventarioProductos() {
     credentials: "include",
     headers: { "X-Requested-With": "XMLHttpRequest" },
   });
+
+  if (response.redirected || response.url.includes("/login")) {
+    try {
+      sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
+    } catch (_) {
+      // ignorar
+    }
+    window.location.href = LOGIN_URL;
+    return null;
+  }
 
   if (response.status === 401) {
     try {
