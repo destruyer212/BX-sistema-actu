@@ -79,6 +79,14 @@ public class ClienteServiceImpl implements ClienteService {
 
     @Override
     @Transactional(readOnly = true)
+    public ClienteResponse obtener(Long id) {
+        Cliente cliente = clienteRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado"));
+        return ClienteMapper.toResponse(cliente);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public ClienteCatalogosResponse obtenerCatalogos() {
         ClienteCatalogosResponse response = new ClienteCatalogosResponse();
         response.setTiposCliente(tipoClienteRepository.findByEstado(EstadoRegistro.ACTIVO)
@@ -102,6 +110,7 @@ public class ClienteServiceImpl implements ClienteService {
         TipoCliente tipoCliente = obtenerTipoCliente(request.getTipoClienteId());
         TipoPersona tipoPersona = obtenerTipoPersona(request.getTipoPersonaId());
         TipoDocumento tipoDocumento = obtenerTipoDocumento(request.getTipoDocumentoId());
+        normalizarSexo(request, tipoPersona);
         validarRequest(request, tipoPersona, tipoDocumento, null);
         ajustarCamposSegunTipoPersona(request, tipoPersona);
         Cliente cliente = new Cliente();
@@ -130,6 +139,7 @@ public class ClienteServiceImpl implements ClienteService {
         TipoCliente tipoCliente = obtenerTipoCliente(request.getTipoClienteId());
         TipoPersona tipoPersona = obtenerTipoPersona(request.getTipoPersonaId());
         TipoDocumento tipoDocumento = obtenerTipoDocumento(request.getTipoDocumentoId());
+        normalizarSexo(request, tipoPersona);
         validarRequest(request, tipoPersona, tipoDocumento, cliente.getId());
         ajustarCamposSegunTipoPersona(request, tipoPersona);
         Departamento departamento = obtenerDepartamento(request.getDepartamentoId());
@@ -282,9 +292,25 @@ public class ClienteServiceImpl implements ClienteService {
             request.setApellidoPaterno(null);
             request.setApellidoMaterno(null);
             request.setNombres(null);
-            request.setSexo(null);
+            request.setSexo("O");
             request.setFechaNacimiento(null);
         }
+    }
+
+    private void normalizarSexo(ClienteRequest request, TipoPersona tipoPersona) {
+        if (request == null) {
+            return;
+        }
+        String sexo = request.getSexo() != null ? request.getSexo().trim().toUpperCase(Locale.ROOT) : "";
+        if (sexo.isEmpty()) {
+            sexo = "O";
+        }
+        if (tipoPersona != null && tipoPersona.getCodigo() != null
+                && "JURIDICA".equalsIgnoreCase(tipoPersona.getCodigo().trim())) {
+            request.setSexo("O");
+            return;
+        }
+        request.setSexo(sexo);
     }
 
     private TipoCliente obtenerTipoCliente(Long id) {

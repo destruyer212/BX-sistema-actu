@@ -28,7 +28,9 @@ let guardarClienteBtn;
 let catalogosPromise;
 let recursosFormularioPromise = null;
 let tipoDocumentoDniId = null;
+let tipoDocumentoRucId = null;
 let ultimoTipoPersonaCodigo = "";
+let clienteCargaToken = 0;
 const camposObligatorios = [
     "cliTipoCliente",
     "cliTipoDocumento",
@@ -359,12 +361,56 @@ async function openClienteModal(cliente = null) {
 }
 
 function editarCliente(id) {
-    const cliente = clientes.find(item => item.id === id);
-    if (!cliente) {
+    if (!id) {
         notificar("No se encontró el cliente seleccionado");
         return;
     }
-    openClienteModal(cliente);
+    abrirEdicionCliente(id);
+}
+
+async function abrirEdicionCliente(id) {
+    asegurarRecursosFormularioClientes().catch(() => {});
+    const modalTitle = document.getElementById("clienteModalTitle");
+    const clienteId = document.getElementById("clienteId");
+    const form = document.getElementById("clienteForm");
+    const modalError = document.getElementById("clienteModalError");
+    modalError.textContent = "";
+    cancelarErrores();
+    const tab = new bootstrap.Tab(document.getElementById("tab-generales-tab"));
+    tab.show();
+
+    modalTitle.innerHTML = '<i class="bi bi-pencil-square me-2"></i> EDITAR CLIENTE';
+    modalTitle.parentElement?.classList.replace("bg-success", "bg-primary");
+    clienteId.value = id;
+    form.reset();
+    reiniciarSelectNacimiento();
+    limpiarUbigeos();
+    setDireccionBlockEnabled(false);
+    clienteModal.show();
+
+    const token = ++clienteCargaToken;
+    setClienteModalLoading(true, "Cargando cliente...");
+    try {
+        const resp = await http.get(`/api/clientes/${id}`);
+        if (token !== clienteCargaToken) return;
+        const cliente = resp?.data;
+        if (!cliente?.id) {
+            throw new Error("Cliente no encontrado");
+        }
+        await llenarCamposCliente(cliente);
+        actualizarSugerenciaNombres();
+        actualizarMensajeTipoCliente();
+        actualizarEstadoGuardar();
+        setClienteModalLoading(false);
+    } catch (e) {
+        if (token !== clienteCargaToken) return;
+        const msg = getErrorMessage(e) || "No se pudo cargar el cliente";
+        modalError.textContent = msg;
+        setClienteModalLoading(false);
+        if (guardarClienteBtn) {
+            guardarClienteBtn.disabled = true;
+        }
+    }
 }
 
 async function llenarCamposCliente(cliente) {
@@ -475,7 +521,7 @@ function construirPayload() {
         apellidoPaterno: personaCodigo === "JURIDICA" ? null : (apellidoPaternoValor || null),
         apellidoMaterno: personaCodigo === "JURIDICA" ? null : (apellidoMaternoValor || null),
         nombres: personaCodigo === "JURIDICA" ? null : (nombresValor || null),
-        sexo: personaCodigo === "JURIDICA" ? null : (sexoValor || null),
+        sexo: personaCodigo === "JURIDICA" ? "O" : (sexoValor || "O"),
         fechaNacimiento: personaCodigo === "JURIDICA" ? null : fechaNacimientoValor,
         departamentoId: Number(document.getElementById("cliDepartamento")?.value) || null,
         provinciaId: Number(document.getElementById("cliProvincia")?.value) || null,
@@ -1197,6 +1243,34 @@ function setDireccionBlockEnabled(enabled) {
     }
 }
 
+function setClienteModalLoading(loading, message) {
+    const modalError = document.getElementById("clienteModalError");
+    const fields = document.querySelectorAll("#clienteForm input, #clienteForm select, #clienteForm textarea");
+    if (loading) {
+        if (modalError) {
+            modalError.textContent = message || "Cargando...";
+        }
+        fields.forEach(el => {
+            if (el.disabled) return;
+            el.dataset.loadingDisabled = "1";
+            el.disabled = true;
+        });
+        if (guardarClienteBtn) {
+            guardarClienteBtn.disabled = true;
+        }
+        return;
+    }
+    fields.forEach(el => {
+        if (el.dataset.loadingDisabled === "1") {
+            el.disabled = false;
+            delete el.dataset.loadingDisabled;
+        }
+    });
+    if (modalError && modalError.textContent === "Cargando cliente...") {
+        modalError.textContent = "";
+    }
+}
+
 function setSelectByCodigo(id, codigo, lista) {
     const select = document.getElementById(id);
     if (!select || !Array.isArray(lista) || !codigo) return;
@@ -1260,6 +1334,10 @@ function aplicarReglasTipoPersona() {
             razonInput.disabled = false;
         }
         limpiarCamposPersonaNatural();
+        const sexo = document.getElementById("cliSexo");
+        if (sexo) {
+            sexo.value = "O";
+        }
     } else if (personaCodigo === "NATURAL") {
         if (bloqueEmpresa) bloqueEmpresa.classList.add("d-none");
         if (bloquePersona) bloquePersona.classList.remove("d-none");

@@ -28,6 +28,12 @@ public class ClienteController {
         return ResponseEntity.ok(clienteService.listar(termino, estado));
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('CLIENTE_VER')")
+    public ResponseEntity<ClienteResponse> obtener(@PathVariable Long id) {
+        return ResponseEntity.ok(clienteService.obtener(id));
+    }
+
     @GetMapping("/catalogos")
     @PreAuthorize("hasAuthority('CLIENTE_VER')")
     public ResponseEntity<ClienteCatalogosResponse> catalogos() {
