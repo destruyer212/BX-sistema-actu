@@ -24,6 +24,8 @@ import java.util.List;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.entity.converter.TipoPagoComprobanteConverter;
+import com.factura.sistemafactura.entity.enums.FormaAjuste;
+import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
 
 @Entity
 @Table(name = "comprobante_venta")
@@ -144,6 +146,20 @@ public class ComprobanteVenta {
 
     @Column(name = "frecuencia_dias")
     private Integer frecuenciaDias;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ajuste_tipo", length = 12)
+    private TipoAjusteNotaPedido ajusteTipo;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ajuste_forma", length = 12)
+    private FormaAjuste ajusteForma;
+
+    @Column(name = "ajuste_valor", precision = 12, scale = 2)
+    private BigDecimal ajusteValor;
+
+    @Column(name = "ajuste_monto", precision = 12, scale = 2)
+    private BigDecimal ajusteMonto = BigDecimal.ZERO;
 
     @Column(name = "receptor_tipo_doc", length = 2)
     private String receptorTipoDoc;
@@ -438,6 +454,38 @@ public class ComprobanteVenta {
 
     public void setFrecuenciaDias(Integer frecuenciaDias) {
         this.frecuenciaDias = frecuenciaDias;
+    }
+
+    public TipoAjusteNotaPedido getAjusteTipo() {
+        return ajusteTipo;
+    }
+
+    public void setAjusteTipo(TipoAjusteNotaPedido ajusteTipo) {
+        this.ajusteTipo = ajusteTipo;
+    }
+
+    public FormaAjuste getAjusteForma() {
+        return ajusteForma;
+    }
+
+    public void setAjusteForma(FormaAjuste ajusteForma) {
+        this.ajusteForma = ajusteForma;
+    }
+
+    public BigDecimal getAjusteValor() {
+        return ajusteValor;
+    }
+
+    public void setAjusteValor(BigDecimal ajusteValor) {
+        this.ajusteValor = ajusteValor;
+    }
+
+    public BigDecimal getAjusteMonto() {
+        return ajusteMonto;
+    }
+
+    public void setAjusteMonto(BigDecimal ajusteMonto) {
+        this.ajusteMonto = ajusteMonto;
     }
 
     public String getReceptorTipoDoc() {

@@ -28,6 +28,7 @@ const DEFAULT_ALMACENES_HEADER = [
   { key: "stockAlmacen2", label: "Almacén 2" },
   { key: "stockAlmacen3", label: "Almacén 3" },
 ];
+const LOGIN_URL = `${window.location.origin}/login`;
 let headerAlmacenesConfig = null;
 let headerAlertIntervalId = null;
 let globalAlmacenesCache = {
@@ -128,7 +129,7 @@ async function loadLayoutFragments() {
 
     if (headerRes.status === 401 || sidebarRes.status === 401) {
       sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
-      window.location.href = "/login";
+      window.location.href = LOGIN_URL;
       return;
     }
 
@@ -224,7 +225,7 @@ function cargarAlmacenesDesdeAPI() {
       } catch (_) {
         // ignorar
       }
-      window.location.href = "/login";
+      window.location.href = LOGIN_URL;
       throw new Error("No autorizado");
     }
     if (!res.ok) {
@@ -455,7 +456,7 @@ async function fetchInventarioProductos() {
     } catch (_) {
       // ignorar
     }
-    window.location.href = "/login";
+    window.location.href = LOGIN_URL;
     return null;
   }
 
@@ -1162,7 +1163,9 @@ function doLogout() {
     .finally(() => {
       sessionStorage.removeItem("bxLayoutCache");
       sessionStorage.removeItem("flashMessage");
+      sessionStorage.removeItem("AUTH_TOKEN");
       localStorage.removeItem("bxLayoutCache");
-      window.location.href = "/login";
+      localStorage.removeItem("AUTH_TOKEN");
+      window.location.href = LOGIN_URL;
     });
 }

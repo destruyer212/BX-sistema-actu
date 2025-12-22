@@ -65,6 +65,7 @@ public class ComprobanteVentaService {
     private final UsuarioRepository usuarioRepository;
     private final SeriesService seriesService;
     private final ReceptorSnapshotService receptorSnapshotService;
+    private final AjusteSnapshotService ajusteSnapshotService;
 
     public ComprobanteVentaService(ComprobanteVentaRepository comprobanteVentaRepository,
             ClienteRepository clienteRepository,
@@ -75,7 +76,8 @@ public class ComprobanteVentaService {
             MovimientoStockRepository movimientoStockRepository,
             UsuarioRepository usuarioRepository,
             SeriesService seriesService,
-            ReceptorSnapshotService receptorSnapshotService) {
+            ReceptorSnapshotService receptorSnapshotService,
+            AjusteSnapshotService ajusteSnapshotService) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.clienteRepository = clienteRepository;
         this.almacenRepository = almacenRepository;
@@ -86,6 +88,7 @@ public class ComprobanteVentaService {
         this.usuarioRepository = usuarioRepository;
         this.seriesService = seriesService;
         this.receptorSnapshotService = receptorSnapshotService;
+        this.ajusteSnapshotService = ajusteSnapshotService;
     }
 
     @Transactional(readOnly = true)
@@ -184,9 +187,13 @@ public class ComprobanteVentaService {
             asignarFuncionario(comp, funcionario);
         }
         receptorSnapshotService.aplicarSnapshot(comp, cliente, notaPedido);
-        comp.setSubtotal(request.getSubtotal());
-        comp.setIgv(request.getIgv());
-        comp.setTotal(request.getTotal());
+        if (notaPedido != null) {
+            ajusteSnapshotService.aplicarSnapshotAjuste(comp, notaPedido);
+        } else {
+            comp.setSubtotal(request.getSubtotal());
+            comp.setIgv(request.getIgv());
+            comp.setTotal(request.getTotal());
+        }
         comp.setUsuario(crearReferenciaUsuario(usuario.getId()));
         comp.setEstado(EstadoComprobanteVenta.EMITIDA);
         comp.setFechaEmision(LocalDate.now(ZONA_LIMA).atStartOfDay());

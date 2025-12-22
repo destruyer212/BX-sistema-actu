@@ -86,6 +86,7 @@ public class NotaPedidoService {
     private final FuncionarioRepository funcionarioRepository;
     private final SeriesService seriesService;
     private final ReceptorSnapshotService receptorSnapshotService;
+    private final AjusteSnapshotService ajusteSnapshotService;
 
     public NotaPedidoService(NotaPedidoRepository notaPedidoRepository,
             ClienteRepository clienteRepository,
@@ -98,7 +99,8 @@ public class NotaPedidoService {
             MovimientoStockRepository movimientoStockRepository,
             FuncionarioRepository funcionarioRepository,
             SeriesService seriesService,
-            ReceptorSnapshotService receptorSnapshotService) {
+            ReceptorSnapshotService receptorSnapshotService,
+            AjusteSnapshotService ajusteSnapshotService) {
         this.notaPedidoRepository = notaPedidoRepository;
         this.clienteRepository = clienteRepository;
         this.productoRepository = productoRepository;
@@ -111,6 +113,7 @@ public class NotaPedidoService {
         this.funcionarioRepository = funcionarioRepository;
         this.seriesService = seriesService;
         this.receptorSnapshotService = receptorSnapshotService;
+        this.ajusteSnapshotService = ajusteSnapshotService;
     }
 
     @Transactional(readOnly = true)
@@ -326,6 +329,7 @@ public class NotaPedidoService {
             comprobante.setDistrito(nota.getDistrito() != null ? nota.getDistrito() : nota.getCliente().getDistrito());
         }
         receptorSnapshotService.aplicarSnapshot(comprobante, nota.getCliente(), nota);
+        ajusteSnapshotService.aplicarSnapshotAjuste(comprobante, nota);
         validarTipoComprobanteCliente(nota.getCliente(), comprobante.getTipo());
         validarNotaNoCerrada(nota.getId());
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
