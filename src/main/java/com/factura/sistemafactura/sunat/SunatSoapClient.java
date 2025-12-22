@@ -48,6 +48,10 @@ public class SunatSoapClient {
             String base64 = appResponseEl.getTextContent();
             return Base64.getDecoder().decode(base64.getBytes(StandardCharsets.UTF_8));
         } catch (Exception ex) {
+            String faultString = ex.getMessage();
+            if (faultString != null && faultString.toLowerCase().contains("fault")) {
+                throw new SunatSoapFaultException(faultString, ex);
+            }
             throw new IllegalStateException("Error enviando comprobante a SUNAT", ex);
         }
     }

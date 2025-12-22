@@ -98,6 +98,13 @@ public class ComprobanteVenta {
     @JoinColumn(name = "funcionario_id")
     private Funcionario funcionario;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "distrito_id")
+    private Distrito distrito;
+
+    @Column(name = "direccion", length = 255)
+    private String direccion;
+
     @Column(name = "fecha_emision")
     private LocalDateTime fechaEmision;
 
@@ -137,6 +144,15 @@ public class ComprobanteVenta {
 
     @Column(name = "frecuencia_dias")
     private Integer frecuenciaDias;
+
+    @Column(name = "receptor_tipo_doc", length = 2)
+    private String receptorTipoDoc;
+
+    @Column(name = "receptor_num_doc", length = 15)
+    private String receptorNumDoc;
+
+    @Column(name = "receptor_nombre", length = 255)
+    private String receptorNombre;
 
     @OneToMany(mappedBy = "comprobanteVenta", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ComprobanteVentaDetalle> detalles = new ArrayList<>();
@@ -311,6 +327,22 @@ public class ComprobanteVenta {
         this.funcionario = funcionario;
     }
 
+    public Distrito getDistrito() {
+        return distrito;
+    }
+
+    public void setDistrito(Distrito distrito) {
+        this.distrito = distrito;
+    }
+
+    public String getDireccion() {
+        return direccion;
+    }
+
+    public void setDireccion(String direccion) {
+        this.direccion = direccion;
+    }
+
 
     public LocalDateTime getFechaEmision() {
         return fechaEmision;
@@ -406,6 +438,30 @@ public class ComprobanteVenta {
 
     public void setFrecuenciaDias(Integer frecuenciaDias) {
         this.frecuenciaDias = frecuenciaDias;
+    }
+
+    public String getReceptorTipoDoc() {
+        return receptorTipoDoc;
+    }
+
+    public void setReceptorTipoDoc(String receptorTipoDoc) {
+        this.receptorTipoDoc = receptorTipoDoc;
+    }
+
+    public String getReceptorNumDoc() {
+        return receptorNumDoc;
+    }
+
+    public void setReceptorNumDoc(String receptorNumDoc) {
+        this.receptorNumDoc = receptorNumDoc;
+    }
+
+    public String getReceptorNombre() {
+        return receptorNombre;
+    }
+
+    public void setReceptorNombre(String receptorNombre) {
+        this.receptorNombre = receptorNombre;
     }
 
     public List<ComprobanteVentaDetalle> getDetalles() {

@@ -16,8 +16,9 @@ async function cargarSunat() {
   try {
     const resp = await window.http.get(`/api/comprobantes?estado=${SUNAT_LISTA_ESTADO}`);
     const datos = Array.isArray(resp.data) ? resp.data : [];
-    renderSunatTabla(datos);
-    estadoEl.textContent = datos.length ? "" : "Sin comprobantes emitidos.";
+    const filtrados = datos.filter(item => Number(item?.correlativo || 0) >= 4);
+    renderSunatTabla(filtrados);
+    estadoEl.textContent = filtrados.length ? "" : "Sin comprobantes emitidos.";
   } catch (e) {
     console.error("Error cargando SUNAT", e?.response || e);
     estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los comprobantes";
@@ -92,7 +93,9 @@ async function enviarSunat(id, btn) {
     }
     actualizarFilaSunat(id, data);
   } catch (e) {
-    const msg = e?.response?.data?.message || "No se pudo enviar a SUNAT.";
+    console.error("Error enviando SUNAT", e?.response || e);
+    const msg = e?.response?.data?.message
+      || "Error al enviar a SUNAT (500). Revisa el log del servidor.";
     toastError(msg);
   } finally {
     if (btn) {
@@ -173,4 +176,128 @@ function esc(value) {
     .replace(/>/g, "&gt;")
     .replace(/\"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function uiConfirm(options) {
+  const { title, message, confirmText, cancelText, variant } = options || {};
+  if (!window.bootstrap?.Modal) {
+    return Promise.resolve(window.confirm(message || "¿Confirmar?"));
+  }
+  return new Promise((resolve) => {
+    const modal = ensureConfirmModal();
+    const titleEl = modal.querySelector(".bx-confirm-title");
+    const messageEl = modal.querySelector(".bx-confirm-message");
+    const cancelBtn = modal.querySelector(".bx-confirm-cancel");
+    const confirmBtn = modal.querySelector(".bx-confirm-accept");
+
+    titleEl.textContent = title || "Confirmar";
+    messageEl.textContent = message || "¿Confirmar?";
+    cancelBtn.textContent = cancelText || "Cancelar";
+    confirmBtn.textContent = confirmText || "Aceptar";
+
+    confirmBtn.classList.remove("btn-primary", "btn-warning", "btn-danger");
+    if (variant === "warning") {
+      confirmBtn.classList.add("btn-warning");
+    } else if (variant === "danger") {
+      confirmBtn.classList.add("btn-danger");
+    } else {
+      confirmBtn.classList.add("btn-primary");
+    }
+
+    const instance = window.bootstrap.Modal.getOrCreateInstance(modal);
+    let resolved = false;
+
+    const cleanup = () => {
+      confirmBtn.removeEventListener("click", onConfirm);
+      cancelBtn.removeEventListener("click", onCancel);
+      modal.removeEventListener("hidden.bs.modal", onHidden);
+    };
+
+    const resolveOnce = (value) => {
+      if (resolved) return;
+      resolved = true;
+      cleanup();
+      resolve(value);
+    };
+
+    const onConfirm = () => {
+      instance.hide();
+      resolveOnce(true);
+    };
+    const onCancel = () => {
+      instance.hide();
+      resolveOnce(false);
+    };
+    const onHidden = () => resolveOnce(false);
+
+    confirmBtn.addEventListener("click", onConfirm);
+    cancelBtn.addEventListener("click", onCancel);
+    modal.addEventListener("hidden.bs.modal", onHidden, { once: true });
+
+    instance.show();
+  });
+}
+
+function ensureConfirmModal() {
+  let modal = document.getElementById("bxConfirmModal");
+  if (modal) return modal;
+
+  modal = document.createElement("div");
+  modal.className = "modal fade";
+  modal.id = "bxConfirmModal";
+  modal.tabIndex = -1;
+  modal.setAttribute("aria-hidden", "true");
+  modal.innerHTML = `
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title bx-confirm-title">Confirmar</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0 bx-confirm-message"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary bx-confirm-cancel" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-primary bx-confirm-accept">Aceptar</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function toastSuccess(message) {
+  const texto = message || "Operación exitosa";
+  if (typeof window.showToast === "function") {
+    window.showToast(texto, "success");
+    return;
+  }
+  if (typeof window.toast === "function") {
+    window.toast(texto, "success");
+    return;
+  }
+  if (typeof window.toastSuccess === "function" && window.toastSuccess !== toastSuccess) {
+    window.toastSuccess(texto);
+    return;
+  }
+  alert(texto);
+}
+
+function toastError(message) {
+  const texto = message || "Ocurrió un error";
+  if (typeof window.showToast === "function") {
+    window.showToast(texto, "error");
+    return;
+  }
+  if (typeof window.toast === "function") {
+    window.toast(texto, "error");
+    return;
+  }
+  if (typeof window.toastError === "function" && window.toastError !== toastError) {
+    window.toastError(texto);
+    return;
+  }
+  alert(texto);
 }

@@ -10,6 +10,7 @@ public class SunatProperties {
     private String clave;
     private String certPath;
     private String certPassword;
+    private boolean mock;
     private String razonSocial;
     private String direccion;
     private String ubigeo;
@@ -63,6 +64,14 @@ public class SunatProperties {
 
     public void setCertPassword(String certPassword) {
         this.certPassword = certPassword;
+    }
+
+    public boolean isMock() {
+        return mock;
+    }
+
+    public void setMock(boolean mock) {
+        this.mock = mock;
     }
 
     public String getRazonSocial() {

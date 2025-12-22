@@ -9,50 +9,56 @@
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
 </head>
 <body class="npn-body">
+  <div th:replace="fragments/header :: header"></div>
   <div class="d-flex bx-wrapper">
-    <div th:replace="fragments/header :: header"></div>
     <div th:replace="fragments/sidebar :: sidebar"></div>
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
-      <section class="card border-0 shadow-sm mb-4">
-        <div class="card-body">
-          <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-              <h4 class="fw-bold mb-1">SUNAT</h4>
-              <p class="text-muted mb-0 small">Estado y reenvío de comprobantes emitidos.</p>
-            </div>
-            <button class="btn btn-outline-primary" type="button" id="sunatRefreshBtn">
-              <i class="bi bi-arrow-repeat me-1"></i> Refrescar
-            </button>
-          </div>
-        </div>
-      </section>
+      <div class="container-fluid">
+        <div class="row">
+          <div class="col-12">
+            <section class="card border-0 shadow-sm mb-4">
+              <div class="card-body">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                  <div>
+                    <h4 class="fw-bold mb-1">SUNAT</h4>
+                    <p class="text-muted mb-0 small">Estado y reenvío de comprobantes emitidos.</p>
+                  </div>
+                  <button class="btn btn-outline-primary" type="button" id="sunatRefreshBtn">
+                    <i class="bi bi-arrow-repeat me-1"></i> Refrescar
+                  </button>
+                </div>
+              </div>
+            </section>
 
-      <section class="card border-0 shadow-sm">
-        <div class="card-body">
-          <div id="sunatEstado" class="text-muted small mb-2">Cargando comprobantes...</div>
-          <div class="table-responsive">
-            <table class="table table-hover align-middle">
-              <thead class="table-light">
-                <tr>
-                  <th>Número</th>
-                  <th>Tipo</th>
-                  <th>Estado SUNAT</th>
-                  <th>Mensaje SUNAT</th>
-                  <th>Fecha envío</th>
-                  <th>Fecha respuesta</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody id="sunatBody">
-                <tr>
-                  <td colspan="7" class="text-center text-muted py-4">Cargando...</td>
-                </tr>
-              </tbody>
-            </table>
+            <section class="card border-0 shadow-sm">
+              <div class="card-body">
+                <div id="sunatEstado" class="text-muted small mb-2">Cargando comprobantes...</div>
+                <div class="table-responsive">
+                  <table class="table table-hover align-middle w-100">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Número</th>
+                        <th>Tipo</th>
+                        <th>Estado SUNAT</th>
+                        <th>Mensaje SUNAT</th>
+                        <th>Fecha envío</th>
+                        <th>Fecha respuesta</th>
+                        <th>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody id="sunatBody">
+                      <tr>
+                        <td colspan="7" class="text-center text-muted py-4">Cargando...</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
-      </section>
+      </div>
     </main>
   </div>
 

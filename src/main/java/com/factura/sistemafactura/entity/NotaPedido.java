@@ -42,6 +42,13 @@ public class NotaPedido {
     @JoinColumn(name = "cliente_id", nullable = false)
     private Cliente cliente;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "distrito_id")
+    private Distrito distrito;
+
+    @Column(name = "direccion", length = 255)
+    private String direccion;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 15)
     private EstadoNotaPedido estado;
@@ -127,6 +134,22 @@ public class NotaPedido {
 
     public void setCliente(Cliente cliente) {
         this.cliente = cliente;
+    }
+
+    public Distrito getDistrito() {
+        return distrito;
+    }
+
+    public void setDistrito(Distrito distrito) {
+        this.distrito = distrito;
+    }
+
+    public String getDireccion() {
+        return direccion;
+    }
+
+    public void setDireccion(String direccion) {
+        this.direccion = direccion;
     }
 
     public EstadoNotaPedido getEstado() {

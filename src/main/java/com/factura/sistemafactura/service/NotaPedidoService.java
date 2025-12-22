@@ -85,6 +85,7 @@ public class NotaPedidoService {
     private final MovimientoStockRepository movimientoStockRepository;
     private final FuncionarioRepository funcionarioRepository;
     private final SeriesService seriesService;
+    private final ReceptorSnapshotService receptorSnapshotService;
 
     public NotaPedidoService(NotaPedidoRepository notaPedidoRepository,
             ClienteRepository clienteRepository,
@@ -96,7 +97,8 @@ public class NotaPedidoService {
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
             FuncionarioRepository funcionarioRepository,
-            SeriesService seriesService) {
+            SeriesService seriesService,
+            ReceptorSnapshotService receptorSnapshotService) {
         this.notaPedidoRepository = notaPedidoRepository;
         this.clienteRepository = clienteRepository;
         this.productoRepository = productoRepository;
@@ -108,6 +110,7 @@ public class NotaPedidoService {
         this.movimientoStockRepository = movimientoStockRepository;
         this.funcionarioRepository = funcionarioRepository;
         this.seriesService = seriesService;
+        this.receptorSnapshotService = receptorSnapshotService;
     }
 
     @Transactional(readOnly = true)
@@ -132,6 +135,7 @@ public class NotaPedidoService {
         nota.setUsuario(crearReferenciaUsuario(usuario.getId()));
         nota.setSerie(null);
         nota.setCorrelativo(null);
+        receptorSnapshotService.aplicarSnapshot(nota, cliente);
         if (request.getFuncionarioId() != null) {
             nota.setVendedor(validarVendedor(request.getFuncionarioId()));
         } else {
@@ -226,6 +230,7 @@ public class NotaPedidoService {
             borrador.setCliente(nota.getCliente());
             Funcionario funcionarioNota = validarFuncionarioRequerido(nota.getVendedor());
             borrador.setFuncionario(funcionarioNota);
+            receptorSnapshotService.aplicarSnapshot(borrador, nota.getCliente(), nota);
             Usuario usuario = obtenerUsuarioActual();
             if (usuario == null || usuario.getId() == null) {
                 throw new IllegalStateException("No se pudo resolver el usuario autenticado");
@@ -314,6 +319,13 @@ public class NotaPedidoService {
         if (nota == null) {
             throw new IllegalStateException("El comprobante no tiene nota de pedido asociada");
         }
+        if (comprobante.getDireccion() == null || comprobante.getDireccion().isBlank()) {
+            comprobante.setDireccion(nota.getDireccion() != null ? nota.getDireccion() : nota.getCliente().getDireccion());
+        }
+        if (comprobante.getDistrito() == null) {
+            comprobante.setDistrito(nota.getDistrito() != null ? nota.getDistrito() : nota.getCliente().getDistrito());
+        }
+        receptorSnapshotService.aplicarSnapshot(comprobante, nota.getCliente(), nota);
         validarTipoComprobanteCliente(nota.getCliente(), comprobante.getTipo());
         validarNotaNoCerrada(nota.getId());
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {

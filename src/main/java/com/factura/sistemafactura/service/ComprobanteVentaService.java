@@ -64,6 +64,7 @@ public class ComprobanteVentaService {
     private final MovimientoStockRepository movimientoStockRepository;
     private final UsuarioRepository usuarioRepository;
     private final SeriesService seriesService;
+    private final ReceptorSnapshotService receptorSnapshotService;
 
     public ComprobanteVentaService(ComprobanteVentaRepository comprobanteVentaRepository,
             ClienteRepository clienteRepository,
@@ -73,7 +74,8 @@ public class ComprobanteVentaService {
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
             UsuarioRepository usuarioRepository,
-            SeriesService seriesService) {
+            SeriesService seriesService,
+            ReceptorSnapshotService receptorSnapshotService) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.clienteRepository = clienteRepository;
         this.almacenRepository = almacenRepository;
@@ -83,6 +85,7 @@ public class ComprobanteVentaService {
         this.movimientoStockRepository = movimientoStockRepository;
         this.usuarioRepository = usuarioRepository;
         this.seriesService = seriesService;
+        this.receptorSnapshotService = receptorSnapshotService;
     }
 
     @Transactional(readOnly = true)
@@ -180,6 +183,7 @@ public class ComprobanteVentaService {
             Funcionario funcionario = validarFuncionarioRequerido(resolverFuncionario(notaPedido));
             asignarFuncionario(comp, funcionario);
         }
+        receptorSnapshotService.aplicarSnapshot(comp, cliente, notaPedido);
         comp.setSubtotal(request.getSubtotal());
         comp.setIgv(request.getIgv());
         comp.setTotal(request.getTotal());
@@ -255,6 +259,7 @@ public class ComprobanteVentaService {
         }
         return mapearRespuesta(guardadoFinal, movimientos);
     }
+
 
     private void validarTipoComprobanteCliente(Cliente cliente, TipoComprobanteVenta tipo) {
         if (cliente == null) {
