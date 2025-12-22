@@ -39,6 +39,12 @@ public class ConductorServiceImpl implements ConductorService {
     private static final Logger log = LoggerFactory.getLogger(ConductorServiceImpl.class);
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private static final Pattern SOLO_DIGITOS = Pattern.compile("^\\d+$");
+    private static final Pattern ALFANUM_6_20 = Pattern.compile("^[A-Za-z0-9]{6,20}$");
+    private static final Pattern ALFANUM_5_15 = Pattern.compile("^[A-Za-z0-9]{5,15}$");
+    private static final List<String> CATEGORIAS_LICENCIA = List.of(
+            "A-I", "A-IIA", "A-IIB", "A-IIIA", "A-IIIB", "A-IIIC",
+            "B-I", "B-IIA", "B-IIB", "B-IIC"
+    );
 
     private final ConductorRepository conductorRepository;
     private final TipoPersonaRepository tipoPersonaRepository;
@@ -213,12 +219,16 @@ public class ConductorServiceImpl implements ConductorService {
             errors.put("apellidos", "Apellidos deben tener al menos 2 caracteres");
         }
         String licencia = limpiarTexto(request.getNumeroLicencia());
-        if (licencia == null || licencia.length() < 2) {
+        if (licencia == null) {
             errors.put("numero_licencia", "Número de licencia es obligatorio");
+        } else if (!ALFANUM_5_15.matcher(licencia).matches()) {
+            errors.put("numero_licencia", "Número de licencia debe tener 5 a 15 caracteres alfanuméricos");
         }
         String categoria = limpiarTexto(request.getCategoriaLicencia());
         if (categoria == null) {
             errors.put("categoria_licencia", "Seleccione una categoría de licencia");
+        } else if (!CATEGORIAS_LICENCIA.contains(normalizarCodigo(categoria))) {
+            errors.put("categoria_licencia", "Categoría de licencia inválida");
         }
         LocalDate emision = request.getFechaEmisionLicencia();
         if (emision == null) {
@@ -228,8 +238,8 @@ public class ConductorServiceImpl implements ConductorService {
         if (venc == null) {
             errors.put("fecha_vencimiento_licencia", "Fecha de vencimiento de licencia es obligatoria");
         }
-        if (emision != null && venc != null && !venc.isAfter(emision)) {
-            errors.put("fecha_vencimiento_licencia", "Fecha de vencimiento debe ser mayor a fecha de emisión");
+        if (emision != null && venc != null && venc.isBefore(emision)) {
+            errors.put("fecha_vencimiento_licencia", "Fecha de vencimiento debe ser mayor o igual a fecha de emisión");
         }
         String email = limpiarTexto(request.getEmail());
         if (email != null && !EMAIL_PATTERN.matcher(email).matches()) {
@@ -341,6 +351,9 @@ public class ConductorServiceImpl implements ConductorService {
         if ("RUC".equals(codigo) && (!SOLO_DIGITOS.matcher(numeroDocumento).matches() || numeroDocumento.length() != 11)) {
             errors.put("numero_documento", "RUC inválido");
         }
+        if (!"DNI".equals(codigo) && !"RUC".equals(codigo) && !ALFANUM_6_20.matcher(numeroDocumento).matches()) {
+            errors.put("numero_documento", "Documento inválido");
+        }
     }
 
     private void validarPersonaDocumento(TipoPersona tipoPersona,
@@ -360,20 +373,18 @@ public class ConductorServiceImpl implements ConductorService {
             if (!"RUC".equals(tipoDocCodigo)) {
                 errors.put("tipo_documento_id", "Para persona jurídica el tipo de documento debe ser RUC");
             }
-            if (ruc == null) {
-                errors.put("ruc", "RUC es obligatorio para persona jurídica");
-            }
             if (numeroDocumento == null) {
                 errors.put("numero_documento", "Número de documento es obligatorio");
             } else if (!SOLO_DIGITOS.matcher(numeroDocumento).matches() || numeroDocumento.length() != 11) {
                 errors.put("numero_documento", "RUC inválido");
             }
-            if (ruc != null && numeroDocumento != null && !numeroDocumento.equals(ruc)) {
-                errors.put("numero_documento", "Número de documento debe coincidir con el RUC");
-            }
         } else if (esNatural) {
             if (numeroDocumento == null) {
                 errors.put("numero_documento", "Número de documento es obligatorio");
+            }
+            String tipoDocCodigo = tipoDocumento == null ? "" : normalizarCodigo(tipoDocumento.getCodigo());
+            if ("RUC".equals(tipoDocCodigo)) {
+                errors.put("tipo_documento_id", "RUC no aplica a persona natural");
             }
         }
     }
