@@ -14,6 +14,7 @@ import com.factura.sistemafactura.entity.Departamento;
 import com.factura.sistemafactura.entity.Distrito;
 import com.factura.sistemafactura.entity.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.EstadoNotaPedido;
+import com.factura.sistemafactura.entity.Funcionario;
 import com.factura.sistemafactura.entity.GuiaRemision;
 import com.factura.sistemafactura.entity.GuiaRemisionDetalle;
 import com.factura.sistemafactura.entity.GuiaRemisionEstado;
@@ -145,6 +146,8 @@ public class GuiaRemisionService {
         GuiaRemision guia = construirGuiaBase(request, cliente, usuario);
         guia.setNotaPedido(nota);
         guia.setComprobanteVenta(null);
+        Funcionario funcionario = validarFuncionarioRequerido(resolverFuncionario(nota));
+        guia.setFuncionario(funcionario);
 
         nota.getDetalles().forEach(det -> {
             GuiaRemisionDetalle detalle = new GuiaRemisionDetalle();
@@ -193,6 +196,8 @@ public class GuiaRemisionService {
         GuiaRemision guia = construirGuiaBase(request, cliente, usuario);
         guia.setComprobanteVenta(comprobante);
         guia.setNotaPedido(null);
+        Funcionario funcionario = validarFuncionarioRequerido(resolverFuncionario(comprobante));
+        guia.setFuncionario(funcionario);
 
         comprobante.getDetalles().forEach(det -> {
             GuiaRemisionDetalle detalle = new GuiaRemisionDetalle();
@@ -322,6 +327,15 @@ public class GuiaRemisionService {
             guia.setSerie(serie);
             guia.setCorrelativo(correlativo);
         }
+        Funcionario funcionario = guia.getFuncionario();
+        if (funcionario == null) {
+            if (guia.getNotaPedido() != null) {
+                funcionario = resolverFuncionario(guia.getNotaPedido());
+            } else if (guia.getComprobanteVenta() != null) {
+                funcionario = resolverFuncionario(guia.getComprobanteVenta());
+            }
+        }
+        guia.setFuncionario(validarFuncionarioRequerido(funcionario));
         guia.setEstado(GuiaRemisionEstado.EMITIDA);
         guia.setActualizadoPor(usuario);
         guia.setActualizadoEn(LocalDateTime.now(ZONA_LIMA));
@@ -533,6 +547,31 @@ public class GuiaRemisionService {
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
+    }
+
+    private Funcionario resolverFuncionario(NotaPedido notaPedido) {
+        if (notaPedido == null) {
+            return null;
+        }
+        return notaPedido.getVendedor();
+    }
+
+    private Funcionario resolverFuncionario(ComprobanteVenta comprobante) {
+        if (comprobante == null) {
+            return null;
+        }
+        Funcionario funcionario = comprobante.getFuncionario();
+        if (funcionario == null) {
+            funcionario = comprobante.getVendedor();
+        }
+        return funcionario;
+    }
+
+    private Funcionario validarFuncionarioRequerido(Funcionario funcionario) {
+        if (funcionario == null) {
+            throw new ValidationException(Map.of("funcionario_id", "funcionario_id requerido"));
+        }
+        return funcionario;
     }
 
     private Departamento obtenerDepartamentoPartida() {

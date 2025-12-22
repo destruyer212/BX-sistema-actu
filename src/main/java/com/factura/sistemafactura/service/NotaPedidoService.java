@@ -36,6 +36,7 @@ import com.factura.sistemafactura.entity.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.Funcionario;
 import com.factura.sistemafactura.entity.EstadoRegistro;
 import com.factura.sistemafactura.exception.ConflictException;
+import com.factura.sistemafactura.exception.ValidationException;
 import com.factura.sistemafactura.entity.TipoSerie;
 import com.factura.sistemafactura.repository.ClienteRepository;
 import com.factura.sistemafactura.repository.AlmacenRepository;
@@ -233,6 +234,10 @@ public class NotaPedidoService {
         } else {
             borrador.getDetalles().clear();
         }
+        Funcionario funcionarioNota = resolverFuncionarioNota(nota, borrador);
+        if (funcionarioNota != null) {
+            asignarFuncionario(borrador, funcionarioNota);
+        }
         borrador.setTipo(request.getTipo());
         borrador.setEstado(EstadoComprobanteVenta.BORRADOR);
         borrador.setSerie(null);
@@ -354,6 +359,8 @@ public class NotaPedidoService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
         comprobante.setEmitidoPor(crearReferenciaUsuario(usuarioActual.getId()));
+        Funcionario funcionarioNota = validarFuncionarioRequerido(resolverFuncionarioNota(nota, comprobante));
+        asignarFuncionario(comprobante, funcionarioNota);
 
         ComprobanteVenta guardado = comprobanteVentaRepository.save(comprobante);
         List<Long> movimientoIds = registrarMovimientosVenta(guardado, nota);
@@ -633,6 +640,32 @@ public class NotaPedidoService {
 
     private String construirNumero(String serie, int correlativo) {
         return serie + "-" + String.format("%08d", correlativo);
+    }
+
+    private Funcionario resolverFuncionarioNota(NotaPedido nota, ComprobanteVenta comprobante) {
+        Funcionario funcionario = nota != null ? nota.getVendedor() : null;
+        if (funcionario == null && comprobante != null) {
+            funcionario = comprobante.getFuncionario();
+            if (funcionario == null) {
+                funcionario = comprobante.getVendedor();
+            }
+        }
+        return funcionario;
+    }
+
+    private Funcionario validarFuncionarioRequerido(Funcionario funcionario) {
+        if (funcionario == null) {
+            throw new ValidationException(Map.of("funcionario_id", "funcionario_id requerido"));
+        }
+        return funcionario;
+    }
+
+    private void asignarFuncionario(ComprobanteVenta comprobante, Funcionario funcionario) {
+        if (comprobante == null || funcionario == null) {
+            return;
+        }
+        comprobante.setFuncionario(funcionario);
+        comprobante.setVendedor(funcionario);
     }
 
     private Funcionario validarVendedor(Long id) {

@@ -131,6 +131,10 @@ public class ComprobanteVentaService {
             comp.setFrecuenciaDias(null);
         }
         comp.setObservaciones(request.getObservaciones());
+        Funcionario funcionario = resolverFuncionario(comp);
+        if (funcionario != null) {
+            asignarFuncionario(comp, funcionario);
+        }
         ComprobanteVenta actualizado = comprobanteVentaRepository.save(comp);
         return mapearRespuesta(actualizado);
     }
