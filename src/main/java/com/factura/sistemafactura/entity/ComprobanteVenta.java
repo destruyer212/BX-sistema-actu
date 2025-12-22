@@ -43,7 +43,7 @@ public class ComprobanteVenta {
     @Column
     private Integer correlativo;
 
-    @Column(insertable = false, updatable = false, length = 20)
+    @Column(length = 20)
     private String numero;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

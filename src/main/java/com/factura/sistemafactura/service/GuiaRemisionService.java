@@ -7,6 +7,7 @@ import com.factura.sistemafactura.dto.GuiaRemisionClienteResponse;
 import com.factura.sistemafactura.dto.GuiaRemisionListadoResponse;
 import com.factura.sistemafactura.dto.GuiaRemisionPartidaConfigResponse;
 import com.factura.sistemafactura.dto.GuiaRemisionResponse;
+import com.factura.sistemafactura.dto.NumeroDocumento;
 import com.factura.sistemafactura.entity.Cliente;
 import com.factura.sistemafactura.entity.ComprobanteVenta;
 import com.factura.sistemafactura.entity.Conductor;
@@ -39,6 +40,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -54,7 +56,6 @@ import java.util.Map;
 public class GuiaRemisionService {
 
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    private static final String SERIE_GUIA = "T001";
     private static final String UNIDAD_MEDIDA = "KGM";
 
     private final GuiaRemisionRepository guiaRemisionRepository;
@@ -234,7 +235,10 @@ public class GuiaRemisionService {
             item.setId(guia.getId());
             item.setSerie(guia.getSerie());
             item.setCorrelativo(guia.getCorrelativo());
-            String numero = construirNumero(guia.getSerie(), guia.getCorrelativo());
+            String numero = guia.getNumero();
+            if (numero == null || numero.isBlank()) {
+                numero = construirNumero(guia.getSerie(), guia.getCorrelativo());
+            }
             item.setNumero(numero);
             item.setNumeroDisplay(numero);
             item.setEstado(guia.getEstado());
@@ -309,8 +313,14 @@ public class GuiaRemisionService {
     public GuiaRemisionResponse emitir(Long id) {
         GuiaRemision guia = guiaRemisionRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Guía de remisión no encontrada"));
+        boolean yaEmitida = guia.getEstado() == GuiaRemisionEstado.EMITIDA;
+        if (guia.getEstado() == GuiaRemisionEstado.EMITIDA) {
+            if (guia.getSerie() != null && guia.getCorrelativo() != null && guia.getNumero() != null) {
+                return mapearRespuesta(guia, guia.getCliente());
+            }
+        }
         Map<String, String> errors = new LinkedHashMap<>();
-        if (guia.getEstado() != GuiaRemisionEstado.REGISTRADA) {
+        if (!yaEmitida && guia.getEstado() != GuiaRemisionEstado.REGISTRADA) {
             errors.put("estado", "Solo se puede emitir una guía en estado REGISTRADA");
         }
         validarOrigenGuia(guia, errors);
@@ -321,11 +331,11 @@ public class GuiaRemisionService {
         if (usuario == null) {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
-        if (guia.getSerie() == null || guia.getCorrelativo() == null) {
-            String serie = SERIE_GUIA;
-            int correlativo = seriesService.getNextCorrelativoAndUpdate(TipoSerie.GUIA_REMISION, serie);
-            guia.setSerie(serie);
-            guia.setCorrelativo(correlativo);
+        if (guia.getSerie() == null || guia.getCorrelativo() == null || guia.getNumero() == null) {
+            NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.GUIA_REMISION, "GUIA_REMISION");
+            guia.setSerie(numero.getSerie());
+            guia.setCorrelativo(numero.getCorrelativo());
+            guia.setNumero(numero.getNumero());
         }
         Funcionario funcionario = guia.getFuncionario();
         if (funcionario == null) {
@@ -339,7 +349,21 @@ public class GuiaRemisionService {
         guia.setEstado(GuiaRemisionEstado.EMITIDA);
         guia.setActualizadoPor(usuario);
         guia.setActualizadoEn(LocalDateTime.now(ZONA_LIMA));
-        GuiaRemision guardada = guiaRemisionRepository.save(guia);
+        GuiaRemision guardada = null;
+        for (int intento = 0; intento < 2; intento++) {
+            try {
+                guardada = guiaRemisionRepository.save(guia);
+                break;
+            } catch (DataIntegrityViolationException ex) {
+                if (intento >= 1) {
+                    throw new ValidationException(Map.of("serie", "Número de guía duplicado, intente nuevamente"));
+                }
+                NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.GUIA_REMISION, "GUIA_REMISION");
+                guia.setSerie(numero.getSerie());
+                guia.setCorrelativo(numero.getCorrelativo());
+                guia.setNumero(numero.getNumero());
+            }
+        }
         return mapearRespuesta(guardada, guardada.getCliente());
     }
 
@@ -460,6 +484,9 @@ public class GuiaRemisionService {
         }
         GuiaRemision guia = new GuiaRemision();
         guia.setCliente(cliente);
+        guia.setSerie(null);
+        guia.setCorrelativo(null);
+        guia.setNumero(null);
         guia.setDireccionPartida(direccionPartidaFija);
         guia.setDepartamentoPartida(obtenerDepartamentoPartida());
         guia.setProvinciaPartida(obtenerProvinciaPartida());
@@ -574,6 +601,14 @@ public class GuiaRemisionService {
         return funcionario;
     }
 
+    private NumeroDocumento obtenerNumeroEmision(TipoSerie tipoSerie, String etiqueta) {
+        try {
+            return seriesService.siguienteActivo(tipoSerie);
+        } catch (IllegalArgumentException ex) {
+            throw new ValidationException(Map.of("serie", "No hay serie activa para " + etiqueta));
+        }
+    }
+
     private Departamento obtenerDepartamentoPartida() {
         return departamentoRepository.findById(departamentoPartidaId)
                 .orElseThrow(() -> new IllegalStateException("Configuración inválida: departamento de partida no existe (id=" + departamentoPartidaId + ")"));
@@ -594,7 +629,11 @@ public class GuiaRemisionService {
         resp.setId(guia.getId());
         resp.setSerie(guia.getSerie());
         resp.setCorrelativo(guia.getCorrelativo());
-        resp.setNumero(construirNumero(guia.getSerie(), guia.getCorrelativo()));
+        String numero = guia.getNumero();
+        if (numero == null || numero.isBlank()) {
+            numero = construirNumero(guia.getSerie(), guia.getCorrelativo());
+        }
+        resp.setNumero(numero);
         resp.setEstado(guia.getEstado());
         resp.setClienteId(cliente != null ? cliente.getId() : null);
         resp.setNotaPedidoId(guia.getNotaPedido() != null ? guia.getNotaPedido().getId() : null);

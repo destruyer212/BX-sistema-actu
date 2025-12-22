@@ -38,10 +38,20 @@ public class GuiaRemision {
     @Column
     private Integer correlativo;
 
+    @Column(length = 20)
+    private String numero;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cliente_id", nullable = false,
             foreignKey = @ForeignKey(name = "fk_guia_cliente"))
     private Cliente cliente;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origen_tipo", nullable = false, length = 20)
+    private GuiaRemisionOrigenTipo origenTipo;
+
+    @Column(name = "origen_id", nullable = false)
+    private Long origenId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "nota_pedido_id", foreignKey = @ForeignKey(name = "fk_guia_nota_pedido"))
@@ -201,12 +211,36 @@ public class GuiaRemision {
         this.correlativo = correlativo;
     }
 
+    public String getNumero() {
+        return numero;
+    }
+
+    public void setNumero(String numero) {
+        this.numero = numero;
+    }
+
     public Cliente getCliente() {
         return cliente;
     }
 
     public void setCliente(Cliente cliente) {
         this.cliente = cliente;
+    }
+
+    public GuiaRemisionOrigenTipo getOrigenTipo() {
+        return origenTipo;
+    }
+
+    public void setOrigenTipo(GuiaRemisionOrigenTipo origenTipo) {
+        this.origenTipo = origenTipo;
+    }
+
+    public Long getOrigenId() {
+        return origenId;
+    }
+
+    public void setOrigenId(Long origenId) {
+        this.origenId = origenId;
     }
 
     public NotaPedido getNotaPedido() {

@@ -63,4 +63,21 @@ public class SeriesService {
         return new NumeroDocumento(serie.getSerie(), nuevo, numero);
     }
 
+    @Transactional
+    public NumeroDocumento siguienteActivo(TipoSerie tipo) {
+        Series serie = seriesRepository.findActiveByTipoForUpdate(tipo)
+                .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo));
+        int nuevo = (serie.getCorrelativoActual() == null ? 0 : serie.getCorrelativoActual()) + 1;
+        serie.setCorrelativoActual(nuevo);
+        seriesRepository.save(serie);
+        String numero = serie.getSerie() + "-" + String.format("%08d", nuevo);
+        return new NumeroDocumento(serie.getSerie(), nuevo, numero);
+    }
+
+    @Transactional(readOnly = true)
+    public Series obtenerSerieActiva(TipoSerie tipo) {
+        return seriesRepository.findFirstByTipoAndActivoTrue(tipo)
+                .orElseThrow(() -> new IllegalArgumentException("No hay serie activa configurada para " + tipo));
+    }
+
 }

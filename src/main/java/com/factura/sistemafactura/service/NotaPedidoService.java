@@ -26,6 +26,7 @@ import com.factura.sistemafactura.entity.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.MovimientoStock;
 import com.factura.sistemafactura.entity.Producto;
+import com.factura.sistemafactura.entity.Series;
 import com.factura.sistemafactura.entity.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaAjuste;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
@@ -52,6 +53,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -109,10 +111,7 @@ public class NotaPedidoService {
 
     @Transactional(readOnly = true)
     public NumeroDocumento siguienteNumero() {
-        String serie = "C001";
-        int siguiente = seriesService.peekNextCorrelativo(TipoSerie.NOTA_PEDIDO, serie);
-        String numero = serie + "-" + String.format("%08d", siguiente);
-        return new NumeroDocumento(serie, siguiente, numero);
+        return obtenerNumeroPreview(TipoSerie.NOTA_PEDIDO);
     }
 
     @Transactional
@@ -242,6 +241,7 @@ public class NotaPedidoService {
         borrador.setEstado(EstadoComprobanteVenta.BORRADOR);
         borrador.setSerie(null);
         borrador.setCorrelativo(null);
+        borrador.setNumero(null);
         borrador.setAlmacen(almacenPrincipal);
         LocalDateTime fechaEmision = request.getFechaEmision() != null
                 ? request.getFechaEmision().atStartOfDay(ZONA_LIMA).toLocalDateTime()
@@ -299,7 +299,12 @@ public class NotaPedidoService {
     public ComprobanteVentaResponse emitirBorrador(Long comprobanteId) {
         ComprobanteVenta comprobante = comprobanteVentaRepository.findById(comprobanteId)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        if (comprobante.getEstado() != EstadoComprobanteVenta.BORRADOR) {
+        if (comprobante.getEstado() == EstadoComprobanteVenta.EMITIDA) {
+            if (comprobante.getSerie() != null && comprobante.getCorrelativo() != null && comprobante.getNumero() != null) {
+                NotaPedido nota = comprobante.getNotaPedido();
+                return mapearComprobanteRespuesta(comprobante, nota, List.of());
+            }
+        } else if (comprobante.getEstado() != EstadoComprobanteVenta.BORRADOR) {
             throw new IllegalStateException("Solo se pueden emitir comprobantes en borrador");
         }
         if (comprobante.getTipoPago() == null) {
@@ -341,13 +346,11 @@ public class NotaPedidoService {
             comprobante.setAlmacen(almacen);
         }
 
-        if (comprobante.getCorrelativo() == null) {
-            String seriePreferida = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
-            TipoSerie tipoSerie = comprobante.getTipo() == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
-            int correlativo = seriesService.getNextCorrelativoAndUpdate(tipoSerie, seriePreferida);
-            comprobante.setSerie(seriePreferida);
-            comprobante.setCorrelativo(correlativo);
-            comprobante.setNumero(construirNumero(seriePreferida, correlativo));
+        if (comprobante.getSerie() == null || comprobante.getCorrelativo() == null || comprobante.getNumero() == null) {
+            NumeroDocumento numero = obtenerNumeroEmision(comprobante.getTipo());
+            comprobante.setSerie(numero.getSerie());
+            comprobante.setCorrelativo(numero.getCorrelativo());
+            comprobante.setNumero(numero.getNumero());
         }
         comprobante.setEstado(EstadoComprobanteVenta.EMITIDA);
         if (comprobante.getFechaEmision() == null) {
@@ -362,7 +365,21 @@ public class NotaPedidoService {
         Funcionario funcionarioNota = validarFuncionarioRequerido(resolverFuncionarioNota(nota, comprobante));
         asignarFuncionario(comprobante, funcionarioNota);
 
-        ComprobanteVenta guardado = comprobanteVentaRepository.save(comprobante);
+        ComprobanteVenta guardado = null;
+        for (int intento = 0; intento < 2; intento++) {
+            try {
+                guardado = comprobanteVentaRepository.save(comprobante);
+                break;
+            } catch (DataIntegrityViolationException ex) {
+                if (intento >= 1) {
+                    throw new ValidationException(Map.of("serie", "Número de comprobante duplicado, intente nuevamente"));
+                }
+                NumeroDocumento numero = obtenerNumeroEmision(comprobante.getTipo());
+                comprobante.setSerie(numero.getSerie());
+                comprobante.setCorrelativo(numero.getCorrelativo());
+                comprobante.setNumero(numero.getNumero());
+            }
+        }
         List<Long> movimientoIds = registrarMovimientosVenta(guardado, nota);
         return mapearComprobanteRespuesta(guardado, nota, movimientoIds);
     }
@@ -375,15 +392,15 @@ public class NotaPedidoService {
         if (nota.getEstado() == EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido ya se encuentra confirmada");
         }
-        if (nota.getCorrelativo() == null) {
-            String serie = "C001";
-            int correlativo = seriesService.getNextCorrelativoAndUpdate(TipoSerie.NOTA_PEDIDO, serie);
-            nota.setSerie(serie);
-            nota.setCorrelativo(correlativo);
-            nota.setNumero(serie + "-" + String.format("%08d", correlativo));
+        if (nota.getSerie() == null || nota.getCorrelativo() == null || nota.getNumero() == null) {
+            NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.NOTA_PEDIDO, "NOTA_PEDIDO");
+            nota.setSerie(numero.getSerie());
+            nota.setCorrelativo(numero.getCorrelativo());
+            nota.setNumero(numero.getNumero());
         }
         nota.setEstado(EstadoNotaPedido.CONFIRMADA);
-        return mapearRespuesta(notaPedidoRepository.save(nota));
+        NotaPedido guardado = guardarNotaPedidoConReintento(nota);
+        return mapearRespuesta(guardado);
     }
 
     @Transactional
@@ -638,8 +655,14 @@ public class NotaPedidoService {
         return usuario;
     }
 
-    private String construirNumero(String serie, int correlativo) {
-        return serie + "-" + String.format("%08d", correlativo);
+    private NumeroDocumento obtenerNumeroEmision(TipoComprobanteVenta tipo) {
+        TipoSerie tipoSerie = tipo == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
+        try {
+            return seriesService.siguienteActivo(tipoSerie);
+        } catch (IllegalArgumentException ex) {
+            String etiqueta = tipo == TipoComprobanteVenta.FACTURA ? "FACTURA" : "BOLETA";
+            throw new ValidationException(Map.of("serie", "No hay serie activa para " + etiqueta));
+        }
     }
 
     private Funcionario resolverFuncionarioNota(NotaPedido nota, ComprobanteVenta comprobante) {
@@ -679,6 +702,42 @@ public class NotaPedidoService {
             throw new IllegalArgumentException("El funcionario seleccionado no es vendedor");
         }
         return func;
+    }
+
+    private NumeroDocumento obtenerNumeroEmision(TipoSerie tipoSerie, String etiqueta) {
+        try {
+            return seriesService.siguienteActivo(tipoSerie);
+        } catch (IllegalArgumentException ex) {
+            throw new ValidationException(Map.of("serie", "No hay serie activa para " + etiqueta));
+        }
+    }
+
+    private NumeroDocumento obtenerNumeroPreview(TipoSerie tipoSerie) {
+        try {
+            Series serie = seriesService.obtenerSerieActiva(tipoSerie);
+            int siguiente = (serie.getCorrelativoActual() == null ? 0 : serie.getCorrelativoActual()) + 1;
+            String numero = serie.getSerie() + "-" + String.format("%08d", siguiente);
+            return new NumeroDocumento(serie.getSerie(), siguiente, numero);
+        } catch (IllegalArgumentException ex) {
+            throw new ValidationException(Map.of("serie", "No hay serie activa para " + tipoSerie));
+        }
+    }
+
+    private NotaPedido guardarNotaPedidoConReintento(NotaPedido nota) {
+        for (int intento = 0; intento < 2; intento++) {
+            try {
+                return notaPedidoRepository.save(nota);
+            } catch (DataIntegrityViolationException ex) {
+                if (intento >= 1) {
+                    throw new ValidationException(Map.of("serie", "Número de nota de pedido duplicado, intente nuevamente"));
+                }
+                NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.NOTA_PEDIDO, "NOTA_PEDIDO");
+                nota.setSerie(numero.getSerie());
+                nota.setCorrelativo(numero.getCorrelativo());
+                nota.setNumero(numero.getNumero());
+            }
+        }
+        return notaPedidoRepository.save(nota);
     }
 
     private String buildNombreCompleto(String apPat, String apMat, String nombres) {

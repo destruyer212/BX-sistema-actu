@@ -7,6 +7,7 @@ import com.factura.sistemafactura.dto.ComprobanteVentaDetalleRequest;
 import com.factura.sistemafactura.dto.ComprobanteVentaDetalleResponse;
 import com.factura.sistemafactura.dto.ComprobanteVentaRequest;
 import com.factura.sistemafactura.dto.ComprobanteVentaResponse;
+import com.factura.sistemafactura.dto.NumeroDocumento;
 import com.factura.sistemafactura.entity.Almacen;
 import com.factura.sistemafactura.entity.Cliente;
 import com.factura.sistemafactura.entity.ComprobanteVenta;
@@ -35,6 +36,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -131,6 +133,9 @@ public class ComprobanteVentaService {
             comp.setFrecuenciaDias(null);
         }
         comp.setObservaciones(request.getObservaciones());
+        comp.setSerie(null);
+        comp.setCorrelativo(null);
+        comp.setNumero(null);
         Funcionario funcionario = resolverFuncionario(comp);
         if (funcionario != null) {
             asignarFuncionario(comp, funcionario);
@@ -162,14 +167,12 @@ public class ComprobanteVentaService {
         }
         validarTipoComprobanteCliente(cliente, request.getTipo());
 
-        String serie = request.getTipo() == TipoComprobanteVenta.FACTURA ? "F001" : "B001";
-        TipoSerie tipoSerie = request.getTipo() == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
-        int correlativo = seriesService.getNextCorrelativoAndUpdate(tipoSerie, serie);
+        NumeroDocumento numeroDocumento = obtenerNumeroEmision(request.getTipo());
         ComprobanteVenta comp = new ComprobanteVenta();
         comp.setTipo(request.getTipo());
-        comp.setSerie(serie);
-        comp.setCorrelativo(correlativo);
-        comp.setNumero(construirNumero(serie, correlativo));
+        comp.setSerie(numeroDocumento.getSerie());
+        comp.setCorrelativo(numeroDocumento.getCorrelativo());
+        comp.setNumero(numeroDocumento.getNumero());
         comp.setCliente(cliente);
         comp.setAlmacen(almacen);
         comp.setNotaPedido(notaPedido);
@@ -216,7 +219,21 @@ public class ComprobanteVentaService {
         }
         comp.getDetalles().addAll(detalles);
 
-        ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
+        ComprobanteVenta guardado = null;
+        for (int intento = 0; intento < 2; intento++) {
+            try {
+                guardado = comprobanteVentaRepository.save(comp);
+                break;
+            } catch (DataIntegrityViolationException ex) {
+                if (intento >= 1) {
+                    throw new ValidationException(Map.of("serie", "Número de comprobante duplicado, intente nuevamente"));
+                }
+                NumeroDocumento nuevoNumero = obtenerNumeroEmision(request.getTipo());
+                comp.setSerie(nuevoNumero.getSerie());
+                comp.setCorrelativo(nuevoNumero.getCorrelativo());
+                comp.setNumero(nuevoNumero.getNumero());
+            }
+        }
 
         List<Long> movimientos = new ArrayList<>();
         for (ComprobanteVentaDetalle det : guardado.getDetalles()) {
@@ -433,8 +450,14 @@ public class ComprobanteVentaService {
         return Sort.by(Sort.Order.desc("fechaBorrador"), Sort.Order.desc("id"));
     }
 
-    private String construirNumero(String serie, int correlativo) {
-        return serie + "-" + String.format("%08d", correlativo);
+    private NumeroDocumento obtenerNumeroEmision(TipoComprobanteVenta tipo) {
+        TipoSerie tipoSerie = tipo == TipoComprobanteVenta.FACTURA ? TipoSerie.FACTURA : TipoSerie.BOLETA;
+        try {
+            return seriesService.siguienteActivo(tipoSerie);
+        } catch (IllegalArgumentException ex) {
+            String etiqueta = tipo == TipoComprobanteVenta.FACTURA ? "FACTURA" : "BOLETA";
+            throw new ValidationException(Map.of("serie", "No hay serie activa para " + etiqueta));
+        }
     }
 
     private TipoPrecioProducto resolverPrecioTipo(String valor) {
