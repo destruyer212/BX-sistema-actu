@@ -2,210 +2,155 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>Notas de Pedido - Flujo página</title>
+  <title>Notas de Pedido</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
   <link rel="stylesheet" href="/frontend/assets/css/nota_pedido_nuevo.css">
 </head>
+
 <body class="npn-body">
-  <div class="d-flex bx-wrapper">
-    <div th:replace="fragments/header :: header"></div>
-    <div th:replace="fragments/sidebar :: sidebar"></div>
+<div class="d-flex bx-wrapper">
 
-    <main class="bx-content flex-grow-1 p-3 p-md-4">
-      <section class="npn-hero card border-0 shadow-lg">
-        <div class="row g-4 align-items-center">
-          <div class="col-lg-8">
-            <div class="npn-pill text-uppercase mb-2">Nuevo flujo</div>
-            <h1 class="npn-title">Notas de Pedido</h1>
-            <p class="npn-subtitle">Navega sin modales principales: crea, agrega productos y confirma cantidades desde una página dedicada.</p>
-            <div class="d-flex flex-wrap gap-2">
-              <a class="btn btn-light btn-lg fw-semibold px-4" href="/nota-pedido/nuevo">
-                <i class="bi bi-plus-lg me-2"></i>Nuevo Pedido
-              </a>
-              <a class="btn btn-outline-light" href="/facturacion/pedidos">
-                <i class="bi bi-clock-history me-2"></i>Vista anterior
-              </a>
-            </div>
-          </div>
-          <div class="col-lg-4">
-            <div class="npn-panel h-100">
-              <p class="text-muted mb-1 small">¿Qué cambió?</p>
-              <ul class="npn-list mb-0">
-                <li>Sin modal principal: menos z-index y backdrop.</li>
-                <li>Catálogo de productos como modal único.</li>
-                <li>Confirmación de cantidades por almacén.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
+  <!-- HEADER Y SIDEBAR (THYMELEAF) -->
+  <div th:replace="fragments/header :: header"></div>
+  <div th:replace="fragments/sidebar :: sidebar"></div>
 
-      <section class="card border-0 shadow-sm">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <div>
-              <h5 class="fw-bold mb-1">Listado de Notas de Pedido</h5>
-              <p class="text-muted mb-0 small">Aprobar, emitir y editar desde aquí.</p>
-            </div>
-            <a class="btn btn-primary" href="/nota-pedido/nuevo"><i class="bi bi-plus-lg me-1"></i>Nuevo Pedido</a>
-          </div>
-          <div id="npnListadoEstado" class="text-muted small mb-2 d-none">Cargando...</div>
-          <div class="table-responsive">
-            <table class="table table-hover align-middle npn-table">
-              <thead class="table-light">
-                <tr>
-                  <th>Número</th>
-                  <th>Fecha creación</th>
-                  <th>Cliente</th>
-                  <th>Vendedor</th>
-                  <th>Estado</th>
-                  <th class="text-end">Total</th>
-                  <th class="text-center" style="width: 220px;">Acciones</th>
-                </tr>
-              </thead>
-              <tbody id="npnListadoBody">
-                <tr><td colspan="7" class="text-center text-muted py-3">Cargando...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+  <main class="bx-content flex-grow-1 p-3 p-md-4">
 
-      <div class="modal fade" id="facturacionModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
-          <div class="modal-content">
-            <div class="modal-header">
-              <div>
-                <h5 class="modal-title mb-0">Facturar Nota de Pedido</h5>
-                <span id="factBorradorEstado" class="badge text-bg-warning d-none small"></span>
-              </div>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-            </div>
-            <div class="modal-body">
-              <div id="factModalLoader" class="text-center py-5 text-muted">Cargando nota...</div>
-              <div id="factModalContent" class="d-none">
-                <div class="row g-3 mb-3">
-                  <div class="col-md-4">
-                    <label class="form-label small text-uppercase">Tipo comprobante</label>
-                    <select id="factTipo" class="form-select">
-                      <option value="FACTURA">Factura</option>
-                      <option value="BOLETA">Boleta</option>
-                    </select>
-                  </div>
-                  <div class="col-md-4">
-                    <label class="form-label small text-uppercase">Serie</label>
-                    <div class="form-control-plaintext fw-bold" id="factSerieLbl">F001</div>
-                  </div>
-                  <div class="col-md-4">
-                    <label class="form-label small text-uppercase">Fecha emisión</label>
-                    <input type="date" id="factFechaEmision" class="form-control">
-                  </div>
-                </div>
-                <div class="row g-3 mb-3">
-                  <div class="col-md-4">
-                    <label class="form-label small text-uppercase">Forma de pago</label>
-                    <select id="factFormaPago" class="form-select">
-                      <option value="CONTADO">Contado</option>
-                      <option value="CREDITO">Crédito</option>
-                    </select>
-                  </div>
-                  <div class="col-md-4">
-                    <label class="form-label small text-uppercase">Tipo de pago</label>
-                    <select id="factTipoPago" class="form-select"></select>
-                  </div>
-                  <div class="col-md-4 fact-credito d-none">
-                    <label class="form-label small text-uppercase">Fecha vencimiento</label>
-                    <input type="date" id="factFechaVencimiento" class="form-control">
-                  </div>
-                </div>
-                <div class="row g-3 mb-3 fact-credito d-none">
-                  <div class="col-md-6">
-                    <label class="form-label small text-uppercase">Cuotas</label>
-                    <input type="number" id="factCuotas" min="1" class="form-control" placeholder="Ej: 3">
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small text-uppercase">Frecuencia (días)</label>
-                    <input type="number" id="factFrecuencia" min="1" class="form-control" placeholder="Ej: 15">
-                  </div>
-                </div>
-                <div class="row g-3 mb-3">
-                  <div class="col-md-6">
-                    <div class="bg-light border rounded p-3 h-100">
-                      <p class="mb-1 small text-uppercase text-muted">Cliente</p>
-                      <div class="fw-semibold" id="factCliente">-</div>
-                      <div class="text-muted small" id="factDocumento">-</div>
-                      <div class="text-muted small" id="factDireccion">-</div>
-                    </div>
-                  </div>
-                  <div class="col-md-6">
-                    <div class="bg-light border rounded p-3 h-100">
-                      <p class="mb-1 small text-uppercase text-muted">Nota y vendedor</p>
-                      <div class="fw-semibold">Nota: <span id="factNotaNumero">-</span></div>
-                      <div class="text-muted small">Vendedor: <span id="factVendedor">-</span></div>
-                    </div>
-                  </div>
-                </div>
-                <div class="mb-3">
-                  <label class="form-label small text-uppercase">Observaciones</label>
-                  <textarea id="factObservaciones" class="form-control" rows="2" placeholder="Opcional"></textarea>
-                </div>
-                <div class="table-responsive mb-3">
-                  <table class="table table-sm table-bordered align-middle">
-                    <thead class="table-light">
-                      <tr>
-                        <th>Producto</th>
-                        <th class="text-center">Cantidad</th>
-                        <th class="text-end">P. Unitario</th>
-                        <th class="text-end">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody id="factDetalleBody">
-                      <tr><td colspan="4" class="text-center text-muted py-3">Sin productos</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div class="row g-3">
-                  <div class="col-md-4">
-                    <div class="border rounded p-3 text-end">
-                      <div class="text-muted small">Subtotal</div>
-                      <div class="fw-semibold" id="factSubtotal">S/ 0.00</div>
-                    </div>
-                  </div>
-                  <div class="col-md-4">
-                    <div class="border rounded p-3 text-end">
-                      <div class="text-muted small">IGV</div>
-                      <div class="fw-semibold" id="factIgv">S/ 0.00</div>
-                    </div>
-                  </div>
-                  <div class="col-md-4">
-                    <div class="border rounded p-3 text-end bg-light">
-                      <div class="text-muted small">Total</div>
-                      <div class="fw-bold fs-5" id="factTotal">S/ 0.00</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="modal-footer">
-              <button type="button" class="btn btn-outline-primary" id="factGuardarBtn">Guardar borrador</button>
-              <button type="button" class="btn btn-warning text-white" id="factEmitirBtn">Emitir</button>
-              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-            </div>
-          </div>
+    <!-- HERO -->
+    <section class="npn-hero card border-0 shadow-lg mb-4">
+      <div class="row g-4 align-items-center">
+        <div class="col-lg-8">
+          <div class="npn-pill text-uppercase mb-2">Notas</div>
+          <h1 class="npn-title">Notas de Pedido</h1>
+          <p class="npn-subtitle">Listado general de notas registradas</p>
         </div>
       </div>
+    </section>
 
-    </main>
-  </div>
+    <!-- TABLA -->
+    <section class="card border-0 shadow-sm">
+      <div class="card-body">
 
-  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-  <script src="/frontend/assets/js/http.js"></script>
-  <script src="/frontend/assets/js/layout.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/frontend/assets/js/ui/feedback.js"></script>
-  <script src="/frontend/assets/js/nota_pedido_listado.js"></script>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle npn-table">
+            <thead class="table-light">
+              <tr>
+                <th>Número</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Vendedor</th>
+                <th>Estado</th>
+                <th class="text-end">Total</th>
+                <th class="text-center">PDF</th>
+              </tr>
+            </thead>
+            <tbody id="npnListadoBody">
+              <tr>
+                <td colspan="7" class="text-center text-muted py-3">
+                  Cargando...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+/* ===========================
+   CARGAR NOTAS DE PEDIDO
+=========================== */
+axios.get('/api/nota-pedido')
+  .then(res => {
+    const tbody = document.getElementById('npnListadoBody');
+    tbody.innerHTML = '';
+
+    if (!res.data || res.data.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" class="text-center text-muted py-3">
+            No hay registros
+          </td>
+        </tr>`;
+      return;
+    }
+
+    res.data.forEach(p => {
+      tbody.innerHTML += `
+        <tr>
+          <td>${p.numero ?? '-'}</td>
+          <td>${new Date(p.fechaCreacion).toLocaleString()}</td>
+          <td>${p.clienteNombre ?? '-'}</td>
+          <td>${p.vendedorNombre ?? '-'}</td>
+          <td>
+            <span class="badge ${
+              p.estado === 'CONFIRMADA' ? 'bg-success' :
+              p.estado === 'PENDIENTE' ? 'bg-warning text-dark' :
+              'bg-secondary'
+            }">
+              ${p.estado}
+            </span>
+          </td>
+          <td class="text-end">S/ ${Number(p.total).toFixed(2)}</td>
+          <td class="text-center">
+            ${
+              p.tieneComprobante
+              ? `<button class="btn btn-sm btn-outline-danger"
+                   onclick="generarPdf(${p.id})">
+                   <i class="bi bi-file-earmark-pdf"></i>
+                 </button>`
+              : `<span class="text-muted">—</span>`
+            }
+          </td>
+        </tr>`;
+    });
+  })
+  .catch(err => {
+    console.error('ERROR:', err);
+    document.getElementById('npnListadoBody').innerHTML = `
+      <tr>
+        <td colspan="7" class="text-center text-danger py-3">
+          Error cargando datos
+        </td>
+      </tr>`;
+  });
+
+/* ===========================
+   GENERAR PDF (IGUAL QUE ANTES)
+=========================== */
+function generarPdf(id) {
+  axios.get(`/api/pedidos/generar-pdf/${id}`, {
+    responseType: 'blob'
+  }).then(res => {
+
+    const url = window.URL.createObjectURL(
+      new Blob([res.data], { type: 'application/pdf' })
+    );
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nota_pedido_${id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+  }).catch(err => {
+    console.error(err);
+    alert('Error al generar PDF');
+  });
+}
+</script>
+
 </body>
 </html>
