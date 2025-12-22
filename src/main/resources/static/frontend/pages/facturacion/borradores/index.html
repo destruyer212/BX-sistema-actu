@@ -21,9 +21,14 @@
               <h4 class="fw-bold mb-1">Comprobantes</h4>
               <p class="text-muted mb-0 small">Gestiona comprobantes pendientes, aprobados y cancelados.</p>
             </div>
-            <a class="btn btn-outline-primary mt-3 mt-md-0" href="/nota-pedido" role="button">
-              <i class="bi bi-journal-text me-1"></i> Ir a Notas de Pedido
-            </a>
+            <div class="d-flex flex-column flex-md-row gap-2 mt-3 mt-md-0">
+              <a class="btn btn-outline-primary" href="/nota-pedido" role="button">
+                <i class="bi bi-journal-text me-1"></i> Ir a Notas de Pedido
+              </a>
+              <a class="btn btn-outline-warning" href="/sunat" role="button">
+                <i class="bi bi-send me-1"></i> Ir a SUNAT
+              </a>
+            </div>
           </div>
         </div>
       </section>
@@ -57,16 +62,12 @@
                   <th class="text-end">Total</th>
                   <th>Estado</th>
                   <th>Nota Pedido</th>
-                  <th>SUNAT</th>
-                  <th>Mensaje SUNAT</th>
-                  <th>Envio</th>
-                  <th>Respuesta</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
               <tbody id="cvBorradoresBody">
                 <tr>
-                  <td colspan="16" class="text-center text-muted py-4">Cargando...</td>
+                  <td colspan="12" class="text-center text-muted py-4">Cargando...</td>
                 </tr>
               </tbody>
             </table>

@@ -35,7 +35,7 @@ public class FacturacionViewController {
 
     @GetMapping("/sunat")
     public String sunat() {
-        return "forward:/frontend/pages/facturacion/comprobantes/FacturasBoletas.html";
+        return "redirect:/sunat";
     }
 
     @GetMapping("/pedidos")
