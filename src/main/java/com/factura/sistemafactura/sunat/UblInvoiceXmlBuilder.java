@@ -2,6 +2,7 @@ package com.factura.sistemafactura.sunat;
 
 import com.factura.sistemafactura.entity.ComprobanteVenta;
 import com.factura.sistemafactura.entity.ComprobanteVentaDetalle;
+import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.sunat.AddressInfo;
 import com.factura.sistemafactura.sunat.EmisorProperties;
 
@@ -13,14 +14,21 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class UblInvoiceXmlBuilder {
+
+    private static final Logger log = LoggerFactory.getLogger(UblInvoiceXmlBuilder.class);
 
     private static final String NS_INVOICE = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
     private static final String NS_CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
@@ -37,7 +45,7 @@ public class UblInvoiceXmlBuilder {
             appendText(doc, invoice, NS_CBC, "UBLVersionID", "2.1");
             appendText(doc, invoice, NS_CBC, "CustomizationID", "2.0");
             appendText(doc, invoice, NS_CBC, "ID", comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo()));
-            appendText(doc, invoice, NS_CBC, "IssueDate", LocalDate.now().toString());
+            appendText(doc, invoice, NS_CBC, "IssueDate", resolveIssueDate(comp).toString());
 
             String tipoDoc = comp.getTipo().name().equals("FACTURA") ? "01" : "03";
             Element invoiceType = appendText(doc, invoice, NS_CBC, "InvoiceTypeCode", tipoDoc);
@@ -48,6 +56,7 @@ public class UblInvoiceXmlBuilder {
             appendSignature(doc, invoice, emisor);
             appendSupplier(doc, invoice, emisor);
             appendCustomer(doc, invoice, comp, receptorAddress);
+            appendPaymentTerms(doc, invoice, comp);
             appendTaxTotal(doc, invoice, comp.getIgv());
             appendLegalTotals(doc, invoice, comp.getSubtotal(), comp.getTotal());
             appendLines(doc, invoice, comp);
@@ -162,6 +171,48 @@ public class UblInvoiceXmlBuilder {
         payable.setAttribute("currencyID", "PEN");
     }
 
+    private void appendPaymentTerms(Document doc, Element invoice, ComprobanteVenta comp) {
+        FormaPagoComprobante formaPago = comp.getFormaPago();
+        if (formaPago == null) {
+            return;
+        }
+        if (formaPago == FormaPagoComprobante.CONTADO) {
+            Element terms = doc.createElementNS(NS_CAC, "cac:PaymentTerms");
+            invoice.appendChild(terms);
+            appendText(doc, terms, NS_CBC, "ID", "FormaPago");
+            appendText(doc, terms, NS_CBC, "PaymentMeansID", "Contado");
+            log.info("[SUNAT] XML generado con PaymentTerms (CONTADO)");
+            log.info("[SUNAT] Total de cuotas enviadas: 0");
+            return;
+        }
+        if (formaPago != FormaPagoComprobante.CREDITO) {
+            return;
+        }
+
+        List<Installment> installments = buildInstallments(comp);
+
+        Element header = doc.createElementNS(NS_CAC, "cac:PaymentTerms");
+        invoice.appendChild(header);
+        appendText(doc, header, NS_CBC, "ID", "FormaPago");
+        appendText(doc, header, NS_CBC, "PaymentMeansID", "Credito");
+        Element creditAmount = appendText(doc, header, NS_CBC, "Amount", formatAmount(comp.getTotal()));
+        creditAmount.setAttribute("currencyID", "PEN");
+
+        log.info("[SUNAT] XML generado con PaymentTerms (CREDITO)");
+        for (Installment installment : installments) {
+            Element terms = doc.createElementNS(NS_CAC, "cac:PaymentTerms");
+            invoice.appendChild(terms);
+            appendText(doc, terms, NS_CBC, "ID", "FormaPago");
+            appendText(doc, terms, NS_CBC, "PaymentMeansID", installment.code);
+            Element amount = appendText(doc, terms, NS_CBC, "Amount", formatAmount(installment.amount));
+            amount.setAttribute("currencyID", "PEN");
+            appendText(doc, terms, NS_CBC, "PaymentDueDate", installment.dueDate.toString());
+
+            log.info("[SUNAT][{}] Fecha={} Monto={}", installment.code, installment.dueDate, formatAmount(installment.amount));
+        }
+        log.info("[SUNAT] Total de cuotas enviadas: {}", installments.size());
+    }
+
     private void appendLines(Document doc, Element invoice, ComprobanteVenta comp) {
         int line = 1;
         if (comp.getDetalles() == null) {
@@ -235,6 +286,48 @@ public class UblInvoiceXmlBuilder {
             }
         }
         return "";
+    }
+
+    private LocalDate resolveIssueDate(ComprobanteVenta comp) {
+        LocalDateTime issueDateTime = comp.getFechaEmisionReal() != null ? comp.getFechaEmisionReal() : comp.getFechaEmision();
+        if (issueDateTime != null) {
+            return issueDateTime.toLocalDate();
+        }
+        return LocalDate.now();
+    }
+
+    private List<Installment> buildInstallments(ComprobanteVenta comp) {
+        int count = comp.getCuotas() != null ? comp.getCuotas() : 0;
+        int daysBetween = comp.getFrecuenciaDias() != null ? comp.getFrecuenciaDias() : 0;
+        LocalDate firstDueDate = comp.getFechaVencimiento();
+        BigDecimal total = comp.getTotal() != null ? comp.getTotal() : BigDecimal.ZERO;
+
+        List<Installment> installments = new ArrayList<>();
+        if (count <= 0 || firstDueDate == null) {
+            return installments;
+        }
+
+        BigDecimal base = total.divide(BigDecimal.valueOf(count), 2, RoundingMode.DOWN);
+        BigDecimal sum = BigDecimal.ZERO;
+        for (int i = 1; i <= count; i++) {
+            BigDecimal amount = (i == count) ? total.subtract(sum) : base;
+            sum = sum.add(amount);
+            LocalDate dueDate = i == 1 ? firstDueDate : firstDueDate.plusDays((long) daysBetween * (i - 1));
+            installments.add(new Installment(String.format("Cuota%03d", i), dueDate, amount));
+        }
+        return installments;
+    }
+
+    private static final class Installment {
+        private final String code;
+        private final LocalDate dueDate;
+        private final BigDecimal amount;
+
+        private Installment(String code, LocalDate dueDate, BigDecimal amount) {
+            this.code = code;
+            this.dueDate = dueDate;
+            this.amount = amount;
+        }
     }
 
     private String serialize(Document doc) throws Exception {

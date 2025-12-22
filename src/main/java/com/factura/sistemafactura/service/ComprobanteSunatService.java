@@ -4,6 +4,7 @@ import com.factura.sistemafactura.dto.ComprobanteSunatResponse;
 import com.factura.sistemafactura.entity.ComprobanteVenta;
 import com.factura.sistemafactura.entity.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.SunatEstado;
+import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.repository.ComprobanteVentaRepository;
 import com.factura.sistemafactura.sunat.CdrParser;
 import com.factura.sistemafactura.sunat.AddressInfo;
@@ -35,6 +36,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.ZoneId;
 
 @Service
@@ -92,6 +94,9 @@ public class ComprobanteSunatService {
         if (!faltantes.isEmpty()) {
             throw new IllegalStateException("Datos incompletos para SUNAT: " + String.join(", ", faltantes));
         }
+        validarCreditoSunatOrThrow(comp);
+
+        logEnvioSunat(comp);
         String certPathResolved = null;
         if (!sunatProperties.isMock()) {
             certPathResolved = resolveCertPathOrThrow(sunatProperties.getCertPath());
@@ -172,6 +177,101 @@ public class ComprobanteSunatService {
 
         ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
         return mapearRespuesta(guardado);
+    }
+
+    private void logEnvioSunat(ComprobanteVenta comp) {
+        String tipo = comp.getTipo() != null ? comp.getTipo().name() : "N/A";
+        String formaPago = comp.getFormaPago() != null ? comp.getFormaPago().name() : "N/A";
+        log.info("[SUNAT] Enviando comprobante ID={} TIPO={} FORMA_PAGO={}", comp.getId(), tipo, formaPago);
+        log.info("[SUNAT] Totales -> Subtotal={} IGV={} Total={}",
+                formatAmountForLog(comp.getSubtotal()),
+                formatAmountForLog(comp.getIgv()),
+                formatAmountForLog(comp.getTotal()));
+
+        if (comp.getFormaPago() == FormaPagoComprobante.CREDITO) {
+            log.info("[SUNAT] Crédito detectado");
+            log.info("[SUNAT] Cuotas={} | Primer vencimiento={} | Frecuencia días={}",
+                    comp.getCuotas(),
+                    comp.getFechaVencimiento(),
+                    comp.getFrecuenciaDias());
+        }
+    }
+
+    private String formatAmountForLog(BigDecimal val) {
+        if (val == null) {
+            return "0.00";
+        }
+        return val.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private void validarCreditoSunatOrThrow(ComprobanteVenta comp) {
+        if (comp.getFormaPago() == null || comp.getFormaPago() == FormaPagoComprobante.CONTADO) {
+            return;
+        }
+        if (comp.getFormaPago() != FormaPagoComprobante.CREDITO) {
+            return;
+        }
+        List<String> errores = new ArrayList<>();
+
+        Integer numeroCuotas = comp.getCuotas();
+        Integer diasEntreCuotas = comp.getFrecuenciaDias();
+        LocalDate fechaPrimerVencimiento = comp.getFechaVencimiento();
+
+        if (numeroCuotas == null || numeroCuotas < 1) {
+            errores.add("Crédito: falta numero_cuotas");
+        }
+        if (fechaPrimerVencimiento == null) {
+            errores.add("Crédito: falta fecha_primer_vencimiento");
+        }
+        if ((numeroCuotas != null && numeroCuotas > 1) && (diasEntreCuotas == null || diasEntreCuotas < 1)) {
+            errores.add("Crédito: falta dias_entre_cuotas o cronograma de cuotas");
+        }
+        if (comp.getTotal() == null || comp.getTotal().compareTo(BigDecimal.ZERO) <= 0) {
+            errores.add("Crédito: hay cuotas con fecha/monto inválidos");
+        }
+
+        LocalDate issueDate = resolveIssueDate(comp);
+        if (fechaPrimerVencimiento != null && fechaPrimerVencimiento.isBefore(issueDate)) {
+            errores.add("Crédito: hay cuotas con fecha/monto inválidos");
+        }
+
+        if (errores.isEmpty() && numeroCuotas != null && numeroCuotas >= 1) {
+            BigDecimal total = comp.getTotal().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal base = total.divide(BigDecimal.valueOf(numeroCuotas), 2, RoundingMode.DOWN);
+            BigDecimal sum = BigDecimal.ZERO;
+            boolean invalid = false;
+            for (int i = 1; i <= numeroCuotas; i++) {
+                BigDecimal amount = (i == numeroCuotas) ? total.subtract(sum) : base;
+                sum = sum.add(amount);
+                if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                    invalid = true;
+                    break;
+                }
+                LocalDate due = i == 1 ? fechaPrimerVencimiento
+                        : fechaPrimerVencimiento.plusDays((long) (diasEntreCuotas != null ? diasEntreCuotas : 0) * (i - 1));
+                if (due == null || due.isBefore(issueDate)) {
+                    invalid = true;
+                    break;
+                }
+            }
+            if (invalid) {
+                errores.add("Crédito: hay cuotas con fecha/monto inválidos");
+            } else if (sum.setScale(2, RoundingMode.HALF_UP).compareTo(total) != 0) {
+                errores.add("Crédito: cuotas no cuadran con total");
+            }
+        }
+
+        if (!errores.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, String.join("; ", errores));
+        }
+    }
+
+    private LocalDate resolveIssueDate(ComprobanteVenta comp) {
+        LocalDateTime issueDateTime = comp.getFechaEmisionReal() != null ? comp.getFechaEmisionReal() : comp.getFechaEmision();
+        if (issueDateTime != null) {
+            return issueDateTime.toLocalDate();
+        }
+        return LocalDate.now(ZONA_LIMA);
     }
 
     private boolean esAceptado(String responseCode) {

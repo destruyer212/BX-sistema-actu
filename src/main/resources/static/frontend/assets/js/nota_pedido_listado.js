@@ -102,6 +102,9 @@ function renderListado(lista) {
     } else if (esConfirmada && !guiaId) {
       acciones.push(`<button class="btn btn-sm btn-outline-info ms-1" onclick="abrirGuiaDesdeNota(${n.id})" title="Crear guía de remisión"><i class="bi bi-truck"></i> Guía</button>`);
     }
+    if (esPendiente || esConfirmada) {
+      acciones.push(`<button class="btn btn-sm btn-outline-danger ms-1" onclick="generarPdf(${n.id})" title="PDF"><i class="bi bi-file-earmark-pdf"></i></button>`);
+    }
     return `
       <tr>
         <td>${esc(n.numero || (estado === "PENDIENTE" ? "Pendiente" : "—"))}</td>
@@ -153,6 +156,27 @@ function escAttr(texto) {
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+async function generarPdf(id) {
+  try {
+    const resp = await window.http.get(`/api/pedidos/generar-pdf/${id}`, {
+      responseType: "blob"
+    });
+    const url = window.URL.createObjectURL(
+      new Blob([resp.data], { type: "application/pdf" })
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nota_pedido_${id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error("Error generando PDF", e?.response || e);
+    toastError("Error al generar PDF");
+  }
 }
 
 function toastInfo(msg) {
