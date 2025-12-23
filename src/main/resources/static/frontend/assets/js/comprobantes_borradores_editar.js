@@ -1,6 +1,6 @@
 const CV_TIPO_PAGO_OPCIONES = {
   CONTADO: ["EFECTIVO", "TRANSFERENCIA", "YAPE", "PLIN", "DEPOSITO"],
-  CREDITO: ["LETRAS", "CUOTAS", "TRANSFERENCIA", "DEPOSITO"]
+  CREDITO: ["LETRAS", "ABONOS"]
 };
 
 const cvState = {
@@ -138,9 +138,16 @@ function actualizarTipoPago(pref = null) {
   if (!select) return;
   const opciones = CV_TIPO_PAGO_OPCIONES[forma] || [];
   select.innerHTML = opciones.map(op => `<option value="${op}">${op}</option>`).join("");
-  if (pref && opciones.includes(pref)) {
-    select.value = pref;
+  const normalizedPref = normalizarTipoPago(pref);
+  if (normalizedPref && opciones.includes(normalizedPref)) {
+    select.value = normalizedPref;
   }
+}
+
+function normalizarTipoPago(valor) {
+  if (!valor) return null;
+  const upper = String(valor).trim().toUpperCase();
+  return upper === "CUOTAS" ? "ABONOS" : upper;
 }
 
 function actualizarCamposCredito() {

@@ -102,10 +102,10 @@ function renderClientes() {
       <small>${escapeHtml(cliente.documento || "")}</small>
       <div class="deudas-meta mt-2">
         <span>Deuda: ${formatMoney(cliente.totalDeudaPendiente)}</span>
-        <span>Vencidas: ${cliente.cantCuotasVencidas || 0}</span>
+        <span>Abonos vencidos: ${cliente.cantCuotasVencidas || 0}</span>
       </div>
       <div class="deudas-meta mt-1">
-        <span>Pendientes: ${cliente.cantCuotasPendientes || 0}</span>
+        <span>Abonos pendientes: ${cliente.cantCuotasPendientes || 0}</span>
         <span>Ult. venc.: ${formatDate(cliente.ultimoVencimiento)}</span>
       </div>
       <div class="deudas-meta mt-1">
@@ -211,7 +211,7 @@ async function seleccionarComprobante(comprobante) {
 async function cargarCuotas(comprobanteId) {
   const tbody = document.getElementById("cuotasTable");
   if (tbody) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Cargando cuotas...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Cargando abonos...</td></tr>';
   }
   try {
     const http = await getHttp();
@@ -222,9 +222,9 @@ async function cargarCuotas(comprobanteId) {
     deudasState.resumen = data.resumen || null;
     renderCuotas();
   } catch (error) {
-    showError(error, "No se pudieron cargar las cuotas");
+    showError(error, "No se pudieron cargar los abonos");
     if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Error al cargar cuotas</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Error al cargar abonos</td></tr>';
     }
   }
 }
@@ -256,7 +256,7 @@ function renderCuotas() {
   actualizarResumen(deudasState.resumen);
 
   if (!cuotas.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Sin cuotas registradas</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Sin abonos registrados</td></tr>';
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
     if (secuenciaInfo) {
       secuenciaInfo.textContent = "";
@@ -281,11 +281,11 @@ function renderCuotas() {
     const puedeSeleccionar = saldo > 0 && cuota.estado !== "ANULADA" && !bloqueada;
     const diasPorVencer = obtenerDiasPorVencer(cuota);
     const alertaHtml = diasPorVencer != null
-      ? `<span class="cuota-alert" title="Cuota por vencer en ${diasPorVencer} días">⚠️</span>`
+      ? `<span class="cuota-alert" title="Abono por vencer en ${diasPorVencer} días">⚠️</span>`
       : "";
     tr.innerHTML = `
       <td>
-        <input type="checkbox" class="form-check-input" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"} ${bloqueada ? `title="Debes pagar primero la cuota ${primeraPendiente}"` : ""}>
+        <input type="checkbox" class="form-check-input" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"} ${bloqueada ? `title="Debes registrar primero el abono ${primeraPendiente}"` : ""}>
       </td>
       <td>${cuota.nroCuota}</td>
       <td>${formatDate(cuota.fechaVencimiento)} ${alertaHtml}</td>
@@ -314,7 +314,7 @@ function renderCuotas() {
 
   if (secuenciaInfo) {
     if (primeraPendiente != null) {
-      secuenciaInfo.textContent = `Debes pagar primero la cuota ${primeraPendiente} antes de registrar pagos en cuotas posteriores.`;
+      secuenciaInfo.textContent = `Debes registrar primero el abono ${primeraPendiente} antes de registrar abonos posteriores.`;
       secuenciaInfo.classList.remove("d-none");
     } else {
       secuenciaInfo.textContent = "";
@@ -343,7 +343,7 @@ function actualizarResumen(resumen) {
 async function cargarPagos(comprobanteId) {
   const list = document.getElementById("pagosList");
   if (list) {
-    list.innerHTML = '<div class="deudas-empty">Cargando pagos...</div>';
+    list.innerHTML = '<div class="deudas-empty">Cargando abonos...</div>';
   }
   try {
     const http = await getHttp();
@@ -352,9 +352,9 @@ async function cargarPagos(comprobanteId) {
     deudasState.pagos = response?.data || response || [];
     renderPagos();
   } catch (error) {
-    showError(error, "No se pudieron cargar los pagos");
+    showError(error, "No se pudieron cargar los abonos");
     if (list) {
-      list.innerHTML = '<div class="deudas-empty">Error al cargar pagos</div>';
+      list.innerHTML = '<div class="deudas-empty">Error al cargar abonos</div>';
     }
   }
 }
@@ -371,7 +371,7 @@ function renderPagos() {
 
   const pagos = deudasState.pagos || [];
   if (!pagos.length) {
-    list.innerHTML = '<div class="deudas-empty">Sin pagos registrados</div>';
+    list.innerHTML = '<div class="deudas-empty">Sin abonos registrados</div>';
     return;
   }
 
@@ -381,7 +381,7 @@ function renderPagos() {
     card.className = "pago-card";
     const evidenciasHtml = renderEvidencias(pago.evidencias || []);
     const detalleHtml = (pago.detalle || []).map((det) => {
-      return `<li>Cuota ${det.nroCuota}: ${formatMoney(det.montoAplicado)}</li>`;
+      return `<li>Abono ${det.nroCuota}: ${formatMoney(det.montoAplicado)}</li>`;
     }).join("");
 
     card.innerHTML = `
@@ -459,7 +459,7 @@ function abrirModalPago() {
   actualizarMontoTotal();
   if (secuenciaMsg) {
     if (primeraPendiente != null) {
-      secuenciaMsg.textContent = `Debes pagar primero la cuota ${primeraPendiente} antes de registrar pagos en cuotas posteriores.`;
+      secuenciaMsg.textContent = `Debes registrar primero el abono ${primeraPendiente} antes de registrar abonos posteriores.`;
       secuenciaMsg.classList.remove("d-none");
     } else {
       secuenciaMsg.textContent = "";
@@ -639,7 +639,7 @@ async function registrarPago() {
   }).filter((item) => item.montoAplicado > 0);
 
   if (!detalle.length) {
-    showToast("Selecciona al menos una cuota con monto valido", "warning");
+    showToast("Selecciona al menos un abono con monto valido", "warning");
     return;
   }
 
@@ -688,7 +688,7 @@ async function registrarPago() {
     const data = response?.data || response || {};
     const cuotasAplicadas = data.cuotas || [];
     const totalAplicado = payload.montoTotal || 0;
-    const mensaje = `Se registro S/ ${formatNumber(totalAplicado)} aplicado a ${detalle.length} cuotas`;
+    const mensaje = `Se registro S/ ${formatNumber(totalAplicado)} aplicado a ${detalle.length} abonos`;
     showToast(mensaje, "success");
     limpiarEvidenciasPreview();
 
@@ -709,7 +709,7 @@ async function registrarPago() {
       ]);
     }
   } catch (error) {
-    showError(error, "No se pudo registrar el pago");
+    showError(error, "No se pudo registrar el abono");
   }
 }
 

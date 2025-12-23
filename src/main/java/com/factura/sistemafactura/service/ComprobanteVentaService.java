@@ -123,20 +123,20 @@ public class ComprobanteVentaService {
         if (comp.getEstado() != EstadoComprobanteVenta.BORRADOR) {
             throw new IllegalStateException("Solo se pueden editar comprobantes en borrador");
         }
-        validarCabeceraBorrador(request.getFormaPago(), request.getTipoPago(), request.getFechaVencimiento(),
+        TipoPagoComprobante tipoPago = TipoPagoComprobante.normalizarRequest(request.getTipoPago());
+        validarCabeceraBorrador(request.getFormaPago(), tipoPago, request.getFechaVencimiento(),
                 request.getCuotas(), request.getFrecuenciaDias());
         LocalDateTime fecha = request.getFechaEmision() != null
                 ? request.getFechaEmision().atStartOfDay().atZone(ZONA_LIMA).toLocalDateTime()
                 : LocalDate.now(ZONA_LIMA).atStartOfDay();
         comp.setFechaEmision(fecha);
         comp.setFormaPago(request.getFormaPago());
-        comp.setTipoPago(request.getTipoPago());
+        comp.setTipoPago(tipoPago);
         if (request.getFormaPago() == FormaPagoComprobante.CREDITO) {
             comp.setFechaVencimiento(request.getFechaVencimiento());
-            comp.setCuotas(request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS
-                    ? request.getCuotas() : null);
-            comp.setFrecuenciaDias(request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS
-                    ? request.getFrecuenciaDias() : null);
+            boolean esAbonos = TipoPagoComprobante.esAbonos(tipoPago);
+            comp.setCuotas(esAbonos ? request.getCuotas() : null);
+            comp.setFrecuenciaDias(esAbonos ? request.getFrecuenciaDias() : null);
         } else {
             comp.setFechaVencimiento(null);
             comp.setCuotas(null);
@@ -362,7 +362,7 @@ public class ComprobanteVentaService {
         resp.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
         resp.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
         resp.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
-        resp.setTipoPago(comp.getTipoPago() != null ? comp.getTipoPago().name() : null);
+        resp.setTipoPago(TipoPagoComprobante.normalizarNombre(comp.getTipoPago()));
         resp.setFechaVencimiento(comp.getFechaVencimiento());
         resp.setCuotas(comp.getCuotas());
         resp.setFrecuenciaDias(comp.getFrecuenciaDias());
@@ -476,7 +476,7 @@ public class ComprobanteVentaService {
         dto.setFechaEnvioSunat(convertirUtcALima(comp.getFechaEnvioSunat()));
         dto.setFechaRespuestaSunat(convertirUtcALima(comp.getFechaRespuestaSunat()));
         dto.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
-        dto.setTipoPago(comp.getTipoPago() != null ? comp.getTipoPago().name() : null);
+        dto.setTipoPago(TipoPagoComprobante.normalizarNombre(comp.getTipoPago()));
         dto.setFechaVencimiento(comp.getFechaVencimiento());
         dto.setCuotas(comp.getCuotas());
         dto.setFrecuenciaDias(comp.getFrecuenciaDias());
@@ -779,17 +779,22 @@ public class ComprobanteVentaService {
             throw new IllegalArgumentException("El tipo de pago es obligatorio");
         }
         if (formaPago == FormaPagoComprobante.CREDITO) {
+            if (!TipoPagoComprobante.esAbonos(tipoPago)) {
+                throw new IllegalArgumentException("El tipo de pago para crédito debe ser LETRAS o ABONOS");
+            }
             if (fechaVencimiento == null) {
                 throw new IllegalArgumentException("La fecha de vencimiento es obligatoria para crédito");
             }
-            if (tipoPago == TipoPagoComprobante.LETRAS || tipoPago == TipoPagoComprobante.CUOTAS) {
+            if (TipoPagoComprobante.esAbonos(tipoPago)) {
                 if (cuotas == null || cuotas < 1) {
-                    throw new IllegalArgumentException("Las cuotas deben ser mayor a cero");
+                    throw new IllegalArgumentException("El número de letras/abonos debe ser mayor a cero");
                 }
                 if (frecuenciaDias == null || frecuenciaDias < 1) {
                     throw new IllegalArgumentException("La frecuencia en días debe ser mayor a cero");
                 }
             }
+        } else if (TipoPagoComprobante.esAbonos(tipoPago)) {
+            throw new IllegalArgumentException("Las letras/abonos requieren forma de pago crédito");
         }
     }
 

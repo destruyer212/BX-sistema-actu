@@ -25,8 +25,8 @@
         </div>
         <select class="form-select form-select-sm" id="clienteFilter">
           <option value="todos">Todos</option>
-          <option value="vencidos">Solo vencidos</option>
-          <option value="pendientes">Solo pendientes</option>
+          <option value="vencidos">Solo abonos vencidos</option>
+          <option value="pendientes">Solo abonos pendientes</option>
         </select>
       </div>
     </div>
@@ -58,14 +58,14 @@
         </div>
       </section>
 
-      <section class="deudas-panel" aria-label="Cuotas del comprobante">
+      <section class="deudas-panel" aria-label="Abonos del comprobante">
         <div class="deudas-panel-header">
           <div>
-            <h6 class="mb-0">Cuotas / Letras</h6>
+            <h6 class="mb-0">Abonos</h6>
             <small class="text-muted" id="comprobanteSeleccionadoLabel">Selecciona un comprobante</small>
           </div>
           <button class="btn btn-sm btn-primary" id="abrirPagoBtn" disabled>
-            <i class="bi bi-cash-coin me-1"></i>Registrar pago
+            <i class="bi bi-cash-coin me-1"></i>Registrar abono
           </button>
         </div>
         <div class="deudas-summary" id="cuotasResumen">
@@ -88,7 +88,7 @@
               <thead>
                 <tr>
                   <th></th>
-                  <th>Cuota</th>
+                  <th>Nro. abono</th>
                   <th>Vencimiento</th>
                   <th>Monto</th>
                   <th>Pagado</th>
@@ -107,10 +107,10 @@
         </div>
       </section>
 
-      <section class="deudas-panel" aria-label="Pagos registrados">
+      <section class="deudas-panel" aria-label="Abonos registrados">
         <div class="deudas-panel-header">
           <div>
-            <h6 class="mb-0">Pagos registrados</h6>
+            <h6 class="mb-0">Abonos registrados</h6>
             <small class="text-muted">Historial + evidencias</small>
           </div>
         </div>
@@ -127,7 +127,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div>
-          <h5 class="modal-title">Registrar pago</h5>
+          <h5 class="modal-title">Registrar abono</h5>
           <small class="text-muted" id="pagoModalComprobante"></small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
@@ -135,7 +135,7 @@
       <div class="modal-body">
         <div class="row g-3 mb-3">
           <div class="col-md-4">
-            <label class="form-label">Fecha pago</label>
+            <label class="form-label">Fecha de abono</label>
             <input type="datetime-local" class="form-control form-control-sm" id="pagoFecha">
           </div>
           <div class="col-md-4">
@@ -170,19 +170,19 @@
           </div>
           <div class="col-md-4">
             <label class="form-label">Observacion</label>
-            <input type="text" class="form-control form-control-sm" id="pagoObservacion" placeholder="Pago parcial">
+            <input type="text" class="form-control form-control-sm" id="pagoObservacion" placeholder="Abono parcial">
           </div>
         </div>
 
         <div class="mb-3">
-          <h6 class="mb-2">Detalle de aplicacion</h6>
+          <h6 class="mb-2">Detalle de abonos</h6>
           <div class="table-responsive">
             <table class="table table-sm align-middle">
               <thead>
                 <tr>
-                  <th>Cuota</th>
+                  <th>Nro. abono</th>
                   <th>Saldo</th>
-                  <th>Monto aplicado</th>
+                  <th>Monto del abono</th>
                 </tr>
               </thead>
               <tbody id="pagoDetalle"></tbody>
@@ -205,7 +205,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Cancelar</button>
-        <button class="btn btn-primary" id="guardarPagoBtn" type="button">Registrar pago</button>
+        <button class="btn btn-primary" id="guardarPagoBtn" type="button">Registrar abono</button>
       </div>
     </div>
   </div>

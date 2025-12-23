@@ -274,6 +274,8 @@ public class NotaPedidoService {
             throw new IllegalArgumentException("Debe seleccionar un vendedor en la Nota de Pedido");
         }
         validarTipoComprobanteCliente(nota.getCliente(), request.getTipo());
+        TipoPagoComprobante tipoPago = TipoPagoComprobante.normalizarRequest(request.getTipoPago());
+        request.setTipoPago(tipoPago);
         validarParametrosFacturacion(request);
         Almacen almacenPrincipal = obtenerPrimerAlmacen(nota);
         if (almacenPrincipal == null) {
@@ -314,7 +316,7 @@ public class NotaPedidoService {
         borrador.setEmitidoPor(null);
         borrador.setAnuladoPor(null);
         borrador.setFormaPago(request.getFormaPago());
-        borrador.setTipoPago(request.getTipoPago());
+        borrador.setTipoPago(tipoPago);
         borrador.setFechaVencimiento(request.getFormaPago() == FormaPagoComprobante.CREDITO ? request.getFechaVencimiento() : null);
         borrador.setCuotas(request.getFormaPago() == FormaPagoComprobante.CREDITO ? request.getCuotas() : null);
         borrador.setFrecuenciaDias(request.getFormaPago() == FormaPagoComprobante.CREDITO ? request.getFrecuenciaDias() : null);
@@ -754,16 +756,19 @@ public class NotaPedidoService {
             throw new IllegalArgumentException("El tipo de pago es obligatorio");
         }
         if (request.getFormaPago() == FormaPagoComprobante.CONTADO) {
-            if (request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS) {
-                throw new IllegalArgumentException("Las letras/cuotas requieren forma de pago crédito");
+            if (TipoPagoComprobante.esAbonos(request.getTipoPago())) {
+                throw new IllegalArgumentException("Las letras/abonos requieren forma de pago crédito");
             }
         } else {
+            if (!TipoPagoComprobante.esAbonos(request.getTipoPago())) {
+                throw new IllegalArgumentException("El tipo de pago para crédito debe ser LETRAS o ABONOS");
+            }
             if (request.getFechaVencimiento() == null) {
                 throw new IllegalArgumentException("La fecha de vencimiento es obligatoria para crédito");
             }
-            if (request.getTipoPago() == TipoPagoComprobante.LETRAS || request.getTipoPago() == TipoPagoComprobante.CUOTAS) {
+            if (TipoPagoComprobante.esAbonos(request.getTipoPago())) {
                 if (request.getCuotas() == null || request.getCuotas() < 1) {
-                    throw new IllegalArgumentException("Las cuotas deben ser un número mayor a cero");
+                    throw new IllegalArgumentException("El número de letras/abonos debe ser mayor a cero");
                 }
                 if (request.getFrecuenciaDias() == null || request.getFrecuenciaDias() < 1) {
                     throw new IllegalArgumentException("La frecuencia en días debe ser mayor a cero");
@@ -1805,7 +1810,7 @@ public class NotaPedidoService {
         resp.setMovimientoStockIds(movimientoIds);
         resp.setUsuarioNombre(comp.getUsuario() != null ? comp.getUsuario().getPersona() : null);
         resp.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
-        resp.setTipoPago(comp.getTipoPago() != null ? comp.getTipoPago().name() : null);
+        resp.setTipoPago(TipoPagoComprobante.normalizarNombre(comp.getTipoPago()));
         resp.setFechaVencimiento(comp.getFechaVencimiento());
         resp.setCuotas(comp.getCuotas());
         resp.setFrecuenciaDias(comp.getFrecuenciaDias());

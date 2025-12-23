@@ -1,12 +1,13 @@
 const SERIES_MAP = { FACTURA: "F001", BOLETA: "B001" };
 const TIPO_PAGO_OPTIONS = {
   CONTADO: ["EFECTIVO", "TRANSFERENCIA", "YAPE", "PLIN", "DEPOSITO"],
-  CREDITO: ["LETRAS", "CUOTAS"]
+  CREDITO: ["LETRAS", "ABONOS"]
 };
 const facturacionState = {
   notaId: null,
   nota: null,
-  borrador: null
+  borrador: null,
+  fechaVencimientoManual: false
 };
 let facturacionModal;
 let npnListadoCache = null;
@@ -34,6 +35,17 @@ function inicializarFacturacionModal() {
   document.getElementById("factFormaPago")?.addEventListener("change", () => {
     actualizarOpcionesTipoPago();
     actualizarCamposCredito();
+  });
+  document.getElementById("factFechaEmision")?.addEventListener("change", () => {
+    facturacionState.fechaVencimientoManual = false;
+    recalcularFechaVencimiento();
+  });
+  document.getElementById("factFrecuencia")?.addEventListener("input", () => {
+    facturacionState.fechaVencimientoManual = false;
+    recalcularFechaVencimiento();
+  });
+  document.getElementById("factFechaVencimiento")?.addEventListener("input", () => {
+    facturacionState.fechaVencimientoManual = true;
   });
   document.getElementById("factGuardarBtn")?.addEventListener("click", () => guardarBorrador());
   document.getElementById("factEmitirBtn")?.addEventListener("click", () => emitirComprobante());
@@ -572,6 +584,7 @@ function renderModalFacturacion() {
   document.getElementById("factCuotas").value = borrador?.cuotas ?? "";
   document.getElementById("factFrecuencia").value = borrador?.frecuenciaDias ?? "";
   document.getElementById("factObservaciones").value = borrador?.observaciones || "";
+  facturacionState.fechaVencimientoManual = Boolean(borrador?.fechaVencimiento);
 
   const badge = document.getElementById("factBorradorEstado");
   if (borrador?.estado === "BORRADOR") {
@@ -697,9 +710,16 @@ function actualizarOpcionesTipoPago(prefValue) {
   if (!select) return;
   const opciones = TIPO_PAGO_OPTIONS[forma] || [];
   select.innerHTML = opciones.map(op => `<option value="${op}">${op}</option>`).join("");
-  if (prefValue && opciones.includes(prefValue)) {
-    select.value = prefValue;
+  const normalizedPref = normalizarTipoPago(prefValue);
+  if (normalizedPref && opciones.includes(normalizedPref)) {
+    select.value = normalizedPref;
   }
+}
+
+function normalizarTipoPago(valor) {
+  if (!valor) return null;
+  const upper = String(valor).trim().toUpperCase();
+  return upper === "CUOTAS" ? "ABONOS" : upper;
 }
 
 function actualizarCamposCredito() {
@@ -712,6 +732,40 @@ function actualizarCamposCredito() {
       el.classList.add("d-none");
     }
   });
+}
+
+function recalcularFechaVencimiento() {
+  const forma = document.getElementById("factFormaPago")?.value || "CONTADO";
+  if (forma !== "CREDITO") return;
+  if (facturacionState.fechaVencimientoManual) return;
+  const frecuenciaRaw = document.getElementById("factFrecuencia")?.value || "";
+  const frecuencia = parseInt(frecuenciaRaw, 10);
+  if (!frecuencia || frecuencia < 1) return;
+
+  const fechaBase = obtenerFechaBaseEmision();
+  if (!fechaBase) return;
+  const nuevaFecha = new Date(fechaBase);
+  nuevaFecha.setDate(nuevaFecha.getDate() + frecuencia);
+  document.getElementById("factFechaVencimiento").value = formatearFechaInputLocal(nuevaFecha);
+}
+
+function obtenerFechaBaseEmision() {
+  const fechaEmision = document.getElementById("factFechaEmision")?.value || "";
+  if (!fechaEmision) {
+    return inicioDiaLocal(new Date());
+  }
+  const fecha = new Date(`${fechaEmision}T00:00:00`);
+  return Number.isNaN(fecha.getTime()) ? inicioDiaLocal(new Date()) : fecha;
+}
+
+function formatearFechaInputLocal(fecha) {
+  if (!(fecha instanceof Date) || Number.isNaN(fecha.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${fecha.getFullYear()}-${pad(fecha.getMonth() + 1)}-${pad(fecha.getDate())}`;
+}
+
+function inicioDiaLocal(fecha) {
+  return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
 }
 
 function setFacturacionLoading(show) {
@@ -741,6 +795,7 @@ function limpiarModalFacturacion() {
   document.getElementById("factCuotas").value = "";
   document.getElementById("factFrecuencia").value = "";
   document.getElementById("factBorradorEstado").classList.add("d-none");
+  facturacionState.fechaVencimientoManual = false;
 }
 
 function obtenerFacturacionPayload() {
