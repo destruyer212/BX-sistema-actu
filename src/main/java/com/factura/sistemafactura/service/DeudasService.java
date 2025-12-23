@@ -272,11 +272,11 @@ public class DeudasService {
         }
         Usuario usuarioRef = crearReferenciaUsuario(usuario.getId());
 
-        List<PagoAplicacionRequest> detalle = request.getDetalle();
-        if (detalle == null || detalle.isEmpty()) {
-            detalle = request.getAplicaciones();
+        List<PagoAplicacionRequest> detalleAplicaciones = request.getDetalle();
+        if (detalleAplicaciones == null || detalleAplicaciones.isEmpty()) {
+            detalleAplicaciones = request.getAplicaciones();
         }
-        Map<Long, PagoAplicacionRequest> aplicaciones = normalizarAplicaciones(detalle);
+        Map<Long, PagoAplicacionRequest> aplicaciones = normalizarAplicaciones(detalleAplicaciones);
         List<ComprobanteCuota> cuotasComprobante = comprobanteCuotaRepository
                 .findByComprobanteIdOrderByNroCuotaAscForUpdate(comprobante.getId());
         Map<Long, ComprobanteCuota> cuotasPorId = cuotasComprobante.stream()
