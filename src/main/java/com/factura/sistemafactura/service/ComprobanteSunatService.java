@@ -2,7 +2,9 @@ package com.factura.sistemafactura.service;
 
 import com.factura.sistemafactura.dto.ComprobanteSunatResponse;
 import com.factura.sistemafactura.dto.SunatDebugResponse;
+import com.factura.sistemafactura.dto.SunatUblView;
 import com.factura.sistemafactura.entity.ComprobanteVenta;
+import com.factura.sistemafactura.entity.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.SunatEstado;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
@@ -14,6 +16,7 @@ import com.factura.sistemafactura.sunat.SunatProperties;
 import com.factura.sistemafactura.sunat.SunatSoapClient;
 import com.factura.sistemafactura.sunat.SunatSoapFaultException;
 import com.factura.sistemafactura.sunat.UblInvoiceXmlBuilder;
+import com.factura.sistemafactura.sunat.UblInvoiceXmlParser;
 import com.factura.sistemafactura.sunat.XmlSigner;
 import com.factura.sistemafactura.sunat.ZipUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -59,12 +62,14 @@ public class ComprobanteSunatService {
 
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final Logger log = LoggerFactory.getLogger(ComprobanteSunatService.class);
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
 
     private final ComprobanteVentaRepository comprobanteVentaRepository;
     private final SunatProperties sunatProperties;
     private final EmisorProperties emisorProperties;
     private final UbigeoResolverService ubigeoResolverService;
     private final UblInvoiceXmlBuilder xmlBuilder;
+    private final UblInvoiceXmlParser ublParser;
     private final XmlSigner xmlSigner;
     private final ZipUtil zipUtil;
     private final SunatSoapClient soapClient;
@@ -80,7 +85,8 @@ public class ComprobanteSunatService {
         this.sunatProperties = sunatProperties;
         this.emisorProperties = emisorProperties;
         this.ubigeoResolverService = ubigeoResolverService;
-        this.xmlBuilder = new UblInvoiceXmlBuilder();
+        this.xmlBuilder = new UblInvoiceXmlBuilder(emisorProperties);
+        this.ublParser = new UblInvoiceXmlParser();
         this.xmlSigner = new XmlSigner();
         this.zipUtil = new ZipUtil();
         this.soapClient = new SunatSoapClient();
@@ -127,7 +133,8 @@ public class ComprobanteSunatService {
         comprobanteVentaRepository.save(comp);
 
         try {
-            String xml = xmlBuilder.buildInvoiceXml(comp, emisorProperties, receptorAddress);
+            validarTotalesPersistidosSunat(comp);
+            String xml = xmlBuilder.buildInvoiceXml(comp, receptorAddress);
             logXmlDebug("XML sin firmar", xml);
             if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveUnsigned())) {
                 saveEvidenceText(evidenceDir, baseName + ".xml", xml);
@@ -236,50 +243,62 @@ public class ComprobanteSunatService {
         SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
         String baseName = buildBaseName(comp);
         SunatDebugResponse response = new SunatDebugResponse();
-        response.setPayloadResumen(buildMaskedPayloadMap(comp, baseName, comp.getSunatHash()));
-        response.setEstadoSunat(comp.getSunatEstado() != null ? comp.getSunatEstado().name() : null);
-        response.setMensajeRespuesta(comp.getSunatMensaje());
-        response.setFechaEnvioSunat(comp.getFechaEnvioSunat());
-        response.setFechaRespuestaSunat(comp.getFechaRespuestaSunat());
-        response.setTicket(comp.getSunatTicket());
-
         Path evidenceDir = buildEvidenceDirPath(comp, evidence);
-        response.setEvidenceDir(evidenceDir != null ? evidenceDir.toString() : null);
 
         Path signedXmlPath = baseName != null ? resolveEvidencePath(evidenceDir, baseName + "-signed.xml") : null;
+        String ublSource = null;
         if (signedXmlPath != null) {
-            response.setSignedXml(prettyPrintXml(readFileSafe(signedXmlPath)));
+            String signedXml = readFileSafe(signedXmlPath);
+            response.setUbl(ublParser.parse(signedXml));
+            ublSource = "SIGNED_XML";
         }
 
         if (evidence != null && evidence.isEnabled() && evidence.isSaveUnsigned()) {
             Path unsignedXmlPath = baseName != null ? resolveEvidencePath(evidenceDir, baseName + ".xml") : null;
             if (unsignedXmlPath != null) {
-                response.setUnsignedXml(prettyPrintXml(readFileSafe(unsignedXmlPath)));
+                String unsignedXml = readFileSafe(unsignedXmlPath);
+                if (response.getUbl() == null) {
+                    response.setUbl(ublParser.parse(unsignedXml));
+                    ublSource = "UNSIGNED_XML";
+                }
             }
         }
 
-        SunatDebugResponse.ArchivosDisponibles archivos = new SunatDebugResponse.ArchivosDisponibles();
-        archivos.setSignedXmlPath(signedXmlPath != null ? signedXmlPath.toString() : null);
-        Path zipPath = baseName != null ? resolveEvidencePath(evidenceDir, baseName + ".zip") : null;
-        archivos.setZipPath(zipPath != null ? zipPath.toString() : null);
-        Path cdrPath = baseName != null ? resolveEvidencePath(evidenceDir, "R-" + baseName + ".zip") : null;
-        archivos.setCdrZipPath(cdrPath != null ? cdrPath.toString() : null);
-        response.setArchivosDisponibles(archivos);
-        if (cdrPath != null) {
-            try {
-                byte[] cdrZip = Files.readAllBytes(cdrPath);
-                byte[] cdrXml = zipUtil.unzipFirst(cdrZip);
-                CdrParser.CdrResponse cdr = cdrParser.parse(cdrXml);
-                response.setCodigoRespuesta(cdr.getResponseCode());
-                response.setMensajeRespuesta(cdr.getDescription());
-            } catch (IOException ex) {
-                log.warn("[SUNAT] No se pudo leer CDR para debug: {}", acortar(ex.getMessage()));
-            } catch (Exception ex) {
-                log.warn("[SUNAT] No se pudo parsear CDR para debug: {}", acortar(ex.getMessage()));
+        if (response.getUbl() == null) {
+            Path zipPath = baseName != null ? resolveEvidencePath(evidenceDir, baseName + ".zip") : null;
+            if (zipPath != null) {
+                String xml = readXmlFromZip(zipPath);
+                response.setUbl(ublParser.parse(xml));
+                if (response.getUbl() != null) {
+                    ublSource = "ZIP_XML";
+                }
             }
         }
+        if (response.getUbl() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No hay UBL guardado para este comprobante");
+        }
+        response.setSource(ublSource);
+        validarUblMontosPresentes(response.getUbl(), comp.getId());
+        log.info("[SUNAT_VIEW_FROM_UBL_ONLY] comprobanteId={} source={}", comp.getId(), ublSource);
 
         return response;
+    }
+
+    private String readXmlFromZip(Path zipPath) {
+        if (zipPath == null) {
+            return null;
+        }
+        try {
+            byte[] zipBytes = Files.readAllBytes(zipPath);
+            byte[] xmlBytes = zipUtil.unzipFirst(zipBytes);
+            return xmlBytes != null ? new String(xmlBytes, java.nio.charset.StandardCharsets.UTF_8) : null;
+        } catch (IOException ex) {
+            log.warn("[SUNAT] No se pudo leer XML desde ZIP {}: {}", zipPath, acortar(ex.getMessage()));
+            return null;
+        } catch (Exception ex) {
+            log.warn("[SUNAT] No se pudo extraer XML desde ZIP {}: {}", zipPath, acortar(ex.getMessage()));
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -322,6 +341,36 @@ public class ComprobanteSunatService {
         }
     }
 
+    private void validarUblMontosPresentes(SunatUblView ubl, Long comprobanteId) {
+        if (ubl == null) {
+            return;
+        }
+        int missing = 0;
+        SunatUblView.Totals totals = ubl.getTotals();
+        if (totals == null || totals.getLineExtensionAmount() == null) {
+            missing++;
+        }
+        if (totals == null || totals.getTaxAmount() == null) {
+            missing++;
+        }
+        if (totals == null || totals.getPayableAmount() == null) {
+            missing++;
+        }
+        if (ubl.getItems() != null) {
+            for (SunatUblView.Item item : ubl.getItems()) {
+                if (item.getLineExtensionAmount() == null) {
+                    missing++;
+                }
+                if (item.getTaxAmount() == null) {
+                    missing++;
+                }
+            }
+        }
+        if (missing > 0) {
+            log.warn("[SUNAT_VIEW_FROM_UBL_ONLY] comprobanteId={} missingAmounts={}", comprobanteId, missing);
+        }
+    }
+
     private void logSunatPayload(ComprobanteVenta comp, String baseName, String signatureValue, boolean firmado) {
         SunatDebugPayload payload = buildDebugPayload(comp, baseName, signatureValue);
         String json = safeToJson(maskPayloadForLog(payload));
@@ -342,9 +391,11 @@ public class ComprobanteSunatService {
         payload.clienteDocNro = comp.getReceptorNumDoc();
         payload.fechaEmision = resolveIssueDateTime(comp);
         payload.moneda = "PEN";
-        payload.totalGravada = comp.getSubtotal();
-        payload.totalIgv = comp.getIgv();
-        payload.totalTotal = comp.getTotal();
+        TotalesDetalle totals = sumarTotalesDetalle(comp);
+        payload.totalGravada = totals.subtotal;
+        payload.totalIgv = totals.igv;
+        payload.totalTotal = totals.total;
+        logTotalesDiferencia(comp, totals);
         payload.formaPago = comp.getFormaPago() != null ? comp.getFormaPago().name() : null;
         payload.direccion = comp.getDireccion();
         payload.cuotas = buildCuotasDebug(comp);
@@ -424,13 +475,107 @@ public class ComprobanteSunatService {
             item.sku = det.getProducto() != null ? det.getProducto().getCodigoInventario() : null;
             item.descripcion = det.getProducto() != null ? det.getProducto().getNombre() : null;
             item.cantidad = det.getCantidad();
+            BigDecimal totalItem = det.getTotalItem() != null ? det.getTotalItem() : det.getTotal();
+            BigDecimal subtotalItem = det.getSubtotalItem();
+            BigDecimal igvItem = det.getIgvItem();
             item.precioUnit = det.getPrecioUnitario();
-            BigDecimal totalItem = det.getTotal() != null ? det.getTotal() : BigDecimal.ZERO;
-            item.igvItem = totalItem.multiply(new BigDecimal("0.18")).setScale(2, RoundingMode.HALF_UP);
-            item.totalItem = det.getTotal();
+            item.subtotalItem = subtotalItem;
+            item.igvItem = igvItem;
+            item.totalItem = totalItem;
+            item.valorUnit = resolveValorUnitario(subtotalItem, det.getCantidad());
+            item.igvUnit = resolveValorUnitario(igvItem, det.getCantidad());
             items.add(item);
         }
         return items;
+    }
+
+    private TotalesDetalle sumarTotalesDetalle(ComprobanteVenta comp) {
+        BigDecimal subtotal = ZERO;
+        BigDecimal igv = ZERO;
+        BigDecimal total = ZERO;
+        if (comp == null || comp.getDetalles() == null) {
+            return new TotalesDetalle(subtotal, igv, total);
+        }
+        for (var det : comp.getDetalles()) {
+            BigDecimal totalItem = det.getTotalItem();
+            BigDecimal subtotalItem = det.getSubtotalItem();
+            BigDecimal igvItem = det.getIgvItem();
+            subtotal = subtotal.add(subtotalItem != null ? subtotalItem : ZERO);
+            igv = igv.add(igvItem != null ? igvItem : ZERO);
+            total = total.add(totalItem != null ? totalItem : ZERO);
+        }
+        return new TotalesDetalle(
+                subtotal.setScale(2, RoundingMode.HALF_UP),
+                igv.setScale(2, RoundingMode.HALF_UP),
+                total.setScale(2, RoundingMode.HALF_UP)
+        );
+    }
+
+    private BigDecimal resolveValorUnitario(BigDecimal total, Integer cantidad) {
+        if (total == null || cantidad == null || cantidad <= 0) {
+            return null;
+        }
+        return total.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP);
+    }
+
+    private void validarTotalesPersistidosSunat(ComprobanteVenta comp) {
+        if (comp == null || comp.getDetalles() == null || comp.getDetalles().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Comprobante sin detalle para SUNAT");
+        }
+        BigDecimal subtotal = ZERO;
+        BigDecimal igv = ZERO;
+        BigDecimal total = ZERO;
+        for (var det : comp.getDetalles()) {
+            if (det.getSubtotalItem() == null || det.getIgvItem() == null || det.getTotalItem() == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Detalle incompleto para SUNAT (subtotal/igv/total)");
+            }
+            subtotal = subtotal.add(det.getSubtotalItem());
+            igv = igv.add(det.getIgvItem());
+            total = total.add(det.getTotalItem());
+        }
+        if (comp.getSubtotal() == null || comp.getIgv() == null || comp.getTotal() == null) {
+            log.info("[SUNAT][DEV] Totales previos XML compId={} subtotal={} igv={} total={} sumSub={} sumIgv={} sumTotal={}",
+                    comp.getId(), comp.getSubtotal(), comp.getIgv(), comp.getTotal(), subtotal, igv, total);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cabecera incompleta para SUNAT (subtotal/igv/total)");
+        }
+        BigDecimal diffSub = comp.getSubtotal() != null ? comp.getSubtotal().subtract(subtotal).abs() : ZERO;
+        BigDecimal diffIgv = comp.getIgv() != null ? comp.getIgv().subtract(igv).abs() : ZERO;
+        BigDecimal diffTot = comp.getTotal() != null ? comp.getTotal().subtract(total).abs() : ZERO;
+        log.info("[SUNAT][DEV] Totales previos XML compId={} subtotal={} igv={} total={} sumSub={} sumIgv={} sumTotal={}",
+                comp.getId(), comp.getSubtotal(), comp.getIgv(), comp.getTotal(), subtotal, igv, total);
+        if (diffSub.compareTo(new BigDecimal("0.01")) > 0
+                || diffIgv.compareTo(new BigDecimal("0.01")) > 0
+                || diffTot.compareTo(new BigDecimal("0.01")) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Totales no cuadran con detalle persistido");
+        }
+    }
+
+    private void logTotalesDiferencia(ComprobanteVenta comp, TotalesDetalle totals) {
+        if (!log.isDebugEnabled() || comp == null || totals == null) {
+            return;
+        }
+        BigDecimal compTotal = comp.getTotal() != null ? comp.getTotal() : ZERO;
+        BigDecimal compIgv = comp.getIgv() != null ? comp.getIgv() : ZERO;
+        BigDecimal compSub = comp.getSubtotal() != null ? comp.getSubtotal() : ZERO;
+        boolean diff = compTotal.subtract(totals.total).abs().compareTo(new BigDecimal("0.01")) > 0
+                || compIgv.subtract(totals.igv).abs().compareTo(new BigDecimal("0.01")) > 0
+                || compSub.subtract(totals.subtotal).abs().compareTo(new BigDecimal("0.01")) > 0;
+        if (diff) {
+            log.debug("[SUNAT] Totales cabecera vs detalle difieren. compId={}, cabecera(SUB={}, IGV={}, TOT={}), detalle(SUB={}, IGV={}, TOT={})",
+                    comp.getId(), compSub, compIgv, compTotal, totals.subtotal, totals.igv, totals.total);
+        }
+    }
+
+    private static final class TotalesDetalle {
+        private final BigDecimal subtotal;
+        private final BigDecimal igv;
+        private final BigDecimal total;
+
+        private TotalesDetalle(BigDecimal subtotal, BigDecimal igv, BigDecimal total) {
+            this.subtotal = subtotal;
+            this.igv = igv;
+            this.total = total;
+        }
     }
 
     private String safeToJson(Object payload) {
@@ -926,6 +1071,9 @@ public class ComprobanteSunatService {
         public String descripcion;
         public Integer cantidad;
         public BigDecimal precioUnit;
+        public BigDecimal valorUnit;
+        public BigDecimal subtotalItem;
+        public BigDecimal igvUnit;
         public BigDecimal igvItem;
         public BigDecimal totalItem;
     }

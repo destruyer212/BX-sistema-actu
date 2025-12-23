@@ -44,6 +44,21 @@ public class ComprobanteVentaDetalle {
     @Column(name = "precio_base", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioBase;
 
+    @Column(name = "subtotal_item", precision = 12, scale = 2)
+    private BigDecimal subtotalItem;
+
+    @Column(name = "igv_item", precision = 12, scale = 2)
+    private BigDecimal igvItem;
+
+    @Column(name = "total_item", precision = 12, scale = 2)
+    private BigDecimal totalItem;
+
+    @Column(name = "igv_porcentaje", precision = 5, scale = 2)
+    private BigDecimal igvPorcentaje;
+
+    @Column(name = "precio_incluye_igv")
+    private Boolean precioIncluyeIgv;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total;
 
@@ -101,6 +116,46 @@ public class ComprobanteVentaDetalle {
 
     public void setPrecioBase(BigDecimal precioBase) {
         this.precioBase = precioBase;
+    }
+
+    public BigDecimal getSubtotalItem() {
+        return subtotalItem;
+    }
+
+    public void setSubtotalItem(BigDecimal subtotalItem) {
+        this.subtotalItem = subtotalItem;
+    }
+
+    public BigDecimal getIgvItem() {
+        return igvItem;
+    }
+
+    public void setIgvItem(BigDecimal igvItem) {
+        this.igvItem = igvItem;
+    }
+
+    public BigDecimal getTotalItem() {
+        return totalItem;
+    }
+
+    public void setTotalItem(BigDecimal totalItem) {
+        this.totalItem = totalItem;
+    }
+
+    public BigDecimal getIgvPorcentaje() {
+        return igvPorcentaje;
+    }
+
+    public void setIgvPorcentaje(BigDecimal igvPorcentaje) {
+        this.igvPorcentaje = igvPorcentaje;
+    }
+
+    public Boolean getPrecioIncluyeIgv() {
+        return precioIncluyeIgv;
+    }
+
+    public void setPrecioIncluyeIgv(Boolean precioIncluyeIgv) {
+        this.precioIncluyeIgv = precioIncluyeIgv;
     }
 
     public BigDecimal getTotal() {

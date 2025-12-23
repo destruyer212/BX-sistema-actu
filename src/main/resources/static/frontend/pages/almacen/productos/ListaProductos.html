@@ -252,6 +252,30 @@
                             </div>
                         </div>
 
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Tipo IGV *</label>
+                            <select class="form-select form-select-sm" id="productoTipoIgvSelect">
+                                <option value="GRAVADO">GRAVADO (IGV 18%) — Se cobrará IGV en ventas</option>
+                                <option value="EXONERADO">EXONERADO (IGV 0%) — No se cobra IGV</option>
+                                <option value="INAFECTO">INAFECTO (IGV 0%) — No se cobra IGV</option>
+                            </select>
+                            <div class="form-text small text-muted" id="productoTipoIgvHelp"></div>
+                            <div class="form-text small text-muted d-none" id="productoTipoIgvAdminHint">Solo Administrador puede modificar Tipo IGV.</div>
+                            <div class="form-text small text-danger d-none" id="productoTipoIgvUsoHint">Este producto ya fue usado en ventas/notas. No se permite cambiar Tipo IGV.</div>
+                            <div class="form-text small text-warning d-none" id="productoTipoIgvLegalWarn">Selecciona EXONERADO/INAFECTO solo si aplica legalmente.</div>
+                        </div>
+                        <div class="col-md-6 d-none" id="productoTipoIgvConfirmGroup">
+                            <div class="border rounded p-2 bg-warning bg-opacity-10">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="productoTipoIgvConfirmCheck">
+                                    <label class="form-check-label small fw-semibold" for="productoTipoIgvConfirmCheck">
+                                        Confirmo que este producto NO lleva IGV
+                                    </label>
+                                </div>
+                                <div class="small text-danger mt-1" id="productoTipoIgvConfirmError"></div>
+                            </div>
+                        </div>
+
                         <div class="col-12" id="productoCompraInicialGroup">
                             <div class="border rounded p-3 bg-light">
                                 <div class="d-flex align-items-center justify-content-between mb-2">

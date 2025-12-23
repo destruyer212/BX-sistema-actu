@@ -159,13 +159,27 @@
                         <th>Producto</th>
                         <th class="text-center">Cantidad</th>
                         <th class="text-end">P. Unitario</th>
-                        <th class="text-end">Total</th>
+                        <th class="text-end fact-ajuste-col d-none">Ajuste ítem</th>
+                        <th class="text-end" id="factTotalHeader">Total</th>
                       </tr>
                     </thead>
                     <tbody id="factDetalleBody">
                       <tr><td colspan="4" class="text-center text-muted py-3">Sin productos</td></tr>
                     </tbody>
                   </table>
+                </div>
+                <div id="factAjusteBlock" class="border rounded p-3 bg-warning bg-opacity-10 d-none mb-3">
+                  <div class="fw-semibold mb-1">Ajuste aplicado</div>
+                  <div class="small text-muted">
+                    <span class="fw-semibold">Tipo:</span> <span id="factAjusteTipo">-</span>
+                    <span class="mx-2">|</span>
+                    <span class="fw-semibold">Forma:</span> <span id="factAjusteForma">-</span>
+                    <span class="mx-2">|</span>
+                    <span class="fw-semibold">Valor:</span> <span id="factAjusteValor">-</span>
+                  </div>
+                  <div class="small">
+                    <span class="fw-semibold">Monto aplicado:</span> <span id="factAjusteMonto">-</span>
+                  </div>
                 </div>
                 <div class="row g-3">
                   <div class="col-md-4">

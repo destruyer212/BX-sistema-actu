@@ -20,7 +20,10 @@
           <div class="npn-pill text-uppercase mb-1">Flujo página</div>
           <h2 class="npn-title mb-0">Nueva Nota de Pedido</h2>
         </div>
-        <a href="/nota-pedido" class="btn btn-outline-light" data-npn-exit="true" data-keep-enabled="true"><i class="bi bi-arrow-left me-2"></i>Volver al listado</a>
+        <div class="d-flex flex-wrap gap-2">
+          <button id="npnCrearOtraNota" class="btn btn-outline-success d-none" type="button">➕ Crear otra Nota Pedido</button>
+          <a href="/nota-pedido" class="btn btn-outline-light" data-npn-exit="true" data-keep-enabled="true"><i class="bi bi-arrow-left me-2"></i>Volver al listado</a>
+        </div>
       </div>
 
       <section class="card border-0 shadow-lg npn-panel">
@@ -103,8 +106,9 @@
                     <tr>
                       <th style="width: 70px;">Cant.</th>
                       <th>Producto</th>
-                      <th style="width: 110px;">Precio</th>
-                      <th style="width: 110px;" class="text-end">Total</th>
+                      <th style="width: 110px;" class="text-end">Precio</th>
+                      <th style="width: 110px;" class="text-end npn-ajuste-col d-none">Ajuste ítem</th>
+                      <th style="width: 120px;" class="text-end" id="npnTotalItemHeader">Total</th>
                       <th style="width: 60px;"></th>
                     </tr>
                   </thead>

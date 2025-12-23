@@ -9,6 +9,13 @@ public class ComprobanteVentaDetalleResponse {
     private BigDecimal precioBase;
     private String precioTipo;
     private BigDecimal total;
+    private BigDecimal subtotalItem;
+    private BigDecimal igvItem;
+    private BigDecimal totalItem;
+    private BigDecimal igvPorcentaje;
+    private Boolean precioIncluyeIgv;
+    private String tipoIgv;
+    private Boolean afectoIgv;
 
     public Long getProductoId() {
         return productoId;
@@ -56,5 +63,61 @@ public class ComprobanteVentaDetalleResponse {
 
     public void setTotal(BigDecimal total) {
         this.total = total;
+    }
+
+    public BigDecimal getSubtotalItem() {
+        return subtotalItem;
+    }
+
+    public void setSubtotalItem(BigDecimal subtotalItem) {
+        this.subtotalItem = subtotalItem;
+    }
+
+    public BigDecimal getIgvItem() {
+        return igvItem;
+    }
+
+    public void setIgvItem(BigDecimal igvItem) {
+        this.igvItem = igvItem;
+    }
+
+    public BigDecimal getTotalItem() {
+        return totalItem;
+    }
+
+    public void setTotalItem(BigDecimal totalItem) {
+        this.totalItem = totalItem;
+    }
+
+    public BigDecimal getIgvPorcentaje() {
+        return igvPorcentaje;
+    }
+
+    public void setIgvPorcentaje(BigDecimal igvPorcentaje) {
+        this.igvPorcentaje = igvPorcentaje;
+    }
+
+    public Boolean getPrecioIncluyeIgv() {
+        return precioIncluyeIgv;
+    }
+
+    public void setPrecioIncluyeIgv(Boolean precioIncluyeIgv) {
+        this.precioIncluyeIgv = precioIncluyeIgv;
+    }
+
+    public String getTipoIgv() {
+        return tipoIgv;
+    }
+
+    public void setTipoIgv(String tipoIgv) {
+        this.tipoIgv = tipoIgv;
+    }
+
+    public Boolean getAfectoIgv() {
+        return afectoIgv;
+    }
+
+    public void setAfectoIgv(Boolean afectoIgv) {
+        this.afectoIgv = afectoIgv;
     }
 }

@@ -172,118 +172,108 @@ async function verSunat(id) {
   if (sunatDebugModal) {
     sunatDebugModal.show();
   }
-  const fallback = sunatCache.get(id) || {};
+  let ok = false;
   try {
     const config = getAuthConfig();
     const resp = await window.http.get(`/api/comprobantes/${id}/sunat-debug`, config);
     sunatDebugState = { id, data: resp.data || {} };
-    renderSunatDebugModal(resp.data || {}, fallback, true);
+    renderSunatDebugModal(resp.data || {});
+    ok = true;
   } catch (e) {
     const status = e?.response?.status;
     if (errorBox) {
       errorBox.classList.remove("d-none");
-      errorBox.textContent = status === 403
-        ? "SUNAT debug disabled"
-        : "No se pudo cargar el detalle SUNAT";
+      if (status === 403) {
+        errorBox.textContent = "SUNAT debug disabled";
+      } else if (status === 409) {
+        errorBox.textContent = e?.response?.data?.message || "No hay UBL guardado para este comprobante";
+      } else {
+        errorBox.textContent = "No se pudo cargar el detalle SUNAT";
+      }
     }
-    renderSunatDebugModal({}, fallback, false);
   } finally {
     if (loader) loader.classList.add("d-none");
-    if (content) content.classList.remove("d-none");
+    if (content) content.classList.toggle("d-none", !ok);
   }
 }
 
-function renderSunatDebugModal(data, fallback, debugEnabled) {
-  const payload = data.payloadResumen || {};
-  const estado = data.estadoSunat || fallback.sunatEstado || "PENDIENTE";
-  setText("sunatEstadoValue", estado);
-  setText("sunatCodigoValue", data.codigoRespuesta || "-");
-  setText("sunatMensajeValue", data.mensajeRespuesta || fallback.sunatMensaje || "-");
-  setText("sunatFechaEnvioValue", formatearFechaHora(data.fechaEnvioSunat || fallback.fechaEnvioSunat));
-  setText("sunatFechaRespuestaValue", formatearFechaHora(data.fechaRespuestaSunat || fallback.fechaRespuestaSunat));
-  setText("sunatTicketValue", data.ticket || "-");
+function renderSunatDebugModal(data) {
+  const ubl = data.ubl || {};
+  const header = ubl.header || {};
+  const supplier = header.supplier || {};
+  const customer = header.customer || {};
+  const totals = ubl.totals || {};
+  const paymentTerms = Array.isArray(ubl.paymentTerms) ? ubl.paymentTerms : [];
 
-  const serie = payload.serie || fallback.serie || "";
-  const corr = payload.correlativo != null ? String(payload.correlativo).padStart(8, "0") : "";
-  setText("sunatTipoValue", payload.tipoComprobante || payload.tipo || fallback.tipo || "-");
-  setText("sunatSerieCorrelativoValue", serie && corr ? `${serie}-${corr}` : fallback.numero || "-");
-  setText("sunatRucEmisorValue", payload.rucEmisor || "-");
-  const cliente = payload.clienteDocTipo && payload.clienteDocNro
-    ? `${payload.clienteDocTipo}-${payload.clienteDocNro}`
-    : "-";
-  setText("sunatClienteValue", cliente);
-  setText("sunatMonedaValue", payload.moneda || "-");
-  const totales = `Gravada: ${formatearMonto(payload.totalGravada)} | IGV: ${formatearMonto(payload.totalIgv)} | Total: ${formatearMonto(payload.totalTotal)}`;
-  setText("sunatTotalesValue", totales);
-  setText("sunatFormaPagoValue", payload.formaPago || "-");
+  setText("sunatTipoValue", header.invoiceTypeCode || "-");
+  setText("sunatSerieCorrelativoValue", header.id || "-");
+  setText("sunatFechaEmisionValue", header.issueDate || "-");
+  setText("sunatHoraEmisionValue", header.issueTime || "-");
+  setText("sunatMonedaValue", header.currency || "-");
+  setText("sunatRucEmisorValue", formatDoc(supplier.docType, supplier.docNumber));
+  setText("sunatClienteValue", formatDoc(customer.docType, customer.docNumber));
+  setText("sunatClienteNombreValue", customer.name || "-");
+  setText("sunatClienteDireccionValue", formatAddress(customer.address));
 
-  renderCuotas(payload.cuotas || [], payload.formaPago);
-  renderItems(payload.detalleItems || []);
+  setText("sunatSubtotalValue", formatearMonto(totals.lineExtensionAmount));
+  setText("sunatIgvValue", formatearMonto(totals.taxAmount));
+  setText("sunatTotalValue", formatearMonto(totals.payableAmount));
 
-  const signedBtn = document.getElementById("sunatSignedXmlBtn");
-  const zipBtn = document.getElementById("sunatZipBtn");
-  const cdrBtn = document.getElementById("sunatCdrBtn");
-  if (signedBtn) {
-    signedBtn.href = `/api/comprobantes/${fallback.id || sunatDebugState.id}/sunat-evidence/signed-xml`;
-    signedBtn.classList.toggle("disabled", !data.archivosDisponibles?.signedXmlPath || !debugEnabled);
-  }
-  if (zipBtn) {
-    zipBtn.href = `/api/comprobantes/${fallback.id || sunatDebugState.id}/sunat-evidence/zip`;
-    zipBtn.classList.toggle("disabled", !data.archivosDisponibles?.zipPath || !debugEnabled);
-  }
-  if (cdrBtn) {
-    const hasCdr = Boolean(data.archivosDisponibles?.cdrZipPath);
-    cdrBtn.href = `/api/comprobantes/${fallback.id || sunatDebugState.id}/sunat-evidence/cdr`;
-    cdrBtn.classList.toggle("d-none", !hasCdr || !debugEnabled);
-  }
+  renderPaymentTerms(paymentTerms);
+  renderItems(Array.isArray(ubl.items) ? ubl.items : []);
 
-  const evidenceRow = document.getElementById("sunatEvidenceDirRow");
-  if (evidenceRow) {
-    if (debugEnabled && data.evidenceDir) {
-      evidenceRow.classList.remove("d-none");
-      setText("sunatEvidenceDirValue", data.evidenceDir);
-    } else {
-      evidenceRow.classList.add("d-none");
-    }
-  }
 }
 
-function renderCuotas(cuotas, formaPago) {
+function renderPaymentTerms(terms) {
   const section = document.getElementById("sunatCuotasSection");
   const tbody = document.getElementById("sunatCuotasBody");
   if (!section || !tbody) return;
-  if (!Array.isArray(cuotas) || !cuotas.length || String(formaPago || "").toUpperCase() !== "CREDITO") {
+  if (!Array.isArray(terms) || !terms.length) {
     section.classList.add("d-none");
     tbody.innerHTML = "";
     return;
   }
   section.classList.remove("d-none");
-  tbody.innerHTML = cuotas.map(c => `
+  tbody.innerHTML = terms.map(t => `
     <tr>
-      <td>${esc(c.nro)}</td>
-      <td>${esc(c.fechaVencimiento || "-")}</td>
-      <td>${formatearMonto(c.monto)}</td>
+      <td>${esc(t.id || "-")}</td>
+      <td>${esc(t.paymentMeansId || "-")}</td>
+      <td>${formatearMonto(t.amount)}</td>
+      <td>${esc(t.dueDate || "-")}</td>
     </tr>
   `).join("");
 }
 
 function renderItems(items) {
   const tbody = document.getElementById("sunatItemsBody");
+  const skuHeader = document.getElementById("sunatSkuHeader");
   if (!tbody) return;
   if (!Array.isArray(items) || !items.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Sin items</td></tr>';
+    if (skuHeader) {
+      skuHeader.classList.add("d-none");
+    }
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Sin items</td></tr>';
     return;
   }
+  const hasSku = items.some(it => Boolean(it.itemId));
+  if (skuHeader) {
+    skuHeader.classList.toggle("d-none", !hasSku);
+  }
+  const skuCell = (value) => hasSku ? `<td class="sunat-sku-col">${esc(value || "-")}</td>` : "";
   tbody.innerHTML = items.map(it => `
     <tr>
-      <td>${esc(it.sku || "-")}</td>
-      <td>${esc(it.descripcion || "-")}</td>
-      <td>${esc(it.cantidad || 0)}</td>
-      <td>${formatearMonto(it.precioUnit)}</td>
-      <td>${formatearMonto(it.igvItem)}</td>
-      <td>${formatearMonto(it.totalItem)}</td>
+      <td>${esc(it.lineId || "-")}</td>
+      ${skuCell(it.itemId)}
+      <td>${esc(it.description || "-")}</td>
+      <td>${esc(it.quantity || 0)}</td>
+      <td>${formatearMonto(it.lineExtensionAmount)}</td>
+      <td>${formatearMonto(it.taxAmount)}</td>
     </tr>
   `).join("");
+  if (!hasSku) {
+    const rows = tbody.querySelectorAll(".sunat-sku-col");
+    rows.forEach(el => el.classList.add("d-none"));
+  }
 }
 
 function exportarSunatPdf() {
@@ -292,11 +282,13 @@ function exportarSunatPdf() {
     return;
   }
   const data = sunatDebugState.data || {};
-  const payload = data.payloadResumen || {};
-  if (!payload || !Object.keys(payload).length) {
+  const ubl = data.ubl || {};
+  if (!ubl || !Object.keys(ubl).length) {
     toastError("No hay datos para exportar");
     return;
   }
+  const header = ubl.header || {};
+  const totals = ubl.totals || {};
   const doc = new window.jspdf.jsPDF();
   let y = 12;
   const addLine = (text) => {
@@ -311,36 +303,54 @@ function exportarSunatPdf() {
     });
   };
   addLine("SUNAT - Detalle de comprobante");
-  addLine(`Estado: ${data.estadoSunat || "-"}`);
-  addLine(`Codigo respuesta: ${data.codigoRespuesta || "-"}`);
-  addLine(`Mensaje: ${data.mensajeRespuesta || "-"}`);
-  addLine(`Fecha envio: ${formatearFechaHora(data.fechaEnvioSunat)}`);
-  addLine(`Fecha respuesta: ${formatearFechaHora(data.fechaRespuestaSunat)}`);
-  addLine(`Ticket: ${data.ticket || "-"}`);
-  addLine(`Tipo: ${payload.tipoComprobante || "-"}`);
-  addLine(`Serie-Correlativo: ${payload.serie || ""}-${String(payload.correlativo || "").padStart(8, "0")}`);
-  addLine(`RUC emisor: ${payload.rucEmisor || "-"}`);
-  addLine(`Cliente: ${payload.clienteDocTipo || "-"}-${payload.clienteDocNro || "-"}`);
-  addLine(`Moneda: ${payload.moneda || "-"}`);
-  addLine(`Totales: Gravada ${formatearMonto(payload.totalGravada)} | IGV ${formatearMonto(payload.totalIgv)} | Total ${formatearMonto(payload.totalTotal)}`);
-  addLine(`Forma pago: ${payload.formaPago || "-"}`);
+  addLine(`Tipo: ${header.invoiceTypeCode || "-"}`);
+  addLine(`ID: ${header.id || "-"}`);
+  addLine(`Fecha emision: ${header.issueDate || "-"}`);
+  addLine(`Hora emision: ${header.issueTime || "-"}`);
+  addLine(`Moneda: ${header.currency || "-"}`);
+  addLine(`RUC emisor: ${formatDoc(header.supplier?.docType, header.supplier?.docNumber)}`);
+  addLine(`Receptor: ${formatDoc(header.customer?.docType, header.customer?.docNumber)}`);
+  addLine(`Razon social receptor: ${header.customer?.name || "-"}`);
+  addLine(`Direccion receptor: ${formatAddress(header.customer?.address)}`);
+  addLine(`Totales: Subtotal ${formatearMonto(totals.lineExtensionAmount)} | IGV ${formatearMonto(totals.taxAmount)} | Total ${formatearMonto(totals.payableAmount)}`);
 
-  if (Array.isArray(payload.cuotas) && payload.cuotas.length) {
-    addLine("Cuotas:");
-    payload.cuotas.forEach(c => {
-      addLine(`- ${c.nro} | ${c.fechaVencimiento || "-"} | ${formatearMonto(c.monto)}`);
+  if (Array.isArray(ubl.paymentTerms) && ubl.paymentTerms.length) {
+    addLine("PaymentTerms:");
+    ubl.paymentTerms.forEach(t => {
+      addLine(`- ${t.id || "-"} | ${t.paymentMeansId || "-"} | ${formatearMonto(t.amount)} | ${t.dueDate || "-"}`);
     });
   }
 
-  if (Array.isArray(payload.detalleItems) && payload.detalleItems.length) {
+  if (Array.isArray(ubl.items) && ubl.items.length) {
     addLine("Items:");
-    payload.detalleItems.forEach(it => {
-      addLine(`- ${it.sku || "-"} | ${it.descripcion || "-"} | Cant ${it.cantidad || 0} | PU ${formatearMonto(it.precioUnit)} | IGV ${formatearMonto(it.igvItem)} | Total ${formatearMonto(it.totalItem)}`);
+    ubl.items.forEach(it => {
+      const sku = it.itemId ? ` | SKU ${it.itemId}` : "";
+      addLine(`- Linea ${it.lineId || "-"}${sku} | ${it.description || "-"} | Cant ${it.quantity || 0} | Subtotal ${formatearMonto(it.lineExtensionAmount)} | IGV ${formatearMonto(it.taxAmount)}`);
     });
   }
 
-  const nombre = payload.serie ? `sunat_${payload.serie}_${payload.correlativo || ""}.pdf` : "sunat_debug.pdf";
+  const nombre = header.id ? `sunat_${header.id.replace("-", "_")}.pdf` : "sunat_debug.pdf";
   doc.save(nombre);
+}
+
+function formatDoc(docType, docNumber) {
+  if (!docType && !docNumber) return "-";
+  if (!docType) return docNumber || "-";
+  if (!docNumber) return docType;
+  return `${docType}-${docNumber}`;
+}
+
+function formatAddress(address) {
+  if (!address) return "-";
+  const parts = [
+    address.street,
+    address.district,
+    address.city,
+    address.region,
+    address.country,
+    address.ubigeo ? `UBIGEO ${address.ubigeo}` : null
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : "-";
 }
 
 function renderSunatEstado(estado) {

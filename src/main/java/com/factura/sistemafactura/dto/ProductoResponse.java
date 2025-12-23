@@ -29,6 +29,11 @@ public class ProductoResponse {
     private Integer stockTotal;
     private LocalDateTime fechaCreacion;
     private String foto;
+    private String tipoIgv;
+    private Boolean afectoIgv;
+    private Boolean puedeEditarIgv;
+    private Boolean bloqueoTipoIgv;
+    private MotivoBloqueoTipoIgv motivoBloqueoTipoIgv;
 
     public static ProductoResponse from(Producto producto, Integer stock1, Integer stock2, Integer stock3) {
         ProductoResponse dto = new ProductoResponse();
@@ -61,6 +66,8 @@ public class ProductoResponse {
         dto.stockTotal = s1 + s2 + s3;
         dto.fechaCreacion = producto.getFechaCreacion();
         dto.foto = producto.getFoto();
+        dto.tipoIgv = producto.getTipoIgv() != null ? producto.getTipoIgv().name() : null;
+        dto.afectoIgv = producto.getAfectoIgv();
         return dto;
     }
 
@@ -238,5 +245,45 @@ public class ProductoResponse {
 
     public void setFoto(String foto) {
         this.foto = foto;
+    }
+
+    public String getTipoIgv() {
+        return tipoIgv;
+    }
+
+    public void setTipoIgv(String tipoIgv) {
+        this.tipoIgv = tipoIgv;
+    }
+
+    public Boolean getAfectoIgv() {
+        return afectoIgv;
+    }
+
+    public void setAfectoIgv(Boolean afectoIgv) {
+        this.afectoIgv = afectoIgv;
+    }
+
+    public Boolean getPuedeEditarIgv() {
+        return puedeEditarIgv;
+    }
+
+    public void setPuedeEditarIgv(Boolean puedeEditarIgv) {
+        this.puedeEditarIgv = puedeEditarIgv;
+    }
+
+    public Boolean getBloqueoTipoIgv() {
+        return bloqueoTipoIgv;
+    }
+
+    public void setBloqueoTipoIgv(Boolean bloqueoTipoIgv) {
+        this.bloqueoTipoIgv = bloqueoTipoIgv;
+    }
+
+    public MotivoBloqueoTipoIgv getMotivoBloqueoTipoIgv() {
+        return motivoBloqueoTipoIgv;
+    }
+
+    public void setMotivoBloqueoTipoIgv(MotivoBloqueoTipoIgv motivoBloqueoTipoIgv) {
+        this.motivoBloqueoTipoIgv = motivoBloqueoTipoIgv;
     }
 }

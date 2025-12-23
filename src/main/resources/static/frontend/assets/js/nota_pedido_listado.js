@@ -15,6 +15,12 @@ let npnListadoPromise = null;
 document.addEventListener("DOMContentLoaded", () => {
   inicializarFacturacionModal();
   cargarListado();
+  window.addEventListener("pageshow", (ev) => {
+    if (ev.persisted) {
+      npnListadoCache = null;
+      cargarListado(true);
+    }
+  });
 });
 
 function inicializarFacturacionModal() {
@@ -186,6 +192,21 @@ function formatearFecha(f) {
 function formatearMoneda(valor) {
   const num = Number(valor || 0);
   return `S/ ${num.toFixed(2)}`;
+}
+
+function formatSignedMoney(valor) {
+  const num = Number(valor || 0);
+  const abs = formatearMoneda(Math.abs(num));
+  if (num < 0) return `-${abs}`;
+  if (num > 0) return `+${abs}`;
+  return abs;
+}
+
+function roundTo(valor, decimales) {
+  const num = Number(valor);
+  if (!isFinite(num)) return 0;
+  const factor = Math.pow(10, decimales || 2);
+  return Math.round((num + Number.EPSILON) * factor) / factor;
 }
 
 function esc(texto) {
@@ -533,7 +554,8 @@ function renderModalFacturacion() {
   document.getElementById("factSubtotal").textContent = formatearMoneda(nota.subtotal);
   document.getElementById("factIgv").textContent = formatearMoneda(nota.igv);
   document.getElementById("factTotal").textContent = formatearMoneda(nota.total);
-  renderFacturacionDetalles(nota.detalles || []);
+  renderAjusteResumen(nota);
+  renderFacturacionDetalles(nota, nota.detalles || []);
 
   const tipoSelect = document.getElementById("factTipo");
   tipoSelect.value = borrador?.tipo || "FACTURA";
@@ -560,22 +582,78 @@ function renderModalFacturacion() {
   }
 }
 
-function renderFacturacionDetalles(detalles) {
-  const tbody = document.getElementById("factDetalleBody");
-  if (!tbody) return;
-  if (!detalles.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Sin productos</td></tr>';
+function renderAjusteResumen(nota) {
+  const block = document.getElementById("factAjusteBlock");
+  if (!block) return;
+  const monto = Number(nota?.ajusteMonto || 0);
+  if (!monto) {
+    block.classList.add("d-none");
     return;
   }
-  tbody.innerHTML = detalles.map(det => `
-    <tr>
-      <td>${esc(det.productoNombre || det.productoId || "-")}</td>
-      <td class="text-center">${det.cantidad || 0}</td>
-      <td class="text-end">${formatearMoneda(det.precioUnitario)}</td>
-      <td class="text-end">${formatearMoneda(det.total)}</td>
-    </tr>
-  `).join("");
+  const tipo = String(nota.ajusteTipo || "").toUpperCase();
+  const forma = String(nota.ajusteForma || "").toUpperCase();
+  const valor = nota.ajusteValor != null
+    ? (forma === "PORCENTAJE"
+      ? `${Number(nota.ajusteValor).toFixed(0)}%`
+      : formatearMoneda(nota.ajusteValor))
+    : "-";
+  const montoFmt = `${monto >= 0 ? "+" : "-"}${formatearMoneda(Math.abs(monto))}`;
+  document.getElementById("factAjusteTipo").textContent = tipo || "-";
+  document.getElementById("factAjusteForma").textContent = forma || "-";
+  document.getElementById("factAjusteValor").textContent = valor;
+  document.getElementById("factAjusteMonto").textContent = montoFmt;
+  block.classList.remove("d-none");
 }
+
+function renderFacturacionDetalles(nota, detalles) {
+  const tbody = document.getElementById("factDetalleBody");
+  if (!tbody) return;
+  const hasAjuste = Math.abs(Number(nota?.ajusteMonto || 0)) > 0;
+  toggleFacturacionAjusteColumns(hasAjuste);
+  const colSpan = hasAjuste ? 5 : 4;
+  if (!detalles.length) {
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="text-center text-muted">Sin productos</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = detalles.map((det, index) => {
+    const totalItem = det.totalItem != null
+      ? Number(det.totalItem)
+      : (det.total != null ? Number(det.total) : 0);
+    const incremento = Number(det.incrementoValor || 0);
+    const descuento = Number(det.descuentoValor || 0);
+    let ajusteItem = 0;
+    if (descuento > 0) {
+      ajusteItem = -descuento;
+    } else if (incremento > 0) {
+      ajusteItem = incremento;
+    }
+    const ajusteCell = hasAjuste
+      ? `<td class="text-end fact-ajuste-col">${formatSignedMoney(ajusteItem)}</td>`
+      : "";
+    const totalCell = totalItem;
+    const precioUnitario = Number(det.precioUnitario || 0);
+    return `
+      <tr>
+        <td>${esc(det.productoNombre || det.productoId || "-")}</td>
+        <td class="text-center">${det.cantidad || 0}</td>
+        <td class="text-end">${formatearMoneda(precioUnitario)}</td>
+        ${ajusteCell}
+        <td class="text-end">${formatearMoneda(totalCell)}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function toggleFacturacionAjusteColumns(hasAjuste) {
+  document.querySelectorAll(".fact-ajuste-col").forEach(el => {
+    el.classList.toggle("d-none", !hasAjuste);
+  });
+  const header = document.getElementById("factTotalHeader");
+  if (header) {
+    header.textContent = hasAjuste ? "Total ítem" : "Total";
+  }
+}
+
 
 function actualizarSeriePreview() {
   const tipo = document.getElementById("factTipo")?.value || "FACTURA";
@@ -666,6 +744,9 @@ function limpiarModalFacturacion() {
 }
 
 function obtenerFacturacionPayload() {
+  const observaciones = construirObservacionConAjuste(
+    document.getElementById("factObservaciones").value?.trim() || ""
+  );
   return {
     tipo: document.getElementById("factTipo").value,
     fechaEmision: document.getElementById("factFechaEmision").value || null,
@@ -674,8 +755,30 @@ function obtenerFacturacionPayload() {
     fechaVencimiento: document.getElementById("factFechaVencimiento").value || null,
     cuotas: Number(document.getElementById("factCuotas").value) || null,
     frecuenciaDias: Number(document.getElementById("factFrecuencia").value) || null,
-    observaciones: document.getElementById("factObservaciones").value?.trim() || null
+    observaciones: observaciones || null
   };
+}
+
+function construirObservacionConAjuste(texto) {
+  const nota = facturacionState.nota;
+  const monto = Number(nota?.ajusteMonto || 0);
+  if (!nota?.ajusteTipo || !nota?.ajusteForma || !monto) {
+    return texto;
+  }
+  const yaIncluye = (texto || "").toLowerCase().includes("ajuste:");
+  if (yaIncluye) {
+    return texto;
+  }
+  const tipo = String(nota.ajusteTipo || "").toUpperCase();
+  const forma = String(nota.ajusteForma || "").toUpperCase();
+  const valor = nota.ajusteValor != null
+    ? (forma === "PORCENTAJE"
+      ? `${Number(nota.ajusteValor).toFixed(0)}%`
+      : formatearMoneda(nota.ajusteValor))
+    : "-";
+  const montoFmt = `${monto >= 0 ? "+" : "-"}${formatearMoneda(Math.abs(monto))}`;
+  const linea = `Ajuste: ${tipo} ${forma} ${valor} (monto ${montoFmt})`;
+  return texto ? `${texto}\n${linea}` : linea;
 }
 
 function validarTipoComprobanteClienteUI() {

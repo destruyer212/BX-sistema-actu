@@ -26,6 +26,9 @@ public class ComprobanteVentaResponse {
     private BigDecimal subtotal;
     private BigDecimal igv;
     private BigDecimal total;
+    private String ajusteTipo;
+    private String ajusteForma;
+    private BigDecimal ajusteValor;
     private BigDecimal ajusteMonto;
     private LocalDateTime fechaEmision;
     private LocalDateTime fechaBorrador;
@@ -173,6 +176,30 @@ public class ComprobanteVentaResponse {
 
     public void setTotal(BigDecimal total) {
         this.total = total;
+    }
+
+    public String getAjusteTipo() {
+        return ajusteTipo;
+    }
+
+    public void setAjusteTipo(String ajusteTipo) {
+        this.ajusteTipo = ajusteTipo;
+    }
+
+    public String getAjusteForma() {
+        return ajusteForma;
+    }
+
+    public void setAjusteForma(String ajusteForma) {
+        this.ajusteForma = ajusteForma;
+    }
+
+    public BigDecimal getAjusteValor() {
+        return ajusteValor;
+    }
+
+    public void setAjusteValor(BigDecimal ajusteValor) {
+        this.ajusteValor = ajusteValor;
     }
 
     public BigDecimal getAjusteMonto() {

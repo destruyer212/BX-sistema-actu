@@ -54,6 +54,7 @@ const pageSizeProductos = 13;
 let fotoSeleccionada = null; // URL existente o última subida
 let fotoSeleccionadaFile = null;
 let fotoPreviewUrl = null;
+let productoIgvOriginal = "GRAVADO";
 let verTablaCooldownUntil = 0;
 const UPLOAD_ENDPOINT = "/api/upload/foto";
 const UPLOAD_FOLDER = "productos/imagenes";
@@ -108,6 +109,16 @@ const MOVIMIENTO_IDS = {
     traslado: 3,
     inventario: 4,
     venta: 5
+};
+const TIPO_IGV_HELP = {
+    GRAVADO: "Tus precios se interpretan como ‘incluyen IGV’. En comprobante se separará Base + IGV.",
+    EXONERADO: "No se agregará IGV. Total = Subtotal.",
+    INAFECTO: "No se agregará IGV. Total = Subtotal."
+};
+const TIPO_IGV_LEGAL_WARN = "Selecciona EXONERADO/INAFECTO solo si aplica legalmente.";
+const MOTIVO_BLOQUEO_TIPO_IGV = {
+    USO: "USO",
+    ROL: "ROL"
 };
 
 async function cargarPermisosUsuario() {
@@ -252,6 +263,13 @@ function inicializarValidacionProducto() {
     if (compraContainer) {
         compraContainer.addEventListener("input", () => validarFormularioProducto());
     }
+    const tipoIgvSelect = document.getElementById("productoTipoIgvSelect");
+    tipoIgvSelect?.addEventListener("change", () => {
+        actualizarTipoIgvUI();
+        validarFormularioProducto();
+    });
+    const tipoIgvConfirm = document.getElementById("productoTipoIgvConfirmCheck");
+    tipoIgvConfirm?.addEventListener("change", () => validarFormularioProducto());
     productoFormValidationReady = true;
 }
 
@@ -1409,6 +1427,16 @@ async function openProductoModal(producto) {
     document.getElementById("precioMayorInput").value = producto?.precioMayor ?? "";
     document.getElementById("precioPreferencialInput").value = producto?.precioPreferencial ?? "";
     document.getElementById("precioOfertaInput").value = producto?.precioOferta ?? "";
+    const tipoIgvSelect = document.getElementById("productoTipoIgvSelect");
+    productoIgvOriginal = (producto?.tipoIgv || "GRAVADO").toString().toUpperCase();
+    if (tipoIgvSelect) {
+        tipoIgvSelect.value = productoIgvOriginal;
+    }
+    const tipoIgvConfirm = document.getElementById("productoTipoIgvConfirmCheck");
+    if (tipoIgvConfirm) {
+        tipoIgvConfirm.checked = false;
+    }
+    actualizarTipoIgvUI();
     const compraCostoInput = document.getElementById("productoCompraCostoInput");
     if (compraCostoInput) {
         compraCostoInput.value = producto?.precioCompra ?? "";
@@ -2167,6 +2195,7 @@ function guardarProducto() {
     const compraCosto = esNuevo ? Number(document.getElementById("productoCompraCostoInput")?.value) : null;
 
     const modeloSeleccionado = document.getElementById("modeloInput")?.value || "";
+    const tipoIgvSeleccionado = obtenerTipoIgvSeleccionado();
     const payload = {
         codigoInventario: document.getElementById("codigoInput").value.trim(),
         nombre: document.getElementById("nombreInput").value.trim(),
@@ -2181,6 +2210,7 @@ function guardarProducto() {
         stockAlmacen1: esNuevo ? 0 : stockAlmacen1Actual,
         stockAlmacen2: esNuevo ? 0 : stockAlmacen2Actual,
         stockAlmacen3: esNuevo ? 0 : stockAlmacen3Actual,
+        tipoIgv: tipoIgvSeleccionado,
         foto: ""
     };
 
@@ -2197,6 +2227,15 @@ function guardarProducto() {
     const id = document.getElementById("productoId").value;
     const method = id ? "put" : "post";
     const endpoint = id ? `/api/productos/${id}` : "/api/productos";
+    const cambioTipoIgv = !esNuevo && tipoIgvSeleccionado !== (productoIgvOriginal || "GRAVADO");
+    const puedeEditarIgv = !!productoActual?.puedeEditarIgv;
+    if (cambioTipoIgv && puedeEditarIgv) {
+        const ok = window.confirm("¿Seguro que deseas cambiar el Tipo IGV de este producto?");
+        if (!ok) {
+            resetBtn();
+            return;
+        }
+    }
 
     const comprobantesPromise = esNuevo && comprobantesProductoFiles.length
         ? subirComprobantes(comprobantesProductoFiles)
@@ -2267,7 +2306,7 @@ function guardarProducto() {
             }
             const msg = err?.__uploadError
                 ? err.message
-                : (err?.response?.status === 400
+                : (err?.response?.status === 400 || err?.response?.status === 403 || err?.response?.status === 409
                     ? err?.response?.data?.message || "Validación inválida"
                     : "Error al guardar el producto");
             mostrarError(msg, error);
@@ -3245,6 +3284,7 @@ function limpiarErroresProducto() {
     campos.forEach(id => setFieldError(id, ""));
     setGroupError("productoCompraAlmacenesContainer", "");
     setPriceOrderError("");
+    setTipoIgvConfirmError("");
     const botonGuardar = document.getElementById("btnGuardarProducto");
     if (botonGuardar) {
         botonGuardar.disabled = true;
@@ -3252,6 +3292,58 @@ function limpiarErroresProducto() {
     }
     const general = document.getElementById("productoModalError");
     if (general) general.textContent = "";
+}
+
+function obtenerTipoIgvSeleccionado() {
+    const raw = document.getElementById("productoTipoIgvSelect")?.value || "GRAVADO";
+    return raw.toString().toUpperCase();
+}
+
+function actualizarTipoIgvUI() {
+    const tipo = obtenerTipoIgvSeleccionado();
+    const help = document.getElementById("productoTipoIgvHelp");
+    const confirmGroup = document.getElementById("productoTipoIgvConfirmGroup");
+    const confirmCheck = document.getElementById("productoTipoIgvConfirmCheck");
+    const adminHint = document.getElementById("productoTipoIgvAdminHint");
+    const usoHint = document.getElementById("productoTipoIgvUsoHint");
+    const legalWarn = document.getElementById("productoTipoIgvLegalWarn");
+    const select = document.getElementById("productoTipoIgvSelect");
+
+    const esGravado = tipo === "GRAVADO";
+    const bloqueadoPorUso = modalEsEdicion
+        && productoActual?.bloqueoTipoIgv === true
+        && (productoActual?.motivoBloqueoTipoIgv || "").toString().toUpperCase() === MOTIVO_BLOQUEO_TIPO_IGV.USO;
+    const puedeEditar = !modalEsEdicion || (productoActual?.puedeEditarIgv === true && !bloqueadoPorUso);
+    if (select) {
+        select.disabled = modalEsEdicion && !puedeEditar;
+    }
+    if (adminHint) {
+        adminHint.classList.toggle("d-none", !modalEsEdicion || puedeEditar || bloqueadoPorUso);
+    }
+    if (usoHint) {
+        usoHint.classList.toggle("d-none", !bloqueadoPorUso);
+    }
+    if (help) {
+        help.textContent = TIPO_IGV_HELP[tipo] || "";
+    }
+    if (legalWarn) {
+        legalWarn.textContent = TIPO_IGV_LEGAL_WARN;
+        legalWarn.classList.toggle("d-none", esGravado);
+    }
+    const requiereConfirmacion = !esGravado && (!modalEsEdicion || (modalEsEdicion && puedeEditar));
+    if (confirmGroup) {
+        confirmGroup.classList.toggle("d-none", !requiereConfirmacion);
+    }
+    if (!requiereConfirmacion && confirmCheck) {
+        confirmCheck.checked = false;
+    }
+}
+
+function setTipoIgvConfirmError(message) {
+    const el = document.getElementById("productoTipoIgvConfirmError");
+    if (el) {
+        el.textContent = message || "";
+    }
 }
 
 function validarFormularioProducto(fromSubmit = false) {
@@ -3385,6 +3477,21 @@ function validarFormularioProducto(fromSubmit = false) {
     setPriceOrderError(orderError);
 
     setGroupError("stockInicialInputsContainer", "");
+
+    const tipoIgv = obtenerTipoIgvSeleccionado();
+    const tipoIgvSelect = document.getElementById("productoTipoIgvSelect");
+    const tipoIgvConfirm = document.getElementById("productoTipoIgvConfirmCheck");
+    const tipoIgvDisabled = !!tipoIgvSelect?.disabled;
+    if (tipoIgv !== "GRAVADO" && !tipoIgvDisabled) {
+        if (!tipoIgvConfirm?.checked) {
+            setTipoIgvConfirmError("Debes confirmar que este producto no lleva IGV.");
+            valido = false;
+        } else {
+            setTipoIgvConfirmError("");
+        }
+    } else {
+        setTipoIgvConfirmError("");
+    }
 
     const botonGuardar = document.getElementById("btnGuardarProducto");
     if (botonGuardar) {

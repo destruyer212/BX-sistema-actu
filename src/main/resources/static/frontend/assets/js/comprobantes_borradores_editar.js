@@ -71,6 +71,7 @@ function renderDetalle(data) {
   document.getElementById("cvSubtotal").textContent = formatearMoneda(data.subtotal);
   document.getElementById("cvIgv").textContent = formatearMoneda(data.igv);
   document.getElementById("cvTotal").textContent = formatearMoneda(data.total);
+  renderAjusteResumen(data);
   renderDetalleTabla(data.detalles || []);
   const guardarBtn = document.getElementById("cvGuardarBtn");
   const emitirBtn = document.getElementById("cvEmitirBtn");
@@ -84,6 +85,29 @@ function renderDetalle(data) {
   });
   bindDirtyEvents();
   resetDirty();
+}
+
+function renderAjusteResumen(data) {
+  const block = document.getElementById("cvAjusteBlock");
+  if (!block) return;
+  const monto = Number(data?.ajusteMonto || 0);
+  if (!monto) {
+    block.classList.add("d-none");
+    return;
+  }
+  const tipo = String(data.ajusteTipo || "").toUpperCase();
+  const forma = String(data.ajusteForma || "").toUpperCase();
+  const valor = data.ajusteValor != null
+    ? (forma === "PORCENTAJE"
+      ? `${Number(data.ajusteValor).toFixed(0)}%`
+      : formatearMoneda(data.ajusteValor))
+    : "-";
+  const montoFmt = `${monto >= 0 ? "+" : "-"}${formatearMoneda(Math.abs(monto))}`;
+  document.getElementById("cvAjusteTipo").textContent = tipo || "-";
+  document.getElementById("cvAjusteForma").textContent = forma || "-";
+  document.getElementById("cvAjusteValor").textContent = valor;
+  document.getElementById("cvAjusteMonto").textContent = montoFmt;
+  block.classList.remove("d-none");
 }
 
 function renderDetalleTabla(detalles) {

@@ -69,8 +69,8 @@
       <div class="modal-content">
         <div class="modal-header">
           <div>
-            <h5 class="modal-title mb-0"><i class="bi bi-eye me-2"></i>Detalle SUNAT</h5>
-            <small class="text-muted">Información enviada y respuesta SUNAT</small>
+            <h5 class="modal-title mb-0"><i class="bi bi-eye me-2"></i>Detalle UBL enviado a SUNAT</h5>
+            <small class="text-muted">Representación literal del XML UBL</small>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
@@ -80,42 +80,42 @@
           <div id="sunatDebugContent" class="d-none">
             <div class="row g-3 mb-3">
               <div class="col-12">
-                <h6 class="fw-bold mb-2">Estado SUNAT</h6>
+                <h6 class="fw-bold mb-2">Datos generales (UBL)</h6>
                 <div class="row g-2">
-                  <div class="col-md-3"><div class="small text-muted">Estado</div><div id="sunatEstadoValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Codigo respuesta</div><div id="sunatCodigoValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-6"><div class="small text-muted">Mensaje</div><div id="sunatMensajeValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Fecha envio</div><div id="sunatFechaEnvioValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Fecha respuesta</div><div id="sunatFechaRespuestaValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Ticket</div><div id="sunatTicketValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">Tipo (InvoiceTypeCode)</div><div id="sunatTipoValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">ID (Serie-Correlativo)</div><div id="sunatSerieCorrelativoValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">Fecha emision</div><div id="sunatFechaEmisionValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">Hora emision</div><div id="sunatHoraEmisionValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">Moneda</div><div id="sunatMonedaValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">RUC emisor</div><div id="sunatRucEmisorValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">Receptor</div><div id="sunatClienteValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-6"><div class="small text-muted">Razon social receptor</div><div id="sunatClienteNombreValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-6"><div class="small text-muted">Direccion receptor</div><div id="sunatClienteDireccionValue" class="fw-semibold">-</div></div>
                 </div>
               </div>
             </div>
 
             <div class="row g-3 mb-3">
               <div class="col-12">
-                <h6 class="fw-bold mb-2">Resumen del comprobante</h6>
+                <h6 class="fw-bold mb-2">Totales (UBL)</h6>
                 <div class="row g-2">
-                  <div class="col-md-3"><div class="small text-muted">Tipo</div><div id="sunatTipoValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Serie-Correlativo</div><div id="sunatSerieCorrelativoValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">RUC emisor</div><div id="sunatRucEmisorValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Cliente</div><div id="sunatClienteValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Moneda</div><div id="sunatMonedaValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-6"><div class="small text-muted">Totales</div><div id="sunatTotalesValue" class="fw-semibold">-</div></div>
-                  <div class="col-md-3"><div class="small text-muted">Forma pago</div><div id="sunatFormaPagoValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">Subtotal</div><div id="sunatSubtotalValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">IGV</div><div id="sunatIgvValue" class="fw-semibold">-</div></div>
+                  <div class="col-md-3"><div class="small text-muted">Total</div><div id="sunatTotalValue" class="fw-semibold">-</div></div>
                 </div>
               </div>
             </div>
 
             <div id="sunatCuotasSection" class="mb-3 d-none">
-              <h6 class="fw-bold mb-2">Cuotas</h6>
+              <h6 class="fw-bold mb-2">PaymentTerms (UBL)</h6>
               <div class="table-responsive">
                 <table class="table table-sm table-striped">
                   <thead>
                     <tr>
-                      <th>Nro</th>
-                      <th>Fecha vencimiento</th>
-                      <th>Monto</th>
+                      <th>ID</th>
+                      <th>PaymentMeansID</th>
+                      <th>Amount</th>
+                      <th>PaymentDueDate</th>
                     </tr>
                   </thead>
                   <tbody id="sunatCuotasBody"></tbody>
@@ -129,12 +129,12 @@
                 <table class="table table-sm table-striped">
                   <thead>
                     <tr>
-                      <th>SKU</th>
+                      <th>Linea</th>
+                      <th id="sunatSkuHeader" class="sunat-sku-col">SKU/ID</th>
                       <th>Descripcion</th>
                       <th>Cantidad</th>
-                      <th>Precio unit</th>
+                      <th>Valor venta item</th>
                       <th>IGV item</th>
-                      <th>Total item</th>
                     </tr>
                   </thead>
                   <tbody id="sunatItemsBody"></tbody>
@@ -142,17 +142,6 @@
               </div>
             </div>
 
-            <div class="mb-3">
-              <h6 class="fw-bold mb-2">Evidencias</h6>
-              <div class="d-flex flex-wrap gap-2 mb-2">
-                <a id="sunatSignedXmlBtn" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">Ver XML firmado</a>
-                <a id="sunatZipBtn" class="btn btn-outline-secondary btn-sm">Descargar ZIP</a>
-                <a id="sunatCdrBtn" class="btn btn-outline-info btn-sm d-none">Descargar CDR</a>
-              </div>
-              <div id="sunatEvidenceDirRow" class="small text-muted d-none">
-                Evidence: <span id="sunatEvidenceDirValue">-</span>
-              </div>
-            </div>
           </div>
         </div>
         <div class="modal-footer">

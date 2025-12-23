@@ -1,5 +1,6 @@
 let verModal;
 let notaModal;
+let fbHttp;
 
 function ensureModals() {
     if (!verModal) {
@@ -8,24 +9,81 @@ function ensureModals() {
     if (!notaModal) {
         notaModal = new bootstrap.Modal(document.getElementById("modalNotaCredito"));
     }
+    if (!fbHttp) {
+        fbHttp = window.http || window.axios || axios;
+    }
 }
 
 function openVerModal(btn) {
     ensureModals();
-    document.getElementById("verComprobanteTitulo").textContent = btn.dataset.comprobante || "Comprobante";
-    document.getElementById("verComprobanteTipo").textContent = btn.dataset.tipo || "-";
-    document.getElementById("verComprobanteSerie").textContent = btn.dataset.serie || "-";
-    document.getElementById("verComprobanteNumero").textContent = btn.dataset.numero || "-";
-    document.getElementById("verComprobanteFecha").textContent = btn.dataset.fecha || "-";
-    document.getElementById("verComprobanteCliente").textContent = btn.dataset.cliente || "-";
-    document.getElementById("verComprobanteDocTipo").textContent = btn.dataset.docTipo || "-";
-    document.getElementById("verComprobanteDocNumero").textContent = btn.dataset.docNumero || "-";
-    document.getElementById("verComprobanteDireccion").textContent = btn.dataset.direccion || "-";
-    document.getElementById("verComprobanteSubtotal").textContent = btn.dataset.subtotal ? `S/ ${btn.dataset.subtotal}` : "-";
-    document.getElementById("verComprobanteIgv").textContent = btn.dataset.igv ? `S/ ${btn.dataset.igv}` : "-";
-    document.getElementById("verComprobanteTotal").textContent = btn.dataset.total ? `S/ ${btn.dataset.total}` : "-";
-    document.getElementById("verComprobanteEstado").textContent = btn.dataset.estado || "-";
+    const id = btn?.dataset?.id;
+    setVerComprobanteFields({
+        tipo: btn.dataset.tipo,
+        serie: btn.dataset.serie,
+        numero: btn.dataset.numero,
+        fechaEmision: btn.dataset.fecha,
+        clienteNombre: btn.dataset.cliente,
+        clienteDocumento: btn.dataset.docNumero || btn.dataset.doc,
+        direccion: btn.dataset.direccion,
+        subtotal: btn.dataset.subtotal,
+        igv: btn.dataset.igv,
+        total: btn.dataset.total,
+        estado: btn.dataset.estado,
+        comprobante: btn.dataset.comprobante
+    });
+    renderAjusteResumen({});
+    if (id) {
+        fbHttp.get(`/api/comprobante-venta/${id}`)
+            .then(resp => {
+                const data = resp?.data || {};
+                setVerComprobanteFields(data);
+                renderAjusteResumen(data);
+            })
+            .catch(() => {
+                renderAjusteResumen({});
+            });
+    }
     verModal.show();
+}
+
+function renderAjusteResumen(data) {
+    const block = document.getElementById("verComprobanteAjusteBlock");
+    if (!block) return;
+    const monto = Number(data?.ajusteMonto || 0);
+    if (!monto) {
+        block.classList.add("d-none");
+        return;
+    }
+    const tipo = String(data.ajusteTipo || "").toUpperCase();
+    const forma = String(data.ajusteForma || "").toUpperCase();
+    const valor = data.ajusteValor != null
+        ? (forma === "PORCENTAJE"
+            ? `${Number(data.ajusteValor).toFixed(0)}%`
+            : `S/ ${Number(data.ajusteValor).toFixed(2)}`)
+        : "-";
+    const montoFmt = `${monto >= 0 ? "+" : "-"}S/ ${Math.abs(monto).toFixed(2)}`;
+    document.getElementById("verComprobanteAjusteTipo").textContent = tipo || "-";
+    document.getElementById("verComprobanteAjusteForma").textContent = forma || "-";
+    document.getElementById("verComprobanteAjusteValor").textContent = valor;
+    document.getElementById("verComprobanteAjusteMonto").textContent = montoFmt;
+    block.classList.remove("d-none");
+}
+
+function setVerComprobanteFields(data) {
+    const comprobante = data?.comprobante || data?.numero || "Comprobante";
+    document.getElementById("verComprobanteTitulo").textContent = comprobante;
+    document.getElementById("verComprobanteTipo").textContent = data?.tipo || "-";
+    document.getElementById("verComprobanteSerie").textContent = data?.serie || "-";
+    document.getElementById("verComprobanteNumero").textContent = data?.numero || "-";
+    document.getElementById("verComprobanteFecha").textContent = data?.fechaEmision || data?.fecha || "-";
+    document.getElementById("verComprobanteCliente").textContent = data?.clienteNombre || "-";
+    document.getElementById("verComprobanteDocTipo").textContent = data?.docTipo || "-";
+    document.getElementById("verComprobanteDocNumero").textContent = data?.clienteDocumento || data?.docNumero || "-";
+    document.getElementById("verComprobanteDireccion").textContent = data?.direccion || "-";
+    document.getElementById("verComprobanteSubtotal").textContent = data?.subtotal != null ? `S/ ${Number(data.subtotal).toFixed(2)}` : "-";
+    document.getElementById("verComprobanteIgv").textContent = data?.igv != null ? `S/ ${Number(data.igv).toFixed(2)}` : "-";
+    document.getElementById("verComprobanteTotal").textContent = data?.total != null ? `S/ ${Number(data.total).toFixed(2)}` : "-";
+    document.getElementById("verComprobanteEstado").textContent = data?.estado || "-";
 }
 
 function openNotaCreditoModal(btn) {

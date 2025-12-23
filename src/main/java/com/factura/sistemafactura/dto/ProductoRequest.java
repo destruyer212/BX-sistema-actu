@@ -1,5 +1,7 @@
 package com.factura.sistemafactura.dto;
 
+import com.factura.sistemafactura.entity.TipoIgv;
+
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
 import javax.validation.constraints.PositiveOrZero;
@@ -34,6 +36,8 @@ public class ProductoRequest {
     @PositiveOrZero
     private Integer stockAlmacen3;
     private String foto;
+    private TipoIgv tipoIgv;
+    private Boolean afectoIgv;
 
     public String getCodigoInventario() {
         return codigoInventario;
@@ -145,5 +149,21 @@ public class ProductoRequest {
 
     public void setFoto(String foto) {
         this.foto = foto;
+    }
+
+    public TipoIgv getTipoIgv() {
+        return tipoIgv;
+    }
+
+    public void setTipoIgv(TipoIgv tipoIgv) {
+        this.tipoIgv = tipoIgv;
+    }
+
+    public Boolean getAfectoIgv() {
+        return afectoIgv;
+    }
+
+    public void setAfectoIgv(Boolean afectoIgv) {
+        this.afectoIgv = afectoIgv;
     }
 }

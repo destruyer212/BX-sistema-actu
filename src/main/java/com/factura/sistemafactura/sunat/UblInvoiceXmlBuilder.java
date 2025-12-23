@@ -2,6 +2,7 @@ package com.factura.sistemafactura.sunat;
 
 import com.factura.sistemafactura.entity.ComprobanteVenta;
 import com.factura.sistemafactura.entity.ComprobanteVentaDetalle;
+import com.factura.sistemafactura.entity.TipoIgv;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.sunat.AddressInfo;
 import com.factura.sistemafactura.sunat.EmisorProperties;
@@ -24,7 +25,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class UblInvoiceXmlBuilder {
 
@@ -34,7 +37,13 @@ public class UblInvoiceXmlBuilder {
     private static final String NS_CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
     private static final String NS_CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 
-    public String buildInvoiceXml(ComprobanteVenta comp, EmisorProperties emisor, AddressInfo receptorAddress) {
+    private final EmisorProperties emisorProperties;
+
+    public UblInvoiceXmlBuilder(EmisorProperties emisorProperties) {
+        this.emisorProperties = emisorProperties;
+    }
+
+    public String buildInvoiceXml(ComprobanteVenta comp, AddressInfo receptorAddress) {
         try {
             Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
             Element invoice = doc.createElementNS(NS_INVOICE, "Invoice");
@@ -53,11 +62,11 @@ public class UblInvoiceXmlBuilder {
 
             appendText(doc, invoice, NS_CBC, "DocumentCurrencyCode", "PEN");
 
-            appendSignature(doc, invoice, emisor);
-            appendSupplier(doc, invoice, emisor);
+            appendSignature(doc, invoice, emisorProperties);
+            appendSupplier(doc, invoice, emisorProperties);
             appendCustomer(doc, invoice, comp, receptorAddress);
             appendPaymentTerms(doc, invoice, comp);
-            appendTaxTotal(doc, invoice, comp.getIgv());
+            appendTaxTotal(doc, invoice, comp);
             appendLegalTotals(doc, invoice, comp.getSubtotal(), comp.getTotal());
             appendLines(doc, invoice, comp);
 
@@ -142,7 +151,10 @@ public class UblInvoiceXmlBuilder {
         }
     }
 
-    private void appendTaxTotal(Document doc, Element invoice, BigDecimal igv) {
+    private void appendTaxTotal(Document doc, Element invoice, ComprobanteVenta comp) {
+        BigDecimal igv = comp.getIgv() != null ? comp.getIgv() : BigDecimal.ZERO;
+        IgvUblInfo info = resolveIgvInfo(comp);
+        String porcentaje = resolveIgvPercent(comp, info);
         Element taxTotal = doc.createElementNS(NS_CAC, "cac:TaxTotal");
         invoice.appendChild(taxTotal);
         Element taxAmount = appendText(doc, taxTotal, NS_CBC, "TaxAmount", formatAmount(igv));
@@ -153,6 +165,9 @@ public class UblInvoiceXmlBuilder {
         taxAmountLine.setAttribute("currencyID", "PEN");
         Element taxCategory = doc.createElementNS(NS_CAC, "cac:TaxCategory");
         subtotal.appendChild(taxCategory);
+        appendText(doc, taxCategory, NS_CBC, "ID", info.category);
+        appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
+        appendText(doc, taxCategory, NS_CBC, "Percent", porcentaje);
         Element taxScheme = doc.createElementNS(NS_CAC, "cac:TaxScheme");
         taxCategory.appendChild(taxScheme);
         appendText(doc, taxScheme, NS_CBC, "ID", "1000");
@@ -219,13 +234,17 @@ public class UblInvoiceXmlBuilder {
             return;
         }
         for (ComprobanteVentaDetalle det : comp.getDetalles()) {
+            IgvUblInfo info = resolveIgvInfo(det);
             Element lineEl = doc.createElementNS(NS_CAC, "cac:InvoiceLine");
             invoice.appendChild(lineEl);
             appendText(doc, lineEl, NS_CBC, "ID", String.valueOf(line++));
             Element qty = appendText(doc, lineEl, NS_CBC, "InvoicedQuantity", String.valueOf(det.getCantidad()));
             qty.setAttribute("unitCode", "NIU");
-            BigDecimal lineSubtotal = det.getTotal();
-            BigDecimal igvLinea = lineSubtotal.multiply(new BigDecimal("0.18")).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal lineSubtotal = det.getSubtotalItem();
+            BigDecimal igvLinea = det.getIgvItem();
+            BigDecimal totalItem = det.getTotalItem() != null ? det.getTotalItem() : det.getTotal();
+            BigDecimal precioUnitarioXml = det.getPrecioUnitario();
+            BigDecimal valorUnitario = resolveValorUnitario(det);
             Element lineExt = appendText(doc, lineEl, NS_CBC, "LineExtensionAmount", formatAmount(lineSubtotal));
             lineExt.setAttribute("currencyID", "PEN");
 
@@ -233,7 +252,7 @@ public class UblInvoiceXmlBuilder {
             lineEl.appendChild(pricing);
             Element alt = doc.createElementNS(NS_CAC, "cac:AlternativeConditionPrice");
             pricing.appendChild(alt);
-            Element priceAmount = appendText(doc, alt, NS_CBC, "PriceAmount", formatAmount(det.getPrecioUnitario()));
+            Element priceAmount = appendText(doc, alt, NS_CBC, "PriceAmount", formatAmount(precioUnitarioXml));
             priceAmount.setAttribute("currencyID", "PEN");
             appendText(doc, alt, NS_CBC, "PriceTypeCode", "01");
 
@@ -247,7 +266,9 @@ public class UblInvoiceXmlBuilder {
             taxAmountSub.setAttribute("currencyID", "PEN");
             Element taxCategory = doc.createElementNS(NS_CAC, "cac:TaxCategory");
             taxSubtotal.appendChild(taxCategory);
-            appendText(doc, taxCategory, NS_CBC, "Percent", "18.00");
+            appendText(doc, taxCategory, NS_CBC, "ID", info.category);
+            appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
+            appendText(doc, taxCategory, NS_CBC, "Percent", resolveIgvPercent(det, info));
             Element taxScheme = doc.createElementNS(NS_CAC, "cac:TaxScheme");
             taxCategory.appendChild(taxScheme);
             appendText(doc, taxScheme, NS_CBC, "ID", "1000");
@@ -260,9 +281,19 @@ public class UblInvoiceXmlBuilder {
 
             Element price = doc.createElementNS(NS_CAC, "cac:Price");
             lineEl.appendChild(price);
-            Element priceAmt = appendText(doc, price, NS_CBC, "PriceAmount", formatAmount(det.getPrecioUnitario()));
+            Element priceAmt = appendText(doc, price, NS_CBC, "PriceAmount", formatAmount(valorUnitario));
             priceAmt.setAttribute("currencyID", "PEN");
         }
+    }
+
+    private BigDecimal resolveValorUnitario(ComprobanteVentaDetalle det) {
+        if (det == null || det.getCantidad() == null || det.getCantidad() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        if (det.getSubtotalItem() == null) {
+            return BigDecimal.ZERO;
+        }
+        return det.getSubtotalItem().divide(BigDecimal.valueOf(det.getCantidad()), 2, RoundingMode.HALF_UP);
     }
 
     private Element appendText(Document doc, Element parent, String ns, String localName, String value) {
@@ -277,6 +308,107 @@ public class UblInvoiceXmlBuilder {
             return "0.00";
         }
         return val.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private IgvUblInfo resolveIgvInfo(ComprobanteVenta comp) {
+        if (comp == null || comp.getDetalles() == null || comp.getDetalles().isEmpty()) {
+            return IgvUblInfo.gravado();
+        }
+        IgvUblInfo base = null;
+        boolean mezcla = false;
+        Map<String, Integer> conteo = new LinkedHashMap<>();
+        for (ComprobanteVentaDetalle det : comp.getDetalles()) {
+            TipoIgv tipo = det.getProducto() != null ? det.getProducto().getTipoIgv() : null;
+            String key = tipo != null ? tipo.name() : "GRAVADO";
+            conteo.merge(key, 1, Integer::sum);
+            IgvUblInfo actual = resolveIgvInfo(det);
+            if (base == null) {
+                base = actual;
+            } else if (!base.category.equals(actual.category)) {
+                mezcla = true;
+            }
+        }
+        if (mezcla) {
+            // TODO: generar multiples TaxSubtotals en el header por tipo_igv cuando haya mezcla de items.
+            if (isDevProfile()) {
+                log.warn("[SUNAT][UBL] Mezcla de tipo_igv en comprobanteId={} conteo={}",
+                        comp.getId(), conteo);
+            }
+            return IgvUblInfo.gravado();
+        }
+        return base != null ? base : IgvUblInfo.gravado();
+    }
+
+    private String resolveIgvPercent(ComprobanteVenta comp, IgvUblInfo info) {
+        if (comp != null && comp.getDetalles() != null) {
+            for (ComprobanteVentaDetalle det : comp.getDetalles()) {
+                if (det != null && det.getIgvPorcentaje() != null) {
+                    return formatAmount(det.getIgvPorcentaje());
+                }
+            }
+        }
+        return info.gravado ? "18.00" : "0.00";
+    }
+
+    private String resolveIgvPercent(ComprobanteVentaDetalle det, IgvUblInfo info) {
+        if (det != null && det.getIgvPorcentaje() != null) {
+            return formatAmount(det.getIgvPorcentaje());
+        }
+        return info.gravado ? "18.00" : "0.00";
+    }
+
+    private IgvUblInfo resolveIgvInfo(ComprobanteVentaDetalle det) {
+        if (det == null || det.getProducto() == null) {
+            return IgvUblInfo.gravado();
+        }
+        Boolean afecto = det.getProducto().getAfectoIgv();
+        TipoIgv tipo = det.getProducto().getTipoIgv();
+        if (tipo == TipoIgv.INAFECTO) {
+            return IgvUblInfo.inafecto();
+        }
+        if (tipo == TipoIgv.EXONERADO) {
+            return IgvUblInfo.exonerado();
+        }
+        if (afecto != null && !afecto) {
+            return IgvUblInfo.exonerado();
+        }
+        return IgvUblInfo.gravado();
+    }
+
+    private static final class IgvUblInfo {
+        private final String category;
+        private final String reasonCode;
+        private final boolean gravado;
+
+        private IgvUblInfo(String category, String reasonCode, boolean gravado) {
+            this.category = category;
+            this.reasonCode = reasonCode;
+            this.gravado = gravado;
+        }
+
+        private static IgvUblInfo gravado() {
+            return new IgvUblInfo("S", "10", true);
+        }
+
+        private static IgvUblInfo exonerado() {
+            return new IgvUblInfo("E", "20", false);
+        }
+
+        private static IgvUblInfo inafecto() {
+            return new IgvUblInfo("O", "30", false);
+        }
+    }
+
+    private boolean isDevProfile() {
+        String profiles = System.getProperty("spring.profiles.active");
+        if (profiles == null || profiles.isBlank()) {
+            profiles = System.getenv("SPRING_PROFILES_ACTIVE");
+        }
+        if (profiles == null) {
+            return false;
+        }
+        String lower = profiles.toLowerCase();
+        return lower.contains("dev") || lower.contains("local");
     }
 
     private String safe(String... values) {

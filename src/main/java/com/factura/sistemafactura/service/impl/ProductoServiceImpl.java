@@ -1,5 +1,6 @@
 package com.factura.sistemafactura.service.impl;
 
+import com.factura.sistemafactura.dto.MotivoBloqueoTipoIgv;
 import com.factura.sistemafactura.dto.ProductoRequest;
 import com.factura.sistemafactura.dto.ProductoResponse;
 import com.factura.sistemafactura.entity.Categoria;
@@ -10,6 +11,9 @@ import com.factura.sistemafactura.entity.Modelo;
 import com.factura.sistemafactura.entity.Producto;
 import com.factura.sistemafactura.entity.StockAlmacen;
 import com.factura.sistemafactura.entity.Usuario;
+import com.factura.sistemafactura.entity.TipoIgv;
+import com.factura.sistemafactura.repository.ComprobanteVentaDetalleRepository;
+import com.factura.sistemafactura.repository.NotaPedidoDetalleRepository;
 import com.factura.sistemafactura.repository.AlmacenRepository;
 import com.factura.sistemafactura.repository.CategoriaRepository;
 import com.factura.sistemafactura.repository.ModeloRepository;
@@ -25,6 +29,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 
@@ -37,24 +43,32 @@ public class ProductoServiceImpl implements ProductoService {
     private final AlmacenRepository almacenRepository;
     private final UsuarioRepository usuarioRepository;
     private final ModeloRepository modeloRepository;
+    private final ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository;
+    private final NotaPedidoDetalleRepository notaPedidoDetalleRepository;
 
     public ProductoServiceImpl(ProductoRepository productoRepository,
                                CategoriaRepository categoriaRepository,
                                StockAlmacenRepository stockAlmacenRepository,
                                AlmacenRepository almacenRepository,
                                UsuarioRepository usuarioRepository,
-                               ModeloRepository modeloRepository) {
+                               ModeloRepository modeloRepository,
+                               ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository,
+                               NotaPedidoDetalleRepository notaPedidoDetalleRepository) {
         this.productoRepository = productoRepository;
         this.categoriaRepository = categoriaRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
         this.almacenRepository = almacenRepository;
         this.usuarioRepository = usuarioRepository;
         this.modeloRepository = modeloRepository;
+        this.comprobanteVentaDetalleRepository = comprobanteVentaDetalleRepository;
+        this.notaPedidoDetalleRepository = notaPedidoDetalleRepository;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ProductoResponse> listar(Pageable pageable) {
+        Usuario usuario = obtenerUsuarioActual();
+        boolean esAdmin = esAdministrador(usuario);
         Pageable orden = PageRequest.of(
                 pageable.getPageNumber(),
                 pageable.getPageSize(),
@@ -66,7 +80,9 @@ public class ProductoServiceImpl implements ProductoService {
                     int stock1 = obtenerStock(p.getId(), 1L);
                     int stock2 = obtenerStock(p.getId(), 2L);
                     int stock3 = obtenerStock(p.getId(), 3L);
-                    return ProductoResponse.from(p, stock1, stock2, stock3);
+                    ProductoResponse dto = ProductoResponse.from(p, stock1, stock2, stock3);
+                    aplicarBloqueoTipoIgv(dto, p.getId(), esAdmin);
+                    return dto;
                 });
     }
 
@@ -88,7 +104,9 @@ public class ProductoServiceImpl implements ProductoService {
         actualizarStockInicial(saved.getId(), request.getStockAlmacen2(), 2L);
         actualizarStockInicial(saved.getId(), request.getStockAlmacen3(), 3L);
 
-        return ProductoResponse.from(saved, request.getStockAlmacen1(), request.getStockAlmacen2(), request.getStockAlmacen3());
+        ProductoResponse resp = ProductoResponse.from(saved, request.getStockAlmacen1(), request.getStockAlmacen2(), request.getStockAlmacen3());
+        aplicarBloqueoTipoIgv(resp, saved.getId(), esAdministrador(obtenerUsuarioActual()));
+        return resp;
     }
 
     @Override
@@ -103,6 +121,22 @@ public class ProductoServiceImpl implements ProductoService {
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> { throw new IllegalArgumentException("Código inventario ya existe"); });
 
+        TipoIgv tipoIgvSolicitado = request.getTipoIgv() != null ? request.getTipoIgv()
+                : (p.getTipoIgv() != null ? p.getTipoIgv() : TipoIgv.GRAVADO);
+        boolean afectoSolicitado = tipoIgvSolicitado == TipoIgv.GRAVADO;
+        boolean cambioIgv = (p.getTipoIgv() != tipoIgvSolicitado)
+                || (p.getAfectoIgv() != null && p.getAfectoIgv() != afectoSolicitado);
+        if (cambioIgv) {
+            Usuario usuario = obtenerUsuarioActual();
+            if (!esAdministrador(usuario)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No autorizado a cambiar Tipo IGV");
+            }
+            if (productoUsadoEnVentasONotas(id)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "No se puede cambiar Tipo IGV: el producto ya fue usado en ventas o notas");
+            }
+        }
+
         Modelo modelo = obtenerModeloValido(request.getModeloId());
         asignarValoresProducto(p, request, categoria, modelo);
         Producto saved = productoRepository.save(p);
@@ -114,7 +148,9 @@ public class ProductoServiceImpl implements ProductoService {
         int stock1 = obtenerStock(saved.getId(), 1L);
         int stock2 = obtenerStock(saved.getId(), 2L);
         int stock3 = obtenerStock(saved.getId(), 3L);
-        return ProductoResponse.from(saved, stock1, stock2, stock3);
+        ProductoResponse resp = ProductoResponse.from(saved, stock1, stock2, stock3);
+        aplicarBloqueoTipoIgv(resp, saved.getId(), esAdministrador(obtenerUsuarioActual()));
+        return resp;
     }
 
     @Override
@@ -129,11 +165,17 @@ public class ProductoServiceImpl implements ProductoService {
         int stock1 = obtenerStock(saved.getId(), 1L);
         int stock2 = obtenerStock(saved.getId(), 2L);
         int stock3 = obtenerStock(saved.getId(), 3L);
-        return ProductoResponse.from(saved, stock1, stock2, stock3);
+        ProductoResponse resp = ProductoResponse.from(saved, stock1, stock2, stock3);
+        aplicarBloqueoTipoIgv(resp, saved.getId(), esAdministrador(obtenerUsuarioActual()));
+        return resp;
     }
 
     private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria, Modelo modelo) {
         validarPreciosProducto(request);
+        TipoIgv tipoIgv = request.getTipoIgv() != null
+                ? request.getTipoIgv()
+                : (p.getTipoIgv() != null ? p.getTipoIgv() : TipoIgv.GRAVADO);
+        boolean afecto = tipoIgv == TipoIgv.GRAVADO;
         p.setCodigoInventario(request.getCodigoInventario());
         p.setNombre(request.getNombre());
         p.setDetalle(request.getDetalle());
@@ -146,6 +188,8 @@ public class ProductoServiceImpl implements ProductoService {
         p.setPrecioOferta(BigDecimal.valueOf(request.getPrecioOferta() != null ? request.getPrecioOferta() : 0));
         p.setEstado(EstadoRegistro.ACTIVO);
         p.setFoto(request.getFoto());
+        p.setTipoIgv(tipoIgv);
+        p.setAfectoIgv(afecto);
         Usuario usuario = obtenerUsuarioActual();
         if (usuario != null && usuario.getId() != null) {
             Usuario ref = new Usuario();
@@ -154,6 +198,31 @@ public class ProductoServiceImpl implements ProductoService {
         } else if (p.getUsuario() == null) {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado para registrar el producto");
         }
+    }
+
+    private boolean esAdministrador(Usuario usuario) {
+        if (usuario == null || usuario.getRol() == null || usuario.getRol().getNombre() == null) {
+            return false;
+        }
+        return "ADMINISTRADOR".equalsIgnoreCase(usuario.getRol().getNombre());
+    }
+
+    private boolean productoUsadoEnVentasONotas(Long productoId) {
+        return comprobanteVentaDetalleRepository.existsByProductoId(productoId)
+                || notaPedidoDetalleRepository.existsByProductoId(productoId);
+    }
+
+    private void aplicarBloqueoTipoIgv(ProductoResponse resp, Long productoId, boolean esAdmin) {
+        boolean usado = productoId != null && productoUsadoEnVentasONotas(productoId);
+        boolean bloqueo = usado || !esAdmin;
+        resp.setBloqueoTipoIgv(bloqueo);
+        if (usado) {
+            resp.setMotivoBloqueoTipoIgv(MotivoBloqueoTipoIgv.USO);
+            resp.setPuedeEditarIgv(false);
+            return;
+        }
+        resp.setMotivoBloqueoTipoIgv(!esAdmin ? MotivoBloqueoTipoIgv.ROL : null);
+        resp.setPuedeEditarIgv(esAdmin);
     }
 
     private void validarPreciosProducto(ProductoRequest request) {

@@ -12,6 +12,17 @@ public class NotaPedidoDetalleResponse {
     private BigDecimal precioBase;
     private String precioTipo;
     private BigDecimal total;
+    private BigDecimal subtotalItem;
+    private BigDecimal igvItem;
+    private BigDecimal totalItem;
+    private BigDecimal igvPorcentaje;
+    private Boolean precioIncluyeIgv;
+    private String descuentoTipo;
+    private BigDecimal descuentoValor;
+    private String incrementoTipo;
+    private BigDecimal incrementoValor;
+    private BigDecimal ajusteMonto;
+    private BigDecimal totalAjustado;
     private List<RetirosDetalleResponse> retiros;
     private List<StockPorAlmacenResponse> stockPorAlmacen;
 
@@ -77,6 +88,94 @@ public class NotaPedidoDetalleResponse {
 
     public void setTotal(BigDecimal total) {
         this.total = total;
+    }
+
+    public BigDecimal getSubtotalItem() {
+        return subtotalItem;
+    }
+
+    public void setSubtotalItem(BigDecimal subtotalItem) {
+        this.subtotalItem = subtotalItem;
+    }
+
+    public BigDecimal getIgvItem() {
+        return igvItem;
+    }
+
+    public void setIgvItem(BigDecimal igvItem) {
+        this.igvItem = igvItem;
+    }
+
+    public BigDecimal getTotalItem() {
+        return totalItem;
+    }
+
+    public void setTotalItem(BigDecimal totalItem) {
+        this.totalItem = totalItem;
+    }
+
+    public BigDecimal getIgvPorcentaje() {
+        return igvPorcentaje;
+    }
+
+    public void setIgvPorcentaje(BigDecimal igvPorcentaje) {
+        this.igvPorcentaje = igvPorcentaje;
+    }
+
+    public Boolean getPrecioIncluyeIgv() {
+        return precioIncluyeIgv;
+    }
+
+    public void setPrecioIncluyeIgv(Boolean precioIncluyeIgv) {
+        this.precioIncluyeIgv = precioIncluyeIgv;
+    }
+
+    public String getDescuentoTipo() {
+        return descuentoTipo;
+    }
+
+    public void setDescuentoTipo(String descuentoTipo) {
+        this.descuentoTipo = descuentoTipo;
+    }
+
+    public BigDecimal getDescuentoValor() {
+        return descuentoValor;
+    }
+
+    public void setDescuentoValor(BigDecimal descuentoValor) {
+        this.descuentoValor = descuentoValor;
+    }
+
+    public String getIncrementoTipo() {
+        return incrementoTipo;
+    }
+
+    public void setIncrementoTipo(String incrementoTipo) {
+        this.incrementoTipo = incrementoTipo;
+    }
+
+    public BigDecimal getIncrementoValor() {
+        return incrementoValor;
+    }
+
+    public void setIncrementoValor(BigDecimal incrementoValor) {
+        this.incrementoValor = incrementoValor;
+    }
+
+    public BigDecimal getAjusteMonto() {
+        return ajusteMonto;
+    }
+
+    public void setAjusteMonto(BigDecimal ajusteMonto) {
+        this.ajusteMonto = ajusteMonto;
+    }
+
+    public BigDecimal getTotalAjustado() {
+        return totalAjustado;
+    }
+
+    public void setTotalAjustado(BigDecimal totalAjustado) {
+        this.totalAjustado = totalAjustado;
     }
 
     public List<RetirosDetalleResponse> getRetiros() {

@@ -5,6 +5,8 @@ import com.factura.sistemafactura.entity.converter.EstadoRegistroConverter;
 import javax.persistence.Column;
 import javax.persistence.Convert;
 import javax.persistence.Entity;
+import javax.persistence.EnumType;
+import javax.persistence.Enumerated;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
@@ -59,6 +61,13 @@ public class Producto {
 
     @Column(name = "precio_unitario", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioUnitario;
+
+    @Column(name = "afecto_igv")
+    private Boolean afectoIgv = Boolean.TRUE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_igv", length = 15)
+    private TipoIgv tipoIgv = TipoIgv.GRAVADO;
 
     @Column(length = 255)
     private String foto;
@@ -185,6 +194,22 @@ public class Producto {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public Boolean getAfectoIgv() {
+        return afectoIgv;
+    }
+
+    public void setAfectoIgv(Boolean afectoIgv) {
+        this.afectoIgv = afectoIgv;
+    }
+
+    public TipoIgv getTipoIgv() {
+        return tipoIgv;
+    }
+
+    public void setTipoIgv(TipoIgv tipoIgv) {
+        this.tipoIgv = tipoIgv;
     }
 
     public String getFoto() {
