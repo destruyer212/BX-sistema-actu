@@ -37,6 +37,9 @@ let pendingStockRefresh = false;
 let productoFormValidationReady = false;
 let ingresoFormValidationReady = false;
 let permisosUsuario = new Set();
+let productoModalLoading = false;
+let productoModalRetryProducto = null;
+let productoModalLoadToken = 0;
 const filtros = { texto: "", categoria: "", marca: "", modelo: "" };
 const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
 let paginaProductos = 1;
@@ -171,6 +174,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     inicializarEventosStock();
     inicializarValidacionProducto();
     inicializarValidacionIngreso();
+    const retryBtn = document.getElementById("productoModalRetryBtn");
+    if (retryBtn) {
+        retryBtn.addEventListener("click", () => {
+            if (productoModalLoading) return;
+            openProductoModal(productoModalRetryProducto);
+        });
+    }
+    const productoModalEl = document.getElementById("productoModal");
+    if (productoModalEl) {
+        productoModalEl.addEventListener("hidden.bs.modal", () => {
+            productoModalLoadToken += 1;
+            setProductoModalLoadingState(false, false);
+        });
+    }
 });
 
 function inicializarIngresoStockModal() {
@@ -1109,29 +1126,50 @@ async function openProductoModal(producto) {
         mostrarToast("No tienes permisos para crear productos.", "warning");
         return;
     }
-    try {
-        await ensureProveedoresCargados();
-    } catch (_) {
-        mostrarError("No se pudieron cargar los proveedores. Intenta nuevamente.", document.getElementById("productoModalError"));
-    }
-    try {
-        await asegurarCategoriasProductos();
-    } catch (_) {
-        mostrarError("No se pudieron cargar las categorías. Intenta nuevamente.", document.getElementById("productoModalError"));
-    }
-    try {
-        await asegurarMarcas();
-    } catch (_) {
-        mostrarError("No se pudieron cargar las marcas. Intenta nuevamente.", document.getElementById("productoModalError"));
-    }
-    comprobantesProductoFiles = [];
-    const comprobantesInput = document.getElementById("productoComprobantesInput");
-    if (comprobantesInput) comprobantesInput.value = "";
+    const loadToken = ++productoModalLoadToken;
+    productoModalRetryProducto = producto || null;
     productoActual = producto || null;
     modalEsEdicion = !!producto;
     document.getElementById("productoModalError").textContent = "";
     document.getElementById("productoForm").reset();
     limpiarErroresProducto();
+    resetFotoSeleccion();
+    const fotoInput = document.getElementById("fotoInput");
+    if (fotoInput) fotoInput.value = "";
+    comprobantesProductoFiles = [];
+    const comprobantesInput = document.getElementById("productoComprobantesInput");
+    if (comprobantesInput) comprobantesInput.value = "";
+    document.getElementById("productoModalTitle").textContent = producto ? "Editar Producto" : "Crear Producto";
+    productoModal.show();
+    setProductoModalLoadingState(true, false);
+
+    const errores = [];
+    try {
+        await ensureProveedoresCargados();
+    } catch (_) {
+        errores.push("proveedores");
+    }
+    try {
+        await asegurarCategoriasProductos();
+    } catch (_) {
+        errores.push("categorias");
+    }
+    try {
+        await asegurarMarcas();
+    } catch (_) {
+        errores.push("marcas");
+    }
+
+    if (loadToken !== productoModalLoadToken || !isProductoModalOpen()) {
+        return;
+    }
+    if (errores.length) {
+        mostrarError("No se pudieron cargar los datos iniciales. Reintenta.", document.getElementById("productoModalError"));
+        setProductoModalLoadingState(true, true);
+        return;
+    }
+
+    setProductoModalLoadingState(false, false);
     const proveedorSelect = document.getElementById("productoProveedorSelect");
     if (proveedorSelect) {
         proveedorSelect.value = ultimoProveedorSeleccionado || "";
@@ -1157,9 +1195,6 @@ async function openProductoModal(producto) {
     document.getElementById("precioMayorInput").value = producto?.precioMayor ?? "";
     document.getElementById("precioPreferencialInput").value = producto?.precioPreferencial ?? "";
     document.getElementById("precioOfertaInput").value = producto?.precioOferta ?? "";
-    resetFotoSeleccion();
-    const fotoInput = document.getElementById("fotoInput");
-    if (fotoInput) fotoInput.value = "";
     fotoSeleccionada = producto?.foto || null;
     const almacenConMasStock = producto
         ? obtenerAlmacenConMasStock(producto)
@@ -1184,9 +1219,36 @@ async function openProductoModal(producto) {
     document.getElementById("stockNuevoInput").value = "";
     document.getElementById("stockActualInput").value = obtenerStockActualSeleccionado(almacenConMasStock);
     toggleTrasladoCampos();
-    document.getElementById("productoModalTitle").textContent = producto ? "Editar Producto" : "Crear Producto";
     validarFormularioProducto();
-    productoModal.show();
+}
+
+function setProductoModalLoadingState(loading, showRetry) {
+    productoModalLoading = loading;
+    const loader = document.getElementById("productoModalLoader");
+    if (loader) {
+        loader.classList.toggle("d-none", !loading);
+    }
+    const retryBtn = document.getElementById("productoModalRetryBtn");
+    if (retryBtn) {
+        retryBtn.disabled = !showRetry;
+        retryBtn.classList.toggle("d-none", !showRetry);
+    }
+    const form = document.getElementById("productoForm");
+    if (form) {
+        form.querySelectorAll("input, select, textarea").forEach(el => {
+            if (el.hasAttribute("data-keep-enabled")) return;
+            el.disabled = loading;
+        });
+    }
+    const btnGuardar = document.getElementById("btnGuardarProducto");
+    if (btnGuardar) {
+        btnGuardar.disabled = loading;
+    }
+}
+
+function isProductoModalOpen() {
+    const modalEl = document.getElementById("productoModal");
+    return modalEl?.classList.contains("show");
 }
 
 async function openIngresoStockModal() {
@@ -1837,17 +1899,20 @@ function editarProducto(id) {
 function guardarProducto() {
     const error = document.getElementById("productoModalError");
     mostrarError("", error);
-    const btnGuardar = document.querySelector("#productoModal .btn-warning");
-    const esValido = validarFormularioProducto(true);
-    if (!esValido) {
-        if (btnGuardar) {
-            btnGuardar.disabled = true;
-            btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
-        }
+    const btnGuardar = document.getElementById("btnGuardarProducto");
+    if (btnGuardar?.disabled) {
         return;
     }
-    btnGuardar.disabled = true;
-    btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+        btnGuardar.setAttribute("aria-busy", "true");
+    }
+    const esValido = validarFormularioProducto(true);
+    if (!esValido) {
+        resetBtn();
+        return;
+    }
 
     const almacenSeleccionado = document.getElementById("almacenStockSelect")?.value || "";
     const stocksIniciales = obtenerStockInicialValores();
@@ -2004,20 +2069,24 @@ function guardarProducto() {
                 productoModal.hide();
                 resetFotoSeleccion();
                 cargarProductos();
-                notificarSuccess("Producto registrado.");
+                notificarSuccess(esNuevo ? "Producto registrado." : "Producto actualizado.");
             });
         })
         .catch((err) => {
             const msg = err?.__uploadError
                 ? err.message
-                : err?.response?.data?.message || "Error al guardar el producto";
+                : (err?.response?.status === 400
+                    ? err?.response?.data?.message || "Validación inválida"
+                    : "Error al guardar el producto");
             mostrarError(msg, error);
         })
         .finally(resetBtn);
 
     function resetBtn() {
+        if (!btnGuardar) return;
         btnGuardar.disabled = false;
         btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
+        btnGuardar.removeAttribute("aria-busy");
     }
 }
 
@@ -2968,6 +3037,7 @@ function limpiarErroresProducto() {
     ];
     campos.forEach(id => setFieldError(id, ""));
     setGroupError("stockInicialInputsContainer", "");
+    setPriceOrderError("");
     const botonGuardar = document.getElementById("btnGuardarProducto");
     if (botonGuardar) {
         botonGuardar.disabled = true;
@@ -3046,8 +3116,8 @@ function validarFormularioProducto(fromSubmit = false) {
             return;
         }
         const num = Number(raw);
-        if (!Number.isFinite(num) || num < 0) {
-            setFieldError(id, "Ingresa un número válido");
+        if (!Number.isFinite(num) || num <= 0) {
+            setFieldError(id, "Debe ser mayor a 0");
             valido = false;
             precios[key] = null;
             return;
@@ -3056,21 +3126,30 @@ function validarFormularioProducto(fromSubmit = false) {
         precios[key] = num;
     });
 
-    if (precios.compra != null) {
-        const comparaciones = [
-            { key: "unitario", id: "precioUnitarioInput" },
-            { key: "mayor", id: "precioMayorInput" },
-            { key: "preferencial", id: "precioPreferencialInput" },
-            { key: "oferta", id: "precioOfertaInput" }
-        ];
-        comparaciones.forEach(({ key, id }) => {
-            if (precios[key] != null && precios.compra > precios[key]) {
-                setFieldError("precioCompraInput", "No puede ser mayor que otros precios");
-                setFieldError(id, "Debe ser mayor o igual al precio de compra");
-                valido = false;
-            }
-        });
+    const order = [
+        { key: "compra", id: "precioCompraInput", label: "Compra" },
+        { key: "oferta", id: "precioOfertaInput", label: "Oferta" },
+        { key: "preferencial", id: "precioPreferencialInput", label: "Preferencial" },
+        { key: "mayor", id: "precioMayorInput", label: "Mayor" },
+        { key: "unitario", id: "precioUnitarioInput", label: "Unitario" }
+    ];
+    let orderError = "";
+    for (let i = 0; i < order.length - 1; i += 1) {
+        const current = order[i];
+        const next = order[i + 1];
+        const a = precios[current.key];
+        const b = precios[next.key];
+        if (a == null || b == null) {
+            continue;
+        }
+        if (!(a < b)) {
+            setFieldError(next.id, `Debe ser mayor que ${current.label}`);
+            orderError = "Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario";
+            valido = false;
+            break;
+        }
     }
+    setPriceOrderError(orderError);
 
     if (!esTraslado && !esAjuste) {
         const stockInputs = document.querySelectorAll("#stockInicialInputsContainer input[type='number']");
@@ -3109,6 +3188,13 @@ function validarFormularioProducto(fromSubmit = false) {
         general.textContent = !valido && fromSubmit ? "Corrige los campos marcados." : "";
     }
     return valido;
+}
+
+function setPriceOrderError(message) {
+    const el = document.getElementById("precioOrdenError");
+    if (el) {
+        el.textContent = message || "";
+    }
 }
 
 function mostrarError(msg, errorEl) {

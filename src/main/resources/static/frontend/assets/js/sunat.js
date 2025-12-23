@@ -1,9 +1,20 @@
 const SUNAT_LISTA_ESTADO = "EMITIDA";
+const sunatCache = new Map();
+let sunatDebugModal;
+let sunatDebugState = { id: null, data: null };
 
 document.addEventListener("DOMContentLoaded", () => {
   const refreshBtn = document.getElementById("sunatRefreshBtn");
   if (refreshBtn) {
     refreshBtn.addEventListener("click", cargarSunat);
+  }
+  const exportBtn = document.getElementById("sunatExportPdfBtn");
+  if (exportBtn) {
+    exportBtn.addEventListener("click", exportarSunatPdf);
+  }
+  const modalEl = document.getElementById("sunatDebugModal");
+  if (modalEl && window.bootstrap?.Modal) {
+    sunatDebugModal = new bootstrap.Modal(modalEl);
   }
   cargarSunat();
 });
@@ -33,6 +44,12 @@ function renderSunatTabla(lista) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
     return;
   }
+  sunatCache.clear();
+  lista.forEach(item => {
+    if (item?.id != null) {
+      sunatCache.set(item.id, item);
+    }
+  });
   tbody.innerHTML = lista.map(item => {
     const numero = obtenerNumeroDisplay(item);
     const estado = renderSunatEstado(item.sunatEstado);
@@ -56,15 +73,24 @@ function renderSunatTabla(lista) {
 
 function renderAccionSunat(item) {
   const estado = (item.sunatEstado || "").toUpperCase();
-  if (estado === "ACEPTADA") {
-    return `<span class="badge bg-success-subtle text-success">Enviado</span>`;
-  }
-  const label = estado === "RECHAZADA" ? "Reintentar" : "Enviar a SUNAT";
-  return `
-    <button class="btn btn-sm btn-outline-warning" onclick="enviarSunat(${item.id}, this)" data-numero="${esc(obtenerNumeroDisplay(item))}">
-      <span class="sunat-btn-text">${label}</span>
+  const numero = esc(obtenerNumeroDisplay(item));
+  const enviarBtn = `
+    <button class="btn btn-sm btn-outline-warning me-1" onclick="enviarSunat(${item.id}, this)" data-numero="${numero}">
+      <span class="sunat-btn-text">${estado === "RECHAZADA" || estado === "ERROR" ? "Reintentar" : "Enviar a SUNAT"}</span>
     </button>
   `;
+  const verBtn = `
+    <button class="btn btn-sm btn-outline-primary" onclick="verSunat(${item.id})" title="Ver SUNAT">
+      <i class="bi bi-eye"></i>
+    </button>
+  `;
+  if (!estado || estado === "PENDIENTE") {
+    return enviarBtn;
+  }
+  if (estado === "ERROR" || estado === "RECHAZADA") {
+    return `${verBtn}${enviarBtn}`;
+  }
+  return verBtn;
 }
 
 async function enviarSunat(id, btn) {
@@ -128,6 +154,191 @@ function actualizarFilaSunat(id, data) {
   if (accionCell) accionCell.innerHTML = renderAccionSunat({ ...data, id });
 }
 
+async function verSunat(id) {
+  const loader = document.getElementById("sunatDebugLoader");
+  const content = document.getElementById("sunatDebugContent");
+  const errorBox = document.getElementById("sunatDebugError");
+  if (loader) loader.classList.remove("d-none");
+  if (content) content.classList.add("d-none");
+  if (errorBox) {
+    errorBox.classList.add("d-none");
+    errorBox.textContent = "";
+  }
+  sunatDebugState = { id, data: null };
+  if (sunatDebugModal) {
+    sunatDebugModal.show();
+  }
+  const fallback = sunatCache.get(id) || {};
+  try {
+    const config = getAuthConfig();
+    const resp = await window.http.get(`/api/comprobantes/${id}/sunat-debug`, config);
+    sunatDebugState = { id, data: resp.data || {} };
+    renderSunatDebugModal(resp.data || {}, fallback, true);
+  } catch (e) {
+    const status = e?.response?.status;
+    if (errorBox) {
+      errorBox.classList.remove("d-none");
+      errorBox.textContent = status === 403
+        ? "SUNAT debug disabled"
+        : "No se pudo cargar el detalle SUNAT";
+    }
+    renderSunatDebugModal({}, fallback, false);
+  } finally {
+    if (loader) loader.classList.add("d-none");
+    if (content) content.classList.remove("d-none");
+  }
+}
+
+function renderSunatDebugModal(data, fallback, debugEnabled) {
+  const payload = data.payloadResumen || {};
+  const estado = data.estadoSunat || fallback.sunatEstado || "PENDIENTE";
+  setText("sunatEstadoValue", estado);
+  setText("sunatCodigoValue", data.codigoRespuesta || "-");
+  setText("sunatMensajeValue", data.mensajeRespuesta || fallback.sunatMensaje || "-");
+  setText("sunatFechaEnvioValue", formatearFechaHora(data.fechaEnvioSunat || fallback.fechaEnvioSunat));
+  setText("sunatFechaRespuestaValue", formatearFechaHora(data.fechaRespuestaSunat || fallback.fechaRespuestaSunat));
+  setText("sunatTicketValue", data.ticket || "-");
+
+  const serie = payload.serie || fallback.serie || "";
+  const corr = payload.correlativo != null ? String(payload.correlativo).padStart(8, "0") : "";
+  setText("sunatTipoValue", payload.tipoComprobante || payload.tipo || fallback.tipo || "-");
+  setText("sunatSerieCorrelativoValue", serie && corr ? `${serie}-${corr}` : fallback.numero || "-");
+  setText("sunatRucEmisorValue", payload.rucEmisor || "-");
+  const cliente = payload.clienteDocTipo && payload.clienteDocNro
+    ? `${payload.clienteDocTipo}-${payload.clienteDocNro}`
+    : "-";
+  setText("sunatClienteValue", cliente);
+  setText("sunatMonedaValue", payload.moneda || "-");
+  const totales = `Gravada: ${formatearMonto(payload.totalGravada)} | IGV: ${formatearMonto(payload.totalIgv)} | Total: ${formatearMonto(payload.totalTotal)}`;
+  setText("sunatTotalesValue", totales);
+  setText("sunatFormaPagoValue", payload.formaPago || "-");
+
+  renderCuotas(payload.cuotas || [], payload.formaPago);
+  renderItems(payload.detalleItems || []);
+
+  const signedBtn = document.getElementById("sunatSignedXmlBtn");
+  const zipBtn = document.getElementById("sunatZipBtn");
+  const cdrBtn = document.getElementById("sunatCdrBtn");
+  if (signedBtn) {
+    signedBtn.href = `/api/comprobantes/${fallback.id || sunatDebugState.id}/sunat-evidence/signed-xml`;
+    signedBtn.classList.toggle("disabled", !data.archivosDisponibles?.signedXmlPath || !debugEnabled);
+  }
+  if (zipBtn) {
+    zipBtn.href = `/api/comprobantes/${fallback.id || sunatDebugState.id}/sunat-evidence/zip`;
+    zipBtn.classList.toggle("disabled", !data.archivosDisponibles?.zipPath || !debugEnabled);
+  }
+  if (cdrBtn) {
+    const hasCdr = Boolean(data.archivosDisponibles?.cdrZipPath);
+    cdrBtn.href = `/api/comprobantes/${fallback.id || sunatDebugState.id}/sunat-evidence/cdr`;
+    cdrBtn.classList.toggle("d-none", !hasCdr || !debugEnabled);
+  }
+
+  const evidenceRow = document.getElementById("sunatEvidenceDirRow");
+  if (evidenceRow) {
+    if (debugEnabled && data.evidenceDir) {
+      evidenceRow.classList.remove("d-none");
+      setText("sunatEvidenceDirValue", data.evidenceDir);
+    } else {
+      evidenceRow.classList.add("d-none");
+    }
+  }
+}
+
+function renderCuotas(cuotas, formaPago) {
+  const section = document.getElementById("sunatCuotasSection");
+  const tbody = document.getElementById("sunatCuotasBody");
+  if (!section || !tbody) return;
+  if (!Array.isArray(cuotas) || !cuotas.length || String(formaPago || "").toUpperCase() !== "CREDITO") {
+    section.classList.add("d-none");
+    tbody.innerHTML = "";
+    return;
+  }
+  section.classList.remove("d-none");
+  tbody.innerHTML = cuotas.map(c => `
+    <tr>
+      <td>${esc(c.nro)}</td>
+      <td>${esc(c.fechaVencimiento || "-")}</td>
+      <td>${formatearMonto(c.monto)}</td>
+    </tr>
+  `).join("");
+}
+
+function renderItems(items) {
+  const tbody = document.getElementById("sunatItemsBody");
+  if (!tbody) return;
+  if (!Array.isArray(items) || !items.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Sin items</td></tr>';
+    return;
+  }
+  tbody.innerHTML = items.map(it => `
+    <tr>
+      <td>${esc(it.sku || "-")}</td>
+      <td>${esc(it.descripcion || "-")}</td>
+      <td>${esc(it.cantidad || 0)}</td>
+      <td>${formatearMonto(it.precioUnit)}</td>
+      <td>${formatearMonto(it.igvItem)}</td>
+      <td>${formatearMonto(it.totalItem)}</td>
+    </tr>
+  `).join("");
+}
+
+function exportarSunatPdf() {
+  if (!window.jspdf?.jsPDF) {
+    toastError("No se pudo cargar jsPDF");
+    return;
+  }
+  const data = sunatDebugState.data || {};
+  const payload = data.payloadResumen || {};
+  if (!payload || !Object.keys(payload).length) {
+    toastError("No hay datos para exportar");
+    return;
+  }
+  const doc = new window.jspdf.jsPDF();
+  let y = 12;
+  const addLine = (text) => {
+    const lines = doc.splitTextToSize(text, 180);
+    lines.forEach(line => {
+      doc.text(line, 14, y);
+      y += 6;
+      if (y > 280) {
+        doc.addPage();
+        y = 12;
+      }
+    });
+  };
+  addLine("SUNAT - Detalle de comprobante");
+  addLine(`Estado: ${data.estadoSunat || "-"}`);
+  addLine(`Codigo respuesta: ${data.codigoRespuesta || "-"}`);
+  addLine(`Mensaje: ${data.mensajeRespuesta || "-"}`);
+  addLine(`Fecha envio: ${formatearFechaHora(data.fechaEnvioSunat)}`);
+  addLine(`Fecha respuesta: ${formatearFechaHora(data.fechaRespuestaSunat)}`);
+  addLine(`Ticket: ${data.ticket || "-"}`);
+  addLine(`Tipo: ${payload.tipoComprobante || "-"}`);
+  addLine(`Serie-Correlativo: ${payload.serie || ""}-${String(payload.correlativo || "").padStart(8, "0")}`);
+  addLine(`RUC emisor: ${payload.rucEmisor || "-"}`);
+  addLine(`Cliente: ${payload.clienteDocTipo || "-"}-${payload.clienteDocNro || "-"}`);
+  addLine(`Moneda: ${payload.moneda || "-"}`);
+  addLine(`Totales: Gravada ${formatearMonto(payload.totalGravada)} | IGV ${formatearMonto(payload.totalIgv)} | Total ${formatearMonto(payload.totalTotal)}`);
+  addLine(`Forma pago: ${payload.formaPago || "-"}`);
+
+  if (Array.isArray(payload.cuotas) && payload.cuotas.length) {
+    addLine("Cuotas:");
+    payload.cuotas.forEach(c => {
+      addLine(`- ${c.nro} | ${c.fechaVencimiento || "-"} | ${formatearMonto(c.monto)}`);
+    });
+  }
+
+  if (Array.isArray(payload.detalleItems) && payload.detalleItems.length) {
+    addLine("Items:");
+    payload.detalleItems.forEach(it => {
+      addLine(`- ${it.sku || "-"} | ${it.descripcion || "-"} | Cant ${it.cantidad || 0} | PU ${formatearMonto(it.precioUnit)} | IGV ${formatearMonto(it.igvItem)} | Total ${formatearMonto(it.totalItem)}`);
+    });
+  }
+
+  const nombre = payload.serie ? `sunat_${payload.serie}_${payload.correlativo || ""}.pdf` : "sunat_debug.pdf";
+  doc.save(nombre);
+}
+
 function renderSunatEstado(estado) {
   const value = (estado || "PENDIENTE").toUpperCase();
   if (value === "ACEPTADA") {
@@ -135,6 +346,12 @@ function renderSunatEstado(estado) {
   }
   if (value === "RECHAZADA") {
     return `<span class="badge bg-danger">RECHAZADA</span>`;
+  }
+  if (value === "OBSERVADA") {
+    return `<span class="badge bg-warning text-dark">OBSERVADA</span>`;
+  }
+  if (value === "ERROR") {
+    return `<span class="badge bg-danger-subtle text-danger">ERROR</span>`;
   }
   return `<span class="badge bg-secondary">PENDIENTE</span>`;
 }
@@ -176,6 +393,23 @@ function esc(value) {
     .replace(/>/g, "&gt;")
     .replace(/\"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value == null || value === "" ? "-" : value;
+}
+
+function formatearMonto(valor) {
+  if (valor == null || valor === "") return "-";
+  const num = Number(valor);
+  if (Number.isNaN(num)) return valor;
+  return `S/ ${num.toFixed(2)}`;
+}
+
+function getAuthConfig() {
+  const token = localStorage.getItem("AUTH_TOKEN");
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 }
 
 function uiConfirm(options) {

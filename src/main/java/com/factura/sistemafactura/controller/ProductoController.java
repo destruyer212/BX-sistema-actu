@@ -5,6 +5,7 @@ import com.factura.sistemafactura.dto.ProductoResponse;
 import com.factura.sistemafactura.service.ProductoService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -29,7 +30,7 @@ public class ProductoController {
     @PostMapping
     @PreAuthorize("hasAuthority('PRODUCTO_CREAR')")
     public ResponseEntity<ProductoResponse> crear(@Validated @RequestBody ProductoRequest request) {
-        return ResponseEntity.ok(productoService.crear(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(productoService.crear(request));
     }
 
     @PutMapping("/{id}")

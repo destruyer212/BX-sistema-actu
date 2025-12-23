@@ -125,6 +125,7 @@ public class ProductoServiceImpl implements ProductoService {
     }
 
     private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria, Modelo modelo) {
+        validarPreciosProducto(request);
         p.setCodigoInventario(request.getCodigoInventario());
         p.setNombre(request.getNombre());
         p.setDetalle(request.getDetalle());
@@ -145,6 +146,38 @@ public class ProductoServiceImpl implements ProductoService {
         } else if (p.getUsuario() == null) {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado para registrar el producto");
         }
+    }
+
+    private void validarPreciosProducto(ProductoRequest request) {
+        BigDecimal compra = toPositive(request.getPrecioCompra(), "precioCompra");
+        BigDecimal oferta = toPositive(request.getPrecioOferta(), "precioOferta");
+        BigDecimal preferencial = toPositive(request.getPrecioPreferencial(), "precioPreferencial");
+        BigDecimal mayor = toPositive(request.getPrecioMayor(), "precioMayor");
+        BigDecimal unitario = toPositive(request.getPrecioUnitario(), "precioUnitario");
+
+        if (compra.compareTo(oferta) >= 0) {
+            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioOferta debe ser mayor que precioCompra");
+        }
+        if (oferta.compareTo(preferencial) >= 0) {
+            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioPreferencial debe ser mayor que precioOferta");
+        }
+        if (preferencial.compareTo(mayor) >= 0) {
+            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioMayor debe ser mayor que precioPreferencial");
+        }
+        if (mayor.compareTo(unitario) >= 0) {
+            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioUnitario debe ser mayor que precioMayor");
+        }
+    }
+
+    private BigDecimal toPositive(Double value, String fieldName) {
+        if (value == null) {
+            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: " + fieldName + " es obligatorio");
+        }
+        BigDecimal bd = BigDecimal.valueOf(value);
+        if (bd.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: " + fieldName + " debe ser mayor a 0");
+        }
+        return bd;
     }
 
     private Modelo obtenerModeloValido(Long modeloId) {

@@ -158,10 +158,17 @@
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold" id="productoModalTitle"><i class="bi bi-boxes me-2"></i>Crear
                         Producto</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" data-keep-enabled="true"
                         aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body position-relative">
+                    <div id="productoModalLoader" class="d-none position-absolute top-0 start-0 w-100 h-100 bg-white bg-opacity-75 d-flex align-items-center justify-content-center" style="z-index: 10;">
+                        <div class="text-center py-4">
+                            <div class="spinner-border text-primary" role="status"></div>
+                            <div class="mt-2 text-muted small">Cargando...</div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm mt-3" id="productoModalRetryBtn">Reintentar</button>
+                        </div>
+                    </div>
                     <form id="productoForm" class="row g-3" autocomplete="off">
                         <input type="hidden" id="productoId">
 
@@ -276,29 +283,35 @@
                         </div>
 
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Precio Unitario *</label>
-                            <input type="number" class="form-control form-control-sm" id="precioUnitarioInput" min="0"
-                                step="0.01" required>
-                        </div>
-                        <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Compra</label>
-                            <input type="number" class="form-control form-control-sm" id="precioCompraInput" min="0"
+                            <input type="number" class="form-control form-control-sm" id="precioCompraInput" min="0.01"
                                 step="0.01">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Precio Mayor</label>
-                            <input type="number" class="form-control form-control-sm" id="precioMayorInput" min="0"
+                            <label class="form-label small fw-semibold">Precio Oferta</label>
+                            <input type="number" class="form-control form-control-sm" id="precioOfertaInput" min="0.01"
                                 step="0.01">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Preferencial</label>
                             <input type="number" class="form-control form-control-sm" id="precioPreferencialInput"
-                                min="0" step="0.01">
+                                min="0.01" step="0.01">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Precio Oferta</label>
-                            <input type="number" class="form-control form-control-sm" id="precioOfertaInput" min="0"
+                            <label class="form-label small fw-semibold">Precio Mayor</label>
+                            <input type="number" class="form-control form-control-sm" id="precioMayorInput" min="0.01"
                                 step="0.01">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Precio Unitario *</label>
+                            <input type="number" class="form-control form-control-sm" id="precioUnitarioInput" min="0.01"
+                                step="0.01" required>
+                        </div>
+                        <div class="col-12">
+                            <div class="text-muted small">
+                                Ingrese los precios del mas bajo al mas alto: Compra &lt; Oferta &lt; Preferencial &lt; Mayor &lt; Unitario
+                            </div>
+                            <div id="precioOrdenError" class="text-danger small"></div>
                         </div>
 
                         <div class="col-12" id="grupoStockInicial">
@@ -338,7 +351,7 @@
                 </div>
                 <div class="modal-footer">
                     <div class="text-danger me-auto small" id="productoModalError"></div>
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal" data-keep-enabled="true"><i
                             class="bi bi-x-lg"></i> CANCELAR</button>
                     <button type="button" id="btnGuardarProducto" class="btn btn-warning btn-sm" onclick="guardarProducto()"><i
                             class="bi bi-arrow-repeat"></i> GUARDAR</button>
