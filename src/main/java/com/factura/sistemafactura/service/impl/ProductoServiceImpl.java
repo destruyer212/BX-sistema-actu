@@ -18,7 +18,9 @@ import com.factura.sistemafactura.repository.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.ProductoService;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -53,7 +55,13 @@ public class ProductoServiceImpl implements ProductoService {
     @Override
     @Transactional(readOnly = true)
     public Page<ProductoResponse> listar(Pageable pageable) {
-        return productoRepository.findAll(pageable)
+        Pageable orden = PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "fechaCreacion")
+                        .and(Sort.by(Sort.Direction.DESC, "id"))
+        );
+        return productoRepository.findAll(orden)
                 .map(p -> {
                     int stock1 = obtenerStock(p.getId(), 1L);
                     int stock2 = obtenerStock(p.getId(), 2L);

@@ -9,6 +9,8 @@ const facturacionState = {
   borrador: null
 };
 let facturacionModal;
+let npnListadoCache = null;
+let npnListadoPromise = null;
 
 document.addEventListener("DOMContentLoaded", () => {
   inicializarFacturacionModal();
@@ -33,20 +35,38 @@ function inicializarFacturacionModal() {
   actualizarOpcionesTipoPago();
 }
 
-async function cargarListado() {
+async function cargarListado(force = false) {
   const estadoTxt = document.getElementById("npnListadoEstado");
   const tbody = document.getElementById("npnListadoBody");
   if (!tbody) return;
-  estadoTxt?.classList.remove("d-none");
-  if (estadoTxt) estadoTxt.textContent = "Cargando...";
+  if (!force && Array.isArray(npnListadoCache) && npnListadoCache.length) {
+    renderListado(npnListadoCache);
+    if (estadoTxt) {
+      estadoTxt.textContent = "Actualizando...";
+      estadoTxt.classList.remove("d-none");
+    }
+  } else {
+    renderListadoSkeleton();
+    if (estadoTxt) {
+      estadoTxt.textContent = "Cargando...";
+      estadoTxt.classList.remove("d-none");
+    }
+  }
+  if (!force && npnListadoPromise) {
+    return npnListadoPromise;
+  }
   try {
-    const resp = await window.http.get("/api/nota-pedido");
+    npnListadoPromise = window.http.get("/api/nota-pedido");
+    const resp = await npnListadoPromise;
     const data = Array.isArray(resp.data)
       ? resp.data
       : (Array.isArray(resp.data?.data) ? resp.data.data : (Array.isArray(resp.data?.content) ? resp.data.content : []));
+    npnListadoCache = data;
     renderListado(data);
-    if (estadoTxt) estadoTxt.textContent = "";
-    estadoTxt?.classList.add("d-none");
+    if (estadoTxt) {
+      estadoTxt.textContent = "";
+      estadoTxt.classList.add("d-none");
+    }
   } catch (e) {
     console.error("Error cargando notas", e?.response || e);
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">No se pudieron cargar las notas</td></tr>';
@@ -55,7 +75,36 @@ async function cargarListado() {
       estadoTxt.classList.remove("d-none");
     }
     toastError(e?.response?.data?.message || e.message || "No se pudieron cargar las notas");
+  } finally {
+    npnListadoPromise = null;
   }
+}
+
+function renderListadoSkeleton(rows = 5) {
+  const tbody = document.getElementById("npnListadoBody");
+  if (!tbody) return;
+  const skeletonRow = `
+    <tr>
+      <td colspan="7" class="py-3">
+        <div class="d-flex align-items-center gap-2 text-muted small">
+          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+          Cargando notas de pedido...
+        </div>
+      </td>
+    </tr>
+  `;
+  const filler = Array.from({ length: Math.max(rows - 1, 0) }).map(() => `
+    <tr>
+      <td class="placeholder-glow"><span class="placeholder col-5"></span></td>
+      <td class="placeholder-glow"><span class="placeholder col-6"></span></td>
+      <td class="placeholder-glow"><span class="placeholder col-7"></span></td>
+      <td class="placeholder-glow"><span class="placeholder col-6"></span></td>
+      <td class="placeholder-glow"><span class="placeholder col-4"></span></td>
+      <td class="placeholder-glow text-end"><span class="placeholder col-4"></span></td>
+      <td class="placeholder-glow text-center"><span class="placeholder col-6"></span></td>
+    </tr>
+  `).join("");
+  tbody.innerHTML = skeletonRow + filler;
 }
 
 function renderListado(lista) {

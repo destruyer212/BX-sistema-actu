@@ -2,7 +2,7 @@ let productos = [];
 let marcas = [];
 let marcasCache = [];
 let marcasPromise = null;
-let categoriasCache = [];
+let categoriasCache = null;
 let categoriasFiltro = [];
 let categoriasPromise = null;
 const modelosPorMarca = new Map();
@@ -26,8 +26,8 @@ let errorModalMessage;
 let verFotoToastTimer = null;
 let almacenesDisponibles = [];
 let proveedores = [];
-let proveedoresCargados = false;
-let proveedoresCargando = null;
+let proveedoresCache = null;
+let proveedoresPromise = null;
 let ultimoProveedorSeleccionado = "";
 let comprobantesProductoFiles = [];
 let comprobantesIngresoFiles = [];
@@ -500,7 +500,7 @@ function renderEstadoTabs() {
 
 
 function asegurarCategoriasProductos(force = false) {
-    if (!force && categoriasCache.length) {
+    if (!force && Array.isArray(categoriasCache) && categoriasCache.length) {
         renderCategoriasModalSelect();
         actualizarCategoriasFiltro();
         return Promise.resolve(categoriasCache);
@@ -538,7 +538,7 @@ function actualizarCategoriasFiltro() {
         }
     };
     productos.forEach(producto => incluir(producto.categoriaNombre || producto.categoria));
-    categoriasCache.forEach(cat => incluir(cat.nombre));
+    (categoriasCache || []).forEach(cat => incluir(cat.nombre));
     categoriasFiltro = Array.from(set.entries())
         .map(([value, label]) => ({ value, label }))
         .sort((a, b) => a.label.localeCompare(b.label));
@@ -561,8 +561,8 @@ function renderCategoriasFiltro() {
 function renderCategoriasModalSelect() {
     const modalSelect = document.getElementById("categoriaInput");
     if (!modalSelect) return;
-    if (!categoriasCache.length) {
-        modalSelect.innerHTML = '<option value="">Cargando categorías...</option>';
+    if (!categoriasCache || !categoriasCache.length) {
+        modalSelect.innerHTML = '<option value="">Sin categorías</option>';
         return;
     }
     modalSelect.innerHTML = categoriasCache.map(cat => `<option value="${escAttr(cat.id)}">${esc(cat.nombre)}</option>`).join("");
@@ -573,7 +573,7 @@ function renderCategoriasModalSelect() {
 }
 
 function asegurarMarcas(force = false) {
-    if (!force && marcasCache.length) {
+    if (!force && Array.isArray(marcasCache) && marcasCache.length) {
         marcas = marcasCache;
         renderMarcasSelects();
         return Promise.resolve(marcasCache);
@@ -899,17 +899,21 @@ function obtenerSegundoAlmacenActivo() {
 }
 
 function ensureProveedoresCargados() {
-    if (proveedoresCargados) return Promise.resolve();
-    if (proveedoresCargando) return proveedoresCargando;
-    proveedoresCargando = cargarProveedores()
+    if (Array.isArray(proveedoresCache) && proveedoresCache.length) {
+        proveedores = proveedoresCache;
+        renderProveedorSelects();
+        return Promise.resolve();
+    }
+    if (proveedoresPromise) return proveedoresPromise;
+    proveedoresPromise = cargarProveedores()
         .catch((err) => {
             console.warn("No se pudieron cargar proveedores", err);
             throw err;
         })
         .finally(() => {
-            proveedoresCargando = null;
+            proveedoresPromise = null;
         });
-    return proveedoresCargando;
+    return proveedoresPromise;
 }
 
 function cargarProveedores() {
@@ -917,12 +921,12 @@ function cargarProveedores() {
         .then(r => {
             const data = Array.isArray(r.data) ? r.data : (r.data?.content || []);
             proveedores = data;
-            proveedoresCargados = true;
+            proveedoresCache = data;
             renderProveedorSelects();
         })
         .catch((err) => {
             proveedores = [];
-            proveedoresCargados = false;
+            proveedoresCache = [];
             renderProveedorSelects();
             throw err;
         });
@@ -945,6 +949,21 @@ function renderProveedorSelects() {
     const productoSelect = document.getElementById("productoProveedorSelect");
     if (productoSelect) {
         productoSelect.innerHTML = options.join("");
+    }
+}
+
+function invalidateProductoModalCache(options = {}) {
+    if (options.categorias) {
+        categoriasCache = null;
+        categoriasPromise = null;
+    }
+    if (options.marcas) {
+        marcasCache = null;
+        marcasPromise = null;
+    }
+    if (options.proveedores) {
+        proveedoresCache = null;
+        proveedoresPromise = null;
     }
 }
 
@@ -1141,23 +1160,25 @@ async function openProductoModal(producto) {
     if (comprobantesInput) comprobantesInput.value = "";
     document.getElementById("productoModalTitle").textContent = producto ? "Editar Producto" : "Crear Producto";
     productoModal.show();
-    setProductoModalLoadingState(true, false);
+    const needsProveedores = !Array.isArray(proveedoresCache) || !proveedoresCache.length;
+    const needsCategorias = !Array.isArray(categoriasCache) || !categoriasCache.length;
+    const needsMarcas = !Array.isArray(marcasCache) || !marcasCache.length;
+    const requiereCarga = needsProveedores || needsCategorias || needsMarcas;
+    setProductoModalLoadingState(requiereCarga, false);
 
     const errores = [];
-    try {
-        await ensureProveedoresCargados();
-    } catch (_) {
-        errores.push("proveedores");
+    const pendientes = [];
+    if (needsProveedores) {
+        pendientes.push(ensureProveedoresCargados().catch(() => errores.push("proveedores")));
     }
-    try {
-        await asegurarCategoriasProductos();
-    } catch (_) {
-        errores.push("categorias");
+    if (needsCategorias) {
+        pendientes.push(asegurarCategoriasProductos().catch(() => errores.push("categorias")));
     }
-    try {
-        await asegurarMarcas();
-    } catch (_) {
-        errores.push("marcas");
+    if (needsMarcas) {
+        pendientes.push(asegurarMarcas().catch(() => errores.push("marcas")));
+    }
+    if (pendientes.length) {
+        await Promise.all(pendientes);
     }
 
     if (loadToken !== productoModalLoadToken || !isProductoModalOpen()) {
@@ -1795,6 +1816,7 @@ function trasladarStock() {
     const detalleSalida = `Traslado de almacén ${origen} a ${destino} - ${detalleMovimiento}`;
     const detalleEntrada = `Recepción traslado desde almacén ${origen} - ${detalleMovimiento}`;
 
+    let respuestaSalida;
     registrarMovimientoStock({
         productoId: prodId,
         almacenId: Number(origen),
@@ -1803,7 +1825,9 @@ function trasladarStock() {
         motivo: detalleMovimiento,
         detalle: detalleSalida,
         salida: true
-    }).then(() => registrarMovimientoStock({
+    }).then((resp) => {
+        respuestaSalida = resp;
+        return registrarMovimientoStock({
         productoId: prodId,
         almacenId: Number(destino),
         cantidad,
@@ -1811,10 +1835,12 @@ function trasladarStock() {
         motivo: detalleMovimiento,
         detalle: detalleEntrada,
         salida: false
-    }))
-        .then(() => {
+    });
+    })
+        .then((respEntrada) => {
             trasladoModal.hide();
             cargarProductos();
+            notificarEstadoMovimiento([respuestaSalida, respEntrada]);
             notificarSuccess("Traslado registrado.");
         })
         .catch(() => {
@@ -1875,9 +1901,10 @@ function ingresarStock() {
             const promesas = movimientos.map(mov => registrarMovimientoStock({ ...mov, comprobantes: comprobantesUrls }));
             return Promise.all(promesas);
         })
-        .then(() => {
+        .then((respuestas) => {
             ingresoStockModal.hide();
             cargarProductos();
+            notificarEstadoMovimiento(respuestas);
             notificarSuccess("Ingreso registrado.");
         })
         .catch((err) => {
@@ -2064,11 +2091,12 @@ function guardarProducto() {
                 }
             }
 
-            return (movimientos.length ? Promise.all(movimientos) : Promise.resolve()).then(() => {
+            return (movimientos.length ? Promise.all(movimientos) : Promise.resolve([])).then((respuestas) => {
                 activarCooldownTablaVer();
                 productoModal.hide();
                 resetFotoSeleccion();
                 cargarProductos();
+                notificarEstadoMovimiento(respuestas);
                 notificarSuccess(esNuevo ? "Producto registrado." : "Producto actualizado.");
             });
         })
@@ -2920,6 +2948,22 @@ function notificar(msg) {
 function notificarSuccess(msg) {
     if (typeof window.showToast === "function") {
         window.showToast(msg, 4000, "success");
+    }
+}
+
+function notificarWarning(msg) {
+    if (typeof window.showToast === "function") {
+        window.showToast(msg, 4000, "warning");
+    } else if (msg) {
+        alert(msg);
+    }
+}
+
+function notificarEstadoMovimiento(respuestas) {
+    const lista = Array.isArray(respuestas) ? respuestas : (respuestas ? [respuestas] : []);
+    const estados = lista.map(r => r?.data?.estado).filter(Boolean);
+    if (estados.some(e => e === "PENDIENTE")) {
+        notificarWarning("Movimiento registrado en estado PENDIENTE.");
     }
 }
 

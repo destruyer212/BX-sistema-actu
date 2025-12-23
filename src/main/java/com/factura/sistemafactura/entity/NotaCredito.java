@@ -40,10 +40,6 @@ public class NotaCredito {
     @JoinColumn(name = "comprobante_id", nullable = false)
     private ComprobanteVenta comprobanteVenta;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "almacen_id", nullable = false)
-    private Almacen almacen;
-
     @Column(name = "motivo_codigo", nullable = false, length = 10)
     private String motivoCodigo;
 
@@ -124,14 +120,6 @@ public class NotaCredito {
 
     public void setComprobanteVenta(ComprobanteVenta comprobanteVenta) {
         this.comprobanteVenta = comprobanteVenta;
-    }
-
-    public Almacen getAlmacen() {
-        return almacen;
-    }
-
-    public void setAlmacen(Almacen almacen) {
-        this.almacen = almacen;
     }
 
     public String getMotivoCodigo() {

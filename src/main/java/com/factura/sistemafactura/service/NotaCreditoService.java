@@ -81,7 +81,6 @@ public class NotaCreditoService {
 
         NotaCredito nota = new NotaCredito();
         nota.setComprobanteVenta(comprobante);
-        nota.setAlmacen(comprobante.getAlmacen());
         nota.setSerie(numero.getSerie());
         nota.setCorrelativo(numero.getCorrelativo());
         nota.setNumero(numero.getNumero());
@@ -120,7 +119,10 @@ public class NotaCreditoService {
         for (NotaCreditoDetalle det : guardada.getDetalles()) {
             com.factura.sistemafactura.dto.MovimientoRequest movimiento = new com.factura.sistemafactura.dto.MovimientoRequest();
             movimiento.setProductoId(det.getProducto().getId());
-            movimiento.setAlmacenId(guardada.getAlmacen().getId());
+            if (guardada.getComprobanteVenta() == null || guardada.getComprobanteVenta().getAlmacen() == null) {
+                throw new IllegalStateException("El comprobante no tiene almacén asignado");
+            }
+            movimiento.setAlmacenId(guardada.getComprobanteVenta().getAlmacen().getId());
             movimiento.setTipoMovimientoId(request.getTipoMovimientoId());
             movimiento.setCantidad(det.getCantidad());
             movimiento.setMotivo("Nota de crédito " + guardada.getSerie() + "-" + String.format("%08d", guardada.getCorrelativo()));
@@ -143,7 +145,9 @@ public class NotaCreditoService {
         resp.setCorrelativo(nota.getCorrelativo());
         resp.setNumero(nota.getNumero());
         resp.setComprobanteId(nota.getComprobanteVenta() != null ? nota.getComprobanteVenta().getId() : null);
-        resp.setAlmacenId(nota.getAlmacen() != null ? nota.getAlmacen().getId() : null);
+        resp.setAlmacenId(nota.getComprobanteVenta() != null && nota.getComprobanteVenta().getAlmacen() != null
+                ? nota.getComprobanteVenta().getAlmacen().getId()
+                : null);
         resp.setMotivoCodigo(nota.getMotivoCodigo());
         resp.setMotivoDescripcion(nota.getMotivoDescripcion());
         resp.setSubtotal(nota.getSubtotal());

@@ -29,9 +29,16 @@ let npnCatalogSearchTimer = null;
 let clienteTimer = null;
 let clienteHideTimer = null;
 let vendedoresCache = [];
+let vendedoresCachePromise = null;
 let clientesCache = [];
 let clientesCachePromise = null;
+let almacenesCachePromise = null;
+const catalogCache = new Map();
+const catalogPromise = new Map();
 const MAX_CLIENTE_RESULTADOS = 12;
+let npnPageLoadToken = 0;
+let npnPageActive = true;
+let npnPageLoading = false;
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.httpReady) {
@@ -43,20 +50,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   npnAjusteModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("npnAjusteModal"), { backdrop: "static" });
   bindEvents();
   setFechaHoy();
-  await cargarClientesCache();
-  await cargarVendedores();
-  await ensureAlmacenes();
-  const idParam = new URLSearchParams(window.location.search).get("id");
-  if (idParam && !Number.isNaN(Number(idParam))) {
-    npnState.notaId = Number(idParam);
-  }
-  if (!npnState.notaId) {
-    loadNextNumber(true);
-  }
-  if (npnState.notaId) {
-    await cargarNotaExistente(npnState.notaId);
-  }
-  resetDirty();
+  window.addEventListener("pagehide", () => {
+    npnPageActive = false;
+  });
+  const retryBtn = document.getElementById("npnPageRetryBtn");
+  retryBtn?.addEventListener("click", () => inicializarPaginaNotaPedido(true));
+  await inicializarPaginaNotaPedido(false);
 });
 
 function bindEvents() {
@@ -135,6 +134,84 @@ function bindEvents() {
   document.getElementById("npnConfirmarTraslado")?.addEventListener("click", confirmarTraslado);
 }
 
+async function inicializarPaginaNotaPedido(force) {
+  const loadToken = ++npnPageLoadToken;
+  const idParam = new URLSearchParams(window.location.search).get("id");
+  if (idParam && !Number.isNaN(Number(idParam))) {
+    npnState.notaId = Number(idParam);
+  }
+  const needsData = force
+    || !clientesCache.length
+    || !vendedoresCache.length
+    || !npnState.almacenes.length
+    || Boolean(npnState.notaId);
+  if (needsData) {
+    setNotaPedidoLoadingState(true, false, "");
+  }
+  const errores = [];
+  const pendientes = [
+    cargarClientesCache(force).catch(() => errores.push("clientes")),
+    cargarVendedores(force).catch(() => errores.push("vendedores")),
+    ensureAlmacenes(force).catch(() => errores.push("almacenes"))
+  ];
+  try {
+    await Promise.all(pendientes);
+  } catch (_) {
+    // errores ya capturados
+  }
+  if (!isNotaPedidoActive(loadToken)) return;
+  if (!npnState.notaId) {
+    loadNextNumber(true);
+  } else {
+    await cargarNotaExistente(npnState.notaId, loadToken);
+  }
+  if (!isNotaPedidoActive(loadToken)) return;
+  if (errores.length) {
+    setNotaPedidoLoadingState(true, true, "No se pudieron cargar datos iniciales. Reintenta.");
+    return;
+  }
+  setNotaPedidoLoadingState(false, false, "");
+  resetDirty();
+}
+
+function isNotaPedidoActive(loadToken) {
+  return npnPageActive && loadToken === npnPageLoadToken;
+}
+
+function setNotaPedidoLoadingState(loading, showRetry, errorMessage) {
+  npnPageLoading = loading;
+  const overlay = document.getElementById("npnPageLoader");
+  if (overlay) {
+    overlay.classList.toggle("d-none", !loading);
+  }
+  const errorEl = document.getElementById("npnPageLoaderError");
+  if (errorEl) {
+    if (errorMessage) {
+      errorEl.textContent = errorMessage;
+      errorEl.classList.remove("d-none");
+    } else {
+      errorEl.textContent = "";
+      errorEl.classList.add("d-none");
+    }
+  }
+  const retryBtn = document.getElementById("npnPageRetryBtn");
+  if (retryBtn) {
+    retryBtn.classList.toggle("d-none", !showRetry);
+    retryBtn.disabled = !showRetry;
+  }
+  const panel = document.querySelector(".npn-panel");
+  if (panel) {
+    panel.querySelectorAll("input, select, textarea, button").forEach(el => {
+      if (el.hasAttribute("data-keep-enabled")) return;
+      if (loading) {
+        el.setAttribute("disabled", "disabled");
+      } else {
+        el.removeAttribute("disabled");
+      }
+    });
+  }
+}
+
 function setFechaHoy() {
   const hoy = new Date();
   const val = hoy.toISOString().substring(0, 10);
@@ -162,9 +239,10 @@ async function loadNextNumber(updateBadge) {
   validarBotonesAccion();
 }
 
-async function cargarNotaExistente(id) {
+async function cargarNotaExistente(id, loadToken) {
   try {
     const resp = await window.http.get(`/api/nota-pedido/${id}`);
+    if (loadToken && !isNotaPedidoActive(loadToken)) return;
     const nota = normalizarNotaPedido(resp.data);
     // DEBUG: activar temporalmente para inspeccionar payloads reales.
     const DEBUG = false;
@@ -382,14 +460,35 @@ function renderTotales() {
   renderAjusteInfo(baseSubtotal);
 }
 
-async function cargarVendedores() {
-  try {
-    const resp = await window.http.get("/api/funcionarios/vendedores");
-    vendedoresCache = Array.isArray(resp.data) ? resp.data : [];
-  } catch (e) {
-    console.error("No se pudieron cargar vendedores", e);
-    vendedoresCache = [];
+async function cargarVendedores(force = false) {
+  if (!force && vendedoresCache.length) {
+    renderVendedoresSelect();
+    return vendedoresCache;
   }
+  if (!force && vendedoresCachePromise) {
+    await vendedoresCachePromise;
+    renderVendedoresSelect();
+    return vendedoresCache;
+  }
+  vendedoresCachePromise = window.http.get("/api/funcionarios/vendedores")
+    .then(resp => {
+      vendedoresCache = Array.isArray(resp.data) ? resp.data : [];
+      return vendedoresCache;
+    })
+    .catch(e => {
+      console.error("No se pudieron cargar vendedores", e);
+      vendedoresCache = [];
+      return vendedoresCache;
+    })
+    .finally(() => {
+      vendedoresCachePromise = null;
+    });
+  await vendedoresCachePromise;
+  renderVendedoresSelect();
+  return vendedoresCache;
+}
+
+function renderVendedoresSelect() {
   const sel = document.getElementById("npnVendedor");
   if (sel) {
     const opciones = ['<option value="">Seleccione vendedor</option>'].concat(
@@ -523,6 +622,9 @@ function limpiarSeleccionCliente() {
 }
 
 async function cargarClientesCache(force = false) {
+  if (!force && clientesCache.length) {
+    return clientesCache;
+  }
   if (!force && clientesCachePromise) {
     return clientesCachePromise;
   }
@@ -534,8 +636,10 @@ async function cargarClientesCache(force = false) {
     .catch(e => {
       console.error("No se pudieron cargar clientes", e);
       clientesCache = [];
-      clientesCachePromise = null;
       return clientesCache;
+    })
+    .finally(() => {
+      clientesCachePromise = null;
     });
   return clientesCachePromise;
 }
@@ -584,16 +688,39 @@ function resetCatalogo() {
   buscarProductos();
 }
 
-async function buscarProductos() {
+async function buscarProductos(force = false) {
   if (npnState.readOnly) return;
   const query = document.getElementById("npnCatalogSearch").value || "";
+  const cacheKey = query.trim().toLowerCase() || "__all__";
   const tbody = document.getElementById("npnCatalogTbody");
+  if (!force && catalogCache.has(cacheKey)) {
+    renderProductos(catalogCache.get(cacheKey));
+    return;
+  }
+  if (!force && catalogPromise.has(cacheKey)) {
+    const cached = await catalogPromise.get(cacheKey);
+    renderProductos(cached);
+    return;
+  }
   if (tbody) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Buscando...</td></tr>';
   }
   try {
-    const resp = await window.http.get("/api/catalogo/productos", { params: { query } });
-    const lista = Array.isArray(resp.data) ? resp.data : [];
+    const request = window.http.get("/api/catalogo/productos", { params: { query } })
+      .then(resp => {
+        const lista = Array.isArray(resp.data) ? resp.data : [];
+        catalogCache.set(cacheKey, lista);
+        return lista;
+      })
+      .catch(e => {
+        catalogCache.delete(cacheKey);
+        throw e;
+      })
+      .finally(() => {
+        catalogPromise.delete(cacheKey);
+      });
+    catalogPromise.set(cacheKey, request);
+    const lista = await request;
     renderProductos(lista);
   } catch (e) {
     console.error("Error listando productos", e);
@@ -697,15 +824,25 @@ function renderStockPills(producto) {
   return stock.map(s => `<span class="npn-stock-pill">${esc(s.almacen || "Almacén")} <strong>${s.stock ?? 0}</strong></span>`).join("");
 }
 
-async function ensureAlmacenes() {
-  if (npnState.almacenes.length) return;
-  try {
-    const resp = await window.http.get("/api/almacenes/activos");
-    npnState.almacenes = Array.isArray(resp.data) ? resp.data : [];
-  } catch (e) {
-    console.error("No se pudieron cargar almacenes", e);
-    npnState.almacenes = [];
+async function ensureAlmacenes(force = false) {
+  if (!force && npnState.almacenes.length) return npnState.almacenes;
+  if (!force && almacenesCachePromise) {
+    return almacenesCachePromise;
   }
+  almacenesCachePromise = window.http.get("/api/almacenes/activos")
+    .then(resp => {
+      npnState.almacenes = Array.isArray(resp.data) ? resp.data : [];
+      return npnState.almacenes;
+    })
+    .catch(e => {
+      console.error("No se pudieron cargar almacenes", e);
+      npnState.almacenes = [];
+      return npnState.almacenes;
+    })
+    .finally(() => {
+      almacenesCachePromise = null;
+    });
+  return almacenesCachePromise;
 }
 
 function obtenerPrecioBaseDesdeProducto(producto, tipo, fallback) {

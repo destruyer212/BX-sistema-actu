@@ -106,13 +106,13 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         mov.setDireccion(ajuste >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
         mov.setStockAnterior(0);
         mov.setStockAcumulado(0);
-        mov.setEstado(EstadoMovimiento.PENDIENTE);
         mov.setFechaMovimiento(LocalDateTime.now());
         Usuario creador = obtenerUsuarioActual();
         if (creador == null || creador.getId() == null) {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado para el movimiento");
         }
         mov.setCreadoPor(crearReferenciaUsuario(creador.getId()));
+        asignarEstadoInicial(mov, creador);
         MovimientoStock guardado = movimientoStockRepository.save(mov);
 
         if (isCompra(request.getTipoMovimientoId())) {
@@ -123,6 +123,12 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             Producto toUpdate = guardado.getProducto();
             toUpdate.setFoto(request.getFotoProducto().trim());
             productoRepository.save(toUpdate);
+        }
+
+        if (EstadoMovimiento.APROBADO.equals(guardado.getEstado())) {
+            aplicarStockParaMovimiento(guardado);
+            guardado = movimientoStockRepository.save(guardado);
+            publicarEventoStock(guardado);
         }
 
         return mapearMovimientoDetallado(guardado);
@@ -219,30 +225,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         if (!EstadoMovimiento.PENDIENTE.equals(mov.getEstado())) {
             throw new IllegalStateException("Solo se pueden aprobar movimientos pendientes");
         }
-        StockAlmacen stock = stockAlmacenRepository.findByProductoIdAndAlmacenId(
-                        mov.getProducto().getId(), mov.getAlmacen().getId())
-                .orElseGet(() -> {
-                    StockAlmacen s = new StockAlmacen();
-                    s.setProducto(mov.getProducto());
-                    s.setAlmacen(mov.getAlmacen());
-                    s.setStock(0);
-                    return s;
-                });
-        int stockAnterior = stock.getStock() == null ? 0 : stock.getStock();
-        String detalle = mov.getDetalle() != null ? mov.getDetalle() : mov.getMotivo();
-        Boolean salidaFlag = mov.getDireccion() != null
-                ? mov.getDireccion() == DireccionMovimiento.SALIDA
-                : null;
-        int ajuste = calcularAjuste(mov.getTipoMovimiento(), mov.getCantidad(), salidaFlag, detalle);
-        int nuevoStock = stockAnterior + ajuste;
-        if (nuevoStock < 0) {
-            throw new IllegalArgumentException("Stock insuficiente");
-        }
-        stock.setStock(nuevoStock);
-        stockAlmacenRepository.save(stock);
-
-        mov.setStockAnterior(stockAnterior);
-        mov.setStockAcumulado(nuevoStock);
+        aplicarStockParaMovimiento(mov);
         mov.setEstado(EstadoMovimiento.APROBADO);
         mov.setFechaAprobacion(LocalDateTime.now());
         mov.setMotivoAprobacion(motivoAprobacion != null ? motivoAprobacion.trim() : null);
@@ -284,6 +267,35 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         Usuario usuario = new Usuario();
         usuario.setId(id);
         return usuario;
+    }
+
+    private void aplicarStockParaMovimiento(MovimientoStock mov) {
+        if (mov == null || mov.getProducto() == null || mov.getAlmacen() == null) {
+            throw new IllegalArgumentException("Movimiento inválido para actualizar stock");
+        }
+        StockAlmacen stock = stockAlmacenRepository.findByProductoIdAndAlmacenId(
+                        mov.getProducto().getId(), mov.getAlmacen().getId())
+                .orElseGet(() -> {
+                    StockAlmacen s = new StockAlmacen();
+                    s.setProducto(mov.getProducto());
+                    s.setAlmacen(mov.getAlmacen());
+                    s.setStock(0);
+                    return s;
+                });
+        int stockAnterior = stock.getStock() == null ? 0 : stock.getStock();
+        String detalle = mov.getDetalle() != null ? mov.getDetalle() : mov.getMotivo();
+        Boolean salidaFlag = mov.getDireccion() != null
+                ? mov.getDireccion() == DireccionMovimiento.SALIDA
+                : null;
+        int ajuste = calcularAjuste(mov.getTipoMovimiento(), mov.getCantidad(), salidaFlag, detalle);
+        int nuevoStock = stockAnterior + ajuste;
+        if (nuevoStock < 0) {
+            throw new IllegalArgumentException("Stock insuficiente");
+        }
+        stock.setStock(nuevoStock);
+        stockAlmacenRepository.save(stock);
+        mov.setStockAnterior(stockAnterior);
+        mov.setStockAcumulado(nuevoStock);
     }
 
     private KardexMovimientoResponse mapearMovimientoDetallado(MovimientoStock movimiento) {
@@ -329,6 +341,19 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         }
         return null;
     }
+
+    private void asignarEstadoInicial(MovimientoStock mov, Usuario creador) {
+        EstadoMovimiento estado = creador.puedeAprobarMovimientosStock()
+                ? EstadoMovimiento.APROBADO
+                : EstadoMovimiento.PENDIENTE;
+        mov.setEstado(estado);
+        if (estado == EstadoMovimiento.APROBADO) {
+            mov.setAprobadoPor(crearReferenciaUsuario(creador.getId()));
+            mov.setFechaAprobacion(LocalDateTime.now());
+            mov.setMotivoAprobacion("Aprobado automáticamente");
+        }
+    }
+
 
     private int calcularAjuste(TipoMovimiento tipo, Integer cantidad, Boolean salidaFlag, String detalle) {
         boolean resta = salidaFlag != null ? salidaFlag : esSalida(tipo, detalle);

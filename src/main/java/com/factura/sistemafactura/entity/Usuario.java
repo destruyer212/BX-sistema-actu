@@ -115,6 +115,14 @@ public class Usuario {
         this.rol = rol;
     }
 
+    public boolean puedeAprobarMovimientosStock() {
+        if (rol == null || rol.getNombre() == null) {
+            return false;
+        }
+        String nombreRol = rol.getNombre().trim().toUpperCase();
+        return "ADMINISTRADOR".equals(nombreRol) || "SECRETARIA_A".equals(nombreRol);
+    }
+
     public EstadoRegistro getEstado() {
         return estado;
     }

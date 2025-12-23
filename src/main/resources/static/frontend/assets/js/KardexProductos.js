@@ -1,8 +1,7 @@
 let movimientos = [];
-const cacheMovimientosPorEstado = new Map();
+let movimientosCache = null;
 const CACHE_TTL_MS = 60000; // 1 minute
 let filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
-let estadoActual = "PENDIENTE";
 let filtroTimer = null;
 let modalComprobantes;
 let modalAprobar;
@@ -13,6 +12,7 @@ let stockEventSourceKardex = null;
 let stockEventRetryKardex = 2000;
 let pendingKardexRefresh = false;
 const comprobantesCacheKardex = new Map(); // cache por movimiento
+let highlightMovimientoId = null;
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
@@ -60,16 +60,6 @@ function inicializarFiltros() {
     btnLimpiar?.addEventListener("click", limpiarFiltros);
     btnExcel?.addEventListener("click", exportarExcel);
 
-    document.querySelectorAll("[data-estado-tab]").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const estado = btn.dataset.estadoTab;
-            if (!estado) return;
-            estadoActual = estado;
-            actualizarPestanias();
-            cargarMovimientos();
-        });
-    });
-
     document.querySelectorAll(".mov-type-toggle").forEach(btn => {
         btn.addEventListener("click", () => {
             const tipo = btn.dataset.type;
@@ -84,7 +74,6 @@ function inicializarFiltros() {
     document.getElementById("btnAprobarConfirmar").addEventListener("click", () => confirmarEstado("aprobar"));
     document.getElementById("btnCancelarConfirmar").addEventListener("click", () => confirmarEstado("cancelar"));
 
-    actualizarPestanias();
 }
 
 function programarRecarga() {
@@ -100,16 +89,16 @@ async function cargarMovimientos(force) {
         tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>';
     }
     const params = {};
-    if (estadoActual) params.estado = estadoActual;
     if (filtros.texto) params.texto = filtros.texto;
     if (filtros.almacenId) params.almacenId = filtros.almacenId;
     if (filtros.fechaInicio) params.fechaInicio = filtros.fechaInicio;
     if (filtros.fechaFin) params.fechaFin = filtros.fechaFin;
+    const cacheKey = JSON.stringify(params);
 
     try {
         if (!force) {
-            const cached = cacheMovimientosPorEstado.get(estadoActual);
-            if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS && deepEqualParams(cached.params, params)) {
+            const cached = movimientosCache;
+            if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS && cached.key === cacheKey) {
                 movimientos = cached.data;
                 renderTabla();
                 return;
@@ -117,7 +106,7 @@ async function cargarMovimientos(force) {
         }
         const respuesta = await window.http.get(API_MOVIMIENTOS, { params });
         movimientos = Array.isArray(respuesta.data) ? respuesta.data : (respuesta.data?.content || []);
-        cacheMovimientosPorEstado.set(estadoActual, { data: movimientos.slice(), timestamp: Date.now(), params: { ...params } });
+        movimientosCache = { data: movimientos.slice(), timestamp: Date.now(), key: cacheKey };
         renderTabla();
     } catch (error) {
         console.error("Error al cargar movimientos", error);
@@ -130,7 +119,7 @@ async function cargarMovimientos(force) {
 function renderTabla() {
     const tbody = document.getElementById("movimientosTableBody");
     if (!tbody) return;
-    const lista = getMovimientosFiltrados();
+    const lista = ordenarMovimientos(getMovimientosFiltrados());
     if (!lista.length) {
         tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin movimientos para los filtros seleccionados.</td></tr>';
         return;
@@ -157,8 +146,9 @@ function crearFilaMovimiento(mov) {
         <div class="fw-semibold">${esc(mov.producto || "-")}</div>
         <div class="small text-muted">${esc(mov.codigoInventario || "-")}</div>
     `;
+    const highlightClass = mov.id && mov.id === highlightMovimientoId ? "mov-highlight" : "";
     return `
-        <tr>
+        <tr class="${highlightClass}">
             <td>${mov.id || "-"}</td>
             <td>${nombreProducto}</td>
             <td>${detalles}</td>
@@ -381,10 +371,14 @@ function confirmarEstado(tipoAccion) {
         ? { motivoAprobacion: motivo || null }
         : { motivoCancelacion: motivo || null };
     window.http.post(endpoint, payload)
-        .then(() => {
+        .then((resp) => {
+            const actualizado = resp?.data;
+            if (actualizado) {
+                actualizarMovimientoLocal(actualizado);
+                highlightMovimiento(actualizado.id);
+                renderTabla();
+            }
             mostrarToast(`Movimiento ${tipoAccion === "aprobar" ? "aprobado" : "cancelado"} correctamente.`, "success");
-            limpiarCachesMovimientos();
-            cargarMovimientos(true);
         })
         .catch((err) => {
             const status = err?.response?.status;
@@ -419,14 +413,8 @@ function handleActionClick(event) {
     }
 }
 
-function actualizarPestanias() {
-    document.querySelectorAll("[data-estado-tab]").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.estadoTab === estadoActual);
-    });
-}
-
 function limpiarCachesMovimientos() {
-    cacheMovimientosPorEstado.clear();
+    movimientosCache = null;
     comprobantesCacheKardex.clear();
 }
 
@@ -471,6 +459,38 @@ function limpiarFiltros() {
     filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
     document.querySelectorAll(".mov-type-toggle").forEach(btn => btn.classList.remove("active"));
     cargarMovimientos();
+}
+
+function ordenarMovimientos(lista) {
+    const copia = Array.isArray(lista) ? lista.slice() : [];
+    return copia.sort((a, b) => {
+        const fa = new Date(a?.fechaMovimiento || 0).getTime();
+        const fb = new Date(b?.fechaMovimiento || 0).getTime();
+        if (fa !== fb) return fb - fa;
+        const ida = Number(a?.id || 0);
+        const idb = Number(b?.id || 0);
+        return idb - ida;
+    });
+}
+
+function actualizarMovimientoLocal(actualizado) {
+    const idx = movimientos.findIndex(m => Number(m.id) === Number(actualizado.id));
+    if (idx >= 0) {
+        movimientos[idx] = { ...movimientos[idx], ...actualizado };
+    } else {
+        movimientos.unshift(actualizado);
+    }
+    movimientosCache = null;
+}
+
+function highlightMovimiento(id) {
+    highlightMovimientoId = id;
+    setTimeout(() => {
+        if (highlightMovimientoId === id) {
+            highlightMovimientoId = null;
+            renderTabla();
+        }
+    }, 2000);
 }
 
 function setRangoRapidoFecha(opcion) {
