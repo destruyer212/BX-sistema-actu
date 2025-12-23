@@ -83,6 +83,11 @@ public class FacturacionViewController {
         return "facturacion/cuotasv3/deudas";
     }
 
+    @GetMapping("/inventariov3/inventario")
+    public String inventarioV3() {
+        return "facturacion/inventariov3/inventario";
+    }
+
     @GetMapping("/notas-debito")
     public String notasDebito() {
         return "forward:/frontend/pages/facturacion/notas-debito/ListaNotasDebito.html";

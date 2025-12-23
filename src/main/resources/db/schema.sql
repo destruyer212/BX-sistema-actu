@@ -124,3 +124,27 @@ ALTER TABLE guia_remision
 ALTER TABLE guia_remision
   ADD COLUMN origen_tipo ENUM('NOTA_PEDIDO','COMPROBANTE') NOT NULL AFTER cliente_id,
   ADD COLUMN origen_id INT NOT NULL AFTER origen_tipo;
+
+-- Inventario pendientes (jobs)
+CREATE TABLE inventario_job (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  estado VARCHAR(20) NOT NULL,
+  total INT NOT NULL DEFAULT 0,
+  done INT NOT NULL DEFAULT 0,
+  error_msg VARCHAR(255) NULL,
+  creado_por INT NOT NULL,
+  fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_inventario_job_creado_por FOREIGN KEY (creado_por) REFERENCES usuarios(id)
+);
+
+CREATE TABLE inventario_job_item (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  job_id INT NOT NULL,
+  movimiento_stock_id INT NOT NULL,
+  estado VARCHAR(20) NOT NULL,
+  error_msg VARCHAR(255) NULL,
+  fecha_actualizacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_inventario_job_item_job FOREIGN KEY (job_id) REFERENCES inventario_job(id),
+  CONSTRAINT fk_inventario_job_item_mov FOREIGN KEY (movimiento_stock_id) REFERENCES movimiento_stock(id),
+  INDEX idx_inventario_job_item_job (job_id)
+);

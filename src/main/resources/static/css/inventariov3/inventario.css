@@ -1,0 +1,80 @@
+.inventario-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.inventario-actions {
+  min-width: 240px;
+}
+
+.inventario-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border-radius: 0.75rem;
+  border: 1px solid #e7e9ee;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.inventario-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.inventario-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.inventario-table td,
+.inventario-table th {
+  vertical-align: middle;
+}
+
+.inventario-table input[type="number"] {
+  text-align: right;
+}
+
+.inventario-row-disabled {
+  opacity: 0.6;
+}
+
+.inventario-status {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.inventario-status.pending {
+  color: #0d6efd;
+}
+
+.inventario-status.saved {
+  color: #198754;
+}
+
+.inventario-status.warn {
+  color: #d97706;
+}
+
+@media (max-width: 768px) {
+  .inventario-toolbar {
+    align-items: stretch;
+  }
+
+  .inventario-toolbar-right {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

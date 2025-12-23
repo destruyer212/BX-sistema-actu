@@ -470,13 +470,20 @@ public class NotaPedidoService {
             throw new IllegalStateException("La nota de pedido ya se encuentra confirmada");
         }
         if (nota.getSerie() == null || nota.getCorrelativo() == null) {
-            NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.NOTA_PEDIDO, "NOTA_PEDIDO");
+            NumeroDocumento numero = obtenerNumeroNotaPedidoC001();
             nota.setSerie(numero.getSerie());
             nota.setCorrelativo(numero.getCorrelativo());
         }
         TotalesNota totales = recalcularNotaPedidoConAjuste(nota, nota.getDetalles());
         nota.setEstado(EstadoNotaPedido.CONFIRMADA);
         NotaPedido guardado = guardarNotaPedidoConReintento(nota);
+        if (guardado.getSerie() != null && guardado.getCorrelativo() != null) {
+            log.info("[NP_SERIE_CORRELATIVO] notaPedidoId={} estado={} serie={} correlativo={}",
+                    guardado.getId(),
+                    guardado.getEstado(),
+                    guardado.getSerie(),
+                    guardado.getCorrelativo());
+        }
         log.debug("[DEV][NotaPedido] notaId={} total_bruto={} ajuste_monto={} total_final={} diff_centavos={}",
                 guardado.getId(),
                 totales.totalBruto,
@@ -882,19 +889,27 @@ public class NotaPedidoService {
     }
 
     private NotaPedido guardarNotaPedidoConReintento(NotaPedido nota) {
-        for (int intento = 0; intento < 2; intento++) {
+        for (int intento = 0; intento < 3; intento++) {
             try {
                 return notaPedidoRepository.save(nota);
             } catch (DataIntegrityViolationException ex) {
-                if (intento >= 1) {
+                if (intento >= 2) {
                     throw new ValidationException(Map.of("serie", "Número de nota de pedido duplicado, intente nuevamente"));
                 }
-                NumeroDocumento numero = obtenerNumeroEmision(TipoSerie.NOTA_PEDIDO, "NOTA_PEDIDO");
+                NumeroDocumento numero = obtenerNumeroNotaPedidoC001();
                 nota.setSerie(numero.getSerie());
                 nota.setCorrelativo(numero.getCorrelativo());
             }
         }
         return notaPedidoRepository.save(nota);
+    }
+
+    private NumeroDocumento obtenerNumeroNotaPedidoC001() {
+        try {
+            return seriesService.siguiente(TipoSerie.NOTA_PEDIDO, "C001");
+        } catch (IllegalArgumentException ex) {
+            throw new ValidationException(Map.of("serie", "No hay serie activa para NOTA_PEDIDO C001"));
+        }
     }
 
     private String buildNombreCompleto(String apPat, String apMat, String nombres) {

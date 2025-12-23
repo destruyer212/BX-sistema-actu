@@ -206,3 +206,25 @@
 .pagination {
     --bs-pagination-focus-box-shadow: 0 0 0 0.25rem rgba(0, 123, 255, 0.25);
 }
+
+/* ====================================
+   4. Inventario pendientes modal
+   ==================================== */
+
+.inventario-progress {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+
+.inventario-modal-locked .modal-header,
+.inventario-modal-locked .modal-body,
+.inventario-modal-locked .modal-footer {
+    pointer-events: none;
+    opacity: 0.85;
+}
+
+.inventario-modal-locked .modal-footer .btn {
+    pointer-events: none;
+}

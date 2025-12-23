@@ -19,4 +19,8 @@ public interface StockAlmacenRepository extends JpaRepository<StockAlmacen, Long
     List<Object[]> sumStockByAlmacenes(@Param("almacenIds") List<Long> almacenIds);
 
     List<StockAlmacen> findByProductoId(Long productoId);
+
+    @Query("SELECT sa FROM StockAlmacen sa WHERE sa.producto.id IN :productoIds AND sa.almacen.id IN :almacenIds")
+    List<StockAlmacen> findByProductoIdInAndAlmacenIdIn(@Param("productoIds") List<Long> productoIds,
+            @Param("almacenIds") List<Long> almacenIds);
 }

@@ -8,12 +8,18 @@ let modalAprobar;
 let modalCancelar;
 let movimientoSeleccionadoId = null;
 const API_MOVIMIENTOS = "/api/movimientos";
+const API_INVENTARIOS_PENDIENTES = "/api/inventarios/pendientes";
+const API_INVENTARIOS_CONFIRMAR = "/api/inventarios/confirmar";
+const INVENTARIO_POLL_INTERVAL_MS = 800;
 let stockEventSourceKardex = null;
 let stockEventRetryKardex = 2000;
 let pendingKardexRefresh = false;
 const comprobantesCacheKardex = new Map(); // cache por movimiento
 let highlightMovimientoId = null;
 let comprobantesActualesKardex = [];
+let inventarioModal;
+let inventarioPendientes = [];
+let inventarioJobState = { jobId: null, total: 0, done: 0, running: false, dias: 3, poller: null };
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
@@ -22,12 +28,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     modalComprobantes = new bootstrap.Modal(document.getElementById("comprobantesModal"));
     modalAprobar = new bootstrap.Modal(document.getElementById("aprobarModal"));
     modalCancelar = new bootstrap.Modal(document.getElementById("cancelarModal"));
+    inventarioModal = new bootstrap.Modal(document.getElementById("inventariosPendientesModal"));
     const btnImprimir = document.getElementById("btnImprimirComprobantesKardex");
     btnImprimir?.addEventListener("click", () => imprimirComprobantes(comprobantesActualesKardex));
     inicializarFiltros();
+    document.getElementById("btnInventariosPendientes")?.addEventListener("click", abrirInventariosPendientesModal);
     document.getElementById("movimientosTableBody")?.addEventListener("click", handleActionClick);
     await Promise.all([cargarAlmacenes(), cargarMovimientos()]);
     inicializarEventosStockKardex();
+    inicializarInventarioModal();
 });
 
 function inicializarFiltros() {
@@ -77,6 +86,206 @@ function inicializarFiltros() {
     document.getElementById("btnAprobarConfirmar").addEventListener("click", () => confirmarEstado("aprobar"));
     document.getElementById("btnCancelarConfirmar").addEventListener("click", () => confirmarEstado("cancelar"));
 
+}
+
+function inicializarInventarioModal() {
+    const modalEl = document.getElementById("inventariosPendientesModal");
+    if (!modalEl) return;
+    modalEl.addEventListener("hide.bs.modal", (event) => {
+        if (inventarioJobState.running) {
+            event.preventDefault();
+        }
+    });
+    document.getElementById("inventarioConfirmarBtn")?.addEventListener("click", iniciarConfirmacionInventarios);
+    document.getElementById("inventarioReintentarBtn")?.addEventListener("click", iniciarConfirmacionInventarios);
+}
+
+function abrirInventariosPendientesModal() {
+    resetInventarioEstado();
+    inventarioModal.show();
+    cargarInventariosPendientes();
+}
+
+function resetInventarioEstado() {
+    inventarioPendientes = [];
+    inventarioJobState = { jobId: null, total: 0, done: 0, running: false, dias: inventarioJobState.dias || 3, poller: null };
+    actualizarProgresoInventario(0, 0);
+    mostrarErroresInventario([]);
+    setInventarioModalLocked(false);
+    document.getElementById("inventarioReintentarBtn").disabled = true;
+    document.getElementById("inventarioConfirmarBtn").disabled = false;
+}
+
+async function cargarInventariosPendientes() {
+    const tbody = document.getElementById("inventarioPendientesBody");
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">Cargando...</td></tr>';
+    }
+    try {
+        const resp = await window.http.get(API_INVENTARIOS_PENDIENTES, { params: { dias: inventarioJobState.dias } });
+        const data = resp?.data || {};
+        inventarioPendientes = Array.isArray(data.movimientos) ? data.movimientos : [];
+        inventarioJobState.dias = Number(data.diasFiltro || inventarioJobState.dias || 3);
+        document.getElementById("inventarioPendientesDias").textContent = inventarioJobState.dias;
+        document.getElementById("inventarioPendientesCount").textContent = data.totalPendientes ?? inventarioPendientes.length;
+        renderInventariosPendientes();
+    } catch (error) {
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-3">No se pudieron cargar los inventarios pendientes.</td></tr>';
+        }
+        mostrarToast("No se pudo cargar inventarios pendientes.", "danger");
+    }
+}
+
+function renderInventariosPendientes() {
+    const tbody = document.getElementById("inventarioPendientesBody");
+    if (!tbody) return;
+    if (!inventarioPendientes.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">Sin inventarios pendientes.</td></tr>';
+        if (!inventarioJobState.running) {
+            document.getElementById("inventarioConfirmarBtn").disabled = true;
+        }
+        return;
+    }
+    const filas = [];
+    inventarioPendientes.forEach((mov) => {
+        const detalles = Array.isArray(mov.detalle) ? mov.detalle : [];
+        detalles.forEach((det) => {
+            filas.push(`
+                <tr>
+                    <td>${fmtFechaHora(mov.fechaCreacion)}</td>
+                    <td>${esc(mov.usuario || "-")}</td>
+                    <td>${esc(mov.almacen || "-")}</td>
+                    <td>${esc(det.sku || "-")}</td>
+                    <td>${esc(det.nombre || "-")}</td>
+                    <td class="text-end">${fmtNumero(det.stockAnterior)}</td>
+                    <td class="text-end">${fmtNumero(det.stockContado)}</td>
+                    <td class="text-end">${fmtNumero(det.diferencia)}</td>
+                    <td>${renderEstadoDetalle(det.estadoDetalle)}</td>
+                </tr>
+            `);
+        });
+    });
+    tbody.innerHTML = filas.join("");
+    if (!inventarioJobState.running) {
+        document.getElementById("inventarioConfirmarBtn").disabled = false;
+    }
+}
+
+function renderEstadoDetalle(estado) {
+    if (!estado) return "<span class=\"badge bg-secondary\">-</span>";
+    const value = estado.toString().toUpperCase();
+    if (value === "APROBADO") return "<span class=\"badge bg-success\">Aprobado</span>";
+    if (value === "PENDIENTE") return "<span class=\"badge bg-warning text-dark\">Pendiente</span>";
+    if (value === "ERROR") return "<span class=\"badge bg-danger\">Error</span>";
+    return `<span class="badge bg-secondary">${esc(estado)}</span>`;
+}
+
+async function iniciarConfirmacionInventarios() {
+    if (inventarioJobState.running) return;
+    setInventarioModalLocked(true);
+    document.getElementById("inventarioReintentarBtn").disabled = true;
+    document.getElementById("inventarioConfirmarBtn").disabled = true;
+    mostrarErroresInventario([]);
+    actualizarProgresoInventario(0, 0);
+    try {
+        const resp = await window.http.post(API_INVENTARIOS_CONFIRMAR, { dias: inventarioJobState.dias });
+        const data = resp?.data || {};
+        inventarioJobState.jobId = data.jobId;
+        inventarioJobState.total = data.total || 0;
+        inventarioJobState.done = 0;
+        inventarioJobState.running = true;
+        iniciarPollingInventario();
+    } catch (error) {
+        setInventarioModalLocked(false);
+        document.getElementById("inventarioConfirmarBtn").disabled = false;
+        mostrarToast("No se pudo iniciar la confirmacion de inventarios.", "danger");
+    }
+}
+
+function iniciarPollingInventario() {
+    detenerPollingInventario();
+    inventarioJobState.poller = setInterval(async () => {
+        try {
+            const resp = await window.http.get(`${API_INVENTARIOS_CONFIRMAR}/${inventarioJobState.jobId}/progreso`);
+            const data = resp?.data || {};
+            inventarioJobState.total = data.total != null ? data.total : inventarioJobState.total;
+            inventarioJobState.done = data.done != null ? data.done : 0;
+            actualizarProgresoInventario(inventarioJobState.done, inventarioJobState.total);
+
+            if (data.estado === "DONE") {
+                finalizarConfirmacionInventario(true, []);
+            } else if (data.estado === "ERROR") {
+                finalizarConfirmacionInventario(false, data.errores || []);
+            }
+        } catch (error) {
+            finalizarConfirmacionInventario(false, [{ mensaje: "Error consultando progreso." }]);
+        }
+    }, INVENTARIO_POLL_INTERVAL_MS);
+}
+
+function detenerPollingInventario() {
+    if (inventarioJobState.poller) {
+        clearInterval(inventarioJobState.poller);
+        inventarioJobState.poller = null;
+    }
+}
+
+function finalizarConfirmacionInventario(exitoso, errores) {
+    if (!inventarioJobState.running) return;
+    inventarioJobState.running = false;
+    detenerPollingInventario();
+    setInventarioModalLocked(false);
+    document.getElementById("inventarioConfirmarBtn").disabled = false;
+    if (exitoso) {
+        mostrarToast("Inventarios aprobados correctamente.", "success");
+        cargarInventariosPendientes();
+    } else {
+        mostrarErroresInventario(errores);
+        document.getElementById("inventarioReintentarBtn").disabled = false;
+    }
+}
+
+function actualizarProgresoInventario(done, total) {
+    const bar = document.getElementById("inventarioProgresoBar");
+    const text = document.getElementById("inventarioProgresoText");
+    const safeTotal = total || 0;
+    const safeDone = done || 0;
+    if (bar) {
+        const percent = safeTotal > 0 ? Math.min(100, Math.round((safeDone / safeTotal) * 100)) : 0;
+        bar.style.width = `${percent}%`;
+    }
+    if (text) {
+        text.textContent = `${safeDone}/${safeTotal} aprobados`;
+    }
+}
+
+function mostrarErroresInventario(errores) {
+    const box = document.getElementById("inventarioPendientesError");
+    if (!box) return;
+    if (!errores || !errores.length) {
+        box.classList.add("d-none");
+        box.innerHTML = "";
+        return;
+    }
+    const lista = errores.map((err) => {
+        const nombre = err.producto || err.productoId || "item";
+        const mensaje = err.mensaje || err.message || "Error";
+        return `<li>Fallo en ${esc(nombre)}: ${esc(mensaje)}</li>`;
+    }).join("");
+    box.innerHTML = `<strong>Falló la confirmación:</strong><ul class="mb-0">${lista}</ul>`;
+    box.classList.remove("d-none");
+}
+
+function setInventarioModalLocked(lock) {
+    const modalEl = document.getElementById("inventariosPendientesModal");
+    const closeBtn = document.getElementById("inventariosPendientesCloseBtn");
+    if (modalEl) {
+        modalEl.classList.toggle("inventario-modal-locked", lock);
+    }
+    if (closeBtn) {
+        closeBtn.disabled = lock;
+    }
 }
 
 function programarRecarga() {
@@ -254,7 +463,7 @@ function inicializarEventosStockKardex() {
     es.onopen = () => {
         stockEventRetryKardex = 2000;
     };
-    ["aprobarModal", "cancelarModal", "comprobantesModal"].forEach(id => {
+    ["aprobarModal", "cancelarModal", "comprobantesModal", "inventariosPendientesModal"].forEach(id => {
         const modalEl = document.getElementById(id);
         if (!modalEl) return;
         modalEl.addEventListener("hidden.bs.modal", () => {
@@ -274,7 +483,7 @@ function procesarEventoStockKardex(raw) {
         // ignore
     }
     if (!data || data.type !== "stock-updated") return;
-    const hayModal = ["aprobarModal", "cancelarModal", "comprobantesModal"].some(id => {
+    const hayModal = ["aprobarModal", "cancelarModal", "comprobantesModal", "inventariosPendientesModal"].some(id => {
         const el = document.getElementById(id);
         return el && el.classList.contains("show");
     });
@@ -627,6 +836,20 @@ function fmtFecha(valor) {
     const fecha = new Date(valor);
     if (Number.isNaN(fecha.getTime())) return "-";
     return fecha.toLocaleDateString("es-PE");
+}
+
+function fmtFechaHora(valor) {
+    if (!valor) return "-";
+    const fecha = new Date(valor);
+    if (Number.isNaN(fecha.getTime())) return "-";
+    return `${fecha.toLocaleDateString("es-PE")} ${fecha.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+function fmtNumero(valor) {
+    if (valor == null || valor === "") return "-";
+    const num = Number(valor);
+    if (Number.isNaN(num)) return "-";
+    return num.toLocaleString("es-PE");
 }
 
 function esc(valor) {

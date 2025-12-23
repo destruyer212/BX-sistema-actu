@@ -57,7 +57,7 @@ public class DeudasService {
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final BigDecimal TOLERANCIA = new BigDecimal("0.01");
-    private static final String EVIDENCIAS_PREFIX = "EVIDENCIAS_JSON=";
+    private static final int MAX_EVIDENCIAS = 5;
 
     private final ComprobanteCuotaRepository comprobanteCuotaRepository;
     private final ComprobantePagoRepository comprobantePagoRepository;
@@ -332,9 +332,8 @@ public class DeudasService {
             throw new ValidationException(Map.of("monto_total", "La suma aplicada debe igualar el monto total"));
         }
 
-        List<PagoEvidenciaRequest> evidencias = normalizarEvidencias(request.getEvidencias(),
-                request.getEvidenciaUrl(), request.getEvidenciaNombre(), request.getEvidenciaMime());
-        String observacion = construirObservacion(request.getObservacion(), evidencias);
+        List<PagoEvidenciaRequest> evidencias = validarEvidencias(request.getEvidencias());
+        String observacion = request.getObservacion();
 
         ComprobantePago pago = new ComprobantePago();
         pago.setCliente(cliente);
@@ -541,7 +540,7 @@ public class DeudasService {
         resp.setMontoTotal(normalizar(pago.getMontoTotal()));
         resp.setReferenciaBanco(pago.getReferenciaBanco());
         resp.setBanco(pago.getBanco());
-        resp.setObservacion(extractObservacionTexto(pago.getObservacion()));
+        resp.setObservacion(pago.getObservacion());
         if (pago.getRegistradoPor() != null) {
             resp.setUsuarioId(pago.getRegistradoPor().getId());
             resp.setUsuarioNombre(obtenerUsuarioNombre(pago.getRegistradoPor()));
@@ -667,58 +666,51 @@ public class DeudasService {
             pago.setEvidenciaMime(null);
             return;
         }
-        PagoEvidenciaRequest evidencia = evidencias.get(0);
-        pago.setEvidenciaUrl(evidencia.getUrl());
-        pago.setEvidenciaNombre(evidencia.getNombre());
-        pago.setEvidenciaMime(evidencia.getMime());
+        List<String> urls = evidencias.stream().map(PagoEvidenciaRequest::getUrl).collect(Collectors.toList());
+        List<String> nombres = evidencias.stream()
+                .map(ev -> ev.getNombre() != null ? ev.getNombre() : "")
+                .collect(Collectors.toList());
+        List<String> mimes = evidencias.stream()
+                .map(ev -> ev.getMime() != null ? ev.getMime() : "")
+                .collect(Collectors.toList());
+        pago.setEvidenciaUrl(writeJson(urls));
+        pago.setEvidenciaNombre(writeJson(nombres));
+        pago.setEvidenciaMime(writeJson(mimes));
     }
 
     private List<PagoEvidenciaResponse> mapearEvidencias(ComprobantePago pago) {
         if (pago == null) {
             return List.of();
         }
-        ObservacionEvidencias obsEvidencias = parseObservacionEvidencias(pago.getObservacion());
         String urlRaw = pago.getEvidenciaUrl();
-        List<PagoEvidenciaResponse> evidencias = new ArrayList<>();
-        boolean urlEsJson = false;
-        if (urlRaw != null && !urlRaw.isBlank()) {
-            List<String> urls = readJsonList(urlRaw);
-            if (urls == null) {
-                PagoEvidenciaResponse evidencia = new PagoEvidenciaResponse();
-                evidencia.setUrl(urlRaw);
-                evidencia.setNombre(pago.getEvidenciaNombre());
-                evidencia.setMime(pago.getEvidenciaMime());
-                evidencia.setFecha(pago.getEvidenciaFecha());
-                evidencias.add(evidencia);
-            } else if (!urls.isEmpty()) {
-                urlEsJson = true;
-                List<String> nombres = readJsonList(pago.getEvidenciaNombre());
-                List<String> mimes = readJsonList(pago.getEvidenciaMime());
-                List<String> nombresSeguro = nombres != null ? nombres : List.of();
-                List<String> mimesSeguro = mimes != null ? mimes : List.of();
-                int total = Math.max(urls.size(), Math.max(nombresSeguro.size(), mimesSeguro.size()));
-                for (int i = 0; i < total; i++) {
-                    PagoEvidenciaResponse evidencia = new PagoEvidenciaResponse();
-                    evidencia.setUrl(i < urls.size() ? urls.get(i) : null);
-                    evidencia.setNombre(i < nombresSeguro.size() ? nombresSeguro.get(i) : null);
-                    evidencia.setMime(i < mimesSeguro.size() ? mimesSeguro.get(i) : null);
-                    evidencia.setFecha(pago.getEvidenciaFecha());
-                    evidencias.add(evidencia);
-                }
-            }
+        if (urlRaw == null || urlRaw.isBlank()) {
+            return List.of();
         }
-        if (!urlEsJson && obsEvidencias != null && obsEvidencias.evidencias != null) {
-            for (PagoEvidenciaRequest extra : obsEvidencias.evidencias) {
-                if (extra == null || esVacio(extra.getUrl())) {
-                    continue;
-                }
-                PagoEvidenciaResponse evidencia = new PagoEvidenciaResponse();
-                evidencia.setUrl(extra.getUrl());
-                evidencia.setNombre(extra.getNombre());
-                evidencia.setMime(extra.getMime());
-                evidencia.setFecha(pago.getEvidenciaFecha());
-                evidencias.add(evidencia);
+        List<String> urls = readJsonList(urlRaw);
+        if (urls == null) {
+            urls = List.of(urlRaw);
+        }
+        List<String> nombres = readJsonList(pago.getEvidenciaNombre());
+        if (nombres == null) {
+            nombres = pago.getEvidenciaNombre() != null ? List.of(pago.getEvidenciaNombre()) : List.of();
+        }
+        List<String> mimes = readJsonList(pago.getEvidenciaMime());
+        if (mimes == null) {
+            mimes = pago.getEvidenciaMime() != null ? List.of(pago.getEvidenciaMime()) : List.of();
+        }
+        int total = urls.size();
+        List<PagoEvidenciaResponse> evidencias = new ArrayList<>();
+        for (int i = 0; i < total; i++) {
+            String url = i < urls.size() ? urls.get(i) : null;
+            if (url == null || url.isBlank()) {
+                continue;
             }
+            PagoEvidenciaResponse evidencia = new PagoEvidenciaResponse();
+            evidencia.setUrl(url);
+            evidencia.setNombre(i < nombres.size() ? nombres.get(i) : null);
+            evidencia.setMime(i < mimes.size() ? mimes.get(i) : null);
+            evidencia.setFecha(pago.getEvidenciaFecha());
+            evidencias.add(evidencia);
         }
         return evidencias;
     }
@@ -746,116 +738,33 @@ public class DeudasService {
         }
     }
 
-    private String writeEvidenciasJson(List<PagoEvidenciaRequest> values) {
-        try {
-            return objectMapper.writeValueAsString(values);
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private List<PagoEvidenciaRequest> readEvidenciasJson(String raw) {
-        if (raw == null || raw.isBlank()) {
+    private List<PagoEvidenciaRequest> validarEvidencias(List<PagoEvidenciaRequest> evidencias) {
+        if (evidencias == null || evidencias.isEmpty()) {
             return List.of();
         }
-        String trimmed = raw.trim();
-        if (!trimmed.startsWith("[")) {
-            return List.of();
-        }
-        try {
-            return objectMapper.readValue(trimmed, new TypeReference<List<PagoEvidenciaRequest>>() {});
-        } catch (Exception ex) {
-            return List.of();
-        }
-    }
-
-    private List<PagoEvidenciaRequest> normalizarEvidencias(List<PagoEvidenciaRequest> evidencias,
-            String evidenciaUrl, String evidenciaNombre, String evidenciaMime) {
         List<PagoEvidenciaRequest> resultado = new ArrayList<>();
-        if (evidencias != null) {
-            for (PagoEvidenciaRequest ev : evidencias) {
-                if (ev == null) {
-                    continue;
-                }
-                boolean tieneData = !esVacio(ev.getUrl()) || !esVacio(ev.getNombre()) || !esVacio(ev.getMime());
-                if (!tieneData) {
-                    continue;
-                }
-                if (esVacio(ev.getUrl())) {
-                    throw new ValidationException(Map.of("evidencias", "La URL de evidencia es obligatoria"));
-                }
-                PagoEvidenciaRequest limpio = new PagoEvidenciaRequest();
-                limpio.setUrl(ev.getUrl());
-                limpio.setNombre(ev.getNombre());
-                limpio.setMime(ev.getMime());
-                resultado.add(limpio);
+        for (PagoEvidenciaRequest ev : evidencias) {
+            if (ev == null) {
+                continue;
             }
-        }
-        boolean legacyData = !esVacio(evidenciaUrl) || !esVacio(evidenciaNombre) || !esVacio(evidenciaMime);
-        if (resultado.isEmpty() && legacyData) {
-            if (esVacio(evidenciaUrl)) {
+            String url = ev.getUrl() != null ? ev.getUrl().trim() : null;
+            if (esVacio(url)) {
                 throw new ValidationException(Map.of("evidencias", "La URL de evidencia es obligatoria"));
             }
-            PagoEvidenciaRequest ev = new PagoEvidenciaRequest();
-            ev.setUrl(evidenciaUrl);
-            ev.setNombre(evidenciaNombre);
-            ev.setMime(evidenciaMime);
-            resultado.add(ev);
+            if (ev.getMime() != null && !ev.getMime().isBlank()
+                    && !ev.getMime().toLowerCase().startsWith("image/")) {
+                throw new ValidationException(Map.of("evidencias", "Solo se permiten imagenes"));
+            }
+            PagoEvidenciaRequest limpio = new PagoEvidenciaRequest();
+            limpio.setUrl(url);
+            limpio.setNombre(ev.getNombre());
+            limpio.setMime(ev.getMime());
+            resultado.add(limpio);
+        }
+        if (resultado.size() > MAX_EVIDENCIAS) {
+            throw new ValidationException(Map.of("evidencias", "Maximo " + MAX_EVIDENCIAS + " evidencias"));
         }
         return resultado;
-    }
-
-    private String construirObservacion(String observacion, List<PagoEvidenciaRequest> evidencias) {
-        String base = limpiarObservacion(observacion);
-        if (evidencias == null || evidencias.size() <= 1) {
-            return base;
-        }
-        List<PagoEvidenciaRequest> extras = evidencias.subList(1, evidencias.size());
-        String json = writeEvidenciasJson(extras);
-        if (json == null || json.isBlank()) {
-            return base;
-        }
-        String payload = EVIDENCIAS_PREFIX + json;
-        if (base == null || base.isBlank()) {
-            return payload;
-        }
-        return base.trim() + "\n" + payload;
-    }
-
-    private String limpiarObservacion(String observacion) {
-        if (observacion == null) {
-            return null;
-        }
-        String raw = observacion.trim();
-        int idx = raw.indexOf(EVIDENCIAS_PREFIX);
-        if (idx >= 0) {
-            raw = raw.substring(0, idx).trim();
-        }
-        return raw.isBlank() ? null : raw;
-    }
-
-    private ObservacionEvidencias parseObservacionEvidencias(String observacion) {
-        ObservacionEvidencias data = new ObservacionEvidencias();
-        if (observacion == null || observacion.isBlank()) {
-            data.texto = null;
-            data.evidencias = List.of();
-            return data;
-        }
-        String raw = observacion.trim();
-        int idx = raw.indexOf(EVIDENCIAS_PREFIX);
-        if (idx < 0) {
-            data.texto = raw;
-            data.evidencias = List.of();
-            return data;
-        }
-        data.texto = raw.substring(0, idx).trim();
-        String json = raw.substring(idx + EVIDENCIAS_PREFIX.length()).trim();
-        data.evidencias = readEvidenciasJson(json);
-        return data;
-    }
-
-    private String extractObservacionTexto(String observacion) {
-        return limpiarObservacion(observacion);
     }
 
     private boolean esVacio(String valor) {
@@ -910,8 +819,4 @@ public class DeudasService {
         private boolean tieneVencidas;
     }
 
-    private static class ObservacionEvidencias {
-        private String texto;
-        private List<PagoEvidenciaRequest> evidencias;
-    }
 }

@@ -60,6 +60,9 @@
                             <button class="btn btn-outline-secondary btn-sm" type="button" id="filtroFechaHoy">Hoy</button>
                             <button class="btn btn-outline-secondary btn-sm" type="button" id="filtroFecha30">Últimos 30 días</button>
                         </div>
+                        <button class="btn btn-outline-primary btn-sm" id="btnInventariosPendientes">
+                            <i class="bi bi-clipboard-check me-1"></i>Inventarios (Pendientes)
+                        </button>
                         <button class="btn btn-outline-secondary btn-sm" id="btnLimpiarFiltros"><i class="bi bi-eraser"></i> LIMPIAR</button>
                         <button class="btn btn-outline-success btn-sm" id="btnExcel"><i class="bi bi-file-earmark-excel me-1"></i> EXCEL</button>
                     </div>
@@ -197,6 +200,55 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-danger btn-sm" id="btnCancelarConfirmar">Confirmar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="inventariosPendientesModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h6 class="modal-title"><i class="bi bi-clipboard-check me-2"></i>Inventarios pendientes</h6>
+                <button type="button" class="btn-close btn-close-white" id="inventariosPendientesCloseBtn" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-3">
+                    <div class="small text-muted">
+                        Pendientes: <span id="inventarioPendientesCount">0</span> · Últimos <span id="inventarioPendientesDias">-</span> días hábiles
+                    </div>
+                    <div class="inventario-progress">
+                        <div class="progress" style="width: 220px; height: 8px;">
+                            <div class="progress-bar" id="inventarioProgresoBar" role="progressbar" style="width: 0%;"></div>
+                        </div>
+                        <div class="small text-muted mt-1" id="inventarioProgresoText">0/0 aprobados</div>
+                    </div>
+                </div>
+                <div class="alert alert-danger d-none" id="inventarioPendientesError"></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Usuario</th>
+                                <th>Almacén</th>
+                                <th>SKU</th>
+                                <th>Producto</th>
+                                <th class="text-end">Stock anterior</th>
+                                <th class="text-end">Stock contado</th>
+                                <th class="text-end">Diferencia</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventarioPendientesBody">
+                            <tr><td colspan="9" class="text-center text-muted py-3">Cargando...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" id="inventarioReintentarBtn" type="button" disabled>Reintentar pendientes</button>
+                <button class="btn btn-success" id="inventarioConfirmarBtn" type="button">Confirmar inventariado</button>
             </div>
         </div>
     </div>

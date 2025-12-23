@@ -6,24 +6,35 @@ let deudasState = {
   cuotas: [],
   pagos: [],
   seleccionCuotas: new Map(),
+  evidencias: []
 };
 
 const POR_VENCER_DIAS = 7;
+const MAX_EVIDENCIAS = 5;
+const MAX_EVIDENCIA_BYTES = 5 * 1024 * 1024;
+const EVIDENCIA_UPLOAD_ENDPOINT = "/api/upload/evidencia";
+const EVIDENCIA_UPLOAD_FOLDER = "deudas/evidencias";
+const EVIDENCIA_MIME_PERMITIDO = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+let evidenciaSeq = 0;
 
 document.addEventListener("DOMContentLoaded", () => {
   const searchInput = document.getElementById("clienteSearch");
   const filterSelect = document.getElementById("clienteFilter");
   const abrirPagoBtn = document.getElementById("abrirPagoBtn");
-  const agregarEvidenciaBtn = document.getElementById("agregarEvidenciaBtn");
+  const evidenciaInput = document.getElementById("evidenciaFiles");
+  const evidenciaUploadBtn = document.getElementById("evidenciaUploadBtn");
   const guardarPagoBtn = document.getElementById("guardarPagoBtn");
   const bancoSelect = document.getElementById("pagoBanco");
+  const pagoModalEl = document.getElementById("pagoModal");
 
   searchInput?.addEventListener("input", renderClientes);
   filterSelect?.addEventListener("change", renderClientes);
   abrirPagoBtn?.addEventListener("click", abrirModalPago);
-  agregarEvidenciaBtn?.addEventListener("click", agregarEvidencia);
+  evidenciaUploadBtn?.addEventListener("click", () => evidenciaInput?.click());
+  evidenciaInput?.addEventListener("change", manejarEvidenciasSeleccionadas);
   guardarPagoBtn?.addEventListener("click", registrarPago);
   bancoSelect?.addEventListener("change", toggleBancoOtro);
+  pagoModalEl?.addEventListener("hidden.bs.modal", limpiarEvidenciasPreview);
 
   cargarClientes();
 });
@@ -436,8 +447,14 @@ function abrirModalPago() {
   document.getElementById("pagoObservacion").value = "";
 
   const evidenciasList = document.getElementById("evidenciasList");
-  evidenciasList.innerHTML = "";
-  agregarEvidencia();
+  if (evidenciasList) {
+    evidenciasList.innerHTML = "";
+  }
+  deudasState.evidencias = [];
+  evidenciaSeq = 0;
+  const evidenciaInput = document.getElementById("evidenciaFiles");
+  if (evidenciaInput) evidenciaInput.value = "";
+  renderEvidenciasPreview();
 
   actualizarMontoTotal();
   if (secuenciaMsg) {
@@ -453,33 +470,94 @@ function abrirModalPago() {
   modal.show();
 }
 
-function agregarEvidencia() {
-  const container = document.getElementById("evidenciasList");
-  if (!container) return;
+function manejarEvidenciasSeleccionadas(event) {
+  const files = Array.from(event.target.files || []);
+  event.target.value = "";
+  if (!files.length) return;
+  for (const file of files) {
+    if (deudasState.evidencias.length >= MAX_EVIDENCIAS) {
+      showToast(`Maximo ${MAX_EVIDENCIAS} evidencias`, "warning");
+      break;
+    }
+    if (!file.type || !EVIDENCIA_MIME_PERMITIDO.includes(file.type)) {
+      showToast("Solo se permiten imagenes jpg/png/webp", "warning");
+      continue;
+    }
+    if (file.size > MAX_EVIDENCIA_BYTES) {
+      showToast("Cada imagen debe pesar maximo 5MB", "warning");
+      continue;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    deudasState.evidencias.push({
+      id: ++evidenciaSeq,
+      file,
+      nombre: file.name,
+      mime: file.type,
+      fecha: new Date(),
+      previewUrl
+    });
+  }
+  renderEvidenciasPreview();
+}
 
-  const row = document.createElement("div");
-  row.className = "row g-2 align-items-end evid-row mb-2";
-  row.innerHTML = `
-    <div class="col-md-5">
-      <label class="form-label">URL</label>
-      <input type="text" class="form-control form-control-sm" placeholder="https://...">
-    </div>
-    <div class="col-md-4">
-      <label class="form-label">Nombre</label>
-      <input type="text" class="form-control form-control-sm" placeholder="voucher.png">
-    </div>
-    <div class="col-md-2">
-      <label class="form-label">Mime</label>
-      <input type="text" class="form-control form-control-sm" placeholder="image/png">
-    </div>
-    <div class="col-md-1 d-flex">
-      <button class="btn btn-outline-danger btn-sm mt-auto" type="button">
-        <i class="bi bi-trash"></i>
-      </button>
-    </div>
-  `;
-  row.querySelector("button").addEventListener("click", () => row.remove());
-  container.appendChild(row);
+function renderEvidenciasPreview() {
+  const container = document.getElementById("evidenciasList");
+  const uploadBtn = document.getElementById("evidenciaUploadBtn");
+  if (!container) return;
+  if (uploadBtn) {
+    uploadBtn.disabled = deudasState.evidencias.length >= MAX_EVIDENCIAS;
+  }
+  if (!deudasState.evidencias.length) {
+    container.innerHTML = '<div class="text-muted small">Sin evidencias cargadas</div>';
+    return;
+  }
+  container.innerHTML = "";
+  deudasState.evidencias.forEach((ev) => {
+    const item = document.createElement("div");
+    item.className = "evidencia-item";
+    item.dataset.id = String(ev.id);
+    item.innerHTML = `
+      <img class="evidencia-thumb" src="${escapeAttr(ev.previewUrl)}" alt="Evidencia">
+      <div class="evidencia-info">
+        <div class="evidencia-nombre">${escapeHtml(ev.nombre || "")}</div>
+        <div class="evidencia-meta">${formatDateTimeLocal(ev.fecha)}</div>
+        <div class="evidencia-actions">
+          <button type="button" class="btn btn-link btn-sm p-0 me-2" data-action="ver">Ver</button>
+          <button type="button" class="btn btn-link btn-sm p-0 text-danger" data-action="eliminar">Eliminar</button>
+        </div>
+      </div>
+    `;
+    item.querySelector("[data-action='ver']").addEventListener("click", () => {
+      abrirEvidenciaPreview(ev.previewUrl, ev.nombre);
+    });
+    item.querySelector("[data-action='eliminar']").addEventListener("click", () => {
+      eliminarEvidencia(ev.id);
+    });
+    container.appendChild(item);
+  });
+}
+
+function abrirEvidenciaPreview(url, nombre) {
+  const modalEl = document.getElementById("evidenciaPreviewModal");
+  const img = document.getElementById("evidenciaPreviewImg");
+  const label = document.getElementById("evidenciaPreviewNombre");
+  if (!modalEl || !img || !window.bootstrap?.Modal) return;
+  img.src = url;
+  if (label) label.textContent = nombre || "Evidencia";
+  const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modal.show();
+}
+
+function eliminarEvidencia(id) {
+  const idx = deudasState.evidencias.findIndex(ev => ev.id === id);
+  if (idx >= 0) {
+    const ev = deudasState.evidencias[idx];
+    if (ev?.previewUrl) {
+      URL.revokeObjectURL(ev.previewUrl);
+    }
+    deudasState.evidencias.splice(idx, 1);
+    renderEvidenciasPreview();
+  }
 }
 
 function toggleBancoOtro() {
@@ -507,6 +585,47 @@ function actualizarMontoTotal() {
   document.getElementById("pagoMonto").value = formatNumber(total);
 }
 
+async function subirEvidencias() {
+  if (!deudasState.evidencias.length) {
+    return [];
+  }
+  if (deudasState.evidencias.length > MAX_EVIDENCIAS) {
+    throw new Error(`Maximo ${MAX_EVIDENCIAS} evidencias`);
+  }
+  const uploads = deudasState.evidencias.map((ev) => uploadEvidencia(ev.file, ev.nombre, ev.mime));
+  return Promise.all(uploads);
+}
+
+async function uploadEvidencia(file, nombre, mime) {
+  if (!file) {
+    throw new Error("No se encontro la evidencia a subir");
+  }
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("folder", EVIDENCIA_UPLOAD_FOLDER);
+  const resp = await fetch(EVIDENCIA_UPLOAD_ENDPOINT, {
+    method: "POST",
+    body: formData,
+    credentials: "include",
+    headers: { "X-Requested-With": "XMLHttpRequest" }
+  });
+  if (!resp.ok) {
+    const detail = await resp.json().catch(() => ({}));
+    const msg = detail?.message || "No se pudo subir la evidencia";
+    throw new Error(msg);
+  }
+  const data = await resp.json();
+  const url = data?.url;
+  if (!url) {
+    throw new Error("El servicio de subida no devolvio URL");
+  }
+  return {
+    url,
+    nombre: nombre || file.name || "",
+    mime: mime || file.type || ""
+  };
+}
+
 async function registrarPago() {
   const comprobante = deudasState.comprobanteSeleccionado;
   if (!comprobante) return;
@@ -524,21 +643,6 @@ async function registrarPago() {
     return;
   }
 
-  const evidenciasRows = Array.from(document.querySelectorAll("#evidenciasList .evid-row"));
-  const evidencias = [];
-  for (const row of evidenciasRows) {
-    const inputs = row.querySelectorAll("input");
-    const url = inputs[0]?.value?.trim() || "";
-    const nombre = inputs[1]?.value?.trim() || "";
-    const mime = inputs[2]?.value?.trim() || "";
-    if (!url) {
-      showToast("La URL de evidencia es obligatoria", "warning");
-      inputs[0]?.focus();
-      return;
-    }
-    evidencias.push({ url, nombre, mime });
-  }
-
   const bancoSelect = document.getElementById("pagoBanco");
   const bancoOtro = document.getElementById("pagoBancoOtro");
   const bancoSeleccionado = bancoSelect?.value?.trim() || "";
@@ -550,6 +654,20 @@ async function registrarPago() {
     bancoOtro?.focus();
     return;
   }
+  const referenciaBanco = document.getElementById("pagoReferencia").value.trim();
+  if (!referenciaBanco) {
+    showToast("Referencia bancaria requerida", "warning");
+    return;
+  }
+
+  let evidencias = [];
+  try {
+    evidencias = await subirEvidencias();
+  } catch (error) {
+    const msg = error?.message || "No se pudieron subir las evidencias";
+    showToast(msg, "danger");
+    return;
+  }
 
   const payload = {
     comprobanteId: comprobante.comprobanteId,
@@ -557,16 +675,11 @@ async function registrarPago() {
     moneda: document.getElementById("pagoMoneda").value,
     montoTotal: parseFloat(document.getElementById("pagoMonto").value || "0"),
     banco: bancoFinal,
-    referenciaBanco: document.getElementById("pagoReferencia").value.trim(),
+    referenciaBanco,
     observacion: document.getElementById("pagoObservacion").value.trim(),
     evidencias,
     detalle
   };
-
-  if (!payload.referenciaBanco) {
-    showToast("Referencia bancaria requerida", "warning");
-    return;
-  }
 
   try {
     const http = await getHttp();
@@ -577,6 +690,7 @@ async function registrarPago() {
     const totalAplicado = payload.montoTotal || 0;
     const mensaje = `Se registro S/ ${formatNumber(totalAplicado)} aplicado a ${detalle.length} cuotas`;
     showToast(mensaje, "success");
+    limpiarEvidenciasPreview();
 
     const modalEl = document.getElementById("pagoModal");
     if (modalEl && window.bootstrap?.Modal) {
@@ -597,6 +711,17 @@ async function registrarPago() {
   } catch (error) {
     showError(error, "No se pudo registrar el pago");
   }
+}
+
+function limpiarEvidenciasPreview() {
+  deudasState.evidencias.forEach((ev) => {
+    if (ev?.previewUrl) {
+      URL.revokeObjectURL(ev.previewUrl);
+    }
+  });
+  deudasState.evidencias = [];
+  evidenciaSeq = 0;
+  renderEvidenciasPreview();
 }
 
 function renderEvidencias(evidencias) {
@@ -646,6 +771,14 @@ function formatDate(value) {
 function formatDateTime(value) {
   if (!value) return "-";
   return value.replace("T", " ").substring(0, 16);
+}
+
+function formatDateTimeLocal(value) {
+  if (!value) return "-";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function toDatetimeLocal(date) {

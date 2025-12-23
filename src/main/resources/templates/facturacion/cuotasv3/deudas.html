@@ -193,15 +193,33 @@
 
         <div class="mb-2 d-flex align-items-center justify-content-between">
           <h6 class="mb-0">Evidencias</h6>
-          <button class="btn btn-outline-primary btn-sm" id="agregarEvidenciaBtn" type="button">
-            <i class="bi bi-plus-circle me-1"></i>Agregar evidencia
-          </button>
+          <div class="d-flex gap-2">
+            <input type="file" id="evidenciaFiles" class="d-none" accept="image/jpeg,image/png,image/webp" multiple>
+            <button class="btn btn-outline-primary btn-sm" id="evidenciaUploadBtn" type="button">
+              <i class="bi bi-cloud-arrow-up me-1"></i>Subir evidencia
+            </button>
+          </div>
         </div>
-        <div id="evidenciasList"></div>
+        <div id="evidenciasList" class="evidencias-list"></div>
+        <div class="small text-muted mt-1">Maximo 5 imagenes (jpg/png/webp) de hasta 5MB.</div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Cancelar</button>
         <button class="btn btn-primary" id="guardarPagoBtn" type="button">Registrar pago</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="evidenciaPreviewModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title" id="evidenciaPreviewNombre">Evidencia</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <img id="evidenciaPreviewImg" class="evidencia-preview" src="" alt="Evidencia">
       </div>
     </div>
   </div>

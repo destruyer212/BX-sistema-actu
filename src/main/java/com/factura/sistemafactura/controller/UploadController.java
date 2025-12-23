@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -19,6 +20,12 @@ import java.util.Map;
 public class UploadController {
 
     private static final long MAX_BYTES = 5 * 1024 * 1024; // 5MB
+    private static final List<String> ALLOWED_MIME = List.of(
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp"
+    );
     private final CloudinaryService cloudinaryService;
 
     public UploadController(CloudinaryService cloudinaryService) {
@@ -37,6 +44,32 @@ public class UploadController {
                     .body(Map.of("message", "El archivo supera el límite de 5MB"));
         }
         String carpeta = StringUtils.hasText(folder) ? folder : "productos/imagenes";
+        try {
+            String url = cloudinaryService.upload(file, carpeta);
+            Map<String, Object> resp = new HashMap<>();
+            resp.put("url", url);
+            return ResponseEntity.ok(resp);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "No se pudo subir la imagen"));
+        }
+    }
+
+    @PostMapping("/evidencia")
+    public ResponseEntity<?> uploadEvidencia(@RequestParam("file") MultipartFile file,
+                                             @RequestParam(value = "folder", required = false) String folder) {
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "No se envió archivo"));
+        }
+        if (file.getSize() > MAX_BYTES) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                    .body(Map.of("message", "El archivo supera el límite de 5MB"));
+        }
+        String contentType = file.getContentType() != null ? file.getContentType().toLowerCase() : "";
+        if (!ALLOWED_MIME.contains(contentType)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Solo se permiten imagenes jpg/png/webp"));
+        }
+        String carpeta = StringUtils.hasText(folder) ? folder : "deudas/evidencias";
         try {
             String url = cloudinaryService.upload(file, carpeta);
             Map<String, Object> resp = new HashMap<>();
