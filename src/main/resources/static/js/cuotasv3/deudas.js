@@ -8,18 +8,22 @@ let deudasState = {
   seleccionCuotas: new Map(),
 };
 
+const POR_VENCER_DIAS = 7;
+
 document.addEventListener("DOMContentLoaded", () => {
   const searchInput = document.getElementById("clienteSearch");
   const filterSelect = document.getElementById("clienteFilter");
   const abrirPagoBtn = document.getElementById("abrirPagoBtn");
   const agregarEvidenciaBtn = document.getElementById("agregarEvidenciaBtn");
   const guardarPagoBtn = document.getElementById("guardarPagoBtn");
+  const bancoSelect = document.getElementById("pagoBanco");
 
   searchInput?.addEventListener("input", renderClientes);
   filterSelect?.addEventListener("change", renderClientes);
   abrirPagoBtn?.addEventListener("click", abrirModalPago);
   agregarEvidenciaBtn?.addEventListener("click", agregarEvidencia);
   guardarPagoBtn?.addEventListener("click", registrarPago);
+  bancoSelect?.addEventListener("change", toggleBancoOtro);
 
   cargarClientes();
 });
@@ -221,6 +225,7 @@ function renderCuotas() {
   const resumenPagado = document.getElementById("resumenPagado");
   const resumenSaldo = document.getElementById("resumenSaldo");
   const abrirPagoBtn = document.getElementById("abrirPagoBtn");
+  const secuenciaInfo = document.getElementById("cuotaSecuencialInfo");
 
   if (!tbody || !label) return;
 
@@ -235,12 +240,17 @@ function renderCuotas() {
 
   label.textContent = comprobante.numero || "Comprobante seleccionado";
   const cuotas = deudasState.cuotas || [];
+  const primeraPendiente = obtenerPrimeraPendiente(cuotas);
 
   actualizarResumen(deudasState.resumen);
 
   if (!cuotas.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Sin cuotas registradas</td></tr>';
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
+    if (secuenciaInfo) {
+      secuenciaInfo.textContent = "";
+      secuenciaInfo.classList.add("d-none");
+    }
     return;
   }
 
@@ -249,16 +259,25 @@ function renderCuotas() {
     const tr = document.createElement("tr");
     const saldo = Number(cuota.saldo || 0);
     const estaSeleccionada = deudasState.seleccionCuotas.has(cuota.cuotaId);
+    const nroCuota = Number(cuota.nroCuota || 0);
+    const bloqueada = primeraPendiente != null && nroCuota > primeraPendiente;
+    if (bloqueada && estaSeleccionada) {
+      deudasState.seleccionCuotas.delete(cuota.cuotaId);
+    }
     if (estaSeleccionada) {
       tr.classList.add("is-selected");
     }
-    const puedeSeleccionar = saldo > 0 && cuota.estado !== "ANULADA";
+    const puedeSeleccionar = saldo > 0 && cuota.estado !== "ANULADA" && !bloqueada;
+    const diasPorVencer = obtenerDiasPorVencer(cuota);
+    const alertaHtml = diasPorVencer != null
+      ? `<span class="cuota-alert" title="Cuota por vencer en ${diasPorVencer} días">⚠️</span>`
+      : "";
     tr.innerHTML = `
       <td>
-        <input type="checkbox" class="form-check-input" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"}>
+        <input type="checkbox" class="form-check-input" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"} ${bloqueada ? `title="Debes pagar primero la cuota ${primeraPendiente}"` : ""}>
       </td>
       <td>${cuota.nroCuota}</td>
-      <td>${formatDate(cuota.fechaVencimiento)}</td>
+      <td>${formatDate(cuota.fechaVencimiento)} ${alertaHtml}</td>
       <td>${formatMoney(cuota.monto)}</td>
       <td>${formatMoney(cuota.montoPagado)}</td>
       <td>${formatMoney(cuota.saldo)}</td>
@@ -280,6 +299,16 @@ function renderCuotas() {
 
   if (abrirPagoBtn) {
     abrirPagoBtn.disabled = deudasState.seleccionCuotas.size === 0;
+  }
+
+  if (secuenciaInfo) {
+    if (primeraPendiente != null) {
+      secuenciaInfo.textContent = `Debes pagar primero la cuota ${primeraPendiente} antes de registrar pagos en cuotas posteriores.`;
+      secuenciaInfo.classList.remove("d-none");
+    } else {
+      secuenciaInfo.textContent = "";
+      secuenciaInfo.classList.add("d-none");
+    }
   }
 }
 
@@ -376,25 +405,33 @@ function abrirModalPago() {
 
   const detalle = document.getElementById("pagoDetalle");
   detalle.innerHTML = "";
+  const secuenciaMsg = document.getElementById("cuotaSecuencialModalMsg");
+  const primeraPendiente = obtenerPrimeraPendiente(deudasState.cuotas || []);
 
   deudasState.seleccionCuotas.forEach((cuota) => {
     const tr = document.createElement("tr");
     tr.dataset.cuotaId = cuota.cuotaId;
+    const nroCuota = Number(cuota.nroCuota || 0);
+    const bloqueada = primeraPendiente != null && nroCuota > primeraPendiente;
     tr.innerHTML = `
       <td>${cuota.nroCuota}</td>
       <td>${formatMoney(cuota.saldo)}</td>
       <td>
-        <input type="number" class="form-control form-control-sm" min="0" step="0.01" value="${formatNumber(cuota.saldo)}">
+        <input type="number" class="form-control form-control-sm" min="0" step="0.01" value="${formatNumber(cuota.saldo)}" ${bloqueada ? "disabled" : ""}>
       </td>
     `;
     const input = tr.querySelector("input");
-    input.addEventListener("input", actualizarMontoTotal);
+    if (!bloqueada) {
+      input.addEventListener("input", actualizarMontoTotal);
+    }
     detalle.appendChild(tr);
   });
 
   document.getElementById("pagoModalComprobante").textContent = comprobante.numero || "";
   document.getElementById("pagoFecha").value = toDatetimeLocal(new Date());
   document.getElementById("pagoBanco").value = "";
+  document.getElementById("pagoBancoOtro").value = "";
+  toggleBancoOtro();
   document.getElementById("pagoReferencia").value = "";
   document.getElementById("pagoObservacion").value = "";
 
@@ -403,6 +440,15 @@ function abrirModalPago() {
   agregarEvidencia();
 
   actualizarMontoTotal();
+  if (secuenciaMsg) {
+    if (primeraPendiente != null) {
+      secuenciaMsg.textContent = `Debes pagar primero la cuota ${primeraPendiente} antes de registrar pagos en cuotas posteriores.`;
+      secuenciaMsg.classList.remove("d-none");
+    } else {
+      secuenciaMsg.textContent = "";
+      secuenciaMsg.classList.add("d-none");
+    }
+  }
   const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
   modal.show();
 }
@@ -436,6 +482,18 @@ function agregarEvidencia() {
   container.appendChild(row);
 }
 
+function toggleBancoOtro() {
+  const bancoSelect = document.getElementById("pagoBanco");
+  const bancoOtro = document.getElementById("pagoBancoOtro");
+  if (!bancoSelect || !bancoOtro) return;
+  const esOtro = bancoSelect.value === "OTRO";
+  bancoOtro.classList.toggle("d-none", !esOtro);
+  bancoOtro.disabled = !esOtro;
+  if (!esOtro) {
+    bancoOtro.value = "";
+  }
+}
+
 function actualizarMontoTotal() {
   const rows = document.querySelectorAll("#pagoDetalle tr");
   let total = 0;
@@ -466,21 +524,39 @@ async function registrarPago() {
     return;
   }
 
-  const evidencias = Array.from(document.querySelectorAll("#evidenciasList .evid-row")).map((row) => {
+  const evidenciasRows = Array.from(document.querySelectorAll("#evidenciasList .evid-row"));
+  const evidencias = [];
+  for (const row of evidenciasRows) {
     const inputs = row.querySelectorAll("input");
-    return {
-      url: inputs[0]?.value?.trim() || "",
-      nombre: inputs[1]?.value?.trim() || "",
-      mime: inputs[2]?.value?.trim() || ""
-    };
-  }).filter((item) => item.url || item.nombre || item.mime);
+    const url = inputs[0]?.value?.trim() || "";
+    const nombre = inputs[1]?.value?.trim() || "";
+    const mime = inputs[2]?.value?.trim() || "";
+    if (!url) {
+      showToast("La URL de evidencia es obligatoria", "warning");
+      inputs[0]?.focus();
+      return;
+    }
+    evidencias.push({ url, nombre, mime });
+  }
+
+  const bancoSelect = document.getElementById("pagoBanco");
+  const bancoOtro = document.getElementById("pagoBancoOtro");
+  const bancoSeleccionado = bancoSelect?.value?.trim() || "";
+  const bancoFinal = bancoSeleccionado === "OTRO"
+    ? (bancoOtro?.value?.trim() || "")
+    : bancoSeleccionado;
+  if (bancoSeleccionado === "OTRO" && !bancoFinal) {
+    showToast("Ingresa el banco", "warning");
+    bancoOtro?.focus();
+    return;
+  }
 
   const payload = {
     comprobanteId: comprobante.comprobanteId,
     fechaPago: document.getElementById("pagoFecha").value || null,
     moneda: document.getElementById("pagoMoneda").value,
     montoTotal: parseFloat(document.getElementById("pagoMonto").value || "0"),
-    banco: document.getElementById("pagoBanco").value.trim(),
+    banco: bancoFinal,
     referenciaBanco: document.getElementById("pagoReferencia").value.trim(),
     observacion: document.getElementById("pagoObservacion").value.trim(),
     evidencias,
@@ -575,6 +651,62 @@ function formatDateTime(value) {
 function toDatetimeLocal(date) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function obtenerPrimeraPendiente(cuotas) {
+  if (!Array.isArray(cuotas) || !cuotas.length) {
+    return null;
+  }
+  for (const cuota of cuotas) {
+    const saldo = Number(cuota.saldo || 0);
+    const estado = String(cuota.estado || "").toUpperCase();
+    if (estado !== "ANULADA" && saldo > 0) {
+      return Number(cuota.nroCuota || 0);
+    }
+  }
+  return null;
+}
+
+function obtenerDiasPorVencer(cuota) {
+  if (!cuota || String(cuota.estado || "").toUpperCase() !== "PENDIENTE") {
+    return null;
+  }
+  const fecha = parseFechaLocal(cuota.fechaVencimiento);
+  if (!fecha) return null;
+  const hoy = inicioDia(new Date());
+  const vencimiento = inicioDia(fecha);
+  const diffMs = vencimiento.getTime() - hoy.getTime();
+  const diffDias = Math.round(diffMs / 86400000);
+  if (diffDias < 0 || diffDias > POR_VENCER_DIAS) {
+    return null;
+  }
+  return diffDias;
+}
+
+function inicioDia(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function parseFechaLocal(value) {
+  if (!value) return null;
+  if (value instanceof Date) return value;
+  if (typeof value !== "string") return null;
+  if (value.includes("T")) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const parts = value.split("-");
+  if (parts.length === 3) {
+    const year = Number(parts[0]);
+    const month = Number(parts[1]) - 1;
+    const day = Number(parts[2]);
+    if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(day)) {
+      return null;
+    }
+    return new Date(year, month, day);
+  }
+  const fallback = new Date(value);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
 async function fetchJson(url, method = "GET", body = null) {

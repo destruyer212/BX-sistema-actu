@@ -1189,29 +1189,6 @@ public class NotaPedidoService {
         BigDecimal igv = nota.getTotal().subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
         nota.setSubtotal(subtotal);
         nota.setIgv(igv);
-        if (ultimo != null) {
-            BigDecimal sumSubtotal = BigDecimal.ZERO;
-            for (ItemAjusteNotaDetalle item : items) {
-                BigDecimal subItem = item.det.getSubtotalItem() != null ? item.det.getSubtotalItem() : BigDecimal.ZERO;
-                sumSubtotal = sumSubtotal.add(subItem);
-            }
-            BigDecimal diffSub = subtotal.subtract(sumSubtotal).setScale(2, RoundingMode.HALF_UP);
-            if (diffSub.abs().compareTo(new BigDecimal("0.02")) <= 0 && diffSub.signum() != 0) {
-                BigDecimal baseSubtotal = ultimo.det.getSubtotalItem() != null ? ultimo.det.getSubtotalItem() : BigDecimal.ZERO;
-                BigDecimal subtotalAjustado = baseSubtotal.add(diffSub).setScale(2, RoundingMode.HALF_UP);
-                if (subtotalAjustado.compareTo(BigDecimal.ZERO) < 0) {
-                    subtotalAjustado = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-                }
-                BigDecimal totalItem = ultimo.det.getTotalItem() != null ? ultimo.det.getTotalItem() : ultimo.det.getTotal();
-                BigDecimal igvItem = totalItem.subtract(subtotalAjustado).setScale(2, RoundingMode.HALF_UP);
-                if (igvItem.compareTo(BigDecimal.ZERO) < 0) {
-                    igvItem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-                    subtotalAjustado = totalItem;
-                }
-                ultimo.det.setSubtotalItem(subtotalAjustado);
-                ultimo.det.setIgvItem(igvItem);
-            }
-        }
         return new TotalesNota(totalBruto, ajusteMonto, subtotal, igv, nota.getTotal(), diffCentavos);
     }
 
@@ -1302,8 +1279,38 @@ public class NotaPedidoService {
             igv = igv.add(det.getIgvItem());
             total = total.add(det.getTotalItem());
         }
-        validarDiferenciasTotales("NotaPedido", nota.getId(), subtotal, igv, total,
-                nota.getSubtotal(), nota.getIgv(), nota.getTotal());
+        BigDecimal totalCabecera = nota.getTotal() != null ? nota.getTotal() : BigDecimal.ZERO;
+        BigDecimal diffTotal = totalCabecera.subtract(total).setScale(2, RoundingMode.HALF_UP);
+        if (diffTotal.abs().compareTo(new BigDecimal("0.01")) > 0) {
+            throw new ConflictException("Totales inconsistentes entre cabecera y detalle (NotaPedido)");
+        }
+        BigDecimal subtotalCalc = totalCabecera.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
+        BigDecimal igvCalc = totalCabecera.subtract(subtotalCalc).setScale(2, RoundingMode.HALF_UP);
+        if (nota.getSubtotal() != null) {
+            BigDecimal diffSub = nota.getSubtotal().subtract(subtotalCalc).setScale(2, RoundingMode.HALF_UP);
+            if (diffSub.abs().compareTo(new BigDecimal("0.01")) > 0) {
+                throw new ConflictException("Subtotal inconsistente en NotaPedido");
+            }
+        }
+        if (nota.getIgv() != null) {
+            BigDecimal diffIgv = nota.getIgv().subtract(igvCalc).setScale(2, RoundingMode.HALF_UP);
+            if (diffIgv.abs().compareTo(new BigDecimal("0.01")) > 0) {
+                throw new ConflictException("IGV inconsistente en NotaPedido");
+            }
+        }
+        BigDecimal diffSubtotal = subtotalCalc.subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal diffIgv = igvCalc.subtract(igv).setScale(2, RoundingMode.HALF_UP);
+        if (diffSubtotal.abs().compareTo(new BigDecimal("0.01")) > 0
+                || diffIgv.abs().compareTo(new BigDecimal("0.01")) > 0) {
+            log.warn("[DEV][NotaPedido] id={} subtotal_sum={} igv_sum={} subtotal_hdr={} igv_hdr={} diff_sub={} diff_igv={}",
+                    nota.getId(),
+                    subtotal,
+                    igv,
+                    subtotalCalc,
+                    igvCalc,
+                    diffSubtotal,
+                    diffIgv);
+        }
     }
 
     private void validarDiferenciasTotales(String origen,
@@ -1323,23 +1330,33 @@ public class NotaPedidoService {
         BigDecimal diffTotal = targetTotal != null
                 ? targetTotal.subtract(total).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
-        boolean diff = diffSubtotal.abs().compareTo(new BigDecimal("0.01")) > 0
-                || diffIgv.abs().compareTo(new BigDecimal("0.01")) > 0
-                || diffTotal.abs().compareTo(new BigDecimal("0.01")) > 0;
-        if (diff) {
-            log.warn("[DEV][{}] id={} subtotal_sum={} igv_sum={} total_sum={} subtotal_hdr={} igv_hdr={} total_hdr={} diff_sub={} diff_igv={} diff_total={}",
+        if (targetSubtotal != null && targetIgv != null && targetTotal != null) {
+            BigDecimal sumHeader = targetSubtotal.add(targetIgv).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal diffHeader = targetTotal.subtract(sumHeader).setScale(2, RoundingMode.HALF_UP);
+            if (diffHeader.abs().compareTo(new BigDecimal("0.01")) > 0) {
+                throw new ConflictException("Totales inconsistentes en cabecera (" + origen + ")");
+            }
+        }
+        if (diffTotal.abs().compareTo(new BigDecimal("0.01")) > 0) {
+            log.warn("[DEV][{}] id={} total_sum={} total_hdr={} diff_total={}",
+                    origen,
+                    id,
+                    total,
+                    targetTotal,
+                    diffTotal);
+            throw new ConflictException("Totales inconsistentes entre cabecera y detalle (" + origen + ")");
+        }
+        if (diffSubtotal.abs().compareTo(new BigDecimal("0.01")) > 0
+                || diffIgv.abs().compareTo(new BigDecimal("0.01")) > 0) {
+            log.warn("[DEV][{}] id={} subtotal_sum={} igv_sum={} subtotal_hdr={} igv_hdr={} diff_sub={} diff_igv={}",
                     origen,
                     id,
                     subtotal,
                     igv,
-                    total,
                     targetSubtotal,
                     targetIgv,
-                    targetTotal,
                     diffSubtotal,
-                    diffIgv,
-                    diffTotal);
-            throw new ConflictException("Totales inconsistentes entre cabecera y detalle (" + origen + ")");
+                    diffIgv);
         }
     }
 

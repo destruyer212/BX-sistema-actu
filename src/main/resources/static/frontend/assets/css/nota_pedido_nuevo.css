@@ -93,6 +93,17 @@
   min-width: 140px;
 }
 
+.npn-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.npn-item-actions .btn {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+
 .npn-resultados {
   position: absolute;
   z-index: 20;

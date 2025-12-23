@@ -104,29 +104,23 @@
                 <table class="table table-sm align-middle npn-table">
                   <thead>
                     <tr>
-                      <th style="width: 70px;">Cant.</th>
+                      <th style="width: 90px;">Cantidad</th>
                       <th>Producto</th>
-                      <th style="width: 110px;" class="text-end">Precio</th>
-                      <th style="width: 110px;" class="text-end npn-ajuste-col d-none">Ajuste ítem</th>
-                      <th style="width: 120px;" class="text-end" id="npnTotalItemHeader">Total</th>
-                      <th style="width: 60px;"></th>
+                      <th style="width: 160px;" class="text-end">Precio unitario (con IGV)</th>
+                      <th style="width: 140px;" class="text-end" id="npnTotalItemHeader">Importe</th>
                     </tr>
                   </thead>
                   <tbody id="npnCarritoBody">
-                    <tr><td colspan="5" class="text-center text-muted py-3">Agrega productos para continuar.</td></tr>
+                    <tr><td colspan="4" class="text-center text-muted py-3">Agrega productos para continuar.</td></tr>
                   </tbody>
                 </table>
               </div>
             </div>
             <div class="col-lg-4">
               <div class="npn-summary">
+                <div id="npnAjusteInfo" class="mb-2 small text-warning d-none"></div>
                 <div class="d-flex justify-content-between mb-1">
-                  <span class="text-muted fw-semibold">Subtotal base</span>
-                  <span id="npnSubtotalBase" class="fw-semibold">S/ 0.00</span>
-                </div>
-                <div id="npnAjusteInfo" class="mb-1 small text-warning d-none"></div>
-                <div class="d-flex justify-content-between mb-1">
-                  <span class="text-muted fw-semibold">Subtotal ajustado</span>
+                  <span class="text-muted fw-semibold">Subtotal (sin IGV)</span>
                   <span id="npnSubtotal" class="fw-semibold">S/ 0.00</span>
                 </div>
                 <div class="d-flex justify-content-between mb-2">
@@ -134,7 +128,7 @@
                   <span id="npnIgv" class="fw-semibold">S/ 0.00</span>
                 </div>
                 <div class="d-flex justify-content-between border-top pt-2">
-                  <span class="fw-bold">Total</span>
+                  <span class="fw-bold">Total (con IGV)</span>
                   <span id="npnTotal" class="fw-bold">S/ 0.00</span>
                 </div>
               </div>

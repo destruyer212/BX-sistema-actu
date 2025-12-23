@@ -103,6 +103,7 @@
               </tbody>
             </table>
           </div>
+          <div id="cuotaSecuencialInfo" class="deudas-secuencia text-warning small d-none"></div>
         </div>
       </section>
 
@@ -139,11 +140,21 @@
           </div>
           <div class="col-md-4">
             <label class="form-label">Banco</label>
-            <input type="text" class="form-control form-control-sm" id="pagoBanco" placeholder="BCP">
+            <select class="form-select form-select-sm" id="pagoBanco">
+              <option value="">Seleccione banco</option>
+              <option value="BCP">BCP</option>
+              <option value="INTERBANK">INTERBANK</option>
+              <option value="BBVA">BBVA</option>
+              <option value="SCOTIABANK">SCOTIABANK</option>
+              <option value="CAJA">CAJA</option>
+              <option value="OTRO">OTRO</option>
+            </select>
+            <input type="text" class="form-control form-control-sm mt-2 d-none" id="pagoBancoOtro" placeholder="Nombre del banco">
           </div>
           <div class="col-md-4">
             <label class="form-label">Referencia</label>
             <input type="text" class="form-control form-control-sm" id="pagoReferencia" placeholder="ABC123">
+            <small class="text-muted">Nro. operacion / Nro. deposito / Codigo unico</small>
           </div>
         </div>
         <div class="row g-3 mb-3">
@@ -177,6 +188,7 @@
               <tbody id="pagoDetalle"></tbody>
             </table>
           </div>
+          <div id="cuotaSecuencialModalMsg" class="text-warning small d-none"></div>
         </div>
 
         <div class="mb-2 d-flex align-items-center justify-content-between">
