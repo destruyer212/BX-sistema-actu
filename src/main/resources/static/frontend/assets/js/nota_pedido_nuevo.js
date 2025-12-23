@@ -39,6 +39,7 @@ const MAX_CLIENTE_RESULTADOS = 12;
 let npnPageLoadToken = 0;
 let npnPageActive = true;
 let npnPageLoading = false;
+const CATALOGO_KEY_ALL = "__all__";
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.httpReady) {
@@ -61,8 +62,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 function bindEvents() {
   document.getElementById("npnAgregarProductos")?.addEventListener("click", () => {
     if (npnState.readOnly) return;
-    npnCatalogModal.show();
-    buscarProductos();
+    abrirCatalogoModal();
   });
   document.getElementById("npnCatalogBuscar")?.addEventListener("click", buscarProductos);
   document.getElementById("npnCatalogReset")?.addEventListener("click", resetCatalogo);
@@ -128,7 +128,10 @@ function bindEvents() {
     markDirty();
   });
   document.getElementById("npnDireccion")?.addEventListener("input", markDirty);
-  document.getElementById("npnTrasladoOrigen")?.addEventListener("change", actualizarPreviewTraslado);
+  document.getElementById("npnTrasladoOrigen")?.addEventListener("change", () => {
+    ajustarDestinoTraslado();
+    actualizarPreviewTraslado();
+  });
   document.getElementById("npnTrasladoDestino")?.addEventListener("change", actualizarPreviewTraslado);
   document.getElementById("npnTrasladoCantidad")?.addEventListener("input", actualizarPreviewTraslado);
   document.getElementById("npnConfirmarTraslado")?.addEventListener("click", confirmarTraslado);
@@ -144,6 +147,7 @@ async function inicializarPaginaNotaPedido(force) {
     || !clientesCache.length
     || !vendedoresCache.length
     || !npnState.almacenes.length
+    || !catalogCache.has(CATALOGO_KEY_ALL)
     || Boolean(npnState.notaId);
   if (needsData) {
     setNotaPedidoLoadingState(true, false, "");
@@ -152,7 +156,8 @@ async function inicializarPaginaNotaPedido(force) {
   const pendientes = [
     cargarClientesCache(force).catch(() => errores.push("clientes")),
     cargarVendedores(force).catch(() => errores.push("vendedores")),
-    ensureAlmacenes(force).catch(() => errores.push("almacenes"))
+    ensureAlmacenes(force).catch(() => errores.push("almacenes")),
+    ensureCatalogoBase(force).catch(() => errores.push("productos"))
   ];
   try {
     await Promise.all(pendientes);
@@ -691,8 +696,15 @@ function resetCatalogo() {
 async function buscarProductos(force = false) {
   if (npnState.readOnly) return;
   const query = document.getElementById("npnCatalogSearch").value || "";
-  const cacheKey = query.trim().toLowerCase() || "__all__";
+  const cacheKey = query.trim().toLowerCase() || CATALOGO_KEY_ALL;
   const tbody = document.getElementById("npnCatalogTbody");
+  if (!force) {
+    const base = catalogCache.get(CATALOGO_KEY_ALL);
+    if (base) {
+      renderProductos(filtrarCatalogoLocal(base, query));
+      return;
+    }
+  }
   if (!force && catalogCache.has(cacheKey)) {
     renderProductos(catalogCache.get(cacheKey));
     return;
@@ -730,6 +742,60 @@ async function buscarProductos(force = false) {
   }
 }
 
+function obtenerStockTotalActivo(producto) {
+  if (!producto) return 0;
+  const activos = new Set((npnState.almacenes || []).map(a => Number(a.id)));
+  const lista = producto.stockPorAlmacen || [];
+  if (!activos.size) {
+    return lista.reduce((acc, s) => acc + (Number(s.stock) || 0), 0);
+  }
+  return lista.reduce((acc, s) => {
+    if (!activos.has(Number(s.almacenId))) return acc;
+    return acc + (Number(s.stock) || 0);
+  }, 0);
+}
+
+async function ensureCatalogoBase(force = false) {
+  if (!force && catalogCache.has(CATALOGO_KEY_ALL)) {
+    return catalogCache.get(CATALOGO_KEY_ALL);
+  }
+  if (!force && catalogPromise.has(CATALOGO_KEY_ALL)) {
+    return catalogPromise.get(CATALOGO_KEY_ALL);
+  }
+  const request = window.http.get("/api/catalogo/productos", { params: { query: "" } })
+    .then(resp => {
+      const lista = Array.isArray(resp.data) ? resp.data : [];
+      catalogCache.set(CATALOGO_KEY_ALL, lista);
+      return lista;
+    })
+    .catch(e => {
+      catalogCache.delete(CATALOGO_KEY_ALL);
+      throw e;
+    })
+    .finally(() => {
+      catalogPromise.delete(CATALOGO_KEY_ALL);
+    });
+  catalogPromise.set(CATALOGO_KEY_ALL, request);
+  return request;
+}
+
+function filtrarCatalogoLocal(lista, query) {
+  const needle = (query || "").toString().trim().toLowerCase();
+  if (!needle) return lista;
+  return (lista || []).filter(p => {
+    const nombre = (p.nombre || "").toString().toLowerCase();
+    const codigo = (p.codigoInventario || "").toString().toLowerCase();
+    return nombre.includes(needle) || codigo.includes(needle);
+  });
+}
+
+function abrirCatalogoModal() {
+  const input = document.getElementById("npnCatalogSearch");
+  if (input) input.value = "";
+  npnCatalogModal.show();
+  buscarProductos();
+}
+
 function renderProductos(lista) {
   const tbody = document.getElementById("npnCatalogTbody");
   if (!tbody) return;
@@ -740,15 +806,17 @@ function renderProductos(lista) {
   lista.forEach(p => npnState.productos.set(p.id, p));
   npnState.catalogLista = lista;
   const rowsHtml = lista.map(p => {
+    const totalStock = obtenerStockTotalActivo(p);
+    const sinStock = totalStock <= 0;
     const row = `
       <tr data-id="${p.id}">
         <td>${esc(p.codigoInventario || "")}</td>
         <td><div class="fw-semibold">${esc(p.nombre || "")}</div></td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO")}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR")}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL")}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA")}</td>
-        <td class="text-center">${renderStockPills(p)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock)}</td>
+        <td class="text-center">${renderStockPills(p, totalStock)}</td>
         <td class="text-center npn-acciones-col">
           <button type="button"
                   class="btn btn-warning btn-sm text-dark fw-semibold w-100 npn-btn-trasladar"
@@ -799,7 +867,7 @@ window.abrirModalTraslado = function (btn) {
   }
 };
 
-function renderPrecioBtn(producto, precio, etiqueta, tipo) {
+function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock) {
   if (precio == null) {
     return `<div class="npn-price-label">-</div>`;
   }
@@ -809,7 +877,10 @@ function renderPrecioBtn(producto, precio, etiqueta, tipo) {
   attrs.push(`data-id="${producto.id}"`);
   attrs.push(`data-precio="${valor}"`);
   attrs.push(`data-tipo="${tipo}"`);
-  if (restringido) {
+  if (sinStock) {
+    attrs.push("disabled");
+    attrs.push('title="Sin stock en almacenes activos"');
+  } else if (restringido) {
     attrs.push('disabled');
     attrs.push('title="Solo clientes especiales pueden usar precio oferta"');
   }
@@ -818,10 +889,17 @@ function renderPrecioBtn(producto, precio, etiqueta, tipo) {
           </button>`;
 }
 
-function renderStockPills(producto) {
-  const stock = producto.stockPorAlmacen || [];
-  if (!stock.length) return '<span class="text-muted small">Sin stock</span>';
-  return stock.map(s => `<span class="npn-stock-pill">${esc(s.almacen || "Almacén")} <strong>${s.stock ?? 0}</strong></span>`).join("");
+function renderStockPills(producto, totalStock) {
+  const activos = new Map((npnState.almacenes || []).map(a => [Number(a.id), a]));
+  const stock = (producto.stockPorAlmacen || [])
+    .filter(s => activos.has(Number(s.almacenId)));
+  if (!stock.length || totalStock <= 0) {
+    return '<span class="text-danger small fw-semibold">Sin stock</span>';
+  }
+  return stock.map(s => {
+    const alm = activos.get(Number(s.almacenId));
+    return `<span class="npn-stock-pill">${esc(alm?.nombre || s.almacen || "Almacén")} <strong>${s.stock ?? 0}</strong></span>`;
+  }).join("");
 }
 
 async function ensureAlmacenes(force = false) {
@@ -872,6 +950,10 @@ async function openPriceModal(productoId, precio, opts = {}) {
     toast("Producto no disponible en el catálogo actual");
     return;
   }
+  if (obtenerStockTotalActivo(producto) <= 0) {
+    toast("Producto sin stock en almacenes activos.");
+    return;
+  }
   const precioTipo = opts.precioTipo || "UNITARIO";
   if (precioTipo === "OFERTA" && !clientePuedeUsarOferta()) {
     toast("El precio oferta solo está disponible para clientes especiales.");
@@ -907,13 +989,22 @@ async function openTrasladoModal(productoId) {
     const options = npnState.almacenes.map(a => `<option value="${a.id}">${esc(a.nombre || ("Almacén " + a.id))}</option>`).join("");
     selOrigen.innerHTML = options;
     selDestino.innerHTML = options;
-    if (selDestino.options.length > 1) {
-      selDestino.selectedIndex = 1;
-    }
+    selDestino.setAttribute("disabled", "disabled");
+    ajustarDestinoTraslado();
   }
   document.getElementById("npnTrasladoCantidad").value = 1;
   actualizarPreviewTraslado();
   npnTrasladoModal.show();
+}
+
+function ajustarDestinoTraslado() {
+  const selOrigen = document.getElementById("npnTrasladoOrigen");
+  const selDestino = document.getElementById("npnTrasladoDestino");
+  if (!selOrigen || !selDestino) return;
+  selDestino.setAttribute("disabled", "disabled");
+  const origenId = Number(selOrigen.value);
+  const destino = npnState.almacenes.find(a => Number(a.id) !== Number(origenId));
+  selDestino.value = destino ? String(destino.id) : "";
 }
 
 function obtenerStockProductoEnAlmacen(productoId, almacenId) {
@@ -942,7 +1033,10 @@ function actualizarPreviewTraslado() {
   if (!productoId) {
     error = true;
   }
-  if (!origenId || !destinoId || origenId === destinoId) {
+  if (npnState.almacenes.length < 2) {
+    msgEl.textContent = "Solo hay un almacén activo. No se puede trasladar.";
+    error = true;
+  } else if (!origenId || !destinoId || origenId === destinoId) {
     msgEl.textContent = "Selecciona almacenes distintos.";
     error = true;
   } else if (cantidad <= 0) {
@@ -1397,13 +1491,14 @@ async function guardarNota(aprobar) {
     const estado = resp.data?.estado;
     npnState.notaId = id;
     npnState.notaEstado = estado;
+    const aprobada = esNotaAprobada(estado, resp.data);
     const confirmada = estado === "CONFIRMADA";
     toastSuccess(aprobar ? "Nota aprobada correctamente" : "Nota de pedido guardada exitosamente");
     toggleEmitirButtons(confirmada);
-    if (confirmada) {
+    if (aprobada) {
       aplicarModoLectura(true);
     }
-    if (!confirmada) {
+    if (!aprobar) {
       window.location.href = "/nota-pedido";
     }
     resetDirty();
@@ -1416,6 +1511,12 @@ async function guardarNota(aprobar) {
     const msg = backendData?.message || "No se pudo guardar la nota de pedido.";
     toastError(fieldMsg ? `${msg}. ${fieldMsg}` : msg);
   }
+}
+
+function esNotaAprobada(estado, responseData) {
+  if (responseData && responseData.aprobada === true) return true;
+  const val = (estado || "").toString().trim().toUpperCase();
+  return val === "CONFIRMADA" || val === "APROBADO";
 }
 
 async function confirmarAccion(tipo) {

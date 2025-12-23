@@ -29,8 +29,10 @@ let proveedores = [];
 let proveedoresCache = null;
 let proveedoresPromise = null;
 let ultimoProveedorSeleccionado = "";
-let comprobantesProductoFiles = [];
 let comprobantesIngresoFiles = [];
+let comprobantesProductoFiles = [];
+let comprobantesProductoPreviewUrls = [];
+let comprobantesProductoFingerprints = new Set();
 let stockEventSource = null;
 let stockEventRetryMs = 2000;
 let pendingStockRefresh = false;
@@ -40,6 +42,10 @@ let permisosUsuario = new Set();
 let productoModalLoading = false;
 let productoModalRetryProducto = null;
 let productoModalLoadToken = 0;
+let comprobantePreviewModal;
+let comprobantePreviewImage;
+let comprobantePreviewIndex = 0;
+let comprobantePreviewUrl = null;
 const filtros = { texto: "", categoria: "", marca: "", modelo: "" };
 const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
 let paginaProductos = 1;
@@ -52,13 +58,6 @@ let verTablaCooldownUntil = 0;
 const UPLOAD_ENDPOINT = "/api/upload/foto";
 const UPLOAD_FOLDER = "productos/imagenes";
 const UPLOAD_COMPROBANTES_FOLDER = "comprobantes";
-const opcionesTipoMovimientoCompra = '<option value="compra">Compra</option>';
-const opcionesTipoMovimientoAjuste = '<option value="ajuste">Ajuste</option>';
-const opcionesTipoMovimientoCompleto = `
-    <option value="compra">Compra</option>
-    <option value="traslado">Traslado</option>
-    <option value="ajuste">Ajuste</option>
-`;
 const opcionesDetalleMovimientoCreacion = {
     compra: [
         "Ingreso inicial",
@@ -144,6 +143,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     modeloRapidaModal = new bootstrap.Modal(document.getElementById("modeloRapidaModal"));
     errorModal = new bootstrap.Modal(document.getElementById("errorModal"));
     errorModalMessage = document.getElementById("errorModalMessage");
+    const comprobanteModalEl = document.getElementById("comprobantePreviewModal");
+    if (comprobanteModalEl) {
+        comprobantePreviewModal = new bootstrap.Modal(comprobanteModalEl);
+        comprobantePreviewImage = document.getElementById("comprobantePreviewImage");
+        const prevBtn = document.getElementById("comprobantePrevBtn");
+        const nextBtn = document.getElementById("comprobanteNextBtn");
+        prevBtn?.addEventListener("click", () => mostrarComprobantePreview(comprobantePreviewIndex - 1));
+        nextBtn?.addEventListener("click", () => mostrarComprobantePreview(comprobantePreviewIndex + 1));
+        comprobanteModalEl.addEventListener("hidden.bs.modal", () => {
+            if (comprobantePreviewUrl) {
+                URL.revokeObjectURL(comprobantePreviewUrl);
+                comprobantePreviewUrl = null;
+            }
+            if (comprobantePreviewImage) {
+                comprobantePreviewImage.src = "";
+            }
+        });
+    }
     await cargarPermisosUsuario();
     const btnNuevoProducto = document.getElementById("btnNuevoProducto");
     if (btnNuevoProducto) {
@@ -158,6 +175,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         btnAbrirIngresoStock.disabled = !puedeIngresar;
         btnAbrirIngresoStock.classList.toggle("disabled", !puedeIngresar);
         btnAbrirIngresoStock.setAttribute("aria-disabled", (!puedeIngresar).toString());
+    }
+    const btnIngresoStockProducto = document.getElementById("btnIngresoStockProducto");
+    if (btnIngresoStockProducto) {
+        btnIngresoStockProducto.addEventListener("click", () => abrirIngresoStockDesdeProducto());
     }
     const btnAbrirTraslado = document.getElementById("btnAbrirTraslado");
     if (btnAbrirTraslado) {
@@ -206,18 +227,16 @@ function inicializarValidacionProducto() {
         "codigoInput",
         "nombreInput",
         "detalleInput",
-        "detalleMovimientoInput",
         "precioUnitarioInput",
         "precioCompraInput",
         "precioMayorInput",
         "precioPreferencialInput",
-        "precioOfertaInput"
+        "precioOfertaInput",
+        "productoCompraCostoInput"
     ];
     const camposChange = [
         "categoriaInput",
         "productoProveedorSelect",
-        "detalleMovimientoSelect",
-        "tipoMovimientoSelect",
         "marcaInput",
         "modeloInput"
     ];
@@ -229,9 +248,9 @@ function inicializarValidacionProducto() {
         const el = document.getElementById(id);
         el?.addEventListener("change", () => validarFormularioProducto());
     });
-    const stockContainer = document.getElementById("stockInicialInputsContainer");
-    if (stockContainer) {
-        stockContainer.addEventListener("input", () => validarFormularioProducto());
+    const compraContainer = document.getElementById("productoCompraAlmacenesContainer");
+    if (compraContainer) {
+        compraContainer.addEventListener("input", () => validarFormularioProducto());
     }
     productoFormValidationReady = true;
 }
@@ -304,10 +323,13 @@ function inicializarFiltros() {
     const almacenDestino = document.getElementById("almacenDestinoSelect");
     const almacenStockSelect = document.getElementById("almacenStockSelect");
     const fotoInput = document.getElementById("fotoInput");
-    const comprobantesProductoInput = document.getElementById("productoComprobantesInput");
     const detalleMovimientoSelect = document.getElementById("detalleMovimientoSelect");
     const marcaInput = document.getElementById("marcaInput");
     const modeloInput = document.getElementById("modeloInput");
+    const compraCostoInput = document.getElementById("productoCompraCostoInput");
+    const precioCompraInput = document.getElementById("precioCompraInput");
+    const comprobantesProductoInput = document.getElementById("productoComprobantesInput");
+    const comprobantesProductoAddBtn = document.getElementById("productoComprobantesAddBtn");
     const busquedaIngresoInput = document.getElementById("busquedaIngresoInput");
     const almacenIngresoSelect = document.getElementById("almacenIngresoSelect");
     const busquedaResultados = document.getElementById("busquedaIngresoResultados");
@@ -360,8 +382,36 @@ function inicializarFiltros() {
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
     inicializarEstadoTabs();
     fotoInput?.addEventListener("change", handleFotoSeleccion);
+    comprobantesProductoAddBtn?.addEventListener("click", () => {
+        comprobantesProductoInput?.click();
+    });
     comprobantesProductoInput?.addEventListener("change", (e) => {
-        comprobantesProductoFiles = Array.from(e.target?.files || []);
+        const files = Array.from(e.target?.files || []);
+        if (files.length) {
+            let agregados = 0;
+            let duplicados = 0;
+            files.forEach(file => {
+                const fingerprint = obtenerFingerprint(file);
+                if (fingerprint && comprobantesProductoFingerprints.has(fingerprint)) {
+                    duplicados += 1;
+                    return;
+                }
+                comprobantesProductoFiles.push(file);
+                if (fingerprint) {
+                    comprobantesProductoFingerprints.add(fingerprint);
+                }
+                agregados += 1;
+            });
+            if (duplicados > 0) {
+                notificarWarning("Esta imagen ya fue agregada.");
+            }
+            if (agregados > 0) {
+                renderComprobantesProductoList();
+            }
+        }
+        if (comprobantesProductoInput) {
+            comprobantesProductoInput.value = "";
+        }
     });
     tipoMovimiento?.addEventListener("change", toggleTrasladoCampos);
     almacenStockSelect?.addEventListener("change", () => {
@@ -379,6 +429,18 @@ function inicializarFiltros() {
         } else {
             renderModeloSelectModal(marcaId, "");
         }
+    });
+    compraCostoInput?.addEventListener("input", () => {
+        if (precioCompraInput && compraCostoInput.value !== precioCompraInput.value) {
+            precioCompraInput.value = compraCostoInput.value;
+        }
+        validarFormularioProducto();
+    });
+    precioCompraInput?.addEventListener("input", () => {
+        if (compraCostoInput && precioCompraInput.value !== compraCostoInput.value) {
+            compraCostoInput.value = precioCompraInput.value;
+        }
+        validarFormularioProducto();
     });
     busquedaIngresoInput?.addEventListener("input", () => renderResultadosBusqueda(busquedaIngresoInput.value));
     busquedaIngresoInput?.addEventListener("focus", () => renderResultadosBusqueda(busquedaIngresoInput.value));
@@ -740,9 +802,6 @@ function renderAlmacenesSelects() {
     const lista = obtenerListaAlmacenesParaSelect();
     const options = lista.map(a => `<option value="${escAttr(a.numero)}">${esc(a.nombre || `Almacén ${a.numero}`)}</option>`).join("");
     const selects = [
-        "almacenStockSelect",
-        "almacenOrigenSelect",
-        "almacenDestinoSelect",
         "almacenTrasladoOrigenSelect",
         "almacenTrasladoDestinoSelect"
     ];
@@ -755,9 +814,106 @@ function renderAlmacenesSelects() {
         const defaultValue = lista[0]?.numero || ALMACENES_PREDETERMINADOS[0].numero;
         select.value = hasCurrent ? current : String(defaultValue);
     });
-    renderStockInicialInputs();
+    renderCompraInicialInputs();
     renderIngresoStockInputs();
     renderTablaHeader();
+}
+
+function renderComprobantesProductoList() {
+    const list = document.getElementById("productoComprobantesList");
+    if (!list) return;
+    comprobantesProductoPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+    comprobantesProductoPreviewUrls = [];
+    list.innerHTML = "";
+    if (!comprobantesProductoFiles.length) {
+        list.innerHTML = '<div class="text-muted small">Sin fotos seleccionadas.</div>';
+        return;
+    }
+    comprobantesProductoFiles.forEach((file, index) => {
+        const url = URL.createObjectURL(file);
+        comprobantesProductoPreviewUrls.push(url);
+        const row = document.createElement("div");
+        row.className = "d-flex align-items-center gap-2 border rounded p-2 bg-white";
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = file.name || `Comprobante ${index + 1}`;
+        img.className = "rounded border";
+        img.style.width = "56px";
+        img.style.height = "56px";
+        img.style.objectFit = "cover";
+        const info = document.createElement("div");
+        info.className = "flex-grow-1";
+        const name = document.createElement("div");
+        name.className = "small fw-semibold";
+        name.textContent = file.name || `Foto ${index + 1}`;
+        const meta = document.createElement("div");
+        meta.className = "text-muted small";
+        meta.textContent = formatBytes(file.size);
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "btn btn-outline-primary btn-sm";
+        viewBtn.textContent = "Ver";
+        viewBtn.addEventListener("click", () => mostrarComprobantePreview(index));
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "btn btn-outline-danger btn-sm";
+        removeBtn.textContent = "Quitar";
+        removeBtn.addEventListener("click", () => {
+            const actual = comprobantesProductoFiles[index];
+            const fingerprint = obtenerFingerprint(actual);
+            if (fingerprint) {
+                comprobantesProductoFingerprints.delete(fingerprint);
+            }
+            comprobantesProductoFiles.splice(index, 1);
+            renderComprobantesProductoList();
+        });
+        info.append(name, meta);
+        row.append(img, info, viewBtn, removeBtn);
+        list.append(row);
+    });
+}
+
+function obtenerFingerprint(file) {
+    if (!file) return "";
+    const name = file.name || "";
+    const size = Number(file.size || 0);
+    const lastModified = Number(file.lastModified || 0);
+    return `${name}|${size}|${lastModified}`;
+}
+
+function mostrarComprobantePreview(index) {
+    if (!Array.isArray(comprobantesProductoFiles) || !comprobantesProductoFiles.length) return;
+    const total = comprobantesProductoFiles.length;
+    const nextIndex = Math.min(Math.max(index, 0), total - 1);
+    const file = comprobantesProductoFiles[nextIndex];
+    if (!file || !comprobantePreviewImage) return;
+    comprobantePreviewIndex = nextIndex;
+    if (comprobantePreviewUrl) {
+        URL.revokeObjectURL(comprobantePreviewUrl);
+    }
+    comprobantePreviewUrl = URL.createObjectURL(file);
+    comprobantePreviewImage.src = comprobantePreviewUrl;
+    actualizarComprobantePreviewControls(total);
+    const modalEl = document.getElementById("comprobantePreviewModal");
+    const isOpen = modalEl?.classList.contains("show");
+    if (!isOpen) {
+        comprobantePreviewModal?.show();
+    }
+}
+
+function actualizarComprobantePreviewControls(total) {
+    const prevBtn = document.getElementById("comprobantePrevBtn");
+    const nextBtn = document.getElementById("comprobanteNextBtn");
+    if (!prevBtn || !nextBtn) return;
+    const hayVarios = total > 1;
+    prevBtn.disabled = !hayVarios || comprobantePreviewIndex <= 0;
+    nextBtn.disabled = !hayVarios || comprobantePreviewIndex >= total - 1;
+}
+
+function formatBytes(value) {
+    if (!Number.isFinite(value) || value <= 0) return "0 KB";
+    const kb = Math.max(1, Math.ceil(value / 1024));
+    return `${kb} KB`;
 }
 
 function renderStockInicialInputs() {
@@ -814,6 +970,45 @@ function renderIngresoStockInputs() {
         input.addEventListener("input", () => actualizarValidacionIngreso());
     });
     actualizarResumenIngresoMultiple();
+}
+
+function renderCompraInicialInputs() {
+    const contenedor = document.getElementById("productoCompraAlmacenesContainer");
+    if (!contenedor) return;
+    const lista = obtenerListaAlmacenesParaSelect();
+    if (!lista.length) {
+        contenedor.innerHTML = '<div class="col-12 text-muted small">No hay almacenes activos disponibles.</div>';
+        return;
+    }
+    contenedor.innerHTML = lista.map(almacen => `
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold mb-1">${esc(almacen.nombre || `Almacén ${almacen.numero}`)}</label>
+            <input type="number" class="form-control form-control-sm"
+                id="productoCompraCantidad-${escAttr(almacen.id ?? almacen.numero)}"
+                data-almacen-compra="${escAttr(almacen.id ?? almacen.numero)}"
+                min="0" step="1" placeholder="Cantidad inicial">
+        </div>
+    `).join("");
+    const inputs = contenedor.querySelectorAll("input[data-almacen-compra]");
+    inputs.forEach(input => {
+        sanitizeEnteroInput(input, true);
+        input.addEventListener("input", () => validarFormularioProducto());
+    });
+}
+
+function obtenerCompraInicialValores() {
+    const contenedor = document.getElementById("productoCompraAlmacenesContainer");
+    if (!contenedor) return [];
+    return Array.from(contenedor.querySelectorAll("input[data-almacen-compra]"))
+        .map(input => {
+            const numero = input.dataset.almacenCompra;
+            const raw = (input.value || "").trim();
+            const cantidad = raw === "" ? 0 : parseEntero(raw, true);
+            return {
+                almacenId: numero ? Number(numero) : null,
+                cantidad
+            };
+        });
 }
 
 function renderTablaHeader() {
@@ -1155,15 +1350,16 @@ async function openProductoModal(producto) {
     resetFotoSeleccion();
     const fotoInput = document.getElementById("fotoInput");
     if (fotoInput) fotoInput.value = "";
-    comprobantesProductoFiles = [];
-    const comprobantesInput = document.getElementById("productoComprobantesInput");
-    if (comprobantesInput) comprobantesInput.value = "";
     document.getElementById("productoModalTitle").textContent = producto ? "Editar Producto" : "Crear Producto";
     productoModal.show();
-    const needsProveedores = !Array.isArray(proveedoresCache) || !proveedoresCache.length;
+    const compraGroup = document.getElementById("productoCompraInicialGroup");
+    if (compraGroup) {
+        compraGroup.classList.toggle("d-none", !!producto);
+    }
     const needsCategorias = !Array.isArray(categoriasCache) || !categoriasCache.length;
     const needsMarcas = !Array.isArray(marcasCache) || !marcasCache.length;
-    const requiereCarga = needsProveedores || needsCategorias || needsMarcas;
+    const needsProveedores = !producto && (!Array.isArray(proveedoresCache) || !proveedoresCache.length);
+    const requiereCarga = needsCategorias || needsMarcas || needsProveedores;
     setProductoModalLoadingState(requiereCarga, false);
 
     const errores = [];
@@ -1191,11 +1387,8 @@ async function openProductoModal(producto) {
     }
 
     setProductoModalLoadingState(false, false);
-    const proveedorSelect = document.getElementById("productoProveedorSelect");
-    if (proveedorSelect) {
-        proveedorSelect.value = ultimoProveedorSeleccionado || "";
-    }
     document.getElementById("productoId").value = producto?.id || "";
+    actualizarBotonIngresoStockProducto();
     document.getElementById("codigoInput").value = producto?.codigoInventario || producto?.codInventario || "";
     document.getElementById("nombreInput").value = producto?.nombre || "";
     inicializarDetalleProducto(producto?.detalle || "");
@@ -1216,30 +1409,23 @@ async function openProductoModal(producto) {
     document.getElementById("precioMayorInput").value = producto?.precioMayor ?? "";
     document.getElementById("precioPreferencialInput").value = producto?.precioPreferencial ?? "";
     document.getElementById("precioOfertaInput").value = producto?.precioOferta ?? "";
-    fotoSeleccionada = producto?.foto || null;
-    const almacenConMasStock = producto
-        ? obtenerAlmacenConMasStock(producto)
-        : obtenerPrimerAlmacenActivo();
-    document.getElementById("almacenStockSelect").value = almacenConMasStock;
-    resetStockInicialInputs(producto);
-    const tipoMovimientoSelect = document.getElementById("tipoMovimientoSelect");
-    if (tipoMovimientoSelect) {
-        if (producto) {
-            tipoMovimientoSelect.innerHTML = opcionesTipoMovimientoAjuste;
-            tipoMovimientoSelect.disabled = true;
-            tipoMovimientoSelect.value = "ajuste";
-        } else {
-            tipoMovimientoSelect.innerHTML = opcionesTipoMovimientoCompra;
-            tipoMovimientoSelect.value = "compra";
-            tipoMovimientoSelect.disabled = true;
-        }
+    const compraCostoInput = document.getElementById("productoCompraCostoInput");
+    if (compraCostoInput) {
+        compraCostoInput.value = producto?.precioCompra ?? "";
     }
-    renderDetalleMovimientoOpciones(tipoMovimientoSelect?.value, !producto);
-    document.getElementById("almacenOrigenSelect").value = "";
-    document.getElementById("almacenDestinoSelect").value = "";
-    document.getElementById("stockNuevoInput").value = "";
-    document.getElementById("stockActualInput").value = obtenerStockActualSeleccionado(almacenConMasStock);
-    toggleTrasladoCampos();
+    renderCompraInicialInputs();
+    const compraProveedorSelect = document.getElementById("productoProveedorSelect");
+    if (compraProveedorSelect) {
+        compraProveedorSelect.value = "";
+    }
+    comprobantesProductoFiles = [];
+    comprobantesProductoFingerprints.clear();
+    comprobantesProductoPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+    comprobantesProductoPreviewUrls = [];
+    const comprobantesInput = document.getElementById("productoComprobantesInput");
+    if (comprobantesInput) comprobantesInput.value = "";
+    renderComprobantesProductoList();
+    fotoSeleccionada = producto?.foto || null;
     validarFormularioProducto();
 }
 
@@ -1270,6 +1456,36 @@ function setProductoModalLoadingState(loading, showRetry) {
 function isProductoModalOpen() {
     const modalEl = document.getElementById("productoModal");
     return modalEl?.classList.contains("show");
+}
+
+function actualizarBotonIngresoStockProducto() {
+    const btn = document.getElementById("btnIngresoStockProducto");
+    if (!btn) return;
+    const tieneId = !!document.getElementById("productoId")?.value;
+    const permitido = hasPermiso("MOVIMIENTO_CREAR");
+    const mostrar = tieneId && permitido;
+    btn.classList.toggle("d-none", !mostrar);
+    btn.disabled = !mostrar;
+}
+
+function abrirIngresoStockDesdeProducto() {
+    const id = document.getElementById("productoId")?.value;
+    if (!id || !productoActual) return;
+    if (productoModal) {
+        productoModal.hide();
+    }
+    openIngresoStockModal()
+        .then(() => {
+            productoIngresoSeleccionado = productoActual;
+            rellenarDatosProductoIngreso();
+            const buscador = document.getElementById("busquedaIngresoInput");
+            if (buscador) {
+                buscador.value = "";
+                buscador.readOnly = true;
+            }
+            toggleResultadosBusqueda(true);
+            actualizarValidacionIngreso();
+        });
 }
 
 async function openIngresoStockModal() {
@@ -1329,6 +1545,7 @@ async function openIngresoStockModal() {
     renderResultadosBusqueda("");
     ingresoStockModal.show();
     actualizarValidacionIngreso();
+    return true;
 }
 
 function limpiarBusquedaIngreso() {
@@ -1941,33 +2158,13 @@ function guardarProducto() {
         return;
     }
 
-    const almacenSeleccionado = document.getElementById("almacenStockSelect")?.value || "";
-    const stocksIniciales = obtenerStockInicialValores();
-    const tipoMovimiento = document.getElementById("tipoMovimientoSelect").value;
-    const esTraslado = tipoMovimiento === "traslado";
-    const esAjuste = tipoMovimiento === "ajuste";
-    const almacenOrigen = document.getElementById("almacenOrigenSelect").value;
-    const almacenDestino = document.getElementById("almacenDestinoSelect").value;
-    const stockNuevoValor = document.getElementById("stockNuevoInput").value;
-    const stockNuevoIngresado = esAjuste && stockNuevoValor !== "";
-    const stockActualSeleccionado = obtenerStockActualSeleccionado(almacenSeleccionado);
-    const stockAjustado = esAjuste
-        ? (stockNuevoIngresado ? parseEntero(stockNuevoValor, true) : stockActualSeleccionado)
-        : null;
     const stockAlmacen1Actual = Number(productoActual?.stockAlmacen1 ?? 0);
     const stockAlmacen2Actual = Number(productoActual?.stockAlmacen2 ?? 0);
     const stockAlmacen3Actual = Number(productoActual?.stockAlmacen3 ?? 0);
     const detalleProducto = document.getElementById("detalleInput").value.trim();
-    const detalleMovimientoSelect = document.getElementById("detalleMovimientoSelect");
-    const detalleMovimientoInput = document.getElementById("detalleMovimientoInput");
-    const proveedorSelect = document.getElementById("productoProveedorSelect");
-    const proveedorIdProducto = proveedorSelect?.value ? Number(proveedorSelect.value) : null;
-    if (proveedorSelect?.value) {
-        ultimoProveedorSeleccionado = proveedorSelect.value;
-    }
-    const costoUnitarioProducto = Number(document.getElementById("precioCompraInput")?.value);
-    const detalleMovimiento = obtenerDetalleConOpcional(detalleMovimientoSelect, detalleMovimientoInput);
     const esNuevo = !document.getElementById("productoId").value;
+    const proveedorId = esNuevo ? Number(document.getElementById("productoProveedorSelect")?.value || 0) : null;
+    const compraCosto = esNuevo ? Number(document.getElementById("productoCompraCostoInput")?.value) : null;
 
     const modeloSeleccionado = document.getElementById("modeloInput")?.value || "";
     const payload = {
@@ -1981,9 +2178,9 @@ function guardarProducto() {
         precioMayor: Number(document.getElementById("precioMayorInput").value) || 0,
         precioPreferencial: Number(document.getElementById("precioPreferencialInput").value) || 0,
         precioOferta: Number(document.getElementById("precioOfertaInput").value) || 0,
-        stockAlmacen1: esTraslado ? 0 : stockAlmacen1Actual,
-        stockAlmacen2: esTraslado ? 0 : stockAlmacen2Actual,
-        stockAlmacen3: esTraslado ? 0 : stockAlmacen3Actual,
+        stockAlmacen1: esNuevo ? 0 : stockAlmacen1Actual,
+        stockAlmacen2: esNuevo ? 0 : stockAlmacen2Actual,
+        stockAlmacen3: esNuevo ? 0 : stockAlmacen3Actual,
         foto: ""
     };
 
@@ -1997,110 +2194,77 @@ function guardarProducto() {
         resetBtn();
         return;
     }
-    if (!detalleMovimiento) {
-        mostrarError("Selecciona o escribe el detalle del movimiento", error);
-        resetBtn();
-        return;
-    }
-    if (!esTraslado && !esAjuste) {
-        const stockInicialInvalido = Object.values(stocksIniciales).some(valor => valor == null);
-        if (stockInicialInvalido) {
-            mostrarError("El stock inicial debe ser un número entero", error);
-            resetBtn();
-            return;
-        }
-    }
-    if (esAjuste) {
-        if (stockNuevoIngresado && (stockAjustado == null || stockAjustado < 0)) {
-            mostrarError("Ingresa el stock ajustado", error);
-            resetBtn();
-            return;
-        }
-        payload.stockAlmacen1 = stockAlmacen1Actual;
-        payload.stockAlmacen2 = stockAlmacen2Actual;
-        payload.stockAlmacen3 = stockAlmacen3Actual;
-    } else if (!esTraslado) {
-        payload.stockAlmacen1 = esNuevo ? 0 : stockAlmacen1Actual;
-        payload.stockAlmacen2 = esNuevo ? 0 : stockAlmacen2Actual;
-        payload.stockAlmacen3 = esNuevo ? 0 : stockAlmacen3Actual;
-    }
-    if (esTraslado) {
-        if (!almacenOrigen || !almacenDestino || almacenOrigen === almacenDestino) {
-            mostrarError("Selecciona origen y destino distintos para traslado", error);
-            resetBtn();
-            return;
-        }
-    }
-    if (esAjuste && stockNuevoIngresado && stockAjustado === stockActualSeleccionado) {
-        mostrarError("El stock ajustado debe ser distinto al stock inicial", error);
-        resetBtn();
-        return;
-    }
-
     const id = document.getElementById("productoId").value;
     const method = id ? "put" : "post";
     const endpoint = id ? `/api/productos/${id}` : "/api/productos";
 
-    let comprobantesUrls = [];
+    const comprobantesPromise = esNuevo && comprobantesProductoFiles.length
+        ? subirComprobantes(comprobantesProductoFiles)
+        : Promise.resolve([]);
 
-    subirComprobantes(comprobantesProductoFiles)
-        .then((urls) => {
-            comprobantesUrls = urls || [];
-            return uploadFotoSeleccionada();
-        })
-        .then((fotoUrl) => {
+    let productoCreadoResp = null;
+    Promise.all([uploadFotoSeleccionada(), comprobantesPromise])
+        .then(([fotoUrl, comprobantesUrls]) => {
             payload.foto = fotoUrl || fotoSeleccionada || productoActual?.foto || "";
-            return http[method](endpoint, payload);
+            return http[method](endpoint, payload)
+                .then((res) => ({ res, comprobantesUrls }));
         })
-        .then((res) => {
+        .then(({ res, comprobantesUrls }) => {
             const productoResp = res?.data || {};
+            if (esNuevo && productoResp?.id) {
+                productoCreadoResp = productoResp;
+            }
             const prodId = productoResp.id || id;
-            const movimientos = [];
-
-            if (esNuevo && !esTraslado && !esAjuste) {
-                Object.entries(stocksIniciales || {}).forEach(([numero, cantidad]) => {
-                    if (!cantidad || cantidad <= 0) return;
-                    movimientos.push(registrarMovimientoStock({
-                        productoId: prodId,
-                        almacenId: Number(numero || "1"),
-                        cantidad,
-                        tipoMovimientoId: MOVIMIENTO_IDS.compra,
-                        motivo: detalleMovimiento,
-                        detalle: `Ingreso inicial almacén ${numero || "1"} - ${detalleMovimiento}`,
-                        proveedorId: proveedorIdProducto || undefined,
-                        costoUnitario: Number.isFinite(costoUnitarioProducto) ? costoUnitarioProducto : undefined,
-                        comprobantes: comprobantesUrls,
-                        salida: false
-                    }));
-                });
+            if (!esNuevo) {
+                return { productoResp, movResp: null };
             }
-
-            if (!esNuevo && esAjuste && stockNuevoIngresado && stockAjustado != null && stockActualSeleccionado != null) {
-                const delta = stockAjustado - stockActualSeleccionado;
-                if (delta !== 0) {
-                    movimientos.push(registrarMovimientoStock({
-                        productoId: prodId,
-                        almacenId: Number(almacenSeleccionado || "1"),
-                        cantidad: Math.abs(delta),
-                        tipoMovimientoId: MOVIMIENTO_IDS.ajuste,
-                        motivo: detalleMovimiento,
-                        detalle: `Ajuste almacén ${almacenSeleccionado || "1"} - ${detalleMovimiento}`,
-                        comprobantes: comprobantesUrls,
-                        salida: delta < 0
-                    }));
-                }
+            if (!prodId) {
+                throw new Error("No se pudo resolver el producto creado.");
             }
-
-            return (movimientos.length ? Promise.all(movimientos) : Promise.resolve([])).then((respuestas) => {
-                activarCooldownTablaVer();
-                productoModal.hide();
-                resetFotoSeleccion();
-                cargarProductos();
-                notificarEstadoMovimiento(respuestas);
-                notificarSuccess(esNuevo ? "Producto registrado." : "Producto actualizado.");
-            });
+            const compras = obtenerCompraInicialValores()
+                .filter(item => Number.isFinite(item.cantidad) && item.cantidad > 0 && item.almacenId);
+            if (!compras.length) {
+                return { productoResp, movResp: [] };
+            }
+            const promesas = compras.map(item => registrarMovimientoStock({
+                productoId: prodId,
+                almacenId: item.almacenId,
+                cantidad: item.cantidad,
+                tipoMovimientoId: MOVIMIENTO_IDS.compra,
+                motivo: "Compra inicial",
+                detalle: "Compra inicial",
+                proveedorId: proveedorId || undefined,
+                costoUnitario: Number.isFinite(compraCosto) ? compraCosto : undefined,
+                comprobantes: comprobantesUrls,
+                salida: false
+            }));
+            return Promise.all(promesas).then((movResp) => ({ productoResp, movResp }));
+        })
+        .then(({ productoResp, movResp }) => {
+            activarCooldownTablaVer();
+            productoModal.hide();
+            resetFotoSeleccion();
+            cargarProductos();
+            if (Array.isArray(movResp) && movResp.length) {
+                notificarEstadoMovimiento(movResp);
+            } else if (movResp) {
+                notificarEstadoMovimiento([movResp]);
+            }
+            notificarSuccess(esNuevo ? "Producto registrado." : "Producto actualizado.");
         })
         .catch((err) => {
+            if (esNuevo && productoCreadoResp?.id) {
+                productoActual = productoCreadoResp;
+                document.getElementById("productoId").value = productoCreadoResp.id;
+                document.getElementById("productoModalTitle").textContent = "Editar Producto";
+                actualizarBotonIngresoStockProducto();
+                const compraGroup = document.getElementById("productoCompraInicialGroup");
+                if (compraGroup) {
+                    compraGroup.classList.add("d-none");
+                }
+                mostrarErrorCompraInicial(error);
+                return;
+            }
             const msg = err?.__uploadError
                 ? err.message
                 : (err?.response?.status === 400
@@ -3069,9 +3233,8 @@ function limpiarErroresProducto() {
         "codigoInput",
         "nombreInput",
         "detalleInput",
-        "detalleMovimientoInput",
-        "detalleMovimientoSelect",
         "productoProveedorSelect",
+        "productoCompraCostoInput",
         "categoriaInput",
         "precioUnitarioInput",
         "precioCompraInput",
@@ -3080,7 +3243,7 @@ function limpiarErroresProducto() {
         "precioOfertaInput"
     ];
     campos.forEach(id => setFieldError(id, ""));
-    setGroupError("stockInicialInputsContainer", "");
+    setGroupError("productoCompraAlmacenesContainer", "");
     setPriceOrderError("");
     const botonGuardar = document.getElementById("btnGuardarProducto");
     if (botonGuardar) {
@@ -3093,10 +3256,6 @@ function limpiarErroresProducto() {
 
 function validarFormularioProducto(fromSubmit = false) {
     let valido = true;
-    const tipoMovimiento = document.getElementById("tipoMovimientoSelect")?.value || "compra";
-    const esTraslado = tipoMovimiento === "traslado";
-    const esAjuste = tipoMovimiento === "ajuste";
-    const esNuevo = !document.getElementById("productoId")?.value;
 
     const codigo = (document.getElementById("codigoInput")?.value || "").trim();
     const currentId = document.getElementById("productoId")?.value || "";
@@ -3123,25 +3282,55 @@ function validarFormularioProducto(fromSubmit = false) {
     setFieldError("detalleInput", detalleProducto ? "" : "Requerido");
     if (!detalleProducto) valido = false;
 
-    const detalleMovimiento = obtenerDetalleConOpcional(
-        document.getElementById("detalleMovimientoSelect"),
-        document.getElementById("detalleMovimientoInput")
-    );
-    const detalleMsg = detalleMovimiento ? "" : "Selecciona o escribe el detalle";
-    setFieldError("detalleMovimientoSelect", detalleMsg);
-    setFieldError("detalleMovimientoInput", detalleMsg);
-    if (!detalleMovimiento) valido = false;
-
     const categoriaId = document.getElementById("categoriaInput")?.value;
     setFieldError("categoriaInput", categoriaId ? "" : "Requerido");
     if (!categoriaId) valido = false;
 
-    const proveedorIdProducto = document.getElementById("productoProveedorSelect")?.value;
-    if (!esTraslado && !esAjuste && !proveedorIdProducto) {
-        setFieldError("productoProveedorSelect", "Selecciona un proveedor");
-        valido = false;
+    if (!document.getElementById("productoId")?.value) {
+        const proveedorId = document.getElementById("productoProveedorSelect")?.value;
+        setFieldError("productoProveedorSelect", proveedorId ? "" : "Selecciona un proveedor");
+        if (!proveedorId) valido = false;
+
+        const compras = obtenerCompraInicialValores();
+        let total = 0;
+        compras.forEach(item => {
+            const inputId = `productoCompraCantidad-${item.almacenId || ""}`;
+            if (item.cantidad == null || Number.isNaN(item.cantidad)) {
+                if (item.almacenId != null) {
+                    setFieldError(inputId, "Cantidad inválida");
+                }
+                valido = false;
+                return;
+            }
+            if (item.cantidad < 0) {
+                setFieldError(inputId, "Cantidad inválida");
+                valido = false;
+                return;
+            }
+            if (item.almacenId != null) {
+                setFieldError(inputId, "");
+            }
+            total += item.cantidad;
+        });
+        if (total <= 0) {
+            setGroupError("productoCompraAlmacenesContainer", "Ingresa cantidad en al menos un almacén");
+            valido = false;
+        } else {
+            setGroupError("productoCompraAlmacenesContainer", "");
+        }
+
+        const costoRaw = document.getElementById("productoCompraCostoInput")?.value;
+        const costo = Number(costoRaw);
+        if (!costoRaw || !Number.isFinite(costo) || costo <= 0) {
+            setFieldError("productoCompraCostoInput", "Costo inválido");
+            valido = false;
+        } else {
+            setFieldError("productoCompraCostoInput", "");
+        }
     } else {
         setFieldError("productoProveedorSelect", "");
+        setGroupError("productoCompraAlmacenesContainer", "");
+        setFieldError("productoCompraCostoInput", "");
     }
 
     const precios = {};
@@ -3195,33 +3384,7 @@ function validarFormularioProducto(fromSubmit = false) {
     }
     setPriceOrderError(orderError);
 
-    if (!esTraslado && !esAjuste) {
-        const stockInputs = document.querySelectorAll("#stockInicialInputsContainer input[type='number']");
-        let sumaStock = 0;
-        stockInputs.forEach(input => {
-            const val = input.value;
-            if (val === "" || val == null) {
-                setFieldError(input.id, "");
-                return;
-            }
-            const num = Number(val);
-            if (!Number.isFinite(num) || num < 0) {
-                setFieldError(input.id, "Ingresa un número válido");
-                valido = false;
-                return;
-            }
-            setFieldError(input.id, "");
-            if (num > 0) sumaStock += num;
-        });
-        if (stockInputs.length > 0 && sumaStock <= 0) {
-            setGroupError("stockInicialInputsContainer", "Ingresa stock en al menos un almacén");
-            valido = false;
-        } else {
-            setGroupError("stockInicialInputsContainer", "");
-        }
-    } else {
-        setGroupError("stockInicialInputsContainer", "");
-    }
+    setGroupError("stockInicialInputsContainer", "");
 
     const botonGuardar = document.getElementById("btnGuardarProducto");
     if (botonGuardar) {
@@ -3246,6 +3409,29 @@ function mostrarError(msg, errorEl) {
     if (msg && errorModal && errorModalMessage) {
         errorModalMessage.textContent = msg;
         errorModal.show();
+    }
+}
+
+function mostrarErrorCompraInicial(errorEl) {
+    if (!errorEl) return;
+    errorEl.innerHTML = `
+        Producto creado, pero falló la compra inicial. El producto quedó sin stock.
+        <button type="button" class="btn btn-outline-success btn-sm ms-2" id="btnCompraInicialInline">
+            Registrar compra ahora
+        </button>
+    `;
+    const btn = document.getElementById("btnCompraInicialInline");
+    btn?.addEventListener("click", () => abrirIngresoStockDesdeProducto());
+    if (btn) {
+        const rect = btn.getBoundingClientRect();
+        const visible = rect.top >= 0
+            && rect.left >= 0
+            && rect.bottom <= (window.innerHeight || document.documentElement.clientHeight)
+            && rect.right <= (window.innerWidth || document.documentElement.clientWidth);
+        if (!visible) {
+            btn.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        btn.focus();
     }
 }
 

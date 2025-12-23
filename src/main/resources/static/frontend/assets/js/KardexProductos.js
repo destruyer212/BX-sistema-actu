@@ -13,6 +13,7 @@ let stockEventRetryKardex = 2000;
 let pendingKardexRefresh = false;
 const comprobantesCacheKardex = new Map(); // cache por movimiento
 let highlightMovimientoId = null;
+let comprobantesActualesKardex = [];
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
@@ -21,6 +22,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     modalComprobantes = new bootstrap.Modal(document.getElementById("comprobantesModal"));
     modalAprobar = new bootstrap.Modal(document.getElementById("aprobarModal"));
     modalCancelar = new bootstrap.Modal(document.getElementById("cancelarModal"));
+    const btnImprimir = document.getElementById("btnImprimirComprobantesKardex");
+    btnImprimir?.addEventListener("click", () => imprimirComprobantes(comprobantesActualesKardex));
     inicializarFiltros();
     document.getElementById("movimientosTableBody")?.addEventListener("click", handleActionClick);
     await Promise.all([cargarAlmacenes(), cargarMovimientos()]);
@@ -168,7 +171,9 @@ function renderAcciones(mov) {
         acciones.push(`<button class="btn btn-sm btn-success" data-action="aprobar" data-id="${mov.id}"><i class="bi bi-check-lg"></i> Aprobar</button>`);
         acciones.push(`<button class="btn btn-sm btn-warning" data-action="cancelar" data-id="${mov.id}"><i class="bi bi-x-lg"></i> Cancelar</button>`);
     }
-    acciones.push(`<button class="btn btn-sm btn-outline-secondary" data-action="comprobantes" data-id="${mov.id}"><i class="bi bi-card-image"></i> Ver comprobantes</button>`);
+    if (esMovimientoCompra(mov)) {
+        acciones.push(`<button class="btn btn-sm btn-outline-secondary" data-action="comprobantes" data-id="${mov.id}"><i class="bi bi-card-image"></i> Ver comprobantes</button>`);
+    }
     return `<div class="d-flex flex-wrap gap-1">${acciones.join("")}</div>`;
 }
 
@@ -210,6 +215,15 @@ function obtenerSlugTipo(tipo) {
     if (nombre.includes("inventario")) return "mov-inventory";
     if (nombre.includes("salida") || nombre.includes("egreso")) return "mov-out";
     return "mov-in";
+}
+
+function esMovimientoCompra(mov) {
+    if (!mov) return false;
+    const tipoId = mov.tipoMovimientoId ?? mov.tipoMovimiento?.id;
+    if (String(tipoId || "") === "1") return true;
+    const nombre = mov.tipoMovimiento?.nombre || mov.tipoMovimiento || "";
+    const upper = (nombre || "").toString().trim().toUpperCase();
+    return upper === "COMPRA" || upper === "ENTRADA";
 }
 
 function iconoTipo(slug) {
@@ -275,6 +289,7 @@ function procesarEventoStockKardex(raw) {
 function renderComprobantesGaleria(lista) {
     const gallery = document.getElementById("comprobantesGallery");
     const empty = document.getElementById("comprobantesEmpty");
+    const btnImprimir = document.getElementById("btnImprimirComprobantesKardex");
     if (!gallery) return;
     gallery.innerHTML = (lista || []).map(archivo => `
         <div class="ratio ratio-4x3">
@@ -284,28 +299,64 @@ function renderComprobantesGaleria(lista) {
             <small class="text-muted text-truncate">${esc(archivo)}</small>
             <div class="d-flex gap-2">
                 <a href="${esc(archivo)}" target="_blank" class="small text-primary">Abrir</a>
-                <button type="button" class="btn btn-outline-success btn-sm py-0" data-action="print" data-url="${esc(archivo)}">Imprimir</button>
             </div>
         </div>
     `).join("");
-    gallery.querySelectorAll("[data-action='print']").forEach(btn => {
-        btn.addEventListener("click", () => imprimirComprobante(btn.dataset.url));
-    });
+    if (btnImprimir) {
+        btnImprimir.disabled = !(lista && lista.length);
+    }
     if (empty) {
         empty.classList.toggle("d-none", !!(lista && lista.length));
     }
 }
 
-function imprimirComprobante(url) {
-    if (!url) return;
+function imprimirComprobantes(lista) {
+    if (!Array.isArray(lista) || !lista.length) return;
     const win = window.open("", "_blank");
     if (!win) return;
-    const safeUrl = esc(url);
+    const paginas = lista.map(url => {
+        const safeUrl = esc(url);
+        return `
+            <div class="comprobante-page">
+                <img src="${safeUrl}" alt="Comprobante" class="comprobante-img">
+            </div>
+        `;
+    }).join("");
     win.document.write(`
         <html>
-            <head><title>Imprimir comprobante</title></head>
-            <body style="margin:0;display:flex;align-items:center;justify-content:center;background:#f8f9fa;">
-                <img src="${safeUrl}" style="max-width:100%;max-height:100vh;" onload="window.focus(); window.print();" />
+            <head>
+                <title>Imprimir comprobantes</title>
+                <style>
+                    body { margin: 0; background: #f8f9fa; }
+                    .comprobante-page {
+                        min-height: 100vh;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        padding: 12px;
+                        box-sizing: border-box;
+                    }
+                    .comprobante-img {
+                        max-width: 100%;
+                        max-height: 95vh;
+                        object-fit: contain;
+                        display: block;
+                        margin: 0 auto;
+                    }
+                    @media print {
+                        .comprobante-page { break-after: page; page-break-after: always; }
+                        .comprobante-page:last-child { break-after: auto; page-break-after: auto; }
+                    }
+                </style>
+            </head>
+            <body>
+                ${paginas}
+                <script>
+                    window.onload = function() {
+                        window.focus();
+                        window.print();
+                    };
+                </script>
             </body>
         </html>
     `);
@@ -318,13 +369,18 @@ function abrirModalComprobantes(id) {
     const loader = document.getElementById("comprobantesLoader");
     const gallery = document.getElementById("comprobantesGallery");
     const empty = document.getElementById("comprobantesEmpty");
+    const btnImprimir = document.getElementById("btnImprimirComprobantesKardex");
+    comprobantesActualesKardex = [];
+    if (btnImprimir) btnImprimir.disabled = true;
     if (loader) loader.classList.remove("d-none");
     if (gallery) gallery.innerHTML = "";
     if (empty) empty.classList.add("d-none");
 
     // Usa cache si ya existe para este movimiento
     if (comprobantesCacheKardex.has(id)) {
-        renderComprobantesGaleria(comprobantesCacheKardex.get(id));
+        const lista = comprobantesCacheKardex.get(id);
+        comprobantesActualesKardex = Array.isArray(lista) ? lista : [];
+        renderComprobantesGaleria(comprobantesActualesKardex);
         if (loader) loader.classList.add("d-none");
         return;
     }
@@ -333,6 +389,7 @@ function abrirModalComprobantes(id) {
         .then(r => {
             const lista = Array.isArray(r.data) ? r.data : [];
             comprobantesCacheKardex.set(id, lista);
+            comprobantesActualesKardex = lista;
             renderComprobantesGaleria(lista);
             if (!lista.length && empty) {
                 empty.classList.remove("d-none");

@@ -33,7 +33,7 @@ async function cargarSunat() {
   } catch (e) {
     console.error("Error cargando SUNAT", e?.response || e);
     estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los comprobantes";
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">Error al cargar</td></tr>';
   }
 }
 
@@ -41,7 +41,7 @@ function renderSunatTabla(lista) {
   const tbody = document.getElementById("sunatBody");
   if (!tbody) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
     return;
   }
   sunatCache.clear();
@@ -52,15 +52,19 @@ function renderSunatTabla(lista) {
   });
   tbody.innerHTML = lista.map(item => {
     const numero = obtenerNumeroDisplay(item);
+    const fechaEmision = formatearFechaHora(item.fechaEmisionReal || item.fechaEmision);
     const estado = renderSunatEstado(item.sunatEstado);
     const mensaje = truncarTexto(item.sunatMensaje, 40);
     const envio = formatearFechaHora(item.fechaEnvioSunat);
     const respuesta = formatearFechaHora(item.fechaRespuestaSunat);
     const accion = renderAccionSunat(item);
+    const cliente = renderClienteSunat(item);
     return `
       <tr data-id="${item.id}">
         <td>${esc(numero)}</td>
+        <td>${fechaEmision}</td>
         <td>${esc(item.tipo) || "-"}</td>
+        <td>${cliente}</td>
         <td>${estado}</td>
         <td title="${esc(mensaje.full)}">${esc(mensaje.short)}</td>
         <td>${envio}</td>
@@ -137,11 +141,11 @@ function actualizarFilaSunat(id, data) {
     cargarSunat();
     return;
   }
-  const estadoCell = row.children[2];
-  const mensajeCell = row.children[3];
-  const envioCell = row.children[4];
-  const respuestaCell = row.children[5];
-  const accionCell = row.children[6];
+  const estadoCell = row.children[4];
+  const mensajeCell = row.children[5];
+  const envioCell = row.children[6];
+  const respuestaCell = row.children[7];
+  const accionCell = row.children[8];
 
   if (estadoCell) estadoCell.innerHTML = renderSunatEstado(data.sunatEstado);
   if (mensajeCell) {
@@ -365,7 +369,8 @@ function formatearFechaHora(valor) {
   const anio = date.getFullYear();
   const hora = String(date.getHours()).padStart(2, "0");
   const minutos = String(date.getMinutes()).padStart(2, "0");
-  return `${dia}/${mes}/${anio} ${hora}:${minutos}`;
+  const segundos = String(date.getSeconds()).padStart(2, "0");
+  return `${dia}/${mes}/${anio} ${hora}:${minutos}:${segundos}`;
 }
 
 function truncarTexto(texto, max) {
@@ -383,6 +388,16 @@ function obtenerNumeroDisplay(item) {
   const corr = item?.correlativo;
   if (!serie || !corr) return "Pendiente";
   return `${serie}-${String(corr).padStart(8, "0")}`;
+}
+
+function renderClienteSunat(item) {
+  const nombre = (item?.clienteNombre || "").trim();
+  const docTipo = (item?.clienteDocTipo || "").trim();
+  const docNro = (item?.clienteDocNro || item?.clienteDocumento || "").trim();
+  const docLabel = [docTipo, docNro].filter(Boolean).join(" ");
+  const base = nombre || docLabel || "-";
+  const docLine = nombre && docLabel ? `<div class="small text-muted">${esc(docLabel)}</div>` : "";
+  return `<div>${esc(base)}</div>${docLine}`;
 }
 
 function esc(value) {

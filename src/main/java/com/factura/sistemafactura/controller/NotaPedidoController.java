@@ -2,6 +2,9 @@ package com.factura.sistemafactura.controller;
 
 import com.factura.sistemafactura.dto.NotaPedidoRequest;
 import com.factura.sistemafactura.dto.NotaPedidoResponse;
+import com.factura.sistemafactura.dto.NotaPedidoEmitirRequest;
+import com.factura.sistemafactura.dto.ComprobanteVentaResponse;
+import com.factura.sistemafactura.exception.ConflictException;
 import com.factura.sistemafactura.dto.NumeroDocumento;
 import com.factura.sistemafactura.dto.NotaPedidoFacturarRequest;
 import com.factura.sistemafactura.dto.ComprobanteVentaResponse;
@@ -86,6 +89,31 @@ public class NotaPedidoController {
     @PostMapping("/{id}/cancelar")
     public ResponseEntity<NotaPedidoResponse> cancelar(@PathVariable Long id) {
         return ResponseEntity.ok(notaPedidoService.cancelar(id));
+    }
+
+    @PostMapping("/{id}/emitir-comprobante")
+    public ResponseEntity<?> emitirComprobante(@PathVariable Long id,
+            @Validated @RequestBody NotaPedidoEmitirRequest request) {
+        try {
+            log.info("[NotaPedido] emitir comprobante request notaId={} tipo={}", id, request != null ? request.getTipo() : null);
+            ComprobanteVentaResponse resp = notaPedidoService.emitirComprobanteDesdeNota(id, request.getTipo());
+            return ResponseEntity.ok(resp);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", ex.getMessage(),
+                    "code", "VALIDACION"
+            ));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(409).body(Map.of(
+                    "message", ex.getMessage(),
+                    "code", "ESTADO_INVALIDO"
+            ));
+        } catch (ConflictException ex) {
+            return ResponseEntity.status(409).body(Map.of(
+                    "message", ex.getMessage(),
+                    "code", "CONFLICTO"
+            ));
+        }
     }
 
     @PutMapping("/{id}/confirmar")

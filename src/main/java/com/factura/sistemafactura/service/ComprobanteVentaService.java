@@ -432,6 +432,8 @@ public class ComprobanteVentaService {
         dto.setClienteId(comp.getCliente() != null ? comp.getCliente().getId() : null);
         dto.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
         dto.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
+        dto.setClienteDocTipo(obtenerTipoDocumentoCliente(comp.getCliente()));
+        dto.setClienteDocNro(obtenerDocumentoCliente(comp.getCliente()));
         Funcionario funcionario = resolverFuncionario(comp);
         dto.setFuncionarioNombre(funcionario != null ? buildNombreFuncionario(funcionario) : null);
         dto.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
@@ -539,6 +541,18 @@ public class ComprobanteVentaService {
         if (cliente.getApellidoMaterno() != null && !cliente.getApellidoMaterno().isBlank()) sb.append(cliente.getApellidoMaterno());
         String nombre = sb.toString().trim();
         return nombre.isEmpty() ? cliente.getNumeroDocumento() : nombre;
+    }
+
+    private String obtenerTipoDocumentoCliente(Cliente cliente) {
+        if (cliente == null || cliente.getTipoDocumento() == null) {
+            return null;
+        }
+        String codigo = cliente.getTipoDocumento().getCodigo();
+        if (codigo != null && !codigo.isBlank()) {
+            return codigo;
+        }
+        String nombre = cliente.getTipoDocumento().getNombre();
+        return (nombre != null && !nombre.isBlank()) ? nombre : null;
     }
 
     private String obtenerDocumentoCliente(Cliente cliente) {

@@ -173,36 +173,6 @@
                         <input type="hidden" id="productoId">
 
                         <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Tipo de movimiento</label>
-                            <select class="form-select form-select-sm" id="tipoMovimientoSelect">
-                                <option value="compra">Compra</option>
-                                <option value="traslado">Traslado</option>
-                                <option value="ajuste">Ajuste</option>
-                            </select>
-                        </div>
-                        <div class="col-md-8">
-                            <label class="form-label small fw-semibold">Detalle del movimiento</label>
-                            <div class="d-flex flex-column gap-2">
-                                <select class="form-select form-select-sm" id="detalleMovimientoSelect">
-                                    <option value="">Selecciona detalle</option>
-                                </select>
-                                <textarea class="form-control form-control-sm" id="detalleMovimientoInput" rows="1"
-                                    placeholder="Selecciona un detalle o elige 'Escribir otro'" disabled></textarea>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Proveedor de la compra</label>
-                            <select class="form-select form-select-sm" id="productoProveedorSelect">
-                                <option value="">Selecciona proveedor</option>
-                            </select>
-                        </div>
-                        <div class="col-md-8">
-                            <label class="form-label small fw-semibold">Comprobantes (factura) *</label>
-                            <input type="file" class="form-control form-control-sm" id="productoComprobantesInput" accept="image/*" multiple>
-                            <div class="form-text">Puedes adjuntar una o varias fotos de la factura.</div>
-                        </div>
-
-                        <div class="col-md-4">
                             <label class="form-label small fw-semibold">Código Inventario *</label>
                             <input type="text" class="form-control form-control-sm" id="codigoInput" required
                                 autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -282,6 +252,44 @@
                             </div>
                         </div>
 
+                        <div class="col-12" id="productoCompraInicialGroup">
+                            <div class="border rounded p-3 bg-light">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="fw-semibold">Compra inicial</span>
+                                    <span class="text-muted small">Obligatorio al crear</span>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Proveedor</label>
+                                        <select class="form-select form-select-sm" id="productoProveedorSelect">
+                                            <option value="">Selecciona proveedor</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-semibold">Cantidad por almacén</label>
+                                        <div class="row g-2" id="productoCompraAlmacenesContainer">
+                                            <div class="col-12 text-muted small">Cargando almacenes...</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Costo unitario (S/.)</label>
+                                        <input type="number" class="form-control form-control-sm" id="productoCompraCostoInput" min="0.01" step="0.01">
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label small fw-semibold">Comprobantes foto (opcional)</label>
+                                        <div class="d-flex flex-column gap-2">
+                                            <input type="file" class="form-control form-control-sm d-none" id="productoComprobantesInput" accept="image/*" multiple>
+                                            <button type="button" class="btn btn-outline-secondary btn-sm align-self-start" id="productoComprobantesAddBtn">
+                                                + Foto
+                                            </button>
+                                            <div id="productoComprobantesList" class="d-flex flex-column gap-2"></div>
+                                            <div class="form-text">Adjunta una o varias fotos del comprobante de compra.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Compra</label>
                             <input type="number" class="form-control form-control-sm" id="precioCompraInput" min="0.01"
@@ -314,43 +322,12 @@
                             <div id="precioOrdenError" class="text-danger small"></div>
                         </div>
 
-                        <div class="col-12" id="grupoStockInicial">
-                            <label class="form-label small fw-semibold">Stock inicial por almacén</label>
-                            <div class="row g-2" id="stockInicialInputsContainer">
-                                <div class="col-12 text-muted small">Cargando almacenes...</div>
-                            </div>
-                        </div>
-                        <div class="col-md-6 d-none" id="grupoAlmacenInicial">
-                            <label class="form-label small fw-semibold">Almacén</label>
-                            <select class="form-select form-select-sm" id="almacenStockSelect">
-                                <option value="">Cargando almacenes...</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3 d-none" id="stockActualGroup">
-                            <label class="form-label small fw-semibold">Stock inicial (solo lectura)</label>
-                            <input type="number" class="form-control form-control-sm" id="stockActualInput" disabled>
-                        </div>
-                        <div class="col-md-3 d-none" id="stockNuevoGroup">
-                            <label class="form-label small fw-semibold">Stock ajustado *</label>
-                            <input type="number" class="form-control form-control-sm" id="stockNuevoInput" min="0"
-                                step="1">
-                        </div>
-                        <div class="col-md-6 d-none" id="origenGroup">
-                            <label class="form-label small fw-semibold">Almacén origen</label>
-                            <select class="form-select form-select-sm" id="almacenOrigenSelect">
-                                <option value="">Selecciona origen</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6 d-none" id="destinoGroup">
-                            <label class="form-label small fw-semibold">Almacén destino</label>
-                            <select class="form-select form-select-sm" id="almacenDestinoSelect">
-                                <option value="">Selecciona destino</option>
-                            </select>
-                        </div>
                     </form>
                 </div>
                 <div class="modal-footer">
                     <div class="text-danger me-auto small" id="productoModalError"></div>
+                    <button type="button" id="btnIngresoStockProducto" class="btn btn-outline-success btn-sm d-none"><i
+                            class="bi bi-box-arrow-in-down me-1"></i> Registrar ingreso de stock</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal" data-keep-enabled="true"><i
                             class="bi bi-x-lg"></i> CANCELAR</button>
                     <button type="button" id="btnGuardarProducto" class="btn btn-warning btn-sm" onclick="guardarProducto()"><i
@@ -659,6 +636,30 @@
                     <button type="button" class="btn btn-warning btn-sm" id="btnTrasladarStock"
                         onclick="trasladarStock()"><i
                             class="bi bi-arrow-left-right"></i> TRASLADAR</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="comprobantePreviewModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg" style="margin: 0.5rem auto;">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-image me-2"></i>Comprobante</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+                <div class="modal-body bg-light d-flex flex-column align-items-center gap-3">
+                    <img id="comprobantePreviewImage" src="" alt="Vista previa comprobante"
+                        class="img-fluid rounded border" style="max-height: 70vh;">
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="comprobantePrevBtn">
+                            <i class="bi bi-chevron-left"></i> Anterior
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="comprobanteNextBtn">
+                            Siguiente <i class="bi bi-chevron-right"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

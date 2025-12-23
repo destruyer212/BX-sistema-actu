@@ -49,6 +49,8 @@ import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.repository.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.FuncionarioRepository;
 import com.factura.sistemafactura.service.MovimientoStockService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -70,6 +72,7 @@ import java.time.ZoneId;
 @Service
 public class NotaPedidoService {
 
+    private static final Logger log = LoggerFactory.getLogger(NotaPedidoService.class);
     private static final BigDecimal IGV_RATE = new BigDecimal("0.18");
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
@@ -114,6 +117,57 @@ public class NotaPedidoService {
         this.seriesService = seriesService;
         this.receptorSnapshotService = receptorSnapshotService;
         this.ajusteSnapshotService = ajusteSnapshotService;
+    }
+
+    @Transactional
+    public ComprobanteVentaResponse emitirComprobanteDesdeNota(Long notaPedidoId, TipoComprobanteVenta tipo) {
+        if (notaPedidoId == null) {
+            throw new IllegalArgumentException("Nota de pedido inválida");
+        }
+        if (tipo == null) {
+            throw new IllegalArgumentException("Tipo de comprobante es obligatorio");
+        }
+        NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
+                .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        Usuario usuario = obtenerUsuarioActual();
+        String usuarioNombre = usuario != null ? usuario.getUsuario() : "N/D";
+        String rolNombre = usuario != null && usuario.getRol() != null ? usuario.getRol().getNombre() : "N/D";
+        ComprobanteVenta emitida = comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(notaPedidoId, EstadoComprobanteVenta.EMITIDA)
+                .orElse(null);
+        ComprobanteVenta borrador = comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(notaPedidoId, EstadoComprobanteVenta.BORRADOR)
+                .orElse(null);
+        log.info("[NotaPedido] emitir comprobante notaId={} tipo={} estadoNota={} usuario={} rol={} emitidoId={} emitidoEstado={} borradorId={} borradorEstado={}",
+                notaPedidoId,
+                tipo,
+                nota.getEstado(),
+                usuarioNombre,
+                rolNombre,
+                emitida != null ? emitida.getId() : null,
+                emitida != null ? emitida.getEstado() : null,
+                borrador != null ? borrador.getId() : null,
+                borrador != null ? borrador.getEstado() : null);
+
+        if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
+            throw new IllegalStateException("La nota de pedido no está confirmada");
+        }
+        if (emitida != null) {
+            throw new IllegalStateException("La nota de pedido ya tiene un comprobante emitido");
+        }
+
+        NotaPedidoFacturarRequest request = new NotaPedidoFacturarRequest();
+        request.setTipo(tipo);
+        request.setFormaPago(FormaPagoComprobante.CONTADO);
+        request.setTipoPago(TipoPagoComprobante.EFECTIVO);
+
+        ComprobanteVentaResponse borradorResp = guardarBorrador(notaPedidoId, request);
+        Long comprobanteId = borradorResp != null ? borradorResp.getId() : null;
+        if (comprobanteId == null && borrador != null) {
+            comprobanteId = borrador.getId();
+        }
+        if (comprobanteId == null) {
+            throw new IllegalStateException("No se pudo preparar el comprobante para emitir");
+        }
+        return emitirBorrador(comprobanteId);
     }
 
     @Transactional(readOnly = true)
@@ -572,8 +626,8 @@ public class NotaPedidoService {
             }
             return;
         }
-        if (tipo == TipoPrecioProducto.MAYOR) {
-            throw new IllegalArgumentException("El precio mayorista no está habilitado para ventas");
+        if (tipo == TipoPrecioProducto.MAYOR && producto.getPrecioMayor() == null) {
+            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio mayorista configurado");
         }
         if (tipo == TipoPrecioProducto.PREFERENCIAL && producto.getPrecioPreferencial() == null) {
             throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio preferencial configurado");

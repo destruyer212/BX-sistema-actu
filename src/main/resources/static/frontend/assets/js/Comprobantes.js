@@ -4,9 +4,12 @@ let movSeleccionadoId = null;
 let movimientos = [];
 let cliente = null;
 const comprobantesCache = new Map(); // id -> lista de urls
+let comprobantesActuales = [];
 
 document.addEventListener("DOMContentLoaded", async () => {
   comprobantesModal = new bootstrap.Modal(document.getElementById("compComprobantesModal"));
+  const btnImprimir = document.getElementById("compBtnImprimir");
+  btnImprimir?.addEventListener("click", () => imprimirComprobantes(comprobantesActuales));
   await prepararCliente();
   inicializarFiltros();
   await cargarMovimientos();
@@ -128,6 +131,14 @@ function renderFila(mov) {
   const creadoPor = mov.creadoPor || "-";
   const aprobadoPor = mov.aprobadoPor || mov.canceladoPor || "-";
 
+  const acciones = esMovimientoCompra(mov)
+    ? `
+        <button class="btn btn-sm btn-outline-secondary" data-action="comprobantes" data-id="${mov.id}">
+          <i class="bi bi-card-image"></i> Ver
+        </button>
+      `
+    : "";
+
   return `
     <tr>
       <td>
@@ -142,11 +153,7 @@ function renderFila(mov) {
       <td>${esc(creadoPor)}</td>
       <td>${esc(aprobadoPor)}</td>
       <td>${fechas}</td>
-      <td>
-        <button class="btn btn-sm btn-outline-secondary" data-action="comprobantes" data-id="${mov.id}">
-          <i class="bi bi-card-image"></i> Ver
-        </button>
-      </td>
+      <td>${acciones}</td>
     </tr>
   `;
 }
@@ -158,19 +165,33 @@ function renderEstadoBadge(estado) {
   return `<span class="badge bg-secondary">${esc(estado || "-")}</span>`;
 }
 
+function esMovimientoCompra(mov) {
+  if (!mov) return false;
+  const tipoId = mov.tipoMovimientoId ?? mov.tipoMovimiento?.id;
+  if (String(tipoId || "") === "1") return true;
+  const nombre = mov.tipoMovimiento?.nombre || mov.tipoMovimiento || mov.tipo || "";
+  const upper = (nombre || "").toString().trim().toUpperCase();
+  return upper === "COMPRA" || upper === "ENTRADA";
+}
+
 function abrirModalComprobantes(id) {
   movSeleccionadoId = id;
   comprobantesModal.show();
   const loader = document.getElementById("compModalLoader");
   const gallery = document.getElementById("compModalGallery");
   const empty = document.getElementById("compModalEmpty");
+  const btnImprimir = document.getElementById("compBtnImprimir");
+  comprobantesActuales = [];
+  if (btnImprimir) btnImprimir.disabled = true;
   if (loader) loader.classList.remove("d-none");
   if (gallery) gallery.innerHTML = "";
   if (empty) empty.classList.add("d-none");
 
   // Usa cache si ya se cargó antes
   if (comprobantesCache.has(id)) {
-    renderGaleriaComprobantes(comprobantesCache.get(id));
+    const lista = comprobantesCache.get(id);
+    comprobantesActuales = Array.isArray(lista) ? lista : [];
+    renderGaleriaComprobantes(comprobantesActuales);
     if (loader) loader.classList.add("d-none");
     return;
   }
@@ -179,6 +200,7 @@ function abrirModalComprobantes(id) {
     .then(r => {
       const lista = Array.isArray(r?.data) ? r.data : [];
       comprobantesCache.set(id, lista);
+      comprobantesActuales = lista;
       renderGaleriaComprobantes(lista);
       if (!lista.length && empty) empty.classList.remove("d-none");
     })
@@ -217,6 +239,7 @@ function fmtFecha(value) {
 function renderGaleriaComprobantes(lista) {
   const gallery = document.getElementById("compModalGallery");
   const empty = document.getElementById("compModalEmpty");
+  const btnImprimir = document.getElementById("compBtnImprimir");
   if (!gallery) return;
   gallery.innerHTML = (lista || []).map(url => `
     <div class="ratio ratio-4x3 mb-2">
@@ -226,28 +249,62 @@ function renderGaleriaComprobantes(lista) {
       <small class="text-muted text-truncate">${esc(url)}</small>
       <div class="d-flex gap-2">
         <a href="${esc(url)}" target="_blank" class="small text-primary">Abrir</a>
-        <button type="button" class="btn btn-outline-success btn-sm py-0" data-action="print" data-url="${esc(url)}">Imprimir</button>
       </div>
     </div>
   `).join("");
-  gallery.querySelectorAll("[data-action='print']").forEach(btn => {
-    btn.addEventListener("click", () => imprimirComprobante(btn.dataset.url));
-  });
+  if (btnImprimir) {
+    btnImprimir.disabled = !(lista && lista.length);
+  }
   if (empty) {
     empty.classList.toggle("d-none", !!(lista && lista.length));
   }
 }
 
-function imprimirComprobante(url) {
-  if (!url) return;
+function imprimirComprobantes(lista) {
+  if (!Array.isArray(lista) || !lista.length) return;
   const win = window.open("", "_blank");
   if (!win) return;
-  const safeUrl = esc(url);
+  const paginas = lista.map(url => {
+    const safeUrl = esc(url);
+    return `
+      <div class="comprobante-page">
+        <img src="${safeUrl}" alt="Comprobante" class="comprobante-img">
+      </div>
+    `;
+  }).join("");
   win.document.write(`
     <html>
-      <head><title>Imprimir comprobante</title></head>
-      <body style="margin:0;display:flex;align-items:center;justify-content:center;background:#f8f9fa;">
-        <img src="${safeUrl}" style="max-width:100%;max-height:100vh;" onload="window.focus(); window.print();" />
+      <head>
+        <title>Imprimir comprobantes</title>
+        <style>
+          body { margin: 0; background: #f8f9fa; }
+          .comprobante-page {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            box-sizing: border-box;
+          }
+          .comprobante-img {
+            max-width: 100%;
+            max-height: 95vh;
+            object-fit: contain;
+          }
+          @media print {
+            .comprobante-page { break-after: page; page-break-after: always; }
+            .comprobante-page:last-child { break-after: auto; page-break-after: auto; }
+          }
+        </style>
+      </head>
+      <body>
+        ${paginas}
+        <script>
+          window.onload = function() {
+            window.focus();
+            window.print();
+          };
+        </script>
       </body>
     </html>
   `);

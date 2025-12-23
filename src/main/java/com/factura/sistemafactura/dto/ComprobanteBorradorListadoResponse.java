@@ -14,6 +14,8 @@ public class ComprobanteBorradorListadoResponse {
     private Long clienteId;
     private String clienteNombre;
     private String clienteDocumento;
+    private String clienteDocTipo;
+    private String clienteDocNro;
     private String funcionarioNombre;
     private LocalDateTime fechaEmision;
     private LocalDateTime fechaBorrador;
@@ -97,6 +99,22 @@ public class ComprobanteBorradorListadoResponse {
 
     public void setClienteDocumento(String clienteDocumento) {
         this.clienteDocumento = clienteDocumento;
+    }
+
+    public String getClienteDocTipo() {
+        return clienteDocTipo;
+    }
+
+    public void setClienteDocTipo(String clienteDocTipo) {
+        this.clienteDocTipo = clienteDocTipo;
+    }
+
+    public String getClienteDocNro() {
+        return clienteDocNro;
+    }
+
+    public void setClienteDocNro(String clienteDocNro) {
+        this.clienteDocNro = clienteDocNro;
     }
 
     public String getFuncionarioNombre() {

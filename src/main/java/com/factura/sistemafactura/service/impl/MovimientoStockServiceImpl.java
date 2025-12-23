@@ -28,6 +28,9 @@ import com.factura.sistemafactura.repository.TipoMovimientoRepository;
 import com.factura.sistemafactura.repository.UsuarioRepository;
 import com.factura.sistemafactura.service.MovimientoStockService;
 import com.factura.sistemafactura.service.StockEventPublisher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
@@ -37,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -47,6 +51,7 @@ import java.util.stream.Collectors;
 @Service
 public class MovimientoStockServiceImpl implements MovimientoStockService {
 
+    private static final Logger log = LoggerFactory.getLogger(MovimientoStockServiceImpl.class);
     private final MovimientoStockRepository movimientoStockRepository;
     private final ProductoRepository productoRepository;
     private final AlmacenRepository almacenRepository;
@@ -58,6 +63,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
     private final MovimientoCompraPrecioRepository movimientoCompraPrecioRepository;
     private final MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository;
     private final StockEventPublisher stockEventPublisher;
+    private final Environment environment;
     private static final Long TIPO_MOVIMIENTO_COMPRA = 1L;
 
     public MovimientoStockServiceImpl(MovimientoStockRepository movimientoStockRepository,
@@ -70,7 +76,8 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             MovimientoCompraRepository movimientoCompraRepository,
             MovimientoCompraPrecioRepository movimientoCompraPrecioRepository,
             MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository,
-            StockEventPublisher stockEventPublisher) {
+            StockEventPublisher stockEventPublisher,
+            Environment environment) {
         this.movimientoStockRepository = movimientoStockRepository;
         this.productoRepository = productoRepository;
         this.almacenRepository = almacenRepository;
@@ -82,6 +89,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         this.movimientoCompraPrecioRepository = movimientoCompraPrecioRepository;
         this.movimientoCompraComprobanteRepository = movimientoCompraComprobanteRepository;
         this.stockEventPublisher = stockEventPublisher;
+        this.environment = environment;
     }
 
     @Override
@@ -112,7 +120,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado para el movimiento");
         }
         mov.setCreadoPor(crearReferenciaUsuario(creador.getId()));
-        asignarEstadoInicial(mov, creador);
+        asignarEstadoInicial(mov, creador, tipo);
         MovimientoStock guardado = movimientoStockRepository.save(mov);
 
         if (isCompra(request.getTipoMovimientoId())) {
@@ -125,10 +133,28 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             productoRepository.save(toUpdate);
         }
 
+        boolean aplicoStock = false;
         if (EstadoMovimiento.APROBADO.equals(guardado.getEstado())) {
             aplicarStockParaMovimiento(guardado);
             guardado = movimientoStockRepository.save(guardado);
             publicarEventoStock(guardado);
+            aplicoStock = true;
+        }
+
+        if (isDevLogging()) {
+            Long productoId = guardado.getProducto() != null ? guardado.getProducto().getId() : null;
+            Long almacenId = guardado.getAlmacen() != null ? guardado.getAlmacen().getId() : null;
+            String tipoNombre = guardado.getTipoMovimiento() != null ? guardado.getTipoMovimiento().getNombre() : null;
+            Long tipoId = guardado.getTipoMovimiento() != null ? guardado.getTipoMovimiento().getId() : null;
+            log.info("[DEV] Movimiento stock movId={} prodId={} almacenId={} cantidad={} tipo={}({}) estado={} aplicoStock={}",
+                    guardado.getId(),
+                    productoId,
+                    almacenId,
+                    guardado.getCantidad(),
+                    tipoNombre,
+                    tipoId,
+                    guardado.getEstado(),
+                    aplicoStock);
         }
 
         return mapearMovimientoDetallado(guardado);
@@ -342,16 +368,34 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         return null;
     }
 
-    private void asignarEstadoInicial(MovimientoStock mov, Usuario creador) {
-        EstadoMovimiento estado = creador.puedeAprobarMovimientosStock()
-                ? EstadoMovimiento.APROBADO
-                : EstadoMovimiento.PENDIENTE;
+    private void asignarEstadoInicial(MovimientoStock mov, Usuario creador, TipoMovimiento tipo) {
+        boolean autoAprobar = creador.puedeAprobarMovimientosStock()
+                && esTipoMovimientoAutoAprobable(tipo);
+        EstadoMovimiento estado = autoAprobar ? EstadoMovimiento.APROBADO : EstadoMovimiento.PENDIENTE;
         mov.setEstado(estado);
         if (estado == EstadoMovimiento.APROBADO) {
             mov.setAprobadoPor(crearReferenciaUsuario(creador.getId()));
             mov.setFechaAprobacion(LocalDateTime.now());
             mov.setMotivoAprobacion("Aprobado automáticamente");
         }
+    }
+
+    private boolean esTipoMovimientoAutoAprobable(TipoMovimiento tipo) {
+        if (tipo == null) {
+            return false;
+        }
+        if (tipo.getId() != null && tipo.getId().equals(TIPO_MOVIMIENTO_COMPRA)) {
+            return true;
+        }
+        if (tipo.getNombre() == null) {
+            return false;
+        }
+        String nombre = tipo.getNombre().trim().toUpperCase(Locale.ROOT);
+        return nombre.equals("COMPRA")
+                || nombre.equals("ENTRADA")
+                || nombre.equals("AJUSTE")
+                || nombre.equals("TRASLADO")
+                || nombre.equals("INVENTARIO");
     }
 
 
@@ -399,6 +443,12 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         movimientoCompraPrecioRepository.save(precio);
 
         List<String> comprobantes = request.getComprobantes();
+        if (isDevLogging()) {
+            int count = comprobantes != null ? comprobantes.size() : 0;
+            List<String> resumen = resumirComprobantes(comprobantes);
+            log.info("[DEV] Compra comprobantes movId={} count={} files={}",
+                    movimiento.getId(), count, resumen);
+        }
         if (comprobantes != null) {
             for (String archivo : comprobantes) {
                 if (archivo == null || archivo.trim().isEmpty()) {
@@ -411,6 +461,35 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
                 movimientoCompraComprobanteRepository.save(comprobante);
             }
         }
+    }
+
+    private boolean isDevLogging() {
+        if (environment == null) {
+            return false;
+        }
+        return Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(p -> "dev".equalsIgnoreCase(p) || "local".equalsIgnoreCase(p));
+    }
+
+    private List<String> resumirComprobantes(List<String> comprobantes) {
+        if (comprobantes == null || comprobantes.isEmpty()) {
+            return List.of();
+        }
+        return comprobantes.stream()
+                .filter(item -> item != null && !item.trim().isEmpty())
+                .map(item -> recortarTexto(item.trim(), 60))
+                .limit(5)
+                .collect(Collectors.toList());
+    }
+
+    private String recortarTexto(String texto, int max) {
+        if (texto == null) {
+            return "";
+        }
+        if (max < 4 || texto.length() <= max) {
+            return texto;
+        }
+        return texto.substring(0, max - 3) + "...";
     }
 
     private KardexMovimientoResponse mapearKardexResponse(MovimientoStock mov, Integer stock,
