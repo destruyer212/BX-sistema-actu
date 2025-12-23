@@ -603,7 +603,7 @@ async function uploadEvidencia(file, nombre, mime) {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("folder", EVIDENCIA_UPLOAD_FOLDER);
-  const resp = await fetch(EVIDENCIA_UPLOAD_ENDPOINT, {
+  const resp = await authFetch(EVIDENCIA_UPLOAD_ENDPOINT, {
     method: "POST",
     body: formData,
     credentials: "include",
@@ -851,7 +851,7 @@ async function fetchJson(url, method = "GET", body = null) {
   if (body) {
     options.body = JSON.stringify(body);
   }
-  const res = await fetch(url, options);
+  const res = await authFetch(url, options);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw { response: { data: err, status: res.status } };

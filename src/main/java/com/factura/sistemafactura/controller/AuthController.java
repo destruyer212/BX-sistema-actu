@@ -128,6 +128,20 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<?> logout() {
+        return buildLogoutResponse();
+    }
+
+    @PostMapping("/auth/logout")
+    public ResponseEntity<?> logoutAuth(HttpServletRequest request) {
+        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            // Si existiera blacklist, invalidar aqui sin loguear el token.
+        }
+        return buildLogoutResponse();
+    }
+
+    private ResponseEntity<?> buildLogoutResponse() {
         ResponseCookie clear = ResponseCookie.from("AUTH_TOKEN", "")
                 .httpOnly(true)
                 .secure(false) // poner true en HTTPS

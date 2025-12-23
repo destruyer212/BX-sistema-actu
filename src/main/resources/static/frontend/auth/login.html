@@ -60,12 +60,15 @@ function login(e) {
   btn.disabled = true;
   btn.innerText = "Ingresando...";
 
-  fetch("/api/login", {
+  const fetcher = window.authFetch || fetch;
+  fetcher("/api/login", {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json"
     },
+    skipAuthHeader: true,
+    skipAuthError: true,
     body: JSON.stringify({ usuario, contrasena })
   })
     .then(async (res) => {
@@ -99,8 +102,20 @@ function login(e) {
       if (!token) {
         throw new Error("No se recibió token");
       }
+      try {
+        localStorage.setItem("AUTH_TOKEN", token);
+        sessionStorage.removeItem("AUTH_TOKEN");
+      } catch (_) {
+        // ignore
+      }
       sessionStorage.removeItem("flashMessage");
-      window.location.href = "/dashboard";
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get("next");
+      if (next && next.startsWith("/")) {
+        window.location.href = next;
+      } else {
+        window.location.href = "/dashboard";
+      }
     })
     .catch((err) => {
       let msgText = err.message || "Error al iniciar sesión";

@@ -48,7 +48,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 .and()
                 .authorizeRequests()
-                .antMatchers("/api/login", "/api/seed-default-user").permitAll()
+                .antMatchers("/api/login", "/api/logout", "/api/auth/logout", "/api/seed-default-user").permitAll()
                 .antMatchers(
                         "/frontend/auth/login.html",
                         "/frontend/assets/**",

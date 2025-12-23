@@ -299,7 +299,7 @@ async function fetchJson(url, method = "GET", body = null) {
   if (body) {
     options.body = JSON.stringify(body);
   }
-  const res = await fetch(url, options);
+  const res = await authFetch(url, options);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw { response: { data: err, status: res.status } };

@@ -112,7 +112,7 @@ async function enviarSunat(id, btn) {
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enviando';
   }
   try {
-    const token = localStorage.getItem("AUTH_TOKEN");
+    const token = window.AuthGuard?.getToken ? AuthGuard.getToken() : localStorage.getItem("AUTH_TOKEN");
     const config = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
     const resp = await window.http.post(`/api/comprobantes/${id}/enviar-sunat`, null, config);
     const data = resp.data || {};
@@ -433,7 +433,7 @@ function formatearMonto(valor) {
 }
 
 function getAuthConfig() {
-  const token = localStorage.getItem("AUTH_TOKEN");
+  const token = window.AuthGuard?.getToken ? AuthGuard.getToken() : localStorage.getItem("AUTH_TOKEN");
   return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 }
 

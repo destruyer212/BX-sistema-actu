@@ -2935,7 +2935,7 @@ function uploadFotoSeleccionada() {
     formData.append("file", fotoSeleccionadaFile);
     if (UPLOAD_FOLDER) formData.append("folder", UPLOAD_FOLDER);
 
-    return fetch(UPLOAD_ENDPOINT, {
+    return authFetch(UPLOAD_ENDPOINT, {
         method: "POST",
         body: formData
     })
@@ -2972,7 +2972,7 @@ function uploadArchivo(file, folder) {
     const formData = new FormData();
     formData.append("file", file);
     if (folder) formData.append("folder", folder);
-    return fetch(UPLOAD_ENDPOINT, {
+    return authFetch(UPLOAD_ENDPOINT, {
         method: "POST",
         body: formData
     }).then(async (resp) => {

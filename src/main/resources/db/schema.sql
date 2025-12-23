@@ -6,6 +6,7 @@ CREATE TABLE tipo_cliente (
   fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+
 CREATE TABLE cliente (
   id INT AUTO_INCREMENT PRIMARY KEY,
   tipo_cliente_id INT NOT NULL,

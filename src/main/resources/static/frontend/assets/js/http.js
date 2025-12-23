@@ -1,27 +1,9 @@
 /**
  * Cliente HTTP centralizado con Axios (CDN).
- * Maneja 401/403 de forma consistente con toasts y redirección controlada.
+ * Maneja 401/403 de forma consistente con redireccion controlada.
  */
 (function setupHttpClient() {
     const AXIOS_CDN = "https://cdn.jsdelivr.net/npm/axios@1.6.8/dist/axios.min.js";
-    let lastAuthToast = { status: null, ts: 0 };
-
-    function notify(msg) {
-        if (typeof window.showToast === "function") {
-            window.showToast(msg, 4000);
-        } else {
-            alert(msg);
-        }
-    }
-
-    function shouldNotify(status) {
-        const now = Date.now();
-        if (lastAuthToast.status === status && now - lastAuthToast.ts < 3000) {
-            return false;
-        }
-        lastAuthToast = { status, ts: now };
-        return true;
-    }
 
     function loadAxiosIfNeeded() {
         if (window.axios) return Promise.resolve();
@@ -35,6 +17,27 @@
         });
     }
 
+    function getAuthToken() {
+        if (window.AuthGuard?.getToken) {
+            return window.AuthGuard.getToken();
+        }
+        try {
+            return localStorage.getItem("AUTH_TOKEN");
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function fallbackLogout() {
+        try {
+            sessionStorage.removeItem("AUTH_TOKEN");
+            localStorage.removeItem("AUTH_TOKEN");
+        } catch (_) {
+            // ignore
+        }
+        window.location.href = `${window.location.origin}/login`;
+    }
+
     const readyPromise = loadAxiosIfNeeded().then(() => {
         const http = axios.create({
             baseURL: "/",
@@ -42,24 +45,24 @@
             headers: { "X-Requested-With": "XMLHttpRequest" }
         });
 
+        http.interceptors.request.use((config) => {
+            const token = getAuthToken();
+            if (token && !config.headers?.Authorization) {
+                config.headers = config.headers || {};
+                config.headers.Authorization = `Bearer ${token}`;
+            }
+            return config;
+        });
+
         http.interceptors.response.use(
             (response) => response,
             (error) => {
                 const status = error?.response?.status;
-                if (status === 401) {
-                    if (shouldNotify(401)) {
-                        notify("Tu sesión ha expirado. Inicia sesión nuevamente.");
-                    }
-                    try {
-                        sessionStorage.clear();
-                        localStorage.removeItem("AUTH_TOKEN");
-                    } catch (_) {
-                        // ignorar
-                    }
-                    setTimeout(() => window.location.href = `${window.location.origin}/login`, 200);
-                } else if (status === 403) {
-                    if (shouldNotify(403)) {
-                        notify("No tienes permisos para realizar esta acción.");
+                if (status === 401 || status === 403) {
+                    if (window.AuthGuard?.handleAuthError) {
+                        window.AuthGuard.handleAuthError(error.response);
+                    } else {
+                        fallbackLogout();
                     }
                 }
                 return Promise.reject(error);

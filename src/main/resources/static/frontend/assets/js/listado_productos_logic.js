@@ -84,16 +84,14 @@ async function buscarProductos(filtros) {
     params.append('page', Math.max(currentPage - 1, 0));
     params.append('size', pageSize);
 
-    const res = await fetch(`${API_BASE_URL}?${params.toString()}`, {
+    const res = await authFetch(`${API_BASE_URL}?${params.toString()}`, {
         headers: {
             "Content-Type": "application/json"
         },
         credentials: "include",
     });
 
-    if (res.status === 401) {
-        sessionStorage.setItem("flashMessage", "Tu sesión expiró. Ingresa nuevamente.");
-        window.location.href = "/login";
+    if (res.status === 401 || res.status === 403) {
         return;
     }
 
