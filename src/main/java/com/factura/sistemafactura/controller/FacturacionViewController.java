@@ -78,6 +78,11 @@ public class FacturacionViewController {
         return "forward:/frontend/pages/facturacion/letras/ListaLetras.html";
     }
 
+    @GetMapping("/cuotasv3/deudas")
+    public String gestionDeudas() {
+        return "facturacion/cuotasv3/deudas";
+    }
+
     @GetMapping("/notas-debito")
     public String notasDebito() {
         return "forward:/frontend/pages/facturacion/notas-debito/ListaNotasDebito.html";

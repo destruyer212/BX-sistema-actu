@@ -75,12 +75,14 @@ public class ComprobanteSunatService {
     private final SunatSoapClient soapClient;
     private final CdrParser cdrParser;
     private final ObjectMapper objectMapper;
+    private final ComprobanteCuotaGeneratorService comprobanteCuotaGeneratorService;
 
     public ComprobanteSunatService(ComprobanteVentaRepository comprobanteVentaRepository,
                                    SunatProperties sunatProperties,
                                    EmisorProperties emisorProperties,
                                    UbigeoResolverService ubigeoResolverService,
-                                   ObjectMapper objectMapper) {
+                                   ObjectMapper objectMapper,
+                                   ComprobanteCuotaGeneratorService comprobanteCuotaGeneratorService) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.sunatProperties = sunatProperties;
         this.emisorProperties = emisorProperties;
@@ -92,6 +94,7 @@ public class ComprobanteSunatService {
         this.soapClient = new SunatSoapClient();
         this.cdrParser = new CdrParser();
         this.objectMapper = objectMapper;
+        this.comprobanteCuotaGeneratorService = comprobanteCuotaGeneratorService;
     }
 
     @Transactional
@@ -159,6 +162,7 @@ public class ComprobanteSunatService {
                 comp.setSunatEstado(SunatEstado.ACEPTADA);
                 log.info("[SUNAT][RESPUESTA] status=MOCK code=0 message=Simulado cdr=none");
                 ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
+                comprobanteCuotaGeneratorService.generarSiAplica(guardado);
                 return mapearRespuesta(guardado);
             }
 
@@ -233,6 +237,7 @@ public class ComprobanteSunatService {
         }
 
         ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
+        comprobanteCuotaGeneratorService.generarSiAplica(guardado);
         return mapearRespuesta(guardado);
     }
 

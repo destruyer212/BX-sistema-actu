@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Gestion de Deudas - Facturacion v2</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/frontend/assets/css/main.css">
+  <link rel="stylesheet" href="/css/cuotasv3/deudas.css">
+</head>
+<body class="bg-light">
+<div class="d-flex bx-wrapper">
+  <main class="bx-content flex-grow-1 p-3 p-md-4">
+    <div class="deudas-header">
+      <div>
+        <h4 class="mb-1 fw-bold">Gestion de Deudas</h4>
+        <p class="text-muted mb-0">Control de cuentas por cobrar (credito)</p>
+      </div>
+      <div class="deudas-actions">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" class="form-control" id="clienteSearch" placeholder="Buscar cliente por doc o nombre">
+        </div>
+        <select class="form-select form-select-sm" id="clienteFilter">
+          <option value="todos">Todos</option>
+          <option value="vencidos">Solo vencidos</option>
+          <option value="pendientes">Solo pendientes</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="deudas-grid">
+      <section class="deudas-panel" aria-label="Clientes con deuda">
+        <div class="deudas-panel-header">
+          <div>
+            <h6 class="mb-0">Clientes con deuda</h6>
+            <small class="text-muted">Credito emitido y aceptado</small>
+          </div>
+          <span class="badge text-bg-secondary" id="clientesCount">0</span>
+        </div>
+        <div class="deudas-panel-body" id="clientesList">
+          <div class="deudas-empty">Cargando clientes...</div>
+        </div>
+      </section>
+
+      <section class="deudas-panel" aria-label="Comprobantes del cliente">
+        <div class="deudas-panel-header">
+          <div>
+            <h6 class="mb-0">Comprobantes credito</h6>
+            <small class="text-muted" id="clienteSeleccionadoLabel">Selecciona un cliente</small>
+          </div>
+          <span class="badge text-bg-secondary" id="comprobantesCount">0</span>
+        </div>
+        <div class="deudas-panel-body" id="comprobantesList">
+          <div class="deudas-empty">Sin cliente seleccionado</div>
+        </div>
+      </section>
+
+      <section class="deudas-panel" aria-label="Cuotas del comprobante">
+        <div class="deudas-panel-header">
+          <div>
+            <h6 class="mb-0">Cuotas / Letras</h6>
+            <small class="text-muted" id="comprobanteSeleccionadoLabel">Selecciona un comprobante</small>
+          </div>
+          <button class="btn btn-sm btn-primary" id="abrirPagoBtn" disabled>
+            <i class="bi bi-cash-coin me-1"></i>Registrar pago
+          </button>
+        </div>
+        <div class="deudas-summary" id="cuotasResumen">
+          <div>
+            <span>Total</span>
+            <strong id="resumenTotal">-</strong>
+          </div>
+          <div>
+            <span>Pagado</span>
+            <strong id="resumenPagado">-</strong>
+          </div>
+          <div>
+            <span>Saldo</span>
+            <strong id="resumenSaldo">-</strong>
+          </div>
+        </div>
+        <div class="deudas-panel-body">
+          <div class="table-responsive">
+            <table class="table table-sm align-middle deudas-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Cuota</th>
+                  <th>Vencimiento</th>
+                  <th>Monto</th>
+                  <th>Pagado</th>
+                  <th>Saldo</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody id="cuotasTable">
+                <tr>
+                  <td colspan="7" class="text-center text-muted">Sin comprobante seleccionado</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="deudas-panel" aria-label="Pagos registrados">
+        <div class="deudas-panel-header">
+          <div>
+            <h6 class="mb-0">Pagos registrados</h6>
+            <small class="text-muted">Historial + evidencias</small>
+          </div>
+        </div>
+        <div class="deudas-panel-body" id="pagosList">
+          <div class="deudas-empty">Selecciona un comprobante</div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="modal fade" id="pagoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title">Registrar pago</h5>
+          <small class="text-muted" id="pagoModalComprobante"></small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Fecha pago</label>
+            <input type="datetime-local" class="form-control form-control-sm" id="pagoFecha">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Banco</label>
+            <input type="text" class="form-control form-control-sm" id="pagoBanco" placeholder="BCP">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Referencia</label>
+            <input type="text" class="form-control form-control-sm" id="pagoReferencia" placeholder="ABC123">
+          </div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Moneda</label>
+            <select class="form-select form-select-sm" id="pagoMoneda">
+              <option value="PEN">PEN</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Monto total</label>
+            <input type="text" class="form-control form-control-sm" id="pagoMonto" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Observacion</label>
+            <input type="text" class="form-control form-control-sm" id="pagoObservacion" placeholder="Pago parcial">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <h6 class="mb-2">Detalle de aplicacion</h6>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Cuota</th>
+                  <th>Saldo</th>
+                  <th>Monto aplicado</th>
+                </tr>
+              </thead>
+              <tbody id="pagoDetalle"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="mb-2 d-flex align-items-center justify-content-between">
+          <h6 class="mb-0">Evidencias</h6>
+          <button class="btn btn-outline-primary btn-sm" id="agregarEvidenciaBtn" type="button">
+            <i class="bi bi-plus-circle me-1"></i>Agregar evidencia
+          </button>
+        </div>
+        <div id="evidenciasList"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Cancelar</button>
+        <button class="btn btn-primary" id="guardarPagoBtn" type="button">Registrar pago</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/frontend/assets/js/layout.js"></script>
+<script src="/frontend/assets/js/ui/feedback.js"></script>
+<script src="/frontend/assets/js/http.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/cuotasv3/deudas.js"></script>
+</body>
+</html>
