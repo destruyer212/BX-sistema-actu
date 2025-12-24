@@ -1,6 +1,6 @@
 package com.factura.sistemafactura.entity.converter;
 
-import com.factura.sistemafactura.entity.EstadoRegistro;
+import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 
 import javax.persistence.AttributeConverter;
 import javax.persistence.Converter;

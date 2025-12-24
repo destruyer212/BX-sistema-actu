@@ -1,0 +1,27 @@
+.nota-estado {
+  font-weight: 600;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.nota-estado.borrador {
+  background: #fde2e2;
+  color: #b91c1c;
+}
+
+.nota-estado.emitida {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.nota-estado.anulada {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.nota-monto {
+  color: #b91c1c;
+  font-weight: 600;
+}

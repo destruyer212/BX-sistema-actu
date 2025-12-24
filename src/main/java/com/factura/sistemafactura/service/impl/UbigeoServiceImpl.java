@@ -1,13 +1,13 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.dto.CatalogoItemResponse;
-import com.factura.sistemafactura.entity.Distrito;
-import com.factura.sistemafactura.entity.EstadoRegistro;
-import com.factura.sistemafactura.entity.Provincia;
-import com.factura.sistemafactura.repository.DepartamentoRepository;
-import com.factura.sistemafactura.repository.DistritoRepository;
-import com.factura.sistemafactura.repository.ProvinciaRepository;
-import com.factura.sistemafactura.service.UbigeoService;
+import com.factura.sistemafactura.dto.catalogos.CatalogoItemResponse;
+import com.factura.sistemafactura.entity.ubigeo.Distrito;
+import com.factura.sistemafactura.entity.enums.EstadoRegistro;
+import com.factura.sistemafactura.entity.ubigeo.Provincia;
+import com.factura.sistemafactura.repository.ubigeo.DepartamentoRepository;
+import com.factura.sistemafactura.repository.ubigeo.DistritoRepository;
+import com.factura.sistemafactura.repository.ubigeo.ProvinciaRepository;
+import com.factura.sistemafactura.service.ubigeo.UbigeoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

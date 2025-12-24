@@ -1,11 +1,11 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.dto.CategoriaRequest;
-import com.factura.sistemafactura.dto.CategoriaResponse;
-import com.factura.sistemafactura.entity.Categoria;
-import com.factura.sistemafactura.mapper.CategoriaMapper;
-import com.factura.sistemafactura.repository.CategoriaRepository;
-import com.factura.sistemafactura.service.CategoriaService;
+import com.factura.sistemafactura.dto.catalogos.CategoriaRequest;
+import com.factura.sistemafactura.dto.catalogos.CategoriaResponse;
+import com.factura.sistemafactura.entity.catalogos.Categoria;
+import com.factura.sistemafactura.mapper.catalogos.CategoriaMapper;
+import com.factura.sistemafactura.repository.catalogos.CategoriaRepository;
+import com.factura.sistemafactura.service.catalogos.CategoriaService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;

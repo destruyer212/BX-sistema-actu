@@ -4,9 +4,9 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Estado genérico de registros (Activo / Inactivo).
- * Reutilizable por múltiples entidades.
+ * Compatibilidad para referencias legacy al paquete com.factura.sistemafactura.entity.
  */
+@Deprecated
 public enum EstadoRegistro {
     ACTIVO("Activo"),
     INACTIVO("Inactivo");

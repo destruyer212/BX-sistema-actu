@@ -9,41 +9,36 @@
       </li>
 
       <!-- MANTENIMIENTO -->
-          <li class="bx-dropdown">
-            <button class="bx-toggle" onclick="toggleMenu(this)">
-              <span>🛠️ Mantenimiento</span>
-              <span class="bx-arrow">▶</span>
-            </button>
+      <li class="bx-dropdown">
+        <button class="bx-toggle" onclick="toggleMenu(this)">
+          <span>🛠️ Mantenimiento</span>
+          <span class="bx-arrow">▶</span>
+        </button>
 
-            <ul class="bx-submenu">
-              <li>
-                <a href="/mantenimiento/usuarios" th:href="@{/mantenimiento/usuarios}">
-                  👥 Gestión de Usuarios
-                </a>
-              </li>
-              <li>
-                <a href="/mantenimiento/parametros" th:href="@{/mantenimiento/parametros}">
-                  ⚙️ Parámetros Generales
-                </a>
-              </li>
-              <li>
-                <a href="/mantenimiento/categorias" th:href="@{/mantenimiento/categorias}">
-                  🗂️ Categorías de Productos
-                </a>
-              </li>
-              <li>
-                <a href="/mantenimiento/almacenes" th:href="@{/mantenimiento/almacenes}">
-                  🏬 Gestión de Almacenes
-                </a>
-              </li>
-              <li>
-                <a href="/mantenimiento/marcas" th:href="@{/mantenimiento/marcas}">
-                  🏷️ Marcas Registradas
+        <ul class="bx-submenu">
+          <li>
+            <a href="/mantenimiento/usuarios" th:href="@{/mantenimiento/usuarios}">
+              👥 Usuarios
+            </a>
+          </li>
+          <li>
+            <a href="/mantenimiento/marcas" th:href="@{/mantenimiento/marcas}">
+              🏷️ Marcas
             </a>
           </li>
           <li>
             <a href="/mantenimiento/modelos" th:href="@{/mantenimiento/modelos}">
-              🧩 Modelos de Producto
+              🧩 Modelos
+            </a>
+          </li>
+          <li>
+            <a href="/mantenimiento/categorias" th:href="@{/mantenimiento/categorias}">
+              🗂️ Categorías
+            </a>
+          </li>
+          <li>
+            <a href="/mantenimiento/almacenes" th:href="@{/mantenimiento/almacenes}">
+              🏬 Almacenes
             </a>
           </li>
         </ul>
@@ -58,11 +53,6 @@
 
         <ul class="bx-submenu">
           <li>
-            <a href="/personas/funcionarios" th:href="@{/personas/funcionarios}">
-              Funcionarios y Colaboradores
-            </a>
-          </li>
-          <li>
             <a href="/personas/clientes" th:href="@{/personas/clientes}">
               Clientes
             </a>
@@ -75,6 +65,11 @@
           <li>
             <a href="/conductores" th:href="@{/conductores}">
               Conductores
+            </a>
+          </li>
+          <li>
+            <a href="/personas/funcionarios" th:href="@{/personas/funcionarios}">
+              Personal/Empleados
             </a>
           </li>
         </ul>
@@ -94,13 +89,13 @@
             </a>
           </li>
           <li>
-            <a href="/almacen/kardex" th:href="@{/almacen/kardex}">
-              Movimientos
+            <a href="/facturacion/inventariov3/inventario" th:href="@{/facturacion/inventariov3/inventario}">
+              Inventario
             </a>
           </li>
           <li>
-            <a href="/almacen/comprobantes" th:href="@{/almacen/comprobantes}">
-              Comprobantes
+            <a href="/almacen/kardex" th:href="@{/almacen/kardex}">
+              Kardex / Movimientos
             </a>
           </li>
           <li>
@@ -120,48 +115,18 @@
 
         <ul class="bx-submenu">
           <li>
-            <a href="/facturacion/pedidos" th:href="@{/facturacion/pedidos}">
-              Notas de Pedido
-            </a>
-          </li>
-          <li>
             <a href="/nota-pedido" th:href="@{/nota-pedido}">
-              Notas de Pedido (página)
+              Nota de Pedido
             </a>
           </li>
           <li>
-            <a href="/facturacion/pedidos/v2" th:href="@{/facturacion/pedidos/v2}">
-              Notas de Pedido V2
+            <a href="/sunat" th:href="@{/sunat}">
+              SUNAT
             </a>
           </li>
           <li>
-            <a href="/facturacion/comprobantes" th:href="@{/facturacion/comprobantes}">
-              Comprobantes Emitidos
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/borradores" th:href="@{/facturacion/borradores}">
-              Comprobantes Borrador
-            </a>
-          </li>
-          <li>
-            <a href="/guia-remision" th:href="@{/guia-remision}">
-              Guías de Remisión
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/cobranzas" th:href="@{/facturacion/cobranzas}">
-              Gestión de Cobranzas
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/letras" th:href="@{/facturacion/letras}">
-              Letras por Cobrar
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/notas-debito" th:href="@{/facturacion/notas-debito}">
-              Notas de Débito
+            <a href="/facturacion/cuotasv3/deudas" th:href="@{/facturacion/cuotasv3/deudas}">
+              Gestión de Deudas / Abonos
             </a>
           </li>
           <li>
@@ -170,44 +135,8 @@
             </a>
           </li>
           <li>
-            <a href="/facturacion/reportes" th:href="@{/facturacion/reportes}">
-              Reportes de Gestión
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/reportes#reporte-productos" th:href="@{/facturacion/reportes#reporte-productos}">
-              Reporte Venta de Productos
-            </a>
-          </li>
-        </ul>
-      </li>
-
-      <!-- FACTURACIÓN V2 -->
-      <li class="bx-dropdown">
-        <button class="bx-toggle" onclick="toggleMenu(this)">
-          <span>🧾 Facturación v2</span>
-          <span class="bx-arrow">▶</span>
-        </button>
-
-        <ul class="bx-submenu">
-          <li>
-            <a href="/nota-pedido" th:href="@{/nota-pedido}">
-              Nota Pedido
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/borradores" th:href="@{/facturacion/borradores}">
-              Comprobantes
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/cuotasv3/deudas" th:href="@{/facturacion/cuotasv3/deudas}">
-              Gestion de Deudas / Abonos
-            </a>
-          </li>
-          <li>
-            <a href="/facturacion/inventariov3/inventario" th:href="@{/facturacion/inventariov3/inventario}">
-              Inventario
+            <a href="/facturacion/notas-debito" th:href="@{/facturacion/notas-debito}">
+              Notas de Débito
             </a>
           </li>
           <li>
@@ -216,18 +145,8 @@
             </a>
           </li>
           <li>
-            <a href="/conductores" th:href="@{/conductores}">
-              Conductores
-            </a>
-          </li>
-          <li>
-            <a href="/personas/clientes" th:href="@{/personas/clientes}">
-              Clientes
-            </a>
-          </li>
-          <li>
-            <a href="/sunat" th:href="@{/sunat}">
-              SUNAT
+            <a href="/facturacion/borradores" th:href="@{/facturacion/borradores}">
+              Comprobantes
             </a>
           </li>
         </ul>

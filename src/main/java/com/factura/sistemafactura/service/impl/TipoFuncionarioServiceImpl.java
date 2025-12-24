@@ -1,15 +1,15 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.config.CustomUserDetails;
-import com.factura.sistemafactura.dto.CatalogoItemResponse;
-import com.factura.sistemafactura.dto.TipoFuncionarioRequest;
-import com.factura.sistemafactura.dto.TipoFuncionarioResponse;
-import com.factura.sistemafactura.entity.EstadoRegistro;
-import com.factura.sistemafactura.entity.TipoFuncionario;
-import com.factura.sistemafactura.entity.Usuario;
-import com.factura.sistemafactura.repository.TipoFuncionarioRepository;
-import com.factura.sistemafactura.repository.UsuarioRepository;
-import com.factura.sistemafactura.service.TipoFuncionarioService;
+import com.factura.sistemafactura.config.security.CustomUserDetails;
+import com.factura.sistemafactura.dto.catalogos.CatalogoItemResponse;
+import com.factura.sistemafactura.dto.personas.funcionarios.TipoFuncionarioRequest;
+import com.factura.sistemafactura.dto.personas.funcionarios.TipoFuncionarioResponse;
+import com.factura.sistemafactura.entity.enums.EstadoRegistro;
+import com.factura.sistemafactura.entity.catalogos.TipoFuncionario;
+import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.repository.catalogos.TipoFuncionarioRepository;
+import com.factura.sistemafactura.repository.personas.UsuarioRepository;
+import com.factura.sistemafactura.service.catalogos.TipoFuncionarioService;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;

@@ -1,12 +1,12 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.dto.AlmacenRequest;
-import com.factura.sistemafactura.dto.AlmacenResponse;
-import com.factura.sistemafactura.entity.Almacen;
-import com.factura.sistemafactura.mapper.AlmacenMapper;
-import com.factura.sistemafactura.repository.AlmacenRepository;
-import com.factura.sistemafactura.repository.StockAlmacenRepository;
-import com.factura.sistemafactura.service.AlmacenService;
+import com.factura.sistemafactura.dto.almacen.stock.AlmacenRequest;
+import com.factura.sistemafactura.dto.almacen.stock.AlmacenResponse;
+import com.factura.sistemafactura.entity.almacen.Almacen;
+import com.factura.sistemafactura.mapper.almacen.AlmacenMapper;
+import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
+import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
+import com.factura.sistemafactura.service.almacen.AlmacenService;
 import com.factura.sistemafactura.util.AlmacenUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;

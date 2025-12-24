@@ -1,16 +1,16 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.config.CustomUserDetails;
-import com.factura.sistemafactura.dto.ModeloRequest;
-import com.factura.sistemafactura.dto.ModeloResponse;
-import com.factura.sistemafactura.entity.Marca;
-import com.factura.sistemafactura.entity.Modelo;
-import com.factura.sistemafactura.entity.Usuario;
-import com.factura.sistemafactura.mapper.ModeloMapper;
-import com.factura.sistemafactura.repository.MarcaRepository;
-import com.factura.sistemafactura.repository.ModeloRepository;
-import com.factura.sistemafactura.repository.UsuarioRepository;
-import com.factura.sistemafactura.service.ModeloService;
+import com.factura.sistemafactura.config.security.CustomUserDetails;
+import com.factura.sistemafactura.dto.catalogos.ModeloRequest;
+import com.factura.sistemafactura.dto.catalogos.ModeloResponse;
+import com.factura.sistemafactura.entity.catalogos.Marca;
+import com.factura.sistemafactura.entity.catalogos.Modelo;
+import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.mapper.catalogos.ModeloMapper;
+import com.factura.sistemafactura.repository.catalogos.MarcaRepository;
+import com.factura.sistemafactura.repository.catalogos.ModeloRepository;
+import com.factura.sistemafactura.repository.personas.UsuarioRepository;
+import com.factura.sistemafactura.service.catalogos.ModeloService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;

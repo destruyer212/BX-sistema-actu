@@ -1,0 +1,12 @@
+.nota-row-input {
+  min-width: 120px;
+}
+
+.nota-total {
+  font-weight: 700;
+}
+
+.nota-disabled {
+  opacity: 0.7;
+  pointer-events: none;
+}

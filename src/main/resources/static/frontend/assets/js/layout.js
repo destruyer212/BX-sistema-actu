@@ -340,11 +340,9 @@ function setLayoutCache(headerHtml, sidebarHtml) {
 
 // Carga los fragmentos Thymeleaf cuando la página es un recurso estático.
 async function loadLayoutFragments() {
-  const isLoginPage = window.location.pathname.includes("/login");
-  if (isLoginPage) return;
-
   const mainContent = document.querySelector("main.bx-content");
   if (!mainContent) return;
+  if (!document.querySelector(".bx-wrapper")) return;
 
   const headerExists = !!document.querySelector(".bx-navbar");
   const sidebarExists = !!document.querySelector(".bx-sidebar");

@@ -1,0 +1,8 @@
+package com.factura.sistemafactura.repository.facturacion;
+
+import com.factura.sistemafactura.entity.facturacion.NotaDebito;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+
+public interface NotaDebitoRepository extends JpaRepository<NotaDebito, Long>, JpaSpecificationExecutor<NotaDebito> {
+}

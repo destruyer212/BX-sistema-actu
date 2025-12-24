@@ -1,11 +1,11 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.dto.InventarioProductoResponse;
-import com.factura.sistemafactura.entity.EstadoRegistro;
-import com.factura.sistemafactura.entity.Producto;
-import com.factura.sistemafactura.repository.ProductoRepository;
-import com.factura.sistemafactura.repository.StockAlmacenRepository;
-import com.factura.sistemafactura.service.InventarioService;
+import com.factura.sistemafactura.dto.inventario.pendientes.InventarioProductoResponse;
+import com.factura.sistemafactura.entity.enums.EstadoRegistro;
+import com.factura.sistemafactura.entity.almacen.Producto;
+import com.factura.sistemafactura.repository.almacen.ProductoRepository;
+import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
+import com.factura.sistemafactura.service.almacen.InventarioService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

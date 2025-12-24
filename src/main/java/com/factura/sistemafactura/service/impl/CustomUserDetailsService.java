@@ -1,8 +1,8 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.config.CustomUserDetails;
-import com.factura.sistemafactura.entity.Usuario;
-import com.factura.sistemafactura.repository.UsuarioRepository;
+import com.factura.sistemafactura.config.security.CustomUserDetails;
+import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;

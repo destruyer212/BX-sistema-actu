@@ -1,10 +1,10 @@
 package com.factura.sistemafactura.service.impl;
 
-import com.factura.sistemafactura.dto.PermisoResponse;
-import com.factura.sistemafactura.dto.RolResponse;
-import com.factura.sistemafactura.repository.PermisoRepository;
-import com.factura.sistemafactura.repository.RolRepository;
-import com.factura.sistemafactura.service.RolService;
+import com.factura.sistemafactura.dto.usuario.PermisoResponse;
+import com.factura.sistemafactura.dto.usuario.RolResponse;
+import com.factura.sistemafactura.repository.seguridad.PermisoRepository;
+import com.factura.sistemafactura.repository.seguridad.RolRepository;
+import com.factura.sistemafactura.service.seguridad.RolService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +55,7 @@ public class RolServiceImpl implements RolService {
                 .orElseThrow(() -> new IllegalArgumentException("Rol no encontrado"));
 
         var nuevosPermisos = ids.isEmpty()
-                ? Set.<com.factura.sistemafactura.entity.Permiso>of()
+                ? Set.<com.factura.sistemafactura.entity.seguridad.Permiso>of()
                 : permisoRepository.findAllById(ids).stream().collect(Collectors.toSet());
 
         rol.getPermisos().clear();

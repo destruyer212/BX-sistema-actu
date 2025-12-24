@@ -149,3 +149,65 @@ CREATE TABLE inventario_job_item (
   CONSTRAINT fk_inventario_job_item_mov FOREIGN KEY (movimiento_stock_id) REFERENCES movimiento_stock(id),
   INDEX idx_inventario_job_item_job (job_id)
 );
+
+-- Notas de crédito/débito (SUNAT)
+ALTER TABLE nota_credito
+  ADD COLUMN estado ENUM('BORRADOR','EMITIDA','ANULADA') NOT NULL DEFAULT 'BORRADOR',
+  ADD COLUMN modo ENUM('GLOBAL','ITEM') NULL,
+  ADD COLUMN afecta_stock TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN almacen_id INT NULL,
+  ADD COLUMN sunat_mensaje VARCHAR(255) NULL,
+  ADD COLUMN fecha_envio_sunat DATETIME NULL,
+  ADD COLUMN fecha_respuesta_sunat DATETIME NULL,
+  ADD CONSTRAINT fk_nota_credito_almacen FOREIGN KEY (almacen_id) REFERENCES almacen(id);
+
+ALTER TABLE nota_credito_detalle
+  MODIFY COLUMN producto_id INT NULL,
+  ADD COLUMN descripcion VARCHAR(255) NULL,
+  ADD COLUMN subtotal_item DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN igv_item DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN total_item DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN igv_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 18.00,
+  ADD COLUMN precio_incluye_igv TINYINT(1) NOT NULL DEFAULT 1;
+
+CREATE TABLE nota_debito (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  serie VARCHAR(4) NOT NULL,
+  correlativo INT NOT NULL,
+  numero VARCHAR(20) NULL,
+  comprobante_id INT NOT NULL,
+  motivo_codigo VARCHAR(10) NOT NULL,
+  motivo_descripcion VARCHAR(255) NOT NULL,
+  subtotal DECIMAL(12,2) NOT NULL,
+  igv DECIMAL(12,2) NOT NULL,
+  total DECIMAL(12,2) NOT NULL,
+  estado ENUM('BORRADOR','EMITIDA','ANULADA') NOT NULL DEFAULT 'BORRADOR',
+  modo ENUM('GLOBAL','ITEM') NULL,
+  sunat_estado ENUM('PENDIENTE','ACEPTADA','RECHAZADA') NOT NULL DEFAULT 'PENDIENTE',
+  sunat_ticket VARCHAR(50) NULL,
+  sunat_hash VARCHAR(200) NULL,
+  sunat_mensaje VARCHAR(255) NULL,
+  fecha_envio_sunat DATETIME NULL,
+  fecha_respuesta_sunat DATETIME NULL,
+  usuario_id INT NOT NULL,
+  fecha_emision DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_nota_debito_comprobante FOREIGN KEY (comprobante_id) REFERENCES comprobante_venta(id),
+  CONSTRAINT fk_nota_debito_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+);
+
+CREATE TABLE nota_debito_detalle (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nota_debito_id INT NOT NULL,
+  producto_id INT NULL,
+  descripcion VARCHAR(255) NULL,
+  cantidad INT NOT NULL,
+  precio_unitario DECIMAL(12,2) NOT NULL,
+  total DECIMAL(12,2) NOT NULL,
+  subtotal_item DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  igv_item DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_item DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  igv_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 18.00,
+  precio_incluye_igv TINYINT(1) NOT NULL DEFAULT 1,
+  CONSTRAINT fk_nota_debito_detalle_nota FOREIGN KEY (nota_debito_id) REFERENCES nota_debito(id),
+  CONSTRAINT fk_nota_debito_detalle_producto FOREIGN KEY (producto_id) REFERENCES producto(id)
+);

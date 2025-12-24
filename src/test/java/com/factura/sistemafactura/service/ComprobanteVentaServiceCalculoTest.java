@@ -1,8 +1,9 @@
 package com.factura.sistemafactura.service;
 
-import com.factura.sistemafactura.entity.ComprobanteVentaDetalle;
-import com.factura.sistemafactura.entity.Producto;
-import com.factura.sistemafactura.entity.TipoIgv;
+import com.factura.sistemafactura.entity.almacen.Producto;
+import com.factura.sistemafactura.entity.enums.TipoIgv;
+import com.factura.sistemafactura.entity.facturacion.ComprobanteVentaDetalle;
+import com.factura.sistemafactura.service.facturacion.ComprobanteVentaService;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;

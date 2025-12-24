@@ -1,6 +1,6 @@
 package com.factura.sistemafactura.util;
 
-import com.factura.sistemafactura.entity.Almacen;
+import com.factura.sistemafactura.entity.almacen.Almacen;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;

@@ -2,7 +2,7 @@ package com.factura.sistemafactura.service.impl;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
-import com.factura.sistemafactura.service.CloudinaryService;
+import com.factura.sistemafactura.service.almacen.CloudinaryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
