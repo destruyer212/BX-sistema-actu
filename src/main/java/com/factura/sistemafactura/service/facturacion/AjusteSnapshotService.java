@@ -17,8 +17,5 @@ public class AjusteSnapshotService {
         comp.setAjusteForma(nota.getAjusteForma());
         comp.setAjusteValor(nota.getAjusteValor());
         comp.setAjusteMonto(nota.getAjusteMonto() != null ? nota.getAjusteMonto() : BigDecimal.ZERO);
-        comp.setSubtotal(nota.getSubtotal());
-        comp.setIgv(nota.getIgv());
-        comp.setTotal(nota.getTotal());
     }
 }

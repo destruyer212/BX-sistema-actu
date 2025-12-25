@@ -25,8 +25,10 @@ import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
+import com.factura.sistemafactura.entity.enums.FormaAjuste;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
+import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
@@ -36,6 +38,7 @@ import com.factura.sistemafactura.repository.facturacion.NotaPedidoRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
+import com.factura.sistemafactura.util.IgvCalculator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
@@ -63,9 +66,7 @@ public class ComprobanteVentaService {
 
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
-    private static final BigDecimal IGV_RATE = new BigDecimal("0.18");
-    private static final BigDecimal IGV_FACTOR = new BigDecimal("1.18");
-    private static final BigDecimal IGV_PORCENTAJE = new BigDecimal("18.00");
+    private static final BigDecimal TRACE_UNIT_100 = new BigDecimal("100.00");
 
     private final ComprobanteVentaRepository comprobanteVentaRepository;
     private final ClienteRepository clienteRepository;
@@ -629,29 +630,66 @@ public class ComprobanteVentaService {
             IgvInfo igvInfo = resolveIgvInfo(det);
             BigDecimal precioUnitario = det.getPrecioUnitario();
             int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
-            BigDecimal cantidadBd = BigDecimal.valueOf(cantidad);
-            BigDecimal totalItem = precioUnitario.multiply(cantidadBd).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal subtotalItem;
-            BigDecimal igvItem;
             if (igvInfo.gravado) {
-                subtotalItem = totalItem.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
-                igvItem = totalItem.subtract(subtotalItem).setScale(2, RoundingMode.HALF_UP);
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioUnitario, cantidad, IgvCalculator.DEFAULT_RATE);
+                BigDecimal subtotalItem = calc.getBaseLinea();
+                BigDecimal igvItem = calc.getIgvLinea();
+                BigDecimal totalItem = calc.getTotalLinea();
+                det.setSubtotalItem(subtotalItem);
+                det.setIgvItem(igvItem);
+                det.setTotalItem(totalItem);
+                det.setIgvPorcentaje(igvInfo.porcentaje);
+                det.setPrecioIncluyeIgv(Boolean.TRUE);
+                det.setTotal(totalItem);
+
+                trace100("CV_CALC_SERVICE", det.getComprobanteVenta(), det.getProducto(), cantidad, precioUnitario,
+                        subtotalItem, igvItem, totalItem);
+                assertTotals("CV_CALC_SERVICE", det.getProducto(), cantidad, precioUnitario, subtotalItem, igvItem, totalItem);
+
+                log.debug("[CV_CALC] prodId={} qty={} unitConIgv={} unitSinIgv={} baseLinea={} igvLinea={} totalLinea={}",
+                        det.getProducto() != null ? det.getProducto().getId() : null,
+                        cantidad,
+                        IgvCalculator.toPlain(precioUnitario),
+                        IgvCalculator.toPlain(calc.getUnitSinIgv()),
+                        IgvCalculator.toPlain(subtotalItem),
+                        IgvCalculator.toPlain(igvItem),
+                        IgvCalculator.toPlain(totalItem));
+                BigDecimal diff = subtotalItem.add(igvItem).subtract(totalItem).abs();
+                if (diff.compareTo(new BigDecimal("0.01")) > 0) {
+                    log.warn("[CV_CALC_DIFF] prodId={} diff={} subtotal={} igv={} total={}",
+                            det.getProducto() != null ? det.getProducto().getId() : null,
+                            IgvCalculator.toPlain(diff),
+                            IgvCalculator.toPlain(subtotalItem),
+                            IgvCalculator.toPlain(igvItem),
+                            IgvCalculator.toPlain(totalItem));
+                }
             } else {
-                subtotalItem = totalItem;
-                igvItem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                BigDecimal totalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal subtotalItem = totalItem;
+                BigDecimal igvItem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                det.setSubtotalItem(subtotalItem);
+                det.setIgvItem(igvItem);
+                det.setTotalItem(totalItem);
+                det.setIgvPorcentaje(igvInfo.porcentaje);
+                det.setPrecioIncluyeIgv(Boolean.TRUE);
+                det.setTotal(totalItem);
+
+                trace100("CV_CALC_SERVICE", det.getComprobanteVenta(), det.getProducto(), cantidad, precioUnitario,
+                        subtotalItem, igvItem, totalItem);
+                assertTotals("CV_CALC_SERVICE", det.getProducto(), cantidad, precioUnitario, subtotalItem, igvItem, totalItem);
+
+                subtotal = subtotal.add(subtotalItem);
+                igv = igv.add(igvItem);
+                total = total.add(totalItem);
+                totalBruto = totalBruto.add(totalItem);
+                ultimo = det;
+                continue;
             }
 
-            det.setSubtotalItem(subtotalItem);
-            det.setIgvItem(igvItem);
-            det.setTotalItem(totalItem);
-            det.setIgvPorcentaje(igvInfo.porcentaje);
-            det.setPrecioIncluyeIgv(Boolean.TRUE);
-            det.setTotal(totalItem);
-
-            subtotal = subtotal.add(subtotalItem);
-            igv = igv.add(igvItem);
-            total = total.add(totalItem);
-            totalBruto = totalBruto.add(totalItem);
+            subtotal = subtotal.add(det.getSubtotalItem());
+            igv = igv.add(det.getIgvItem());
+            total = total.add(det.getTotalItem());
+            totalBruto = totalBruto.add(det.getTotalItem());
             ultimo = det;
         }
 
@@ -669,7 +707,7 @@ public class ComprobanteVentaService {
         if (detalles == null || detalles.isEmpty()) {
             return new TotalesDetalle(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
-        BigDecimal ajusteSubtotal = nota != null && nota.getAjusteMonto() != null ? nota.getAjusteMonto() : BigDecimal.ZERO;
+        BigDecimal ajusteSubtotal = resolveAjusteSubtotal(detalles, nota);
         if (ajusteSubtotal.signum() == 0) {
             return calcularTotalesDetalle(detalles);
         }
@@ -679,10 +717,16 @@ public class ComprobanteVentaService {
             IgvInfo igvInfo = resolveIgvInfo(det);
             BigDecimal precioUnitario = det.getPrecioUnitario() != null ? det.getPrecioUnitario() : BigDecimal.ZERO;
             int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
-            BigDecimal totalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal subtotalBruto = igvInfo.gravado
-                    ? totalItem.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP)
-                    : totalItem;
+            BigDecimal totalItem;
+            BigDecimal subtotalBruto;
+            if (igvInfo.gravado) {
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioUnitario, cantidad, IgvCalculator.DEFAULT_RATE);
+                subtotalBruto = calc.getBaseLinea();
+                totalItem = calc.getTotalLinea();
+            } else {
+                totalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
+                subtotalBruto = totalItem;
+            }
             items.add(new ItemAjuste(det, igvInfo, subtotalBruto));
             subtotalBase = subtotalBase.add(subtotalBruto);
         }
@@ -694,7 +738,6 @@ public class ComprobanteVentaService {
         BigDecimal total = BigDecimal.ZERO;
         BigDecimal ajusteAcumulado = BigDecimal.ZERO;
         ItemAjuste ultimo = null;
-        ItemAjuste ultimoGravado = null;
 
         for (int i = 0; i < items.size(); i++) {
             ItemAjuste item = items.get(i);
@@ -708,8 +751,11 @@ public class ComprobanteVentaService {
                 ajusteAcumulado = ajusteAcumulado.add(ajusteItem);
             }
             BigDecimal subtotalItem = item.subtotalBase.add(ajusteItem).setScale(2, RoundingMode.HALF_UP);
+            if (subtotalItem.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("El subtotal ajustado no puede ser negativo para un item");
+            }
             BigDecimal igvItem = item.igvInfo.gravado
-                    ? subtotalItem.multiply(IGV_PORCENTAJE).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP)
+                    ? subtotalItem.multiply(IgvCalculator.DEFAULT_RATE).setScale(2, RoundingMode.HALF_UP)
                     : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
             BigDecimal totalItem = subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
 
@@ -719,33 +765,36 @@ public class ComprobanteVentaService {
             item.det.setIgvPorcentaje(item.igvInfo.porcentaje);
             item.det.setPrecioIncluyeIgv(Boolean.TRUE);
             item.det.setTotal(totalItem);
+            item.det.setPrecioUnitario(resolveUnitarioConIgv(subtotalItem, item.det.getCantidad(), item.igvInfo.gravado));
+
+            trace100("CV_CALC_AJUSTE", item.det.getComprobanteVenta(), item.det.getProducto(),
+                    item.det.getCantidad(), item.det.getPrecioUnitario(), subtotalItem, igvItem, totalItem);
+            assertTotals("CV_CALC_AJUSTE", item.det.getProducto(), item.det.getCantidad(),
+                    item.det.getPrecioUnitario(), subtotalItem, igvItem, totalItem);
 
             subtotal = subtotal.add(subtotalItem);
             igv = igv.add(igvItem);
             total = total.add(totalItem);
             ultimo = item;
-            if (item.igvInfo.gravado) {
-                ultimoGravado = item;
-            }
         }
 
-        BigDecimal targetSubtotal = nota != null && nota.getSubtotal() != null ? nota.getSubtotal() : subtotal;
-        BigDecimal targetIgv = nota != null && nota.getIgv() != null ? nota.getIgv() : igv;
-        BigDecimal diffSub = targetSubtotal.subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal diffIgv = targetIgv.subtract(igv).setScale(2, RoundingMode.HALF_UP);
-
-        if (ultimo != null && diffSub.abs().compareTo(new BigDecimal("0.02")) <= 0 && diffSub.signum() != 0) {
+        BigDecimal targetSubtotal = resolveTargetSubtotal(nota, subtotalBase, ajusteSubtotal);
+        BigDecimal residual = targetSubtotal.subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
+        if (ultimo != null && residual.signum() != 0) {
             BigDecimal base = ultimo.det.getSubtotalItem() != null ? ultimo.det.getSubtotalItem() : BigDecimal.ZERO;
-            ultimo.det.setSubtotalItem(base.add(diffSub));
-        }
-        if (ultimoGravado != null && diffIgv.abs().compareTo(new BigDecimal("0.02")) <= 0 && diffIgv.signum() != 0) {
-            BigDecimal base = ultimoGravado.det.getIgvItem() != null ? ultimoGravado.det.getIgvItem() : BigDecimal.ZERO;
-            BigDecimal ajustado = base.add(diffIgv);
-            if (ajustado.compareTo(BigDecimal.ZERO) >= 0) {
-                ultimoGravado.det.setIgvItem(ajustado);
-            } else {
-                ultimoGravado.det.setIgvItem(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            BigDecimal ajustado = base.add(residual).setScale(2, RoundingMode.HALF_UP);
+            if (ajustado.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("El subtotal ajustado no puede ser negativo para el ultimo item");
             }
+            ultimo.det.setSubtotalItem(ajustado);
+            BigDecimal igvItem = ultimo.igvInfo.gravado
+                    ? ajustado.multiply(IgvCalculator.DEFAULT_RATE).setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal totalItem = ajustado.add(igvItem).setScale(2, RoundingMode.HALF_UP);
+            ultimo.det.setIgvItem(igvItem);
+            ultimo.det.setTotalItem(totalItem);
+            ultimo.det.setTotal(totalItem);
+            ultimo.det.setPrecioUnitario(resolveUnitarioConIgv(ajustado, ultimo.det.getCantidad(), ultimo.igvInfo.gravado));
         }
 
         subtotal = BigDecimal.ZERO;
@@ -782,10 +831,11 @@ public class ComprobanteVentaService {
             return;
         }
         for (ComprobanteVentaDetalle det : detalles) {
-            BigDecimal totalItem = det.getTotalItem();
+            BigDecimal subtotalItem = det.getSubtotalItem();
             int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
-            if (totalItem != null && cantidad > 0) {
-                det.setPrecioUnitario(totalItem.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP));
+            if (subtotalItem != null && cantidad > 0) {
+                boolean gravado = resolveIgvInfo(det).gravado;
+                det.setPrecioUnitario(resolveUnitarioConIgv(subtotalItem, cantidad, gravado));
             }
         }
     }
@@ -808,7 +858,104 @@ public class ComprobanteVentaService {
         BigDecimal totalItemAjustado = totalBase.add(diff).setScale(2, RoundingMode.HALF_UP);
         ultimo.setTotalItem(totalItemAjustado);
         ultimo.setTotal(totalItemAjustado);
+        log.warn("[TRACE_RESIDUAL] stage=CV_APLICAR_RESIDUAL prodId={} diff={} igv_before={} igv_after={} total_before={} total_after={}",
+                ultimo.getProducto() != null ? ultimo.getProducto().getId() : null,
+                fmt(diff),
+                fmt(igvBase),
+                fmt(igvAjustado),
+                fmt(totalBase),
+                fmt(totalItemAjustado));
         return diff;
+    }
+
+    private boolean isTrace100(BigDecimal unitConIgv, Integer qty) {
+        if (unitConIgv == null || qty == null) {
+            return false;
+        }
+        if (qty != 1) {
+            return false;
+        }
+        return unitConIgv.setScale(2, RoundingMode.HALF_UP).compareTo(TRACE_UNIT_100) == 0;
+    }
+
+    private String fmt(BigDecimal value) {
+        return IgvCalculator.toPlainScale(value);
+    }
+
+    private void trace100(String stage,
+            ComprobanteVenta comprobante,
+            Producto producto,
+            Integer qty,
+            BigDecimal unit,
+            BigDecimal subtotalItem,
+            BigDecimal igvItem,
+            BigDecimal totalItem) {
+        if (!isTrace100(unit, qty)) {
+            return;
+        }
+        BigDecimal subtotal = subtotalItem != null ? subtotalItem : BigDecimal.ZERO;
+        BigDecimal igv = igvItem != null ? igvItem : BigDecimal.ZERO;
+        BigDecimal sum = subtotal.add(igv).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = totalItem != null ? totalItem.setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal diff = total != null ? sum.subtract(total).setScale(2, RoundingMode.HALF_UP) : null;
+        log.info("[TRACE_100] stage={} cvId={} prodId={} qty={} unit={} subtotalItem={} igvItem={} totalItem={} sum={} diff={}",
+                stage,
+                comprobante != null ? comprobante.getId() : null,
+                producto != null ? producto.getId() : null,
+                qty,
+                fmt(unit),
+                fmt(subtotalItem),
+                fmt(igvItem),
+                fmt(totalItem),
+                fmt(sum),
+                fmt(diff));
+    }
+
+    private void assertTotals(String stage,
+            Producto producto,
+            Integer qty,
+            BigDecimal unitConIgv,
+            BigDecimal subtotalItem,
+            BigDecimal igvItem,
+            BigDecimal totalItem) {
+        if (subtotalItem == null || igvItem == null || totalItem == null) {
+            throw new IllegalStateException("[TRACE_100_ASSERT] stage=" + stage
+                    + " prodId=" + (producto != null ? producto.getId() : null)
+                    + " qty=" + qty
+                    + " unit=" + fmt(unitConIgv)
+                    + " subtotalItem=" + fmt(subtotalItem)
+                    + " igvItem=" + fmt(igvItem)
+                    + " totalItem=" + fmt(totalItem)
+                    + " msg=totales_null");
+        }
+        BigDecimal sum = subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = totalItem.setScale(2, RoundingMode.HALF_UP);
+        if (sum.compareTo(total) != 0) {
+            BigDecimal diff = sum.subtract(total).setScale(2, RoundingMode.HALF_UP);
+            throw new IllegalStateException("[TRACE_100_ASSERT] stage=" + stage
+                    + " prodId=" + (producto != null ? producto.getId() : null)
+                    + " qty=" + qty
+                    + " unit=" + fmt(unitConIgv)
+                    + " subtotalItem=" + fmt(subtotalItem)
+                    + " igvItem=" + fmt(igvItem)
+                    + " totalItem=" + fmt(totalItem)
+                    + " sum=" + fmt(sum)
+                    + " diff=" + fmt(diff));
+        }
+        if (isTrace100(unitConIgv, qty) && total.compareTo(TRACE_UNIT_100) != 0) {
+            throw new IllegalStateException("[TRACE_100_ASSERT] stage=" + stage
+                    + " prodId=" + (producto != null ? producto.getId() : null)
+                    + " qty=" + qty
+                    + " unit=" + fmt(unitConIgv)
+                    + " totalItem=" + fmt(totalItem)
+                    + " msg=total_must_be_100");
+        }
+    }
+
+    private BigDecimal resolveIgvPorcentaje() {
+        return IgvCalculator.DEFAULT_RATE
+                .multiply(BigDecimal.valueOf(100))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private IgvInfo resolveIgvInfo(ComprobanteVentaDetalle det) {
@@ -824,8 +971,71 @@ public class ComprobanteVentaService {
             }
         }
         boolean gravado = afecto && tipo == TipoIgv.GRAVADO;
-        BigDecimal porcentaje = gravado ? IGV_PORCENTAJE : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal porcentaje = gravado ? resolveIgvPorcentaje() : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         return new IgvInfo(gravado, porcentaje);
+    }
+
+    private BigDecimal resolveAjusteSubtotal(List<ComprobanteVentaDetalle> detalles, NotaPedido nota) {
+        if (nota == null || detalles == null || detalles.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal subtotalBase = BigDecimal.ZERO;
+        for (ComprobanteVentaDetalle det : detalles) {
+            IgvInfo igvInfo = resolveIgvInfo(det);
+            BigDecimal precioUnitario = det.getPrecioUnitario() != null ? det.getPrecioUnitario() : BigDecimal.ZERO;
+            int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
+            BigDecimal base;
+            if (igvInfo.gravado) {
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioUnitario, cantidad, IgvCalculator.DEFAULT_RATE);
+                base = calc.getBaseLinea();
+            } else {
+                BigDecimal totalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
+                base = totalItem;
+            }
+            subtotalBase = subtotalBase.add(base);
+        }
+        if (subtotalBase.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        if (nota.getSubtotal() != null) {
+            return nota.getSubtotal().subtract(subtotalBase).setScale(2, RoundingMode.HALF_UP);
+        }
+        if (nota.getAjusteForma() != null && nota.getAjusteValor() != null) {
+            BigDecimal valor = nota.getAjusteValor();
+            BigDecimal monto;
+            if (nota.getAjusteForma() == FormaAjuste.PORCENTAJE) {
+                monto = subtotalBase.multiply(valor).divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+            } else {
+                monto = valor;
+            }
+            monto = monto.setScale(2, RoundingMode.HALF_UP);
+            if (nota.getAjusteTipo() == TipoAjusteNotaPedido.DESCUENTO) {
+                return monto.negate();
+            }
+            return monto;
+        }
+        if (nota.getAjusteMonto() != null) {
+            return nota.getAjusteMonto().setScale(2, RoundingMode.HALF_UP);
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private BigDecimal resolveTargetSubtotal(NotaPedido nota, BigDecimal subtotalBase, BigDecimal ajusteSubtotal) {
+        if (nota != null && nota.getSubtotal() != null) {
+            return nota.getSubtotal().setScale(2, RoundingMode.HALF_UP);
+        }
+        return subtotalBase.add(ajusteSubtotal).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal resolveUnitarioConIgv(BigDecimal subtotalItem, Integer cantidad, boolean gravado) {
+        if (subtotalItem == null || cantidad == null || cantidad <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (gravado) {
+            return IgvCalculator.unitConIgvFromBase(subtotalItem, cantidad, IgvCalculator.DEFAULT_RATE);
+        }
+        return subtotalItem.divide(BigDecimal.valueOf(cantidad), 6, RoundingMode.HALF_UP)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private static final class IgvInfo {

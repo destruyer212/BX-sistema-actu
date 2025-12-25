@@ -65,6 +65,8 @@ public class ComprobanteSunatService {
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final Logger log = LoggerFactory.getLogger(ComprobanteSunatService.class);
     private static final BigDecimal ZERO = new BigDecimal("0.00");
+    private static final BigDecimal IGV_FACTOR = new BigDecimal("1.18");
+    private static final BigDecimal IGV_RATE = new BigDecimal("0.18");
 
     private final ComprobanteVentaRepository comprobanteVentaRepository;
     private final SunatProperties sunatProperties;
@@ -140,6 +142,7 @@ public class ComprobanteSunatService {
         String baseNameResolved = baseName != null ? baseName : buildBaseName(comp);
         try {
             validarTotalesPersistidosSunat(comp);
+            logLineasAudit(comp);
             String xml = xmlBuilder.buildInvoiceXml(comp, receptorAddress);
             logXmlDebug("XML sin firmar", xml);
             if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveUnsigned())) {
@@ -581,6 +584,44 @@ public class ComprobanteSunatService {
             return null;
         }
         return total.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP);
+    }
+
+    private void logLineasAudit(ComprobanteVenta comp) {
+        if (comp == null || comp.getDetalles() == null || comp.getDetalles().isEmpty()) {
+            return;
+        }
+        boolean debugEnabled = sunatProperties.getDebug() != null && sunatProperties.getDebug().isEnabled();
+        if (!debugEnabled) {
+            return;
+        }
+        int idx = 1;
+        for (ComprobanteVentaDetalle det : comp.getDetalles()) {
+            int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
+            BigDecimal lineExt = det.getSubtotalItem() != null ? det.getSubtotalItem() : ZERO;
+            BigDecimal valorUnit = cantidad > 0
+                    ? lineExt.divide(BigDecimal.valueOf(cantidad), 6, RoundingMode.HALF_UP)
+                    : ZERO;
+            BigDecimal unitConIgv = valorUnit.multiply(IGV_FACTOR).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal igvLinea = lineExt.multiply(IGV_RATE).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal diffUnit = safeDiff(det.getPrecioUnitario(), unitConIgv);
+            BigDecimal diffIgv = safeDiff(det.getIgvItem(), igvLinea);
+            log.info("[SUNAT][LINEA] idx={} sku={} qty={} lineExt={} unitSinIgv={} unitConIgv={} igvLinea={} diffUnitConIgv={} diffIgv={}",
+                    idx++,
+                    det.getProducto() != null ? det.getProducto().getCodigoInventario() : "-",
+                    cantidad,
+                    formatAmountForLog(lineExt),
+                    formatAmountForLog(valorUnit),
+                    formatAmountForLog(unitConIgv),
+                    formatAmountForLog(igvLinea),
+                    diffUnit,
+                    diffIgv);
+        }
+    }
+
+    private BigDecimal safeDiff(BigDecimal actual, BigDecimal expected) {
+        BigDecimal a = actual != null ? actual : ZERO;
+        BigDecimal e = expected != null ? expected : ZERO;
+        return a.subtract(e).setScale(2, RoundingMode.HALF_UP);
     }
 
     private void validarTotalesPersistidosSunat(ComprobanteVenta comp) {

@@ -50,6 +50,7 @@ import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.personas.FuncionarioRepository;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
+import com.factura.sistemafactura.util.IgvCalculator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -80,9 +81,7 @@ import java.time.ZoneId;
 public class NotaPedidoService {
 
     private static final Logger log = LoggerFactory.getLogger(NotaPedidoService.class);
-    private static final BigDecimal IGV_RATE = new BigDecimal("0.18");
-    private static final BigDecimal IGV_FACTOR = new BigDecimal("1.18");
-    private static final BigDecimal IGV_PORCENTAJE = new BigDecimal("18.00");
+    private static final BigDecimal TRACE_UNIT_100 = new BigDecimal("100.00");
     private static final int LISTAR_THRESHOLD = 2000;
     private static final int LISTAR_DEFAULT_SIZE = 200;
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
@@ -230,6 +229,16 @@ public class NotaPedidoService {
             det.setPrecioTipo(precioTipo);
             det.setPrecioBase(precioBase);
             det.setPrecioUnitario(detReq.getPrecioUnitario());
+            trace100("NP_INPUT_REQUEST",
+                    nota,
+                    null,
+                    producto,
+                    cantidadTotal,
+                    detReq.getPrecioUnitario(),
+                    null,
+                    null,
+                    null,
+                    null);
             BigDecimal total = detReq.getPrecioUnitario()
                     .multiply(BigDecimal.valueOf(cantidadTotal))
                     .setScale(2, RoundingMode.HALF_UP);
@@ -253,6 +262,9 @@ public class NotaPedidoService {
         asignarAjuste(nota, request, BigDecimal.ZERO);
         TotalesNota totales = recalcularNotaPedidoConAjuste(nota, nota.getDetalles());
         logDetallesNotaPedido(nota);
+        logTotalesNotaPedido(nota, "APROBAR");
+        logDetallesNotaPedido(nota);
+        logTotalesNotaPedido(nota, "CREAR");
         boolean aprobar = Boolean.TRUE.equals(request.getAprobar());
         EstadoNotaPedido estadoBefore = nota.getEstado();
         String serieBefore = nota.getSerie();
@@ -279,6 +291,7 @@ public class NotaPedidoService {
                     estadoBefore,
                     guardado.getEstado());
         } else {
+            trace100NotaDetalles("NP_BEFORE_SAVE", nota);
             guardado = notaPedidoRepository.save(nota);
         }
         log.debug("[DEV][NotaPedido] notaId={} total_bruto={} ajuste_monto={} total_final={} diff_centavos={}",
@@ -298,6 +311,7 @@ public class NotaPedidoService {
         NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
         validarNotaNoCerrada(notaPedidoId);
+        trace100NotaDetalles("NP_DB", nota);
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("Solo se pueden facturar notas confirmadas");
         }
@@ -359,6 +373,8 @@ public class NotaPedidoService {
         ajusteSnapshotService.aplicarSnapshotAjuste(borrador, nota);
 
         validarTotalesNotaDetalle(nota);
+        logDetallesNotaPedido(nota);
+        logTotalesNotaPedido(nota, "BORRADOR");
         for (NotaPedidoDetalle det : nota.getDetalles()) {
             if (det.getPrecioUnitario() == null || det.getPrecioUnitario().compareTo(BigDecimal.ZERO) <= 0) {
                 throw new IllegalArgumentException("Precio unitario inválido para el producto " + det.getProducto().getNombre());
@@ -377,6 +393,16 @@ public class NotaPedidoService {
                     ? det.getPrecioUnitarioFinal()
                     : calcularPrecioUnitarioFinal(det);
             detalle.setPrecioUnitario(precioFinal);
+            trace100("CV_MAPPED",
+                    nota,
+                    borrador,
+                    det.getProducto(),
+                    det.getCantidad(),
+                    precioFinal,
+                    null,
+                    null,
+                    null,
+                    null);
             detalle.setPrecioTipo(det.getPrecioTipo());
             detalle.setPrecioBase(det.getPrecioBase());
             recalcularTotalesDetalleComprobante(detalle, det);
@@ -386,8 +412,11 @@ public class NotaPedidoService {
         borrador.setSubtotal(totales.subtotal);
         borrador.setIgv(totales.igv);
         borrador.setTotal(totales.total);
+        trace100ComprobanteDetalles("CV_BEFORE_SAVE", borrador);
+        logComprobanteMap(borrador, nota, "BORRADOR");
 
         ComprobanteVenta guardado = comprobanteVentaRepository.save(borrador);
+        logComprobanteSaved(guardado, "BORRADOR");
         logTotalesComprobante(guardado, "BORRADOR");
         return mapearComprobanteRespuesta(guardado, nota, List.of());
     }
@@ -411,6 +440,8 @@ public class NotaPedidoService {
         if (nota == null) {
             throw new IllegalStateException("El comprobante no tiene nota de pedido asociada");
         }
+        trace100NotaDetalles("NP_DB", nota);
+        trace100ComprobanteDetalles("CV_DB", comprobante);
         if (comprobante.getDireccion() == null || comprobante.getDireccion().isBlank()) {
             comprobante.setDireccion(nota.getDireccion() != null ? nota.getDireccion() : nota.getCliente().getDireccion());
         }
@@ -470,10 +501,12 @@ public class NotaPedidoService {
         comprobante.setEmitidoPor(crearReferenciaUsuario(usuarioActual.getId()));
         Funcionario funcionarioNota = validarFuncionarioRequerido(resolverFuncionarioNota(nota, comprobante));
         asignarFuncionario(comprobante, funcionarioNota);
-        TotalesDetalle totales = aplicarTotalesComprobanteDesdeNota(comprobante, comprobante.getDetalles(), nota);
+        TotalesDetalle totales = calcularTotalesDetalle(comprobante.getDetalles());
         comprobante.setSubtotal(totales.subtotal);
         comprobante.setIgv(totales.igv);
         comprobante.setTotal(totales.total);
+        trace100ComprobanteDetalles("CV_BEFORE_SAVE_EMITIR", comprobante);
+        logComprobanteMap(comprobante, nota, "EMITIR");
 
         ComprobanteVenta guardado = null;
         for (int intento = 0; intento < 2; intento++) {
@@ -490,6 +523,7 @@ public class NotaPedidoService {
                 comprobante.setNumero(numero.getNumero());
             }
         }
+        logComprobanteSaved(guardado, "EMITIR");
         List<Long> movimientoIds = registrarMovimientosVenta(guardado, nota);
         logTotalesComprobante(guardado, "EMITIDA");
         return mapearComprobanteRespuesta(guardado, nota, movimientoIds);
@@ -536,6 +570,7 @@ public class NotaPedidoService {
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
         validarNotaNoCerrada(id);
         nota.setEstado(EstadoNotaPedido.CANCELADA);
+        trace100NotaDetalles("NP_BEFORE_SAVE", nota);
         return mapearRespuesta(notaPedidoRepository.save(nota));
     }
 
@@ -936,6 +971,7 @@ public class NotaPedidoService {
     private NotaPedido guardarNotaPedidoConReintento(NotaPedido nota) {
         for (int intento = 0; intento < 3; intento++) {
             try {
+                trace100NotaDetalles("NP_BEFORE_SAVE", nota);
                 return notaPedidoRepository.save(nota);
             } catch (DataIntegrityViolationException ex) {
                 if (intento >= 2) {
@@ -946,6 +982,7 @@ public class NotaPedidoService {
                 nota.setCorrelativo(numero.getCorrelativo());
             }
         }
+        trace100NotaDetalles("NP_BEFORE_SAVE", nota);
         return notaPedidoRepository.save(nota);
     }
 
@@ -1336,16 +1373,6 @@ public class NotaPedidoService {
         return monto;
     }
 
-    private TotalesNota calcularTotalesNota(BigDecimal totalBruto, BigDecimal ajusteMonto) {
-        BigDecimal totalFinal = totalBruto.add(ajusteMonto).setScale(2, RoundingMode.HALF_UP);
-        if (totalFinal.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("El total final no puede ser negativo");
-        }
-        BigDecimal subtotal = totalFinal.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
-        BigDecimal igv = totalFinal.subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
-        return new TotalesNota(totalBruto, ajusteMonto, subtotal, igv, totalFinal, BigDecimal.ZERO);
-    }
-
     private TotalesNota recalcularNotaPedidoConAjuste(NotaPedido nota, List<NotaPedidoDetalle> dets) {
         if (nota == null) {
             return new TotalesNota(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
@@ -1367,12 +1394,12 @@ public class NotaPedidoService {
             throw new IllegalArgumentException("El total final no puede ser negativo");
         }
         BigDecimal ajusteAcumulado = BigDecimal.ZERO;
-        BigDecimal sumaDetalles = BigDecimal.ZERO;
-        ItemAjusteNotaDetalle ultimo = null;
         for (int i = 0; i < items.size(); i++) {
             ItemAjusteNotaDetalle item = items.get(i);
             BigDecimal ajusteItem = BigDecimal.ZERO;
-            if (totalBruto.signum() != 0 && ajusteMonto.signum() != 0) {
+            if (nota.getAjusteForma() == FormaAjuste.MONTO
+                    && totalBruto.signum() != 0
+                    && ajusteMonto.signum() != 0) {
                 if (i == items.size() - 1) {
                     ajusteItem = ajusteMonto.subtract(ajusteAcumulado);
                 } else {
@@ -1384,30 +1411,24 @@ public class NotaPedidoService {
             }
             aplicarAjusteDetalle(item.det, nota, ajusteItem);
             recalcularTotalesDetalleNota(item.det);
-            BigDecimal totalItem = defaultValue(item.det.getTotalItem(), BigDecimal.ZERO);
-            sumaDetalles = sumaDetalles.add(totalItem);
-            ultimo = item;
-        }
-        BigDecimal diffCentavos = totalFinal.subtract(sumaDetalles).setScale(2, RoundingMode.HALF_UP);
-        if (ultimo != null && diffCentavos.abs().compareTo(new BigDecimal("0.02")) <= 0 && diffCentavos.signum() != 0) {
-            BigDecimal base = ultimo.det.getTotal() != null ? ultimo.det.getTotal() : BigDecimal.ZERO;
-            BigDecimal ajustado = base.add(diffCentavos).setScale(2, RoundingMode.HALF_UP);
-            if (ajustado.compareTo(BigDecimal.ZERO) >= 0) {
-                ultimo.det.setTotal(ajustado);
-                ultimo.det.setTotalItem(ajustado);
-                recalcularTotalesDetalleNota(ultimo.det);
-                sumaDetalles = sumaDetalles.add(diffCentavos);
-            } else {
-                diffCentavos = BigDecimal.ZERO;
-            }
         }
         nota.setAjusteMonto(ajusteMonto);
-        nota.setTotal(sumaDetalles.setScale(2, RoundingMode.HALF_UP));
-        BigDecimal subtotal = nota.getTotal().divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
-        BigDecimal igv = nota.getTotal().subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal igv = BigDecimal.ZERO;
+        BigDecimal total = BigDecimal.ZERO;
+        for (NotaPedidoDetalle det : detalles) {
+            subtotal = subtotal.add(det.getSubtotalItem() != null ? det.getSubtotalItem() : BigDecimal.ZERO);
+            igv = igv.add(det.getIgvItem() != null ? det.getIgvItem() : BigDecimal.ZERO);
+            total = total.add(det.getTotalItem() != null ? det.getTotalItem() : BigDecimal.ZERO);
+        }
+        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        igv = igv.setScale(2, RoundingMode.HALF_UP);
+        total = total.setScale(2, RoundingMode.HALF_UP);
         nota.setSubtotal(subtotal);
         nota.setIgv(igv);
-        return new TotalesNota(totalBruto, ajusteMonto, subtotal, igv, nota.getTotal(), diffCentavos);
+        nota.setTotal(total);
+        BigDecimal diffCentavos = totalFinal.subtract(total).setScale(2, RoundingMode.HALF_UP);
+        return new TotalesNota(totalBruto, ajusteMonto, subtotal, igv, total, diffCentavos);
     }
 
     private void aplicarAjusteDetalle(NotaPedidoDetalle det, NotaPedido nota, BigDecimal ajusteItem) {
@@ -1421,7 +1442,19 @@ public class NotaPedidoService {
         if (nota == null || nota.getAjusteTipo() == null || nota.getAjusteForma() == null) {
             return;
         }
-        BigDecimal valor = ajusteItem != null ? ajusteItem.abs().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        BigDecimal valor;
+        if (nota.getAjusteForma() == FormaAjuste.PORCENTAJE) {
+            valor = nota.getAjusteValor() != null ? nota.getAjusteValor().abs() : BigDecimal.ZERO;
+        } else {
+            valor = ajusteItem != null ? ajusteItem.abs() : BigDecimal.ZERO;
+            int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
+            if (cantidad > 0) {
+                valor = valor.divide(BigDecimal.valueOf(cantidad), 6, RoundingMode.HALF_UP);
+            } else {
+                valor = BigDecimal.ZERO;
+            }
+        }
+        valor = valor.setScale(6, RoundingMode.HALF_UP);
         if (nota.getAjusteTipo() == TipoAjusteNotaPedido.DESCUENTO) {
             det.setDescuentoTipo(nota.getAjusteForma());
             det.setDescuentoValor(valor);
@@ -1437,22 +1470,59 @@ public class NotaPedidoService {
         }
         BigDecimal precioFinal = calcularPrecioUnitarioFinal(det);
         det.setPrecioUnitarioFinal(precioFinal);
-        BigDecimal igvPorcentaje = det.getIgvPorcentaje() != null ? det.getIgvPorcentaje() : IGV_PORCENTAJE;
-        Boolean incluyeIgv = det.getPrecioIncluyeIgv() != null ? det.getPrecioIncluyeIgv() : Boolean.TRUE;
         int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
-        BigDecimal unitSinIgv = incluyeIgv
-                ? precioFinal.divide(BigDecimal.ONE.add(igvPorcentaje.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP)),
-                6, RoundingMode.HALF_UP)
-                : precioFinal;
-        BigDecimal subtotalItem = unitSinIgv.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal igvItem = subtotalItem.multiply(igvPorcentaje).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-        BigDecimal totalItem = subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
+        IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioFinal, cantidad, IgvCalculator.DEFAULT_RATE);
+        BigDecimal subtotalItem = calc.getBaseLinea();
+        BigDecimal igvItem = calc.getIgvLinea();
+        BigDecimal totalItem = calc.getTotalLinea();
+        if (isPreciof(det.getProducto())) {
+            log.debug("[NP_PRECIOF_PRE] prodId={} nombre={} qty={} unitConIgv={} incluyeIgv=true igvPorcentaje={}",
+                    det.getProducto() != null ? det.getProducto().getId() : null,
+                    det.getProducto() != null ? det.getProducto().getNombre() : null,
+                    cantidad,
+                    IgvCalculator.toPlain(precioFinal),
+                    resolveIgvPorcentaje().toPlainString());
+            log.debug("[NP_PRECIOF_POST] prodId={} unitSinIgv={} subtotal={} igv={} total={}",
+                    det.getProducto() != null ? det.getProducto().getId() : null,
+                    IgvCalculator.toPlain(calc.getUnitSinIgv()),
+                    IgvCalculator.toPlain(subtotalItem),
+                    IgvCalculator.toPlain(igvItem),
+                    IgvCalculator.toPlain(totalItem));
+        }
         det.setSubtotalItem(subtotalItem);
         det.setIgvItem(igvItem);
         det.setTotalItem(totalItem);
         det.setTotal(totalItem);
-        det.setIgvPorcentaje(igvPorcentaje);
-        det.setPrecioIncluyeIgv(incluyeIgv);
+        det.setIgvPorcentaje(resolveIgvPorcentaje());
+        det.setPrecioIncluyeIgv(Boolean.TRUE);
+        trace100("NP_CALC_DETAIL",
+                det.getNotaPedido(),
+                null,
+                det.getProducto(),
+                cantidad,
+                precioFinal,
+                det.getPrecioUnitarioFinal(),
+                subtotalItem,
+                igvItem,
+                totalItem);
+        assertTotals("NP_CALC_DETAIL", det.getProducto(), cantidad, precioFinal, subtotalItem, igvItem, totalItem);
+        log.debug("[NP_CALC] prodId={} qty={} unitConIgv={} unitSinIgv={} baseLinea={} igvLinea={} totalLinea={}",
+                det.getProducto() != null ? det.getProducto().getId() : null,
+                cantidad,
+                IgvCalculator.toPlain(precioFinal),
+                IgvCalculator.toPlain(calc.getUnitSinIgv()),
+                IgvCalculator.toPlain(subtotalItem),
+                IgvCalculator.toPlain(igvItem),
+                IgvCalculator.toPlain(totalItem));
+        BigDecimal diff = subtotalItem.add(igvItem).subtract(totalItem).abs();
+        if (diff.compareTo(new BigDecimal("0.01")) > 0) {
+            log.warn("[NP_CALC_DIFF] prodId={} diff={} subtotal={} igv={} total={}",
+                    det.getProducto() != null ? det.getProducto().getId() : null,
+                    IgvCalculator.toPlain(diff),
+                    IgvCalculator.toPlain(subtotalItem),
+                    IgvCalculator.toPlain(igvItem),
+                    IgvCalculator.toPlain(totalItem));
+        }
     }
 
     private BigDecimal calcularPrecioUnitarioFinal(NotaPedidoDetalle det) {
@@ -1460,6 +1530,16 @@ public class NotaPedidoService {
         BigDecimal descuento = calcularAjusteUnitario(det.getDescuentoTipo(), det.getDescuentoValor(), base);
         BigDecimal incremento = calcularAjusteUnitario(det.getIncrementoTipo(), det.getIncrementoValor(), base);
         BigDecimal finalUnit = base.subtract(descuento).add(incremento).setScale(2, RoundingMode.HALF_UP);
+        trace100("NP_UNIT_FINAL",
+                det.getNotaPedido(),
+                null,
+                det.getProducto(),
+                det.getCantidad(),
+                det.getPrecioUnitario(),
+                finalUnit,
+                null,
+                null,
+                null);
         if (finalUnit.compareTo(BigDecimal.ZERO) < 0) {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
@@ -1468,38 +1548,77 @@ public class NotaPedidoService {
 
     private BigDecimal calcularAjusteUnitario(FormaAjuste tipo, BigDecimal valor, BigDecimal base) {
         if (tipo == null || valor == null) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            return BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
         }
         if (tipo == FormaAjuste.PORCENTAJE) {
             return base.multiply(valor).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP)
-                    .setScale(2, RoundingMode.HALF_UP);
+                    .setScale(6, RoundingMode.HALF_UP);
         }
-        return valor.setScale(2, RoundingMode.HALF_UP);
+        return valor.setScale(6, RoundingMode.HALF_UP);
     }
 
     private void recalcularTotalesDetalleComprobante(ComprobanteVentaDetalle detalle, NotaPedidoDetalle notaDetalle) {
         if (detalle == null || notaDetalle == null) {
             return;
         }
-        BigDecimal precioFinal = notaDetalle.getPrecioUnitarioFinal() != null
-                ? notaDetalle.getPrecioUnitarioFinal()
-                : calcularPrecioUnitarioFinal(notaDetalle);
-        BigDecimal igvPorcentaje = notaDetalle.getIgvPorcentaje() != null ? notaDetalle.getIgvPorcentaje() : IGV_PORCENTAJE;
-        Boolean incluyeIgv = notaDetalle.getPrecioIncluyeIgv() != null ? notaDetalle.getPrecioIncluyeIgv() : Boolean.TRUE;
-        int cantidad = notaDetalle.getCantidad() != null ? notaDetalle.getCantidad() : 0;
-        BigDecimal unitSinIgv = incluyeIgv
-                ? precioFinal.divide(BigDecimal.ONE.add(igvPorcentaje.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP)),
-                6, RoundingMode.HALF_UP)
-                : precioFinal;
-        BigDecimal subtotalItem = unitSinIgv.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal igvItem = subtotalItem.multiply(igvPorcentaje).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-        BigDecimal totalItem = subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal precioFinal = detalle.getPrecioUnitario() != null
+                ? detalle.getPrecioUnitario()
+                : (notaDetalle.getPrecioUnitarioFinal() != null
+                        ? notaDetalle.getPrecioUnitarioFinal()
+                        : calcularPrecioUnitarioFinal(notaDetalle));
+        detalle.setPrecioUnitario(precioFinal);
+        int cantidad = detalle.getCantidad() != null
+                ? detalle.getCantidad()
+                : (notaDetalle.getCantidad() != null ? notaDetalle.getCantidad() : 0);
+        IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioFinal, cantidad, IgvCalculator.DEFAULT_RATE);
+        BigDecimal subtotalItem = calc.getBaseLinea();
+        BigDecimal igvItem = calc.getIgvLinea();
+        BigDecimal totalItem = calc.getTotalLinea();
+        if (isPreciof(notaDetalle.getProducto())) {
+            log.debug("[CV_FROM_NP_PRECIOF] prodId={} nombre={} qty={} unitConIgv={} unitSinIgv={} subtotal={} igv={} total={}",
+                    notaDetalle.getProducto() != null ? notaDetalle.getProducto().getId() : null,
+                    notaDetalle.getProducto() != null ? notaDetalle.getProducto().getNombre() : null,
+                    cantidad,
+                    IgvCalculator.toPlain(precioFinal),
+                    IgvCalculator.toPlain(calc.getUnitSinIgv()),
+                    IgvCalculator.toPlain(subtotalItem),
+                    IgvCalculator.toPlain(igvItem),
+                    IgvCalculator.toPlain(totalItem));
+        }
         detalle.setSubtotalItem(subtotalItem);
         detalle.setIgvItem(igvItem);
         detalle.setTotalItem(totalItem);
-        detalle.setIgvPorcentaje(igvPorcentaje);
-        detalle.setPrecioIncluyeIgv(incluyeIgv);
+        detalle.setIgvPorcentaje(resolveIgvPorcentaje());
+        detalle.setPrecioIncluyeIgv(Boolean.TRUE);
         detalle.setTotal(totalItem);
+        trace100("CV_CALC_DETAIL",
+                notaDetalle.getNotaPedido(),
+                detalle.getComprobanteVenta(),
+                notaDetalle.getProducto(),
+                cantidad,
+                detalle.getPrecioUnitario(),
+                null,
+                subtotalItem,
+                igvItem,
+                totalItem);
+        assertTotals("CV_CALC_DETAIL", notaDetalle.getProducto(), cantidad, detalle.getPrecioUnitario(), subtotalItem, igvItem, totalItem);
+        log.debug("[CV_CALC] prodId={} qty={} unitConIgv={} unitSinIgv={} baseLinea={} igvLinea={} totalLinea={}",
+                notaDetalle.getProducto() != null ? notaDetalle.getProducto().getId() : null,
+                cantidad,
+                IgvCalculator.toPlain(precioFinal),
+                IgvCalculator.toPlain(calc.getUnitSinIgv()),
+                IgvCalculator.toPlain(subtotalItem),
+                IgvCalculator.toPlain(igvItem),
+                IgvCalculator.toPlain(totalItem));
+        BigDecimal diff = subtotalItem.add(igvItem).subtract(totalItem).abs();
+        if (diff.compareTo(new BigDecimal("0.01")) > 0) {
+            log.warn("[CV_CALC_DIFF] prodId={} diff={} subtotal={} igv={} total={}",
+                    notaDetalle.getProducto() != null ? notaDetalle.getProducto().getId() : null,
+                    IgvCalculator.toPlain(diff),
+                    IgvCalculator.toPlain(subtotalItem),
+                    IgvCalculator.toPlain(igvItem),
+                    IgvCalculator.toPlain(totalItem));
+        }
     }
 
     private void logDetallesNotaPedido(NotaPedido nota) {
@@ -1522,47 +1641,238 @@ public class NotaPedidoService {
         }
     }
 
+    private void logTotalesNotaPedido(NotaPedido nota, String etapa) {
+        if (nota == null) {
+            return;
+        }
+        log.debug("[NP_TOT] notaId={} etapa={} subtotal={} igv={} total={} ajuste_tipo={} ajuste_forma={} ajuste_valor={} ajuste_monto={}",
+                nota.getId(),
+                etapa,
+                nota.getSubtotal(),
+                nota.getIgv(),
+                nota.getTotal(),
+                nota.getAjusteTipo() != null ? nota.getAjusteTipo().name() : null,
+                nota.getAjusteForma() != null ? nota.getAjusteForma().name() : null,
+                nota.getAjusteValor(),
+                nota.getAjusteMonto());
+    }
+
+    private void logComprobanteMap(ComprobanteVenta comprobante, NotaPedido nota, String etapa) {
+        if (comprobante == null) {
+            return;
+        }
+        int items = comprobante.getDetalles() != null ? comprobante.getDetalles().size() : 0;
+        log.debug("[CV_MAP] etapa={} npId={} cvId={} cvSerie={} subtotal={} igv={} total={} ajuste={} items={}",
+                etapa,
+                nota != null ? nota.getId() : null,
+                comprobante.getId(),
+                comprobante.getSerie(),
+                comprobante.getSubtotal(),
+                comprobante.getIgv(),
+                comprobante.getTotal(),
+                comprobante.getAjusteMonto(),
+                items);
+        if (comprobante.getDetalles() == null) {
+            return;
+        }
+        for (ComprobanteVentaDetalle det : comprobante.getDetalles()) {
+            log.debug("[CV_ITEM] etapa={} prodId={} cantidad={} precio_unitario={} subtotal_item={} igv_item={} total_item={} precio_incluye_igv={} igv_porcentaje={}",
+                    etapa,
+                    det.getProducto() != null ? det.getProducto().getId() : null,
+                    det.getCantidad(),
+                    det.getPrecioUnitario(),
+                    det.getSubtotalItem(),
+                    det.getIgvItem(),
+                    det.getTotalItem(),
+                    det.getPrecioIncluyeIgv(),
+                    det.getIgvPorcentaje());
+        }
+    }
+
+    private boolean isTrace100(BigDecimal unitConIgv, Integer qty) {
+        if (unitConIgv == null || qty == null) {
+            return false;
+        }
+        if (qty != 1) {
+            return false;
+        }
+        return unitConIgv.setScale(2, RoundingMode.HALF_UP).compareTo(TRACE_UNIT_100) == 0;
+    }
+
+    private String fmt(BigDecimal value) {
+        return IgvCalculator.toPlainScale(value);
+    }
+
+    private void trace100(String stage,
+            NotaPedido nota,
+            ComprobanteVenta comprobante,
+            Producto producto,
+            Integer qty,
+            BigDecimal unit,
+            BigDecimal unitFinal,
+            BigDecimal subtotalItem,
+            BigDecimal igvItem,
+            BigDecimal totalItem) {
+        BigDecimal unitRef = unit != null ? unit : unitFinal;
+        if (!isTrace100(unitRef, qty)) {
+            return;
+        }
+        BigDecimal subtotal = subtotalItem != null ? subtotalItem : BigDecimal.ZERO;
+        BigDecimal igv = igvItem != null ? igvItem : BigDecimal.ZERO;
+        BigDecimal sum = subtotal.add(igv).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = totalItem != null ? totalItem.setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal diff = total != null ? sum.subtract(total).setScale(2, RoundingMode.HALF_UP) : null;
+        log.info("[TRACE_100] stage={} npId={} cvId={} prodId={} qty={} unit={} unitFinal={} subtotalItem={} igvItem={} totalItem={} sum={} diff={}",
+                stage,
+                nota != null ? nota.getId() : null,
+                comprobante != null ? comprobante.getId() : null,
+                producto != null ? producto.getId() : null,
+                qty,
+                fmt(unit),
+                fmt(unitFinal),
+                fmt(subtotalItem),
+                fmt(igvItem),
+                fmt(totalItem),
+                fmt(sum),
+                fmt(diff));
+    }
+
+    private void assertTotals(String stage,
+            Producto producto,
+            Integer qty,
+            BigDecimal unitConIgv,
+            BigDecimal subtotalItem,
+            BigDecimal igvItem,
+            BigDecimal totalItem) {
+        if (subtotalItem == null || igvItem == null || totalItem == null) {
+            throw new IllegalStateException("[TRACE_100_ASSERT] stage=" + stage
+                    + " prodId=" + (producto != null ? producto.getId() : null)
+                    + " qty=" + qty
+                    + " unit=" + fmt(unitConIgv)
+                    + " subtotalItem=" + fmt(subtotalItem)
+                    + " igvItem=" + fmt(igvItem)
+                    + " totalItem=" + fmt(totalItem)
+                    + " msg=totales_null");
+        }
+        BigDecimal sum = subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = totalItem.setScale(2, RoundingMode.HALF_UP);
+        if (sum.compareTo(total) != 0) {
+            BigDecimal diff = sum.subtract(total).setScale(2, RoundingMode.HALF_UP);
+            throw new IllegalStateException("[TRACE_100_ASSERT] stage=" + stage
+                    + " prodId=" + (producto != null ? producto.getId() : null)
+                    + " qty=" + qty
+                    + " unit=" + fmt(unitConIgv)
+                    + " subtotalItem=" + fmt(subtotalItem)
+                    + " igvItem=" + fmt(igvItem)
+                    + " totalItem=" + fmt(totalItem)
+                    + " sum=" + fmt(sum)
+                    + " diff=" + fmt(diff));
+        }
+        if (isTrace100(unitConIgv, qty) && total.compareTo(TRACE_UNIT_100) != 0) {
+            throw new IllegalStateException("[TRACE_100_ASSERT] stage=" + stage
+                    + " prodId=" + (producto != null ? producto.getId() : null)
+                    + " qty=" + qty
+                    + " unit=" + fmt(unitConIgv)
+                    + " totalItem=" + fmt(totalItem)
+                    + " msg=total_must_be_100");
+        }
+    }
+
+    private void trace100NotaDetalles(String stage, NotaPedido nota) {
+        if (nota == null || nota.getDetalles() == null) {
+            return;
+        }
+        for (NotaPedidoDetalle det : nota.getDetalles()) {
+            trace100(stage,
+                    nota,
+                    null,
+                    det.getProducto(),
+                    det.getCantidad(),
+                    det.getPrecioUnitario(),
+                    det.getPrecioUnitarioFinal(),
+                    det.getSubtotalItem(),
+                    det.getIgvItem(),
+                    det.getTotalItem());
+        }
+    }
+
+    private void trace100ComprobanteDetalles(String stage, ComprobanteVenta comprobante) {
+        if (comprobante == null || comprobante.getDetalles() == null) {
+            return;
+        }
+        for (ComprobanteVentaDetalle det : comprobante.getDetalles()) {
+            trace100(stage,
+                    comprobante.getNotaPedido(),
+                    comprobante,
+                    det.getProducto(),
+                    det.getCantidad(),
+                    det.getPrecioUnitario(),
+                    null,
+                    det.getSubtotalItem(),
+                    det.getIgvItem(),
+                    det.getTotalItem());
+        }
+    }
+
+    private boolean isPreciof(Producto producto) {
+        if (producto == null || producto.getNombre() == null) {
+            return false;
+        }
+        return "PRECIOF".equalsIgnoreCase(producto.getNombre().trim());
+    }
+
+    private void logComprobanteSaved(ComprobanteVenta comprobante, String etapa) {
+        if (comprobante == null) {
+            return;
+        }
+        int items = comprobante.getDetalles() != null ? comprobante.getDetalles().size() : 0;
+        log.debug("[CV_SAVED] etapa={} cvId={} subtotal={} igv={} total={} items={}",
+                etapa,
+                comprobante.getId(),
+                comprobante.getSubtotal(),
+                comprobante.getIgv(),
+                comprobante.getTotal(),
+                items);
+    }
+
     private TotalesDetalle aplicarTotalesComprobanteDesdeNota(ComprobanteVenta comprobante,
             List<ComprobanteVentaDetalle> detalles,
             NotaPedido nota) {
         if (detalles == null || detalles.isEmpty()) {
             return new TotalesDetalle(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
-        List<NotaPedidoDetalle> notaDetalles = nota != null ? nota.getDetalles() : null;
-        boolean usarNota = notaDetalles != null && notaDetalles.size() == detalles.size();
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal igv = BigDecimal.ZERO;
         BigDecimal total = BigDecimal.ZERO;
 
-        for (int i = 0; i < detalles.size(); i++) {
-            ComprobanteVentaDetalle det = detalles.get(i);
-            NotaPedidoDetalle nd = usarNota ? notaDetalles.get(i) : null;
-            BigDecimal totalItem = nd != null ? nd.getTotalItem() : det.getTotalItem();
-            if (totalItem == null && nd == null) {
-                totalItem = det.getTotal();
+        for (ComprobanteVentaDetalle det : detalles) {
+            BigDecimal subtotalItem = det.getSubtotalItem();
+            BigDecimal igvItem = det.getIgvItem();
+            BigDecimal totalItem = det.getTotalItem();
+            if (subtotalItem == null || igvItem == null || totalItem == null) {
+                int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
+                BigDecimal precioUnitario = det.getPrecioUnitario() != null ? det.getPrecioUnitario() : BigDecimal.ZERO;
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioUnitario, cantidad, IgvCalculator.DEFAULT_RATE);
+                subtotalItem = calc.getBaseLinea();
+                igvItem = calc.getIgvLinea();
+                totalItem = calc.getTotalLinea();
+                det.setSubtotalItem(subtotalItem);
+                det.setIgvItem(igvItem);
+                det.setTotalItem(totalItem);
+                det.setIgvPorcentaje(resolveIgvPorcentaje());
+                det.setPrecioIncluyeIgv(Boolean.TRUE);
+                det.setTotal(totalItem);
+            } else {
+                totalItem = subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
+                det.setTotalItem(totalItem);
+                det.setTotal(totalItem);
             }
-            BigDecimal subtotalItem = nd != null ? nd.getSubtotalItem() : det.getSubtotalItem();
-            BigDecimal igvItem = nd != null ? nd.getIgvItem() : det.getIgvItem();
-            BigDecimal igvPorcentaje = nd != null ? nd.getIgvPorcentaje() : det.getIgvPorcentaje();
-            Boolean precioIncluyeIgv = nd != null ? nd.getPrecioIncluyeIgv() : det.getPrecioIncluyeIgv();
 
-            det.setSubtotalItem(subtotalItem);
-            det.setIgvItem(igvItem);
-            det.setTotalItem(totalItem);
-            det.setIgvPorcentaje(igvPorcentaje);
-            det.setPrecioIncluyeIgv(precioIncluyeIgv);
-            det.setTotal(totalItem);
-
-            subtotal = subtotal.add(subtotalItem != null ? subtotalItem : BigDecimal.ZERO);
-            igv = igv.add(igvItem != null ? igvItem : BigDecimal.ZERO);
-            total = total.add(totalItem != null ? totalItem : BigDecimal.ZERO);
+            subtotal = subtotal.add(subtotalItem);
+            igv = igv.add(igvItem);
+            total = total.add(totalItem);
         }
 
-        BigDecimal targetSubtotal = nota != null && nota.getSubtotal() != null ? nota.getSubtotal() : subtotal;
-        BigDecimal targetIgv = nota != null && nota.getIgv() != null ? nota.getIgv() : igv;
-        BigDecimal targetTotal = nota != null && nota.getTotal() != null ? nota.getTotal() : total;
-        validarDiferenciasTotales("ComprobanteVenta", comprobante != null ? comprobante.getId() : null,
-                subtotal, igv, total, targetSubtotal, targetIgv, targetTotal);
         return new TotalesDetalle(
                 subtotal.setScale(2, RoundingMode.HALF_UP),
                 igv.setScale(2, RoundingMode.HALF_UP),
@@ -1588,35 +1898,40 @@ public class NotaPedidoService {
             igv = igv.add(det.getIgvItem());
             total = total.add(det.getTotalItem());
         }
+        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        igv = igv.setScale(2, RoundingMode.HALF_UP);
+        total = total.setScale(2, RoundingMode.HALF_UP);
         BigDecimal totalCabecera = nota.getTotal() != null ? nota.getTotal() : BigDecimal.ZERO;
         BigDecimal diffTotal = totalCabecera.subtract(total).setScale(2, RoundingMode.HALF_UP);
         if (diffTotal.abs().compareTo(new BigDecimal("0.01")) > 0) {
             throw new ConflictException("Totales inconsistentes entre cabecera y detalle (NotaPedido)");
         }
-        BigDecimal subtotalCalc = totalCabecera.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
-        BigDecimal igvCalc = totalCabecera.subtract(subtotalCalc).setScale(2, RoundingMode.HALF_UP);
         if (nota.getSubtotal() != null) {
-            BigDecimal diffSub = nota.getSubtotal().subtract(subtotalCalc).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal diffSub = nota.getSubtotal().subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
             if (diffSub.abs().compareTo(new BigDecimal("0.01")) > 0) {
                 throw new ConflictException("Subtotal inconsistente en NotaPedido");
             }
         }
         if (nota.getIgv() != null) {
-            BigDecimal diffIgv = nota.getIgv().subtract(igvCalc).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal diffIgv = nota.getIgv().subtract(igv).setScale(2, RoundingMode.HALF_UP);
             if (diffIgv.abs().compareTo(new BigDecimal("0.01")) > 0) {
                 throw new ConflictException("IGV inconsistente en NotaPedido");
             }
         }
-        BigDecimal diffSubtotal = subtotalCalc.subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal diffIgv = igvCalc.subtract(igv).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal diffSubtotal = nota.getSubtotal() != null
+                ? nota.getSubtotal().subtract(subtotal).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        BigDecimal diffIgv = nota.getIgv() != null
+                ? nota.getIgv().subtract(igv).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
         if (diffSubtotal.abs().compareTo(new BigDecimal("0.01")) > 0
                 || diffIgv.abs().compareTo(new BigDecimal("0.01")) > 0) {
             log.warn("[DEV][NotaPedido] id={} subtotal_sum={} igv_sum={} subtotal_hdr={} igv_hdr={} diff_sub={} diff_igv={}",
                     nota.getId(),
                     subtotal,
                     igv,
-                    subtotalCalc,
-                    igvCalc,
+                    nota.getSubtotal(),
+                    nota.getIgv(),
                     diffSubtotal,
                     diffIgv);
         }
@@ -1713,30 +2028,64 @@ public class NotaPedidoService {
             IgvInfo igvInfo = resolveIgvInfo(det);
             BigDecimal precioUnitario = det.getPrecioUnitario();
             int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
-            BigDecimal cantidadBd = BigDecimal.valueOf(cantidad);
-            BigDecimal totalItem = precioUnitario.multiply(cantidadBd).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal subtotalItem;
-            BigDecimal igvItem;
             if (igvInfo.gravado) {
-                subtotalItem = totalItem.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
-                igvItem = totalItem.subtract(subtotalItem).setScale(2, RoundingMode.HALF_UP);
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioUnitario, cantidad, IgvCalculator.DEFAULT_RATE);
+                BigDecimal subtotalItem = calc.getBaseLinea();
+                BigDecimal igvItem = calc.getIgvLinea();
+                BigDecimal totalItem = calc.getTotalLinea();
+                det.setSubtotalItem(subtotalItem);
+                det.setIgvItem(igvItem);
+                det.setTotalItem(totalItem);
+                det.setIgvPorcentaje(igvInfo.porcentaje);
+                det.setPrecioIncluyeIgv(Boolean.TRUE);
+                det.setTotal(totalItem);
+
+                trace100("CV_CALC_LIST",
+                        det.getComprobanteVenta() != null ? det.getComprobanteVenta().getNotaPedido() : null,
+                        det.getComprobanteVenta(),
+                        det.getProducto(),
+                        cantidad,
+                        precioUnitario,
+                        null,
+                        subtotalItem,
+                        igvItem,
+                        totalItem);
+                assertTotals("CV_CALC_LIST", det.getProducto(), cantidad, precioUnitario, subtotalItem, igvItem, totalItem);
+
+                subtotal = subtotal.add(subtotalItem);
+                igv = igv.add(igvItem);
+                total = total.add(totalItem);
+                totalBruto = totalBruto.add(totalItem);
+                ultimo = det;
             } else {
-                subtotalItem = totalItem;
-                igvItem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                BigDecimal totalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal subtotalItem = totalItem;
+                BigDecimal igvItem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                det.setSubtotalItem(subtotalItem);
+                det.setIgvItem(igvItem);
+                det.setTotalItem(totalItem);
+                det.setIgvPorcentaje(igvInfo.porcentaje);
+                det.setPrecioIncluyeIgv(Boolean.TRUE);
+                det.setTotal(totalItem);
+
+                trace100("CV_CALC_LIST",
+                        det.getComprobanteVenta() != null ? det.getComprobanteVenta().getNotaPedido() : null,
+                        det.getComprobanteVenta(),
+                        det.getProducto(),
+                        cantidad,
+                        precioUnitario,
+                        null,
+                        subtotalItem,
+                        igvItem,
+                        totalItem);
+                assertTotals("CV_CALC_LIST", det.getProducto(), cantidad, precioUnitario, subtotalItem, igvItem, totalItem);
+
+                subtotal = subtotal.add(subtotalItem);
+                igv = igv.add(igvItem);
+                total = total.add(totalItem);
+                totalBruto = totalBruto.add(totalItem);
+                ultimo = det;
             }
-
-            det.setSubtotalItem(subtotalItem);
-            det.setIgvItem(igvItem);
-            det.setTotalItem(totalItem);
-            det.setIgvPorcentaje(igvInfo.porcentaje);
-            det.setPrecioIncluyeIgv(Boolean.TRUE);
-            det.setTotal(totalItem);
-
-            subtotal = subtotal.add(subtotalItem);
-            igv = igv.add(igvItem);
-            total = total.add(totalItem);
-            totalBruto = totalBruto.add(totalItem);
-            ultimo = det;
         }
 
         BigDecimal diff = totalBruto.subtract(total).setScale(2, RoundingMode.HALF_UP);
@@ -1763,7 +2112,13 @@ public class NotaPedidoService {
             IgvInfo igvInfo = resolveIgvInfo(det);
             BigDecimal precioUnitario = det.getPrecioUnitario() != null ? det.getPrecioUnitario() : BigDecimal.ZERO;
             int cantidad = det.getCantidad() != null ? det.getCantidad() : 0;
-            BigDecimal totalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal totalItem;
+            if (igvInfo.gravado) {
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(precioUnitario, cantidad, IgvCalculator.DEFAULT_RATE);
+                totalItem = calc.getTotalLinea();
+            } else {
+                totalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
+            }
             items.add(new ItemAjuste(det, igvInfo, totalItem));
             totalBruto = totalBruto.add(totalItem);
         }
@@ -1792,8 +2147,14 @@ public class NotaPedidoService {
             BigDecimal subtotalItem;
             BigDecimal igvItem;
             if (item.igvInfo.gravado) {
-                subtotalItem = totalItem.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
-                igvItem = totalItem.subtract(subtotalItem).setScale(2, RoundingMode.HALF_UP);
+                int cantidad = item.det.getCantidad() != null ? item.det.getCantidad() : 0;
+                BigDecimal unitConIgv = cantidad > 0
+                        ? totalItem.divide(BigDecimal.valueOf(cantidad), 6, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO;
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(unitConIgv, cantidad, IgvCalculator.DEFAULT_RATE);
+                subtotalItem = calc.getBaseLinea();
+                igvItem = calc.getIgvLinea();
+                totalItem = calc.getTotalLinea();
             } else {
                 subtotalItem = totalItem;
                 igvItem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -1823,10 +2184,15 @@ public class NotaPedidoService {
             ultimo.det.setTotalItem(totalAjustado);
             ultimo.det.setTotal(totalAjustado);
             if (ultimo.igvInfo.gravado) {
-                BigDecimal subtotalItem = totalAjustado.divide(IGV_FACTOR, 2, RoundingMode.HALF_UP);
-                BigDecimal igvItem = totalAjustado.subtract(subtotalItem).setScale(2, RoundingMode.HALF_UP);
-                ultimo.det.setSubtotalItem(subtotalItem);
-                ultimo.det.setIgvItem(igvItem);
+                int cantidad = ultimo.det.getCantidad() != null ? ultimo.det.getCantidad() : 0;
+                BigDecimal unitConIgv = cantidad > 0
+                        ? totalAjustado.divide(BigDecimal.valueOf(cantidad), 6, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO;
+                IgvCalculator.Result calc = IgvCalculator.calcIncluyeIgv(unitConIgv, cantidad, IgvCalculator.DEFAULT_RATE);
+                ultimo.det.setSubtotalItem(calc.getBaseLinea());
+                ultimo.det.setIgvItem(calc.getIgvLinea());
+                ultimo.det.setTotalItem(calc.getTotalLinea());
+                ultimo.det.setTotal(calc.getTotalLinea());
             } else {
                 ultimo.det.setSubtotalItem(totalAjustado);
                 ultimo.det.setIgvItem(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
@@ -1844,6 +2210,7 @@ public class NotaPedidoService {
                     : subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
             det.setTotalItem(totalItem);
             det.setTotal(totalItem);
+            assertTotals("CV_CALC_AJUSTE", det.getProducto(), det.getCantidad(), det.getPrecioUnitario(), subtotalItem, igvItem, totalItem);
             subtotal = subtotal.add(subtotalItem);
             igv = igv.add(igvItem);
             total = total.add(totalItem);
@@ -1916,7 +2283,20 @@ public class NotaPedidoService {
         BigDecimal totalItemAjustado = totalBase.add(diff).setScale(2, RoundingMode.HALF_UP);
         ultimo.setTotalItem(totalItemAjustado);
         ultimo.setTotal(totalItemAjustado);
+        log.warn("[TRACE_RESIDUAL] stage=NP_CV_APLICAR_RESIDUAL prodId={} diff={} igv_before={} igv_after={} total_before={} total_after={}",
+                ultimo.getProducto() != null ? ultimo.getProducto().getId() : null,
+                fmt(diff),
+                fmt(igvBase),
+                fmt(igvAjustado),
+                fmt(totalBase),
+                fmt(totalItemAjustado));
         return diff;
+    }
+
+    private BigDecimal resolveIgvPorcentaje() {
+        return IgvCalculator.DEFAULT_RATE
+                .multiply(BigDecimal.valueOf(100))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private IgvInfo resolveIgvInfo(ComprobanteVentaDetalle det) {
@@ -1932,7 +2312,7 @@ public class NotaPedidoService {
             }
         }
         boolean gravado = afecto && tipo == TipoIgv.GRAVADO;
-        BigDecimal porcentaje = gravado ? IGV_PORCENTAJE : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal porcentaje = gravado ? resolveIgvPorcentaje() : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         return new IgvInfo(gravado, porcentaje);
     }
 

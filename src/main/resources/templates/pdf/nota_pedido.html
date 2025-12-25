@@ -52,13 +52,13 @@
     .amount { white-space: nowrap; }
     .desc-text { white-space: normal; word-wrap: break-word; line-height: 1.1; max-height: 2.2em; overflow: hidden; display: block; }
 
-    .total-letras { border: 1px solid #000; margin-top: 4mm; height: 8mm; line-height: 8mm; padding: 0 2mm; font-size: 9px; }
+    .total-letras { border: 1px solid #000; margin-top: 2mm; height: 8mm; line-height: 8mm; padding: 0 2mm; font-size: 9px; width: 100%; }
 
     .footer-table { width: 100%; border-collapse: collapse; margin-top: 3mm; }
-    .footer-left { width: 45mm; vertical-align: top; }
-    .footer-center { vertical-align: top; text-align: center; font-size: 9px; padding-top: 1.5mm; }
-    .footer-center .emisor-nombre-footer,
-    .footer-center .cuentas-footer { font-weight: bold; white-space: pre-line; }
+    .footer-left { width: 55mm; vertical-align: top; }
+    .footer-center { vertical-align: top; text-align: center; font-size: 9px; padding-top: 1.5mm; line-height: 1.2; }
+    .footer-center .emisor-nombre-footer { font-weight: bold; white-space: nowrap; }
+    .footer-center .cuentas-footer { font-weight: bold; white-space: pre; display: inline-block; }
     .footer-right { width: 55mm; vertical-align: top; }
 
     .qr { width: 30mm; height: 30mm; }
@@ -157,16 +157,16 @@
             <table>
               <tr>
                 <td>SUB-TOTAL:</td>
-                <td class="amount" th:text="${document.totales.subtotal}">0.00</td>
+                <td class="amount" th:text="${document.totales != null ? (document.totales.subtotal ?: '0.00') : '0.00'}">0.00</td>
+
               </tr>
               <tr>
                 <td>TOTAL IGV:</td>
-                <td class="amount" th:text="${document.totales.igv}">0.00</td>
+                <td class="amount" th:text="${document.totales != null ? (document.totales.igv ?: '0.00') : '0.00'}">0.00</td>
               </tr>
               <tr>
                 <td><strong>TOTAL</strong></td>
-                <td class="amount"><strong th:text="${document.totales.total}">0.00</strong></td>
-              </tr>
+                <td class="amount" th:text="${document.totales != null ? (document.totales.total ?: '0.00') : '0.00'}">0.00</td>              </tr>
             </table>
           </div>
         </td>

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface NotaPedidoRepository extends JpaRepository<NotaPedido, Long> {
     @Override
@@ -17,4 +18,7 @@ public interface NotaPedidoRepository extends JpaRepository<NotaPedido, Long> {
     @Override
     @EntityGraph(attributePaths = {"cliente", "vendedor"})
     Page<NotaPedido> findAll(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"cliente", "detalles", "detalles.producto"})
+    Optional<NotaPedido> findWithDetallesById(Long id);
 }

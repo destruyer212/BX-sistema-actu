@@ -13,6 +13,11 @@ public class EmisorProperties {
     private String distrito;
     private String pais;
     private String localAnexo;
+    private String correo;
+    private String celular;
+    private String cuentasPagoTexto;
+    private String cuentasPagoTexto2;
+    private String cuentasPagoTexto3;
 
     public String getRuc() {
         return ruc;
@@ -84,5 +89,45 @@ public class EmisorProperties {
 
     public void setLocalAnexo(String localAnexo) {
         this.localAnexo = localAnexo;
+    }
+
+    public String getCorreo() {
+        return correo;
+    }
+
+    public void setCorreo(String correo) {
+        this.correo = correo;
+    }
+
+    public String getCelular() {
+        return celular;
+    }
+
+    public void setCelular(String celular) {
+        this.celular = celular;
+    }
+
+    public String getCuentasPagoTexto() {
+        return cuentasPagoTexto;
+    }
+
+    public void setCuentasPagoTexto(String cuentasPagoTexto) {
+        this.cuentasPagoTexto = cuentasPagoTexto;
+    }
+
+    public String getCuentasPagoTexto2() {
+        return cuentasPagoTexto2;
+    }
+
+    public void setCuentasPagoTexto2(String cuentasPagoTexto2) {
+        this.cuentasPagoTexto2 = cuentasPagoTexto2;
+    }
+
+    public String getCuentasPagoTexto3() {
+        return cuentasPagoTexto3;
+    }
+
+    public void setCuentasPagoTexto3(String cuentasPagoTexto3) {
+        this.cuentasPagoTexto3 = cuentasPagoTexto3;
     }
 }
