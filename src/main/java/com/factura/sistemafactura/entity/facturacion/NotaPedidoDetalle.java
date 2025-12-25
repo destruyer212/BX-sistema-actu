@@ -42,6 +42,9 @@ public class NotaPedidoDetalle {
     @Column(name = "precio_unitario", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioUnitario;
 
+    @Column(name = "precio_unitario_final", nullable = false, precision = 12, scale = 2)
+    private BigDecimal precioUnitarioFinal = BigDecimal.ZERO;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "precio_tipo", nullable = false, length = 15)
     private TipoPrecioProducto precioTipo = TipoPrecioProducto.UNITARIO;
@@ -122,6 +125,14 @@ public class NotaPedidoDetalle {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public BigDecimal getPrecioUnitarioFinal() {
+        return precioUnitarioFinal;
+    }
+
+    public void setPrecioUnitarioFinal(BigDecimal precioUnitarioFinal) {
+        this.precioUnitarioFinal = precioUnitarioFinal;
     }
 
     public TipoPrecioProducto getPrecioTipo() {

@@ -10,6 +10,7 @@ public class NotaPedidoDetalleResponse {
     private String productoSku;
     private Integer cantidad;
     private BigDecimal precioUnitario;
+    private BigDecimal precioUnitarioFinal;
     private BigDecimal precioBase;
     private String precioTipo;
     private BigDecimal total;
@@ -65,6 +66,14 @@ public class NotaPedidoDetalleResponse {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public BigDecimal getPrecioUnitarioFinal() {
+        return precioUnitarioFinal;
+    }
+
+    public void setPrecioUnitarioFinal(BigDecimal precioUnitarioFinal) {
+        this.precioUnitarioFinal = precioUnitarioFinal;
     }
 
     public BigDecimal getPrecioBase() {
