@@ -832,17 +832,21 @@ function deepEqualParams(a = {}, b = {}) {
 }
 
 function fmtFecha(valor) {
+    if (window.DateUtils?.formatDate) {
+        const formatted = window.DateUtils.formatDate(valor);
+        return formatted || "-";
+    }
     if (!valor) return "-";
-    const fecha = new Date(valor);
-    if (Number.isNaN(fecha.getTime())) return "-";
-    return fecha.toLocaleDateString("es-PE");
+    return String(valor);
 }
 
 function fmtFechaHora(valor) {
+    if (window.DateUtils?.formatDateTime) {
+        const formatted = window.DateUtils.formatDateTime(valor);
+        return formatted || "-";
+    }
     if (!valor) return "-";
-    const fecha = new Date(valor);
-    if (Number.isNaN(fecha.getTime())) return "-";
-    return `${fecha.toLocaleDateString("es-PE")} ${fecha.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}`;
+    return String(valor);
 }
 
 function fmtNumero(valor) {

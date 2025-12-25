@@ -204,17 +204,12 @@ function estadoTexto(estado) {
 }
 
 function formatearFecha(valor) {
+  if (window.DateUtils?.formatDateTime) {
+    const formatted = window.DateUtils.formatDateTime(valor);
+    return formatted || "-";
+  }
   if (!valor) return "-";
-  if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
-    return valor;
-  }
-  try {
-    const d = new Date(valor);
-    if (Number.isNaN(d.getTime())) return valor;
-    return d.toISOString().slice(0, 10);
-  } catch {
-    return valor;
-  }
+  return String(valor);
 }
 
 function normalizarTexto(texto) {

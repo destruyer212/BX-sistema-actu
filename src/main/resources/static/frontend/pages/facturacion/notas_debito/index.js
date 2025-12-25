@@ -120,6 +120,10 @@ function formatearNumero(serie, correlativo) {
 }
 
 function formatearFecha(valor) {
+  if (window.DateUtils?.formatDateTime) {
+    const formatted = window.DateUtils.formatDateTime(valor);
+    return formatted || "-";
+  }
   if (!valor) return "-";
   return String(valor).replace("T", " ").substring(0, 16);
 }

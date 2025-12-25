@@ -12,6 +12,7 @@ public class EmisorProperties {
     private String provincia;
     private String distrito;
     private String pais;
+    private String localAnexo;
 
     public String getRuc() {
         return ruc;
@@ -75,5 +76,13 @@ public class EmisorProperties {
 
     public void setPais(String pais) {
         this.pais = pais;
+    }
+
+    public String getLocalAnexo() {
+        return localAnexo;
+    }
+
+    public void setLocalAnexo(String localAnexo) {
+        this.localAnexo = localAnexo;
     }
 }

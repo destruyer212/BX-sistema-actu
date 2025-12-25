@@ -38,6 +38,22 @@ public class ComprobanteVentaAccionController {
         }
     }
 
+    @GetMapping("/{id}/nota-credito-prefill")
+    public ResponseEntity<?> obtenerNotaCreditoPrefill(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(comprobanteVentaService.obtenerNotaCreditoPrefill(id));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(409).body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/{id}/para-nota-credito")
+    public ResponseEntity<?> obtenerParaNotaCredito(@PathVariable Long id) {
+        return obtenerNotaCreditoPrefill(id);
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<?> actualizar(@PathVariable Long id,
             @Validated @RequestBody ComprobanteBorradorUpdateRequest request) {

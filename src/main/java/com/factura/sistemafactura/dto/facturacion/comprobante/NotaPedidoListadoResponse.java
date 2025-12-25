@@ -7,6 +7,7 @@ public class NotaPedidoListadoResponse {
     private Long id;
     private String numero;
     private LocalDateTime fechaCreacion;
+    private LocalDateTime fechaAprobacion;
     private String clienteNombre;
     private String estado;
     private BigDecimal total;
@@ -39,6 +40,14 @@ public class NotaPedidoListadoResponse {
 
     public void setFechaCreacion(LocalDateTime fechaCreacion) {
         this.fechaCreacion = fechaCreacion;
+    }
+
+    public LocalDateTime getFechaAprobacion() {
+        return fechaAprobacion;
+    }
+
+    public void setFechaAprobacion(LocalDateTime fechaAprobacion) {
+        this.fechaAprobacion = fechaAprobacion;
     }
 
     public String getClienteNombre() {

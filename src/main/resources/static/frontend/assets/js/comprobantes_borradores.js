@@ -212,21 +212,20 @@ function estadoLabel(estado) {
 }
 
 function formatearFecha(valor) {
-  if (!valor) return "-";
-  if (typeof valor === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(valor)) {
-    return valor;
+  if (window.DateUtils?.formatDateTime) {
+    const formatted = window.DateUtils.formatDateTime(valor);
+    return formatted || "-";
   }
-  const d = new Date(valor);
-  if (Number.isNaN(d.getTime())) return valor;
-  return d.toISOString().substring(0, 10);
+  if (!valor) return "-";
+  return String(valor);
 }
 
 function formatearFechaHora(valor) {
+  if (window.DateUtils?.formatDateTime) {
+    return window.DateUtils.formatDateTime(valor) || "-";
+  }
   if (!valor) return "-";
-  const d = new Date(valor);
-  if (Number.isNaN(d.getTime())) return valor;
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return String(valor);
 }
 
 function formatearMoneda(valor) {

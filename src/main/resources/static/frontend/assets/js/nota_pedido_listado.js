@@ -132,10 +132,10 @@ function renderListado(lista) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Sin notas registradas</td></tr>';
     return;
   }
-  const rows = lista.map(n => {
-    const estado = n.estado || "";
-    const esPendiente = estado === "PENDIENTE";
-    const esConfirmada = estado === "CONFIRMADA";
+    const rows = lista.map(n => {
+      const estado = n.estado || "";
+      const esPendiente = estado === "PENDIENTE";
+      const esConfirmada = estado === "CONFIRMADA";
     const tieneEmitido = Boolean(n.tieneComprobante);
     const tieneBorrador = Boolean(n.comprobanteBorradorId);
     const comprobanteEstado = (n.comprobanteEstado || "").toUpperCase();
@@ -172,10 +172,16 @@ function renderListado(lista) {
     if (esPendiente || esConfirmada) {
       acciones.push(`<button class="btn btn-sm btn-outline-danger ms-1" onclick="generarPdf(${n.id})" title="PDF"><i class="bi bi-file-earmark-pdf"></i></button>`);
     }
+    const fechaCreacion = n.fechaCreacion ? formatearFecha(n.fechaCreacion) : "-";
+    const mostrarAprobacion = (estado === "CONFIRMADA" || estado === "PERMITIDA") && n.fechaAprobacion;
+    const fechaAprobacion = mostrarAprobacion ? formatearFechaHora(n.fechaAprobacion) : "";
+    const aprobacionHtml = fechaAprobacion
+      ? `<div class="small"><strong>Aprobación:</strong> ${esc(fechaAprobacion)}</div>`
+      : "";
     return `
       <tr>
         <td>${esc(n.numero || (estado === "PENDIENTE" ? "Pendiente" : "—"))}</td>
-        <td>${n.fechaCreacion ? formatearFecha(n.fechaCreacion) : "-"}</td>
+        <td>${fechaCreacion}${aprobacionHtml}</td>
         <td>${esc(n.clienteNombre || "")}</td>
         <td>${esc(n.vendedorNombre || "–")}</td>
         <td>${esc(estado)}</td>
@@ -188,22 +194,40 @@ function renderListado(lista) {
 }
 
 function formatearFecha(f) {
+  if (window.DateUtils?.formatDateTime) {
+    const formatted = window.DateUtils.formatDateTime(f);
+    return formatted || "-";
+  }
   if (!f) return "-";
-  if (typeof f === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(f)) {
-    return f;
+  return String(f);
+}
+
+function formatearFechaHora(valor) {
+  if (window.DateUtils?.formatDateTime) {
+    return window.DateUtils.formatDateTime(valor);
   }
-  try {
-    const d = new Date(f);
-    if (Number.isNaN(d.getTime())) return f;
-    return `${d.toISOString().substring(0, 10)} ${d.toISOString().substring(11, 19)}`;
-  } catch {
-    return f;
-  }
+  if (!valor) return "";
+  return String(valor);
 }
 
 function formatearMoneda(valor) {
   const num = Number(valor || 0);
   return `S/ ${num.toFixed(2)}`;
+}
+
+function formatDateInputLima(value) {
+  const d = window.DateUtils && window.DateUtils._parseToDate
+    ? window.DateUtils._parseToDate(value)
+    : (value instanceof Date ? value : new Date(value));
+
+  if (!d || Number.isNaN(d.getTime())) return "";
+
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
 }
 
 function formatSignedMoney(valor) {
@@ -579,7 +603,9 @@ function renderModalFacturacion() {
   actualizarCamposCredito();
 
   const fechaEmision = document.getElementById("factFechaEmision");
-  fechaEmision.value = (borrador?.fechaEmision ? (borrador.fechaEmision.substring(0, 10)) : new Date().toISOString().substring(0, 10));
+  fechaEmision.value = borrador?.fechaEmision
+    ? formatDateInputLima(borrador.fechaEmision)
+    : formatDateInputLima(new Date());
   document.getElementById("factFechaVencimiento").value = borrador?.fechaVencimiento || "";
   document.getElementById("factCuotas").value = borrador?.cuotas ?? "";
   document.getElementById("factFrecuencia").value = borrador?.frecuenciaDias ?? "";

@@ -282,17 +282,6 @@ public class NotaDebitoService {
                     guardada.getSerie(), guardada.getCorrelativo(), guardada.getId());
         }
 
-        if (emitir) {
-            NotaSunatService.SunatNotaResultado resultado = notaSunatService.enviarNotaDebito(guardada);
-            guardada.setSunatEstado(resultado.getSunatEstado());
-            guardada.setSunatMensaje(resultado.getSunatMensaje());
-            guardada.setSunatHash(resultado.getSunatHash());
-            guardada.setSunatTicket(resultado.getSunatTicket());
-            guardada.setFechaEnvioSunat(resultado.getFechaEnvio());
-            guardada.setFechaRespuestaSunat(resultado.getFechaRespuesta());
-            guardada = notaDebitoRepository.save(guardada);
-        }
-
         return guardada;
     }
 
@@ -392,12 +381,19 @@ public class NotaDebitoService {
     private NotaListResponse mapearListado(NotaDebito nota) {
         NotaListResponse resp = new NotaListResponse();
         resp.setId(nota.getId());
+        resp.setTipoDocumento("NOTA_DEBITO");
         resp.setNumero(buildNumeroNota(nota));
+        resp.setSerie(nota.getSerie());
+        resp.setCorrelativo(nota.getCorrelativo());
         resp.setFechaEmision(nota.getFechaEmision());
         ComprobanteVenta comp = nota.getComprobanteVenta();
         Cliente cliente = comp != null ? comp.getCliente() : null;
         resp.setClienteNombre(buildNombreCliente(cliente));
-        resp.setClienteDocumento(obtenerDocumentoCliente(cliente));
+        String docTipo = obtenerTipoDocumentoCliente(cliente);
+        String docNro = obtenerDocumentoCliente(cliente);
+        resp.setClienteDocumento(docNro);
+        resp.setClienteDocTipo(docTipo);
+        resp.setClienteDocNro(docNro);
         resp.setComprobanteNumero(resolverNumeroComprobante(comp));
         resp.setMotivoCodigo(nota.getMotivoCodigo());
         resp.setMotivoDescripcion(nota.getMotivoDescripcion());
@@ -406,6 +402,9 @@ public class NotaDebitoService {
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
         resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
+        resp.setSunatMensaje(nota.getSunatMensaje());
+        resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
+        resp.setFechaRespuestaSunat(nota.getFechaRespuestaSunat());
         return resp;
     }
 
@@ -492,6 +491,11 @@ public class NotaDebitoService {
             return cliente.getRuc();
         }
         return cliente.getNumeroDocumento();
+    }
+
+    private String obtenerTipoDocumentoCliente(Cliente cliente) {
+        if (cliente == null || cliente.getTipoDocumento() == null) return null;
+        return cliente.getTipoDocumento().getCodigo();
     }
 
     private SunatEstado parseSunatEstado(String estado) {

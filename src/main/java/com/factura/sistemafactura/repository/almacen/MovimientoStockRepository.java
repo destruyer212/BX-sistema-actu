@@ -14,6 +14,9 @@ public interface MovimientoStockRepository extends JpaRepository<MovimientoStock
     List<MovimientoStock> findByProductoIdAndAlmacenIdOrderByFechaMovimientoDescIdDesc(Long productoId, Long almacenId);
     List<MovimientoStock> findByComprobanteVentaId(Long comprobanteVentaId);
     boolean existsByComprobanteVentaIdAndTipoMovimientoId(Long comprobanteVentaId, Long tipoMovimientoId);
+    boolean existsByNotaCreditoIdAndTipoMovimientoId(Long notaCreditoId, Long tipoMovimientoId);
+    boolean existsByNotaCreditoIdAndTipoMovimientoIdAndProductoIdAndAlmacenId(Long notaCreditoId,
+            Long tipoMovimientoId, Long productoId, Long almacenId);
 
     List<MovimientoStock> findByTipoMovimientoIdAndEstado(Long tipoMovimientoId, EstadoMovimiento estado);
 

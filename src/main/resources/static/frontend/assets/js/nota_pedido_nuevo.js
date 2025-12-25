@@ -260,21 +260,28 @@ function setActionLoadingState(isLoading, options = {}) {
   });
 }
 
+function formatDateInputLima(value) {
+  const d = window.DateUtils && window.DateUtils._parseToDate
+    ? window.DateUtils._parseToDate(value)
+    : (value instanceof Date ? value : new Date(value));
+
+  if (!d || Number.isNaN(d.getTime())) return "";
+
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
 function setFechaHoy() {
-  const hoy = new Date();
-  const val = hoy.toISOString().substring(0, 10);
   const input = document.getElementById("npnFecha");
-  if (input) input.value = val;
+  if (input) input.value = formatDateInputLima(new Date());
 }
 
 function formatFechaInput(valor) {
-  if (!valor) return "";
-  const fecha = new Date(valor);
-  if (!Number.isNaN(fecha.getTime())) {
-    return fecha.toISOString().substring(0, 10);
-  }
-  const partes = String(valor).split("T");
-  return partes[0] || "";
+  return formatDateInputLima(valor);
 }
 
 async function loadNextNumber(updateBadge) {

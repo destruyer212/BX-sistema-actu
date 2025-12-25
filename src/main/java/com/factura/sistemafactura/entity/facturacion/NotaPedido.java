@@ -81,6 +81,9 @@ public class NotaPedido {
     @Column(name = "fecha_actualizacion", insertable = false, updatable = false)
     private LocalDateTime fechaActualizacion;
 
+    @Column(name = "fecha_aprobacion")
+    private LocalDateTime fechaAprobacion;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "ajuste_tipo", length = 12)
     private TipoAjusteNotaPedido ajusteTipo; // DESCUENTO o INCREMENTO
@@ -219,6 +222,14 @@ public class NotaPedido {
 
     public void setFechaActualizacion(LocalDateTime fechaActualizacion) {
         this.fechaActualizacion = fechaActualizacion;
+    }
+
+    public LocalDateTime getFechaAprobacion() {
+        return fechaAprobacion;
+    }
+
+    public void setFechaAprobacion(LocalDateTime fechaAprobacion) {
+        this.fechaAprobacion = fechaAprobacion;
     }
 
     public TipoAjusteNotaPedido getAjusteTipo() {

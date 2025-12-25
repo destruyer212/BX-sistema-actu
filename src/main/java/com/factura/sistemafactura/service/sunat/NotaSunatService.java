@@ -27,6 +27,7 @@ import com.factura.sistemafactura.sunat.util.XmlSigner;
 import com.factura.sistemafactura.sunat.util.ZipUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -50,8 +53,6 @@ public class NotaSunatService {
 
     private static final Logger log = LoggerFactory.getLogger(NotaSunatService.class);
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    private static final String SERIE_NOTA_CREDITO = "FC01";
-    private static final String SERIE_NOTA_DEBITO = "FD01";
     private static final BigDecimal TOLERANCIA = new BigDecimal("0.01");
     private static final DateTimeFormatter RETRY_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
@@ -60,6 +61,7 @@ public class NotaSunatService {
     private final UbigeoResolverService ubigeoResolverService;
     private final NotaCreditoRepository notaCreditoRepository;
     private final NotaDebitoRepository notaDebitoRepository;
+    private final Environment environment;
     private final XmlSigner xmlSigner;
     private final ZipUtil zipUtil;
     private final SunatSoapClient soapClient;
@@ -71,12 +73,14 @@ public class NotaSunatService {
             EmisorProperties emisorProperties,
             UbigeoResolverService ubigeoResolverService,
             NotaCreditoRepository notaCreditoRepository,
-            NotaDebitoRepository notaDebitoRepository) {
+            NotaDebitoRepository notaDebitoRepository,
+            Environment environment) {
         this.sunatProperties = sunatProperties;
         this.emisorProperties = emisorProperties;
         this.ubigeoResolverService = ubigeoResolverService;
         this.notaCreditoRepository = notaCreditoRepository;
         this.notaDebitoRepository = notaDebitoRepository;
+        this.environment = environment;
         this.xmlSigner = new XmlSigner();
         this.zipUtil = new ZipUtil();
         this.soapClient = new SunatSoapClient();
@@ -116,6 +120,7 @@ public class NotaSunatService {
         if (comprobante == null) {
             throw new IllegalArgumentException("Comprobante de referencia inválido");
         }
+        logSunatConfigSnapshot(tipoLog, notaId);
         validarDatosSunat(comprobante);
         if (numero == null || numero.isBlank()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La nota no está numerada. Debe emitirse primero.");
@@ -144,16 +149,24 @@ public class NotaSunatService {
             saveEvidenceText(evidenceDir, baseName + suffix + ".xml", xml);
         }
         XmlSigner.SignedXmlResult signed = buildSignedXml(xml, certPathResolved);
+        String hashValue = resolveHash(signed);
         if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveSigned())) {
             saveEvidenceText(evidenceDir, baseName + suffix + "-signed.xml", signed.getXmlFirmado());
         }
         if (sunatProperties.isMock()) {
+            if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveZip())) {
+                byte[] zipBytes = zipUtil.zip(baseName + ".xml",
+                        signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                saveEvidenceBytes(evidenceDir, baseName + suffix + ".zip", zipBytes);
+            }
             SunatNotaResultado result = new SunatNotaResultado();
             result.sunatEstado = SunatEstado.ACEPTADA;
             result.sunatMensaje = "Simulado";
-            result.sunatHash = signed.getSignatureValue();
+            result.sunatHash = hashValue;
             result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
             result.fechaRespuesta = result.fechaEnvio;
+            log.info("[SUNAT][{}][RESPUESTA] status=MOCK code=0 message=Simulado cdr=none", tipoLog);
+            logResultadoNota(tipoLog, result);
             return result;
         }
 
@@ -163,36 +176,166 @@ public class NotaSunatService {
                 saveEvidenceBytes(evidenceDir, baseName + suffix + ".zip", zipBytes);
             }
             String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
-            byte[] cdrZip = soapClient.sendBill(
+            SunatSoapClient.SoapResult soapResult = soapClient.sendBillWithTrace(
                     sunatProperties.getUrl(),
                     username,
                     sunatProperties.getClave(),
                     baseName + ".zip",
                     zipBytes);
+            if (shouldSaveSoapEvidence(evidence)) {
+                saveSoapEvidence(evidenceDir, baseName + suffix, soapResult.getRequestXml(),
+                        soapResult.getResponseXml(), null);
+            }
+            byte[] cdrZip = soapResult.getCdrZip();
 
             String responseCode = null;
             String description = null;
             if (cdrZip != null && cdrZip.length > 0) {
-                if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveCdr())) {
-                    saveEvidenceBytes(evidenceDir, "R-" + baseName + suffix + ".zip", cdrZip);
+                String cdrBase = "R-" + baseName + suffix;
+                boolean saveCdr = shouldSaveEvidence(evidence, evidence != null && evidence.isSaveCdr());
+                if (!isZipMagic(cdrZip)) {
+                    if (saveCdr) {
+                        saveEvidenceBytes(evidenceDir, cdrBase + ".bin", cdrZip);
+                    }
+                    String hex = hexSnippet(cdrZip, 200);
+                    String text = textSnippet(cdrZip, 200);
+                    description = "CDR no es ZIP";
+                    log.warn("[SUNAT][{}][CDR] zip.size={} magic=NO hex={} text={}", tipoLog, cdrZip.length, hex, text);
+                    String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".bin").toString() : "none";
+                    log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
+                            tipoLog,
+                            acortar(description),
+                            cdrPath);
+                } else {
+                    if (saveCdr) {
+                        saveEvidenceBytes(evidenceDir, cdrBase + ".zip", cdrZip);
+                    }
+                    CdrParser.ZipExtraction extraction = cdrParser.extractXmlFromZip(cdrZip);
+                    List<String> entries = extraction.getEntries();
+                    String entriesJoined = joinEntries(entries);
+                    byte[] cdrXml = extraction.getXmlBytes();
+                    if (cdrXml == null || cdrXml.length == 0) {
+                        description = "CDR XML vacio";
+                        log.warn("[SUNAT][{}][CDR] zip.size={} entries={} xml.size=0",
+                                tipoLog, cdrZip.length, entriesJoined);
+                        String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
+                        log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
+                                tipoLog,
+                                acortar(description),
+                                cdrPath);
+                    } else {
+                        if (saveCdr) {
+                            saveEvidenceBytes(evidenceDir, cdrBase + ".xml", cdrXml);
+                        }
+                        try {
+                            CdrParser.CdrResponse cdr = cdrParser.parse(cdrXml);
+                            responseCode = cdr.getResponseCode();
+                            description = cdr.getDescription();
+                            log.info("[SUNAT][{}][CDR] zip.size={} entries={} xml.size={} xml.name={}",
+                                    tipoLog,
+                                    cdrZip.length,
+                                    entriesJoined,
+                                    cdrXml.length,
+                                    extraction.getXmlEntryName());
+                            String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
+                            log.info("[SUNAT][{}][RESPUESTA] status={} code={} message={} cdr={}",
+                                    tipoLog,
+                                    esAceptado(responseCode) ? "ACEPTADA" : "RECHAZADA",
+                                    responseCode,
+                                    acortar(description),
+                                    cdrPath);
+                        } catch (IllegalStateException ex) {
+                            description = "No se pudo parsear CDR";
+                            log.warn("[SUNAT][{}][CDR] Parse error xml.size={} entries={} snippet={}",
+                                    tipoLog,
+                                    cdrXml.length,
+                                    entriesJoined,
+                                    textSnippet(cdrXml, 200));
+                            String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
+                            log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
+                                    tipoLog,
+                                    acortar(description),
+                                    cdrPath);
+                        }
+                    }
                 }
-                byte[] cdrXml = zipUtil.unzipFirst(cdrZip);
-                CdrParser.CdrResponse cdr = cdrParser.parse(cdrXml);
-                responseCode = cdr.getResponseCode();
-                description = cdr.getDescription();
+            } else {
+                description = "SIN_CDR (sin applicationResponse)";
+                log.info("[SUNAT][{}][RESPUESTA] status=SIN_CDR code={} message={} cdr=none",
+                        tipoLog,
+                        responseCode,
+                        acortar(description));
             }
 
             SunatNotaResultado result = new SunatNotaResultado();
             result.sunatEstado = esAceptado(responseCode) ? SunatEstado.ACEPTADA : SunatEstado.RECHAZADA;
             result.sunatMensaje = acortar(description);
-            result.sunatHash = signed.getSignatureValue();
+            result.sunatHash = hashValue;
             result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
             result.fechaRespuesta = result.fechaEnvio;
+            logResultadoNota(tipoLog, result);
             return result;
         } catch (SunatSoapFaultException ex) {
-            throw new IllegalStateException("SUNAT SOAPFault: " + acortar(ex.getFaultString()));
+            if (shouldSaveSoapEvidence(evidence)) {
+                saveSoapEvidence(evidenceDir, baseName + suffix, ex.getRequestXml(),
+                        ex.getResponseXml(), ex.getResponseXml());
+            }
+            String fault = acortar(ex.getMessage());
+            log.warn("[SUNAT][{}][RESPUESTA] status=FAULT code=SOAPFault message={} cdr=none",
+                    tipoLog, fault);
+            SunatNotaResultado result = new SunatNotaResultado();
+            result.sunatEstado = SunatEstado.RECHAZADA;
+            result.sunatMensaje = fault;
+            result.sunatHash = hashValue;
+            result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
+            result.fechaRespuesta = result.fechaEnvio;
+            logResultadoNota(tipoLog, result);
+            return result;
         } catch (Exception ex) {
-            throw new IllegalStateException("Error enviando a SUNAT: " + acortar(ex.getMessage()));
+            String error = acortar(ex.getMessage());
+            log.warn("[SUNAT][{}][RESPUESTA] status=ERROR code=SEND message={} cdr=none",
+                    tipoLog, error);
+            SunatNotaResultado result = new SunatNotaResultado();
+            result.sunatEstado = SunatEstado.RECHAZADA;
+            result.sunatMensaje = error != null ? error : "Error enviando a SUNAT";
+            result.sunatHash = hashValue;
+            result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
+            result.fechaRespuesta = result.fechaEnvio;
+            logResultadoNota(tipoLog, result);
+            return result;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Path resolveNotaCreditoEvidenceFile(Long id, EvidenceFile type) {
+        NotaCredito nota = notaCreditoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Nota de crédito no encontrada"));
+        String numero = buildNumero(nota.getSerie(), nota.getCorrelativo());
+        String baseName = buildNotaBaseName("07", numero);
+        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
+        Path evidenceDir = buildEvidenceDirPath(numero, evidence);
+        if (baseName == null || evidenceDir == null) {
+            return null;
+        }
+        switch (type) {
+            case SIGNED_XML:
+                return resolveEvidencePathWithFallback(evidenceDir,
+                        baseName + "-signed.xml",
+                        baseName,
+                        "-signed.xml");
+            case ZIP:
+                return resolveEvidencePathWithFallback(evidenceDir,
+                        baseName + ".zip",
+                        baseName,
+                        ".zip");
+            case CDR_ZIP:
+                String cdrBase = "R-" + baseName;
+                return resolveEvidencePathWithFallback(evidenceDir,
+                        cdrBase + ".zip",
+                        cdrBase,
+                        ".zip");
+            default:
+                return null;
         }
     }
 
@@ -209,6 +352,17 @@ public class NotaSunatService {
             return null;
         }
         return serie + "-" + String.format("%08d", correlativo);
+    }
+
+    private String buildNotaBaseName(String tipoDoc, String numero) {
+        if (tipoDoc == null || tipoDoc.isBlank() || numero == null || numero.isBlank()) {
+            return null;
+        }
+        String ruc = sunatProperties.getRuc();
+        if (ruc == null || ruc.isBlank()) {
+            return null;
+        }
+        return ruc + "-" + tipoDoc + "-" + numero;
     }
 
     private String resolveComprobanteNumero(ComprobanteVenta comp) {
@@ -264,10 +418,10 @@ public class NotaSunatService {
         }
         if (!sunatProperties.isMock()) {
             if (sunatProperties.getCertPath() == null || sunatProperties.getCertPath().isBlank()) {
-                faltantes.add("sunat.cert.path");
+                faltantes.add("sunat.cert-path");
             }
             if (sunatProperties.getCertPassword() == null || sunatProperties.getCertPassword().isBlank()) {
-                faltantes.add("sunat.cert.password");
+                faltantes.add("sunat.cert-password");
             }
         }
 
@@ -329,7 +483,7 @@ public class NotaSunatService {
 
     private void validarNotaCreditoOrThrow(NotaCredito nota) {
         validarEstadoFlujo(nota.getEstado(), nota.getSunatEstado());
-        validarNumeracion(nota.getSerie(), nota.getCorrelativo(), SERIE_NOTA_CREDITO);
+        validarNumeracion(nota.getSerie(), nota.getCorrelativo());
         validarComprobanteReferencia(nota.getComprobanteVenta());
         validarMotivoCredito(nota.getMotivoCodigo(), nota.getMotivoDescripcion());
         validarTotalesNota(nota.getId(), nota.getSubtotal(), nota.getIgv(), nota.getTotal());
@@ -339,7 +493,7 @@ public class NotaSunatService {
 
     private void validarNotaDebitoOrThrow(NotaDebito nota) {
         validarEstadoFlujo(nota.getEstado(), nota.getSunatEstado());
-        validarNumeracion(nota.getSerie(), nota.getCorrelativo(), SERIE_NOTA_DEBITO);
+        validarNumeracion(nota.getSerie(), nota.getCorrelativo());
         validarComprobanteReferencia(nota.getComprobanteVenta());
         validarMotivoDebito(nota.getMotivoCodigo(), nota.getMotivoDescripcion());
         validarTotalesNota(nota.getId(), nota.getSubtotal(), nota.getIgv(), nota.getTotal());
@@ -358,12 +512,16 @@ public class NotaSunatService {
         }
     }
 
-    private void validarNumeracion(String serie, Integer correlativo, String serieEsperada) {
-        if (serie == null || correlativo == null) {
+    private void validarNumeracion(String serie, Integer correlativo) {
+        if (serie == null || serie.isBlank() || correlativo == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La nota no está numerada. Debe emitirse primero.");
         }
-        if (!serieEsperada.equals(serie)) {
+        String trimmed = serie.trim();
+        if (trimmed.length() != 4 || !trimmed.chars().allMatch(ch -> Character.isLetterOrDigit(ch))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Serie inválida para nota");
+        }
+        if (correlativo <= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Correlativo inválido para nota");
         }
     }
 
@@ -505,7 +663,8 @@ public class NotaSunatService {
             if (codigo == null || (!codigo.equals("01") && !codigo.equals("06") && !codigo.equals("07"))) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Motivo no permite afectar stock");
             }
-            if (nota.getAlmacen() == null || nota.getAlmacen().getId() == null) {
+            boolean requiereAlmacen = !("07".equals(codigo) && nota.getModo() == ModoNota.ITEM);
+            if (requiereAlmacen && (nota.getAlmacen() == null || nota.getAlmacen().getId() == null)) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Debe seleccionar almacén para retorno físico");
             }
         }
@@ -526,11 +685,10 @@ public class NotaSunatService {
     }
 
     private Path resolveEvidenceDir(String numero, SunatProperties.EvidenceProperties evidence) {
-        if (!shouldSaveEvidence(evidence, evidence != null && evidence.isEnabled())) {
+        Path dir = buildEvidenceDirPath(numero, evidence);
+        if (dir == null) {
             return null;
         }
-        String carpeta = numero != null ? numero : "NO_NUMERO";
-        Path dir = resolveEvidenceRoot(evidence).resolve(carpeta);
         try {
             Files.createDirectories(dir);
         } catch (IOException ex) {
@@ -568,11 +726,137 @@ public class NotaSunatService {
         return Path.of(root);
     }
 
+    private Path buildEvidenceDirPath(String numero, SunatProperties.EvidenceProperties evidence) {
+        if (!shouldSaveEvidence(evidence, evidence != null && evidence.isEnabled())) {
+            return null;
+        }
+        String carpeta = numero != null ? numero : "NO_NUMERO";
+        return resolveEvidenceRoot(evidence).resolve(carpeta);
+    }
+
+    private Path resolveEvidencePathWithFallback(Path dir, String exactName, String startsWith, String endsWith) {
+        if (dir == null || exactName == null) {
+            return null;
+        }
+        Path exact = dir.resolve(exactName);
+        if (Files.exists(exact)) {
+            return exact;
+        }
+        return findLatestEvidence(dir, startsWith, endsWith);
+    }
+
+    private Path findLatestEvidence(Path dir, String startsWith, String endsWith) {
+        if (dir == null || !Files.isDirectory(dir)) {
+            return null;
+        }
+        try (var stream = Files.list(dir)) {
+            return stream
+                    .filter(path -> {
+                        String name = path.getFileName().toString();
+                        return name.startsWith(startsWith) && name.endsWith(endsWith);
+                    })
+                    .max(Comparator.comparingLong(this::getLastModifiedMillis))
+                    .orElse(null);
+        } catch (IOException ex) {
+            log.warn("[SUNAT] No se pudo listar evidencias en {}: {}", dir, acortar(ex.getMessage()));
+            return null;
+        }
+    }
+
+    private long getLastModifiedMillis(Path path) {
+        try {
+            return Files.getLastModifiedTime(path).toMillis();
+        } catch (IOException ex) {
+            return 0L;
+        }
+    }
+
+    private void logSunatConfigSnapshot(String tipoLog, Long notaId) {
+        String certPath = sunatProperties.getCertPath();
+        String certPathValue = certPath != null && !certPath.isBlank() ? certPath.trim() : null;
+        boolean certPathPresent = certPathValue != null && !certPathValue.isBlank();
+        boolean certExists = false;
+        boolean certReadable = false;
+        if (certPathPresent) {
+            if (certPathValue.startsWith("classpath:")) {
+                String resourcePath = certPathValue.substring("classpath:".length());
+                ClassPathResource resource = new ClassPathResource(resourcePath);
+                certExists = resource.exists();
+                certReadable = resource.exists();
+            } else {
+                try {
+                    Path path = Path.of(certPathValue);
+                    certExists = Files.exists(path);
+                    certReadable = Files.isReadable(path);
+                } catch (Exception ex) {
+                    certExists = false;
+                    certReadable = false;
+                }
+            }
+        }
+        boolean certPasswordSet = sunatProperties.getCertPassword() != null
+                && !sunatProperties.getCertPassword().isBlank();
+
+        log.info("[SUNAT][{}][CONFIG] notaId={} mock={} url={} ruc={} usuario={} certPath={} certExists={} certReadable={} certPasswordSet={}",
+                tipoLog,
+                notaId,
+                sunatProperties.isMock(),
+                sunatProperties.getUrl(),
+                sunatProperties.getRuc(),
+                sunatProperties.getUsuario(),
+                certPathPresent ? certPathValue : "-",
+                certExists,
+                certReadable,
+                certPasswordSet);
+
+        String[] profiles = environment != null ? environment.getActiveProfiles() : new String[0];
+        String profilesActive = environment != null ? environment.getProperty("spring.profiles.active") : null;
+        String configLocation = environment != null ? environment.getProperty("spring.config.location") : null;
+        String configImport = environment != null ? environment.getProperty("spring.config.import") : null;
+        String envProfilesActive = System.getenv("SPRING_PROFILES_ACTIVE");
+        boolean envCertPath = System.getenv("SUNAT_CERT_PATH") != null
+                && !System.getenv("SUNAT_CERT_PATH").isBlank();
+        boolean envCertPassword = System.getenv("SUNAT_CERT_PASSWORD") != null
+                && !System.getenv("SUNAT_CERT_PASSWORD").isBlank();
+
+        log.info("[SUNAT][{}][CONFIG_ENV] profiles={} spring.profiles.active={} env.SPRING_PROFILES_ACTIVE={} spring.config.location={} spring.config.import={} env.SUNAT_CERT_PATH.set={} env.SUNAT_CERT_PASSWORD.set={}",
+                tipoLog,
+                Arrays.toString(profiles),
+                profilesActive,
+                envProfilesActive,
+                configLocation,
+                configImport,
+                envCertPath,
+                envCertPassword);
+    }
+
     private boolean shouldSaveEvidence(SunatProperties.EvidenceProperties evidence, boolean flag) {
         if (evidence == null || !evidence.isEnabled()) {
             return false;
         }
         return flag;
+    }
+
+    private boolean shouldSaveSoapEvidence(SunatProperties.EvidenceProperties evidence) {
+        boolean debugEnabled = sunatProperties.getDebug() != null && sunatProperties.getDebug().isEnabled();
+        return shouldSaveEvidence(evidence, debugEnabled);
+    }
+
+    private void saveSoapEvidence(Path dir, String baseName, String requestXml, String responseXml, String faultXml) {
+        if (dir == null || baseName == null) {
+            return;
+        }
+        String safeRequest = SunatSoapClient.sanitizeSoap(requestXml);
+        if (safeRequest != null) {
+            saveEvidenceText(dir, baseName + "-soap-request.xml", safeRequest);
+        }
+        if (faultXml != null) {
+            saveEvidenceText(dir, baseName + "-soap-fault.xml", faultXml);
+            return;
+        }
+        if (responseXml != null) {
+            saveEvidenceText(dir, baseName + "-soap-response.xml", responseXml);
+        }
     }
 
     private String buildRetrySuffix(SunatEstado estado) {
@@ -609,7 +893,7 @@ public class NotaSunatService {
 
     private String resolveCertPathOrThrow(String certPath) {
         if (certPath == null || certPath.isBlank()) {
-            throw new IllegalStateException("No se encontró certificado PFX en sunat.cert.path");
+            throw new IllegalStateException("No se encontró certificado PFX en sunat.cert-path");
         }
         String trimmed = certPath.trim();
         if (trimmed.startsWith("classpath:")) {
@@ -635,7 +919,7 @@ public class NotaSunatService {
         if (Files.exists(fsPath)) {
             return fsPath.toString();
         }
-        throw new IllegalStateException("No se encontró certificado PFX en sunat.cert.path");
+        throw new IllegalStateException("No se encontró certificado PFX en sunat.cert-path");
     }
 
     private boolean esAceptado(String responseCode) {
@@ -651,6 +935,69 @@ public class NotaSunatService {
         }
         String limpio = mensaje.replaceAll("\\s+", " ").trim();
         return limpio.length() > 255 ? limpio.substring(0, 255) : limpio;
+    }
+
+    private boolean isZipMagic(byte[] data) {
+        if (data == null || data.length < 2) {
+            return false;
+        }
+        return data[0] == 'P' && data[1] == 'K';
+    }
+
+    private String hexSnippet(byte[] data, int maxBytes) {
+        if (data == null || data.length == 0 || maxBytes <= 0) {
+            return "";
+        }
+        int len = Math.min(data.length, maxBytes);
+        StringBuilder sb = new StringBuilder(len * 2);
+        for (int i = 0; i < len; i++) {
+            sb.append(String.format("%02X", data[i]));
+        }
+        return sb.toString();
+    }
+
+    private String textSnippet(byte[] data, int maxChars) {
+        if (data == null || data.length == 0 || maxChars <= 0) {
+            return "";
+        }
+        String text = new String(data, java.nio.charset.StandardCharsets.UTF_8);
+        String clean = text.replaceAll("\\s+", " ").trim();
+        return clean.length() > maxChars ? clean.substring(0, maxChars) : clean;
+    }
+
+    private String joinEntries(List<String> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return "-";
+        }
+        return String.join(",", entries);
+    }
+
+    private String resolveHash(XmlSigner.SignedXmlResult signed) {
+        if (signed == null) {
+            return null;
+        }
+        String value = signed.getSignatureValue();
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.toLowerCase().contains("soapfault")) {
+            return null;
+        }
+        return trimmed;
+    }
+
+    private void logResultadoNota(String tipoLog, SunatNotaResultado result) {
+        if (result == null) {
+            return;
+        }
+        int hashLen = result.sunatHash != null ? result.sunatHash.length() : 0;
+        int msgLen = result.sunatMensaje != null ? result.sunatMensaje.length() : 0;
+        log.info("[SUNAT][{}][RESULT] estado={} hash.len={} msg.len={}",
+                tipoLog, result.sunatEstado, hashLen, msgLen);
     }
 
     public static class SunatNotaResultado {
@@ -684,5 +1031,11 @@ public class NotaSunatService {
         public LocalDateTime getFechaRespuesta() {
             return fechaRespuesta;
         }
+    }
+
+    public enum EvidenceFile {
+        SIGNED_XML,
+        ZIP,
+        CDR_ZIP
     }
 }

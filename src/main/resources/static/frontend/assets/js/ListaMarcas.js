@@ -160,13 +160,15 @@ function renderErrorMarcas(msg) {
 function fmt(date) {
     if (!date) return "-";
     try {
-        let d;
+        let d = date;
         if (Array.isArray(date)) {
             d = new Date(date[0], (date[1] || 1) - 1, date[2] || 1, date[3] || 0, date[4] || 0, date[5] || 0);
-        } else {
-            d = new Date(date);
         }
-        return isNaN(d.getTime()) ? "-" : d.toLocaleString("es-PE", { timeZone: "America/Lima" });
+        if (window.DateUtils?.formatDateTime) {
+            return window.DateUtils.formatDateTime(d) || "-";
+        }
+        const parsed = new Date(d);
+        return isNaN(parsed.getTime()) ? "-" : parsed.toLocaleString("es-PE", { timeZone: "America/Lima" });
     } catch (e) {
         return "-";
     }

@@ -4,9 +4,12 @@ import com.factura.sistemafactura.config.properties.EmisorProperties;
 import com.factura.sistemafactura.config.properties.SunatProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 @Component
 public class SunatConfigValidator {
@@ -46,6 +49,8 @@ public class SunatConfigValidator {
                 safe(sunatProperties.getRuc()),
                 sunatProperties.isMock(),
                 evidenceEnabled);
+
+        logCertConfig();
     }
 
     private void requireValue(String value, String key) {
@@ -56,5 +61,39 @@ public class SunatConfigValidator {
 
     private String safe(String value) {
         return value == null || value.isBlank() ? "-" : value;
+    }
+
+    private void logCertConfig() {
+        String certPath = sunatProperties.getCertPath();
+        String certPathValue = certPath != null && !certPath.isBlank() ? certPath.trim() : null;
+        boolean certPathPresent = certPathValue != null && !certPathValue.isBlank();
+        boolean certExists = false;
+        boolean certReadable = false;
+        if (certPathPresent) {
+            if (certPathValue.startsWith("classpath:")) {
+                String resourcePath = certPathValue.substring("classpath:".length());
+                ClassPathResource resource = new ClassPathResource(resourcePath);
+                certExists = resource.exists();
+                certReadable = resource.exists();
+            } else {
+                try {
+                    Path path = Path.of(certPathValue);
+                    certExists = Files.exists(path);
+                    certReadable = Files.isReadable(path);
+                } catch (Exception ex) {
+                    certExists = false;
+                    certReadable = false;
+                }
+            }
+        }
+        boolean certPasswordSet = sunatProperties.getCertPassword() != null
+                && !sunatProperties.getCertPassword().isBlank();
+
+        log.info("[SUNAT-CONFIG] mock={} certPath={} certExists={} certReadable={} certPasswordSet={}",
+                sunatProperties.isMock(),
+                certPathPresent ? certPathValue : "-",
+                certExists,
+                certReadable,
+                certPasswordSet);
     }
 }

@@ -161,6 +161,7 @@ public class NotaPedidoService {
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido no está confirmada");
         }
+        asegurarSerieCorrelativoNota(nota);
         if (emitida != null) {
             throw new IllegalStateException("La nota de pedido ya tiene un comprobante emitido");
         }
@@ -251,9 +252,34 @@ public class NotaPedidoService {
 
         asignarAjuste(nota, request, BigDecimal.ZERO);
         TotalesNota totales = recalcularNotaPedidoConAjuste(nota, nota.getDetalles());
-        nota.setEstado(Boolean.TRUE.equals(request.getAprobar()) ? EstadoNotaPedido.CONFIRMADA : EstadoNotaPedido.PENDIENTE);
+        boolean aprobar = Boolean.TRUE.equals(request.getAprobar());
+        EstadoNotaPedido estadoBefore = nota.getEstado();
+        String serieBefore = nota.getSerie();
+        Integer corrBefore = nota.getCorrelativo();
+        nota.setEstado(aprobar ? EstadoNotaPedido.CONFIRMADA : EstadoNotaPedido.PENDIENTE);
+        if (aprobar && nota.getFechaAprobacion() == null) {
+            nota.setFechaAprobacion(LocalDateTime.now(ZONA_LIMA));
+        }
 
-        NotaPedido guardado = notaPedidoRepository.save(nota);
+        NotaPedido guardado;
+        if (aprobar) {
+            if (nota.getSerie() == null || nota.getCorrelativo() == null) {
+                NumeroDocumento numero = obtenerNumeroNotaPedidoC001();
+                nota.setSerie(numero.getSerie());
+                nota.setCorrelativo(numero.getCorrelativo());
+            }
+            guardado = guardarNotaPedidoConReintento(nota);
+            log.info("[NP_NUM] source=UI_NUEVO notaId={} beforeSerie={} beforeCorr={} afterSerie={} afterCorr={} estadoBefore={} estadoAfter={}",
+                    guardado.getId(),
+                    serieBefore,
+                    corrBefore,
+                    guardado.getSerie(),
+                    guardado.getCorrelativo(),
+                    estadoBefore,
+                    guardado.getEstado());
+        } else {
+            guardado = notaPedidoRepository.save(nota);
+        }
         log.debug("[DEV][NotaPedido] notaId={} total_bruto={} ajuste_monto={} total_final={} diff_centavos={}",
                 guardado.getId(),
                 totales.totalBruto,
@@ -274,6 +300,7 @@ public class NotaPedidoService {
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("Solo se pueden facturar notas confirmadas");
         }
+        asegurarSerieCorrelativoNota(nota);
         if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
             throw new IllegalArgumentException("La nota de pedido no tiene detalles");
         }
@@ -485,6 +512,9 @@ public class NotaPedidoService {
         }
         TotalesNota totales = recalcularNotaPedidoConAjuste(nota, nota.getDetalles());
         nota.setEstado(EstadoNotaPedido.CONFIRMADA);
+        if (nota.getFechaAprobacion() == null) {
+            nota.setFechaAprobacion(LocalDateTime.now(ZONA_LIMA));
+        }
         NotaPedido guardado = guardarNotaPedidoConReintento(nota);
         if (guardado.getSerie() != null && guardado.getCorrelativo() != null) {
             log.info("[NP_SERIE_CORRELATIVO] notaPedidoId={} estado={} serie={} correlativo={}",
@@ -550,7 +580,11 @@ public class NotaPedidoService {
         resp.setSubtotal(nota.getSubtotal());
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
-        resp.setFechaCreacion(convertirUtcALima(nota.getFechaCreacion()));
+        log.info("[NP_TIME] dbLocal fechaCreacion={} fechaAprobacion={} zone={}",
+                nota.getFechaCreacion(),
+                nota.getFechaAprobacion(),
+                ZoneId.systemDefault());
+        resp.setFechaCreacion(nota.getFechaCreacion());
         if (nota.getAjusteTipo() != null) {
             resp.setAjusteTipo(nota.getAjusteTipo().name());
         }
@@ -924,6 +958,25 @@ public class NotaPedidoService {
         }
     }
 
+    private void asegurarSerieCorrelativoNota(NotaPedido nota) {
+        if (nota == null) {
+            return;
+        }
+        if (nota.getSerie() != null && nota.getCorrelativo() != null) {
+            return;
+        }
+        NumeroDocumento numero = obtenerNumeroNotaPedidoC001();
+        nota.setSerie(numero.getSerie());
+        nota.setCorrelativo(numero.getCorrelativo());
+        NotaPedido guardado = guardarNotaPedidoConReintento(nota);
+        if (guardado.getSerie() != null) {
+            nota.setSerie(guardado.getSerie());
+        }
+        if (guardado.getCorrelativo() != null) {
+            nota.setCorrelativo(guardado.getCorrelativo());
+        }
+    }
+
     private String buildNombreCompleto(String apPat, String apMat, String nombres) {
         StringBuilder sb = new StringBuilder();
         if (apPat != null && !apPat.isBlank()) sb.append(apPat.trim()).append(" ");
@@ -1073,6 +1126,12 @@ public class NotaPedidoService {
                 dto.setComprobanteEstado(mejor.getEstado() != null ? mejor.getEstado().name() : null);
                 dto.setComprobanteId(mejor.getId());
             }
+            if (dto.getNumero() == null || dto.getNumero().isBlank()) {
+                String fallback = buildNumeroComprobante(mejor);
+                if (fallback != null && !fallback.isBlank()) {
+                    dto.setNumero(fallback);
+                }
+            }
             resp.add(dto);
         }
         return resp;
@@ -1082,7 +1141,12 @@ public class NotaPedidoService {
         NotaPedidoListadoResponse dto = new NotaPedidoListadoResponse();
         dto.setId(nota.getId());
         dto.setNumero(buildNumeroNota(nota));
-        dto.setFechaCreacion(convertirUtcALima(nota.getFechaCreacion()));
+        log.info("[NP_TIME] dbLocal fechaCreacion={} fechaAprobacion={} zone={}",
+                nota.getFechaCreacion(),
+                nota.getFechaAprobacion(),
+                ZoneId.systemDefault());
+        dto.setFechaCreacion(nota.getFechaCreacion());
+        dto.setFechaAprobacion(nota.getFechaAprobacion());
         dto.setClienteNombre(nota.getCliente() != null ? buildNombreCliente(nota.getCliente()) : null);
         dto.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
         dto.setTotal(nota.getTotal());
@@ -1135,6 +1199,19 @@ public class NotaPedidoService {
             }
         }
         return mejor;
+    }
+
+    private String buildNumeroComprobante(ComprobanteVenta comp) {
+        if (comp == null) {
+            return null;
+        }
+        if (comp.getNumero() != null && !comp.getNumero().isBlank()) {
+            return comp.getNumero();
+        }
+        if (comp.getSerie() == null || comp.getCorrelativo() == null) {
+            return null;
+        }
+        return comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo());
     }
 
     private int estadoPrioridad(EstadoComprobanteVenta estado) {

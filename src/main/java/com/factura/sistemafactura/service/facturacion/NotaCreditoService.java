@@ -6,10 +6,13 @@ import com.factura.sistemafactura.dto.facturacion.notas.base.NotaDetalleResponse
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaListResponse;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaRequest;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaResponse;
+import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoDisponibilidadResponse;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
+import com.factura.sistemafactura.entity.facturacion.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.facturacion.NotaCredito;
 import com.factura.sistemafactura.entity.facturacion.NotaCreditoDetalle;
 import com.factura.sistemafactura.entity.almacen.Producto;
@@ -25,6 +28,7 @@ import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
+import com.factura.sistemafactura.repository.facturacion.NotaCreditoDetalleRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.exception.business.ValidationException;
@@ -44,8 +48,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -55,7 +61,6 @@ public class NotaCreditoService {
     private static final Logger log = LoggerFactory.getLogger(NotaCreditoService.class);
     private static final BigDecimal IGV_PORCENTAJE = new BigDecimal("18.00");
     private static final Set<String> MOTIVOS_STOCK = Set.of("01", "06", "07");
-    private static final String SERIE_NOTA_CREDITO = "FC01";
     private static final int MAX_REINTENTOS_NUMERO = 3;
     private static final Long TIPO_MOVIMIENTO_ANULACION_VENTA_ID = 6L;
 
@@ -65,6 +70,7 @@ public class NotaCreditoService {
     private final SeriesService seriesService;
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
+    private final NotaCreditoDetalleRepository notaCreditoDetalleRepository;
     private final UsuarioRepository usuarioRepository;
     private final AlmacenRepository almacenRepository;
     private final NotaSunatService notaSunatService;
@@ -75,6 +81,7 @@ public class NotaCreditoService {
             SeriesService seriesService,
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
+            NotaCreditoDetalleRepository notaCreditoDetalleRepository,
             UsuarioRepository usuarioRepository,
             AlmacenRepository almacenRepository,
             NotaSunatService notaSunatService) {
@@ -84,6 +91,7 @@ public class NotaCreditoService {
         this.seriesService = seriesService;
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
+        this.notaCreditoDetalleRepository = notaCreditoDetalleRepository;
         this.usuarioRepository = usuarioRepository;
         this.almacenRepository = almacenRepository;
         this.notaSunatService = notaSunatService;
@@ -143,6 +151,7 @@ public class NotaCreditoService {
     @Transactional
     public NotaResponse emitir(NotaRequest request) {
         NotaCredito nota = guardar(request, true);
+        log.info("[NC_EMITIR] notaId={} estado={} sunatEstado={}", nota.getId(), nota.getEstado(), nota.getSunatEstado());
         return mapearDetalle(nota);
     }
 
@@ -186,6 +195,7 @@ public class NotaCreditoService {
     public NotaResponse enviarSunat(Long id) {
         NotaCredito nota = notaCreditoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de crédito no encontrada"));
+        log.info("[NC_SUNAT_ENVIAR] notaId={} estado={} sunatEstado={}", nota.getId(), nota.getEstado(), nota.getSunatEstado());
         NotaSunatService.SunatNotaResultado resultado = notaSunatService.enviarNotaCredito(nota);
         nota.setSunatEstado(resultado.getSunatEstado());
         nota.setSunatMensaje(resultado.getSunatMensaje());
@@ -194,10 +204,52 @@ public class NotaCreditoService {
         nota.setFechaEnvioSunat(resultado.getFechaEnvio());
         nota.setFechaRespuestaSunat(resultado.getFechaRespuesta());
         NotaCredito guardada = notaCreditoRepository.save(nota);
+        log.info("[NC_SUNAT_RESULT] notaId={} sunatEstado={}", guardada.getId(), guardada.getSunatEstado());
         if (Boolean.TRUE.equals(guardada.getAfectaStock()) && resultado.getSunatEstado() == SunatEstado.ACEPTADA) {
             registrarMovimientosStock(guardada);
         }
         return mapearDetalle(guardada);
+    }
+
+    @Transactional(readOnly = true)
+    public List<NotaCreditoDisponibilidadResponse> obtenerDisponibilidad(Long comprobanteId) {
+        if (comprobanteId == null) {
+            throw new IllegalArgumentException("Debe seleccionar un comprobante");
+        }
+        ComprobanteVenta comprobante = comprobanteVentaRepository.findWithDetallesById(comprobanteId)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Integer> vendidos = new HashMap<>();
+        Map<Long, BigDecimal> precioOriginal = new HashMap<>();
+        for (ComprobanteVentaDetalle det : comprobante.getDetalles()) {
+            if (det.getProducto() == null || det.getProducto().getId() == null) {
+                continue;
+            }
+            Long productoId = det.getProducto().getId();
+            int qty = det.getCantidad() != null ? det.getCantidad() : 0;
+            vendidos.merge(productoId, qty, Integer::sum);
+            if (det.getPrecioUnitario() != null) {
+                precioOriginal.putIfAbsent(productoId, det.getPrecioUnitario());
+            }
+        }
+        Map<Long, Integer> devueltos = obtenerDevueltoAceptadoPorProducto(comprobanteId);
+        List<NotaCreditoDisponibilidadResponse> response = new ArrayList<>();
+        for (Map.Entry<Long, Integer> entry : vendidos.entrySet()) {
+            Long productoId = entry.getKey();
+            int vendido = entry.getValue();
+            int devuelto = devueltos.getOrDefault(productoId, 0);
+            int disponible = Math.max(0, vendido - devuelto);
+            NotaCreditoDisponibilidadResponse item = new NotaCreditoDisponibilidadResponse();
+            item.setProductoId(productoId);
+            item.setVendido(vendido);
+            item.setDevueltoAceptado(devuelto);
+            item.setDisponible(disponible);
+            item.setPrecioUnitarioOriginal(precioOriginal.get(productoId));
+            response.add(item);
+        }
+        return response;
     }
 
     private NotaCredito guardar(NotaRequest request, boolean emitir) {
@@ -226,15 +278,24 @@ public class NotaCreditoService {
         }
         Almacen almacen = null;
         if (afectaStock) {
-            if (request.getAlmacenId() == null) {
+            boolean requiereAlmacen = !("07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM);
+            if (requiereAlmacen && request.getAlmacenId() == null) {
                 throw new IllegalArgumentException("Debe seleccionar un almacén para el retorno físico");
             }
-            almacen = almacenRepository.findById(request.getAlmacenId())
-                    .orElseThrow(() -> new IllegalArgumentException("Almacén no encontrado"));
+            if (request.getAlmacenId() != null) {
+                almacen = almacenRepository.findById(request.getAlmacenId())
+                        .orElseThrow(() -> new IllegalArgumentException("Almacén no encontrado"));
+            }
         }
 
-        ComprobanteVenta comprobante = comprobanteVentaRepository.findById(request.getComprobanteId())
-                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        ComprobanteVenta comprobante;
+        if ("07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM) {
+            comprobante = comprobanteVentaRepository.findWithDetallesByIdForUpdate(request.getComprobanteId())
+                    .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        } else {
+            comprobante = comprobanteVentaRepository.findWithDetallesById(request.getComprobanteId())
+                    .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        }
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             throw new IllegalStateException("Solo se permiten notas sobre comprobantes emitidos");
         }
@@ -243,6 +304,54 @@ public class NotaCreditoService {
         }
         if (comprobante.getTipo() != TipoComprobanteVenta.FACTURA && comprobante.getTipo() != TipoComprobanteVenta.BOLETA) {
             throw new IllegalArgumentException("Tipo de comprobante no válido para nota de crédito");
+        }
+        boolean esDevolucionItem = "07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM;
+        Map<Long, Integer> vendidosPorProducto = new HashMap<>();
+        Map<Long, BigDecimal> precioOriginalPorProducto = new HashMap<>();
+        if (esDevolucionItem) {
+            if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
+                throw new IllegalStateException("El comprobante no tiene detalles para devolución por ítem");
+            }
+            Map<Long, BigDecimal> preciosDuplicados = new HashMap<>();
+            for (ComprobanteVentaDetalle det : comprobante.getDetalles()) {
+                if (det.getProducto() == null || det.getProducto().getId() == null) {
+                    continue;
+                }
+                Long productoId = det.getProducto().getId();
+                int qty = det.getCantidad() != null ? det.getCantidad() : 0;
+                vendidosPorProducto.merge(productoId, qty, Integer::sum);
+                BigDecimal precio = det.getPrecioUnitario();
+                if (precio != null) {
+                    BigDecimal actual = precioOriginalPorProducto.get(productoId);
+                    if (actual == null) {
+                        precioOriginalPorProducto.put(productoId, precio);
+                    } else if (actual.compareTo(precio) != 0) {
+                        preciosDuplicados.put(productoId, precio);
+                    }
+                }
+            }
+            if (!preciosDuplicados.isEmpty()) {
+                Long productoId = preciosDuplicados.keySet().stream().findFirst().orElse(null);
+                throw new IllegalStateException("El comprobante tiene precios distintos para el producto " + productoId);
+            }
+            for (NotaDetalleRequest detReq : request.getDetalles()) {
+                if (detReq.getProductoId() == null) {
+                    throw new IllegalArgumentException("Detalle inválido: falta producto para devolución por ítem");
+                }
+                int vendida = vendidosPorProducto.getOrDefault(detReq.getProductoId(), 0);
+                if (detReq.getCantidad() != null && detReq.getCantidad() > vendida) {
+                    throw new IllegalArgumentException("Cantidad devuelta supera la cantidad vendida para el producto " + detReq.getProductoId());
+                }
+                BigDecimal precioOriginal = precioOriginalPorProducto.get(detReq.getProductoId());
+                if (precioOriginal == null) {
+                    throw new IllegalArgumentException("No se encontró precio original para el producto " + detReq.getProductoId());
+                }
+                if (detReq.getPrecioUnitario() != null && detReq.getPrecioUnitario().compareTo(precioOriginal) != 0) {
+                    throw new IllegalArgumentException("El precio unitario no coincide con el comprobante para el producto " + detReq.getProductoId());
+                }
+            }
+            validarDisponibilidadDevolucionItem(request.getDetalles(), vendidosPorProducto,
+                    obtenerDevueltoAceptadoPorProducto(comprobante.getId()));
         }
 
         Usuario usuario = obtenerUsuarioActual();
@@ -279,7 +388,8 @@ public class NotaCreditoService {
         }
 
         for (NotaDetalleRequest detReq : request.getDetalles()) {
-            NotaCreditoDetalle det = buildDetalle(detReq, modo);
+            BigDecimal precioOverride = esDevolucionItem ? precioOriginalPorProducto.get(detReq.getProductoId()) : null;
+            NotaCreditoDetalle det = buildDetalle(detReq, modo, precioOverride);
             det.setNotaCredito(nota);
             nota.getDetalles().add(det);
         }
@@ -313,32 +423,70 @@ public class NotaCreditoService {
                     guardada.getSerie(), guardada.getCorrelativo(), guardada.getId());
         }
 
-        if (emitir) {
-            NotaSunatService.SunatNotaResultado resultado = notaSunatService.enviarNotaCredito(guardada);
-            guardada.setSunatEstado(resultado.getSunatEstado());
-            guardada.setSunatMensaje(resultado.getSunatMensaje());
-            guardada.setSunatHash(resultado.getSunatHash());
-            guardada.setSunatTicket(resultado.getSunatTicket());
-            guardada.setFechaEnvioSunat(resultado.getFechaEnvio());
-            guardada.setFechaRespuestaSunat(resultado.getFechaRespuesta());
-            guardada = notaCreditoRepository.save(guardada);
-
-            if (afectaStock && resultado.getSunatEstado() == SunatEstado.ACEPTADA) {
-                registrarMovimientosStock(guardada);
-            }
-        }
-
         return guardada;
     }
 
-    private NotaCreditoDetalle buildDetalle(NotaDetalleRequest detReq, ModoNota modo) {
+    private Map<Long, Integer> obtenerDevueltoAceptadoPorProducto(Long comprobanteId) {
+        Map<Long, Integer> devueltos = new HashMap<>();
+        for (NotaCreditoDetalleRepository.DevueltoPorProducto row : notaCreditoDetalleRepository
+                .sumDevueltoAceptadoPorProducto(comprobanteId)) {
+            if (row == null || row.getProductoId() == null) {
+                continue;
+            }
+            devueltos.put(row.getProductoId(), row.getCantidad() != null ? row.getCantidad() : 0);
+        }
+        return devueltos;
+    }
+
+    private void validarDisponibilidadDevolucionItem(List<NotaDetalleRequest> detalles,
+            Map<Long, Integer> vendidosPorProducto,
+            Map<Long, Integer> devueltosAceptados) {
+        Map<Long, Integer> solicitados = new HashMap<>();
+        for (NotaDetalleRequest det : detalles) {
+            if (det == null || det.getProductoId() == null) {
+                continue;
+            }
+            int qty = det.getCantidad() != null ? det.getCantidad() : 0;
+            solicitados.merge(det.getProductoId(), qty, Integer::sum);
+        }
+        boolean algunoDisponible = false;
+        for (Map.Entry<Long, Integer> entry : vendidosPorProducto.entrySet()) {
+            Long productoId = entry.getKey();
+            int vendido = entry.getValue();
+            int devuelto = devueltosAceptados.getOrDefault(productoId, 0);
+            int disponible = vendido - devuelto;
+            if (disponible > 0) {
+                algunoDisponible = true;
+                break;
+            }
+        }
+        if (!algunoDisponible) {
+            throw new IllegalStateException("No hay disponibilidad para devolución por ítem en este comprobante");
+        }
+        for (Map.Entry<Long, Integer> entry : solicitados.entrySet()) {
+            Long productoId = entry.getKey();
+            int solicitado = entry.getValue();
+            int vendido = vendidosPorProducto.getOrDefault(productoId, 0);
+            int devuelto = devueltosAceptados.getOrDefault(productoId, 0);
+            int disponible = vendido - devuelto;
+            if (disponible <= 0) {
+                throw new IllegalArgumentException("No hay disponibilidad para devolver el producto " + productoId);
+            }
+            if (solicitado > disponible) {
+                throw new IllegalArgumentException("Cantidad devuelta supera la disponibilidad para el producto " + productoId);
+            }
+        }
+    }
+
+    private NotaCreditoDetalle buildDetalle(NotaDetalleRequest detReq, ModoNota modo, BigDecimal precioUnitarioOverride) {
         if (detReq == null) {
             throw new IllegalArgumentException("Detalle inválido");
         }
         if (detReq.getCantidad() == null || detReq.getCantidad() < 1) {
             throw new IllegalArgumentException("La cantidad debe ser mayor a cero");
         }
-        if (detReq.getPrecioUnitario() == null || detReq.getPrecioUnitario().compareTo(BigDecimal.ZERO) <= 0) {
+        BigDecimal precioUnitario = precioUnitarioOverride != null ? precioUnitarioOverride : detReq.getPrecioUnitario();
+        if (precioUnitario == null || precioUnitario.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("El precio unitario debe ser mayor a cero");
         }
 
@@ -362,8 +510,8 @@ public class NotaCreditoService {
         }
         det.setDescripcion(descripcion != null ? descripcion.trim() : null);
         det.setCantidad(detReq.getCantidad());
-        det.setPrecioUnitario(detReq.getPrecioUnitario());
-        LineaTotales linea = calcularLinea(detReq.getPrecioUnitario(), detReq.getCantidad(), det.getProducto());
+        det.setPrecioUnitario(precioUnitario);
+        LineaTotales linea = calcularLinea(precioUnitario, detReq.getCantidad(), det.getProducto());
         det.setSubtotalItem(linea.subtotalItem);
         det.setIgvItem(linea.igvItem);
         det.setTotalItem(linea.totalItem);
@@ -371,6 +519,10 @@ public class NotaCreditoService {
         det.setPrecioIncluyeIgv(linea.precioIncluyeIgv);
         det.setTotal(linea.subtotalItem);
         return det;
+    }
+
+    private NotaCreditoDetalle buildDetalle(NotaDetalleRequest detReq, ModoNota modo) {
+        return buildDetalle(detReq, modo, null);
     }
 
     private Totales calcularTotalesDesdeDetalles(List<NotaCreditoDetalle> detalles) {
@@ -428,34 +580,110 @@ public class NotaCreditoService {
         if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
             return;
         }
-        Long almacenId = nota.getAlmacen() != null ? nota.getAlmacen().getId() : null;
-        if (almacenId == null && nota.getComprobanteVenta() != null && nota.getComprobanteVenta().getAlmacen() != null) {
-            almacenId = nota.getComprobanteVenta().getAlmacen().getId();
-        }
-        if (almacenId == null) {
-            throw new IllegalStateException("No se pudo determinar almacén para el retorno físico");
+        boolean esDevolucionItem = "07".equals(nota.getMotivoCodigo()) && nota.getModo() == ModoNota.ITEM;
+        Long almacenFallbackId = nota.getAlmacen() != null ? nota.getAlmacen().getId() : null;
+        if (almacenFallbackId == null && nota.getComprobanteVenta() != null && nota.getComprobanteVenta().getAlmacen() != null) {
+            almacenFallbackId = nota.getComprobanteVenta().getAlmacen().getId();
         }
         Long tipoMovimientoId = resolveTipoMovimientoDevolucion();
         String notaLabel = buildNumeroNota(nota);
-        List<Long> movimientos = new ArrayList<>();
+        String comprobanteLabel = resolverNumeroComprobante(nota.getComprobanteVenta());
+        List<com.factura.sistemafactura.entity.almacen.MovimientoStock> movimientosVenta = nota.getComprobanteVenta() != null
+                ? movimientoStockRepository.findByComprobanteVentaId(nota.getComprobanteVenta().getId())
+                : List.of();
+        List<com.factura.sistemafactura.entity.almacen.MovimientoStock> salidasVenta = movimientosVenta.stream()
+                .filter(mov -> mov.getEstado() == EstadoMovimiento.APROBADO)
+                .filter(mov -> mov.getTipoMovimiento() != null && Long.valueOf(5L).equals(mov.getTipoMovimiento().getId()))
+                .sorted((a, b) -> {
+                    int cmp = b.getFechaMovimiento().compareTo(a.getFechaMovimiento());
+                    if (cmp != 0) return cmp;
+                    Long aId = a.getId() != null ? a.getId() : 0L;
+                    Long bId = b.getId() != null ? b.getId() : 0L;
+                    return bId.compareTo(aId);
+                })
+                .collect(Collectors.toList());
+        java.util.Map<Long, Integer> vendidosPorProducto = new java.util.HashMap<>();
+        java.util.Map<Long, Long> almacenPorProducto = new java.util.HashMap<>();
+        java.util.Map<Long, String> almacenNombrePorId = new java.util.HashMap<>();
+        for (com.factura.sistemafactura.entity.almacen.MovimientoStock mov : salidasVenta) {
+            Long prodId = mov.getProducto() != null ? mov.getProducto().getId() : null;
+            if (prodId == null) continue;
+            int qty = mov.getCantidad() != null ? mov.getCantidad() : 0;
+            vendidosPorProducto.merge(prodId, qty, Integer::sum);
+            almacenPorProducto.putIfAbsent(prodId, mov.getAlmacen().getId());
+            if (mov.getAlmacen() != null && mov.getAlmacen().getId() != null) {
+                String nombre = mov.getAlmacen().getNombre();
+                almacenNombrePorId.putIfAbsent(mov.getAlmacen().getId(), nombre);
+            }
+        }
         for (NotaCreditoDetalle det : nota.getDetalles()) {
             if (det.getProducto() == null) {
                 throw new IllegalStateException("Detalle sin producto para retorno físico");
             }
+            Long productoId = det.getProducto().getId();
+            String productoLabel = det.getProducto().getCodigoInventario() != null
+                    ? det.getProducto().getCodigoInventario()
+                    : det.getProducto().getNombre();
+            if (esDevolucionItem) {
+                int vendida = vendidosPorProducto.getOrDefault(productoId, 0);
+                if (det.getCantidad() != null && det.getCantidad() > vendida) {
+                    throw new IllegalStateException("Cantidad devuelta supera la cantidad vendida del producto " + productoId);
+                }
+            }
+            Long almacenId = esDevolucionItem ? almacenPorProducto.get(productoId) : null;
+            if (almacenId == null) {
+                almacenId = almacenFallbackId;
+            }
+            if (almacenId == null) {
+                throw new IllegalStateException("No se pudo determinar almacén para el retorno físico");
+            }
+            if (nota.getId() != null
+                    && movimientoStockRepository.existsByNotaCreditoIdAndTipoMovimientoIdAndProductoIdAndAlmacenId(
+                    nota.getId(), TIPO_MOVIMIENTO_ANULACION_VENTA_ID, productoId, almacenId)) {
+                log.warn("[NC_STOCK] Movimiento ya registrado notaId={} prodId={} almacenId={}",
+                        nota.getId(), productoId, almacenId);
+                continue;
+            }
             com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest movimiento = new com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest();
-            movimiento.setProductoId(det.getProducto().getId());
+            movimiento.setProductoId(productoId);
             movimiento.setAlmacenId(almacenId);
             movimiento.setTipoMovimientoId(tipoMovimientoId);
             movimiento.setCantidad(det.getCantidad());
-            movimiento.setMotivo("Nota de crédito " + notaLabel);
-            movimiento.setDetalle("Devolución de venta");
+            movimiento.setMotivo("Entrada por devolución - Nota de Crédito " + notaLabel);
+            if (nota.getModo() == ModoNota.ITEM) {
+                String almacenNombre = almacenNombrePorId.get(almacenId);
+                if (almacenNombre == null && almacenId != null) {
+                    almacenNombre = almacenRepository.findById(almacenId)
+                            .map(Almacen::getNombre)
+                            .orElse(null);
+                    if (almacenNombre != null) {
+                        almacenNombrePorId.put(almacenId, almacenNombre);
+                    }
+                }
+                String almacenLabel = almacenId != null ? String.valueOf(almacenId) : "-";
+                if (almacenNombre != null && !almacenNombre.isBlank()) {
+                    almacenLabel = almacenLabel + " (" + almacenNombre + ")";
+                }
+                movimiento.setDetalle("NC " + notaLabel
+                        + " | Devolución por Ítem | Producto=" + (productoLabel != null ? productoLabel : productoId)
+                        + " | Cantidad devuelta=" + det.getCantidad()
+                        + " | Comprobante=" + (comprobanteLabel != null ? comprobanteLabel : "-")
+                        + " | Almacén=" + almacenLabel);
+            } else {
+                movimiento.setDetalle("NC " + notaLabel
+                        + " | Devolución Global | Total=" + nota.getTotal()
+                        + " | Comprobante=" + (comprobanteLabel != null ? comprobanteLabel : "-"));
+            }
             movimiento.setSalida(false);
             var kardex = movimientoStockService.registrarMovimiento(movimiento);
+            if (!"APROBADO".equalsIgnoreCase(kardex.getEstado())) {
+                movimientoStockService.aprobarMovimiento(kardex.getId(), movimiento.getMotivo());
+            }
             movimientoStockRepository.findById(kardex.getId()).ifPresent(ms -> {
                 ms.setNotaCredito(nota);
+                ms.setComprobanteVenta(nota.getComprobanteVenta());
                 movimientoStockRepository.save(ms);
             });
-            movimientos.add(kardex.getId());
         }
     }
 
@@ -465,21 +693,28 @@ public class NotaCreditoService {
 
     private com.factura.sistemafactura.dto.common.NumeroDocumento siguienteNumeroNotaCredito() {
         try {
-            return seriesService.siguiente(TipoSerie.NOTA_CREDITO, SERIE_NOTA_CREDITO);
+            return seriesService.siguienteActivo(TipoSerie.NOTA_CREDITO);
         } catch (IllegalArgumentException ex) {
-            throw new IllegalStateException("Falta configurar series para NOTA_CREDITO " + SERIE_NOTA_CREDITO);
+            throw new IllegalStateException("No hay serie activa configurada para NOTA_CREDITO");
         }
     }
 
     private NotaListResponse mapearListado(NotaCredito nota) {
         NotaListResponse resp = new NotaListResponse();
         resp.setId(nota.getId());
+        resp.setTipoDocumento("NOTA_CREDITO");
         resp.setNumero(buildNumeroNota(nota));
+        resp.setSerie(nota.getSerie());
+        resp.setCorrelativo(nota.getCorrelativo());
         resp.setFechaEmision(nota.getFechaEmision());
         ComprobanteVenta comp = nota.getComprobanteVenta();
         Cliente cliente = comp != null ? comp.getCliente() : null;
         resp.setClienteNombre(buildNombreCliente(cliente));
-        resp.setClienteDocumento(obtenerDocumentoCliente(cliente));
+        String docTipo = obtenerTipoDocumentoCliente(cliente);
+        String docNro = obtenerDocumentoCliente(cliente);
+        resp.setClienteDocumento(docNro);
+        resp.setClienteDocTipo(docTipo);
+        resp.setClienteDocNro(docNro);
         resp.setComprobanteNumero(resolverNumeroComprobante(comp));
         resp.setMotivoCodigo(nota.getMotivoCodigo());
         resp.setMotivoDescripcion(nota.getMotivoDescripcion());
@@ -488,6 +723,9 @@ public class NotaCreditoService {
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
         resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
+        resp.setSunatMensaje(nota.getSunatMensaje());
+        resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
+        resp.setFechaRespuestaSunat(nota.getFechaRespuestaSunat());
         return resp;
     }
 
@@ -576,6 +814,11 @@ public class NotaCreditoService {
             return cliente.getRuc();
         }
         return cliente.getNumeroDocumento();
+    }
+
+    private String obtenerTipoDocumentoCliente(Cliente cliente) {
+        if (cliente == null || cliente.getTipoDocumento() == null) return null;
+        return cliente.getTipoDocumento().getCodigo();
     }
 
     private SunatEstado parseSunatEstado(String estado) {

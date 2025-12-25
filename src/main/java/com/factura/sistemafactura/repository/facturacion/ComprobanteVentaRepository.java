@@ -7,9 +7,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.List;
+import javax.persistence.LockModeType;
 
 public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVenta, Long> {
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
@@ -17,6 +21,14 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
 
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     Page<ComprobanteVenta> findByEstado(EstadoComprobanteVenta estado, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"cliente", "detalles", "detalles.producto"})
+    Optional<ComprobanteVenta> findWithDetallesById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"cliente", "detalles", "detalles.producto"})
+    @Query("select c from ComprobanteVenta c where c.id = :id")
+    Optional<ComprobanteVenta> findWithDetallesByIdForUpdate(@Param("id") Long id);
 
     boolean existsByNotaPedidoId(Long notaPedidoId);
     Optional<ComprobanteVenta> findFirstByNotaPedidoId(Long notaPedidoId);

@@ -33,9 +33,12 @@ public class ComprobanteBorradorController {
 
     @GetMapping
     public ResponseEntity<?> listarPorEstado(
-            @RequestParam("estado") String estado) {
+            @RequestParam(value = "estado", required = false) String estado) {
         EstadoComprobanteVenta estadoEnum = parseEstado(estado);
         if (estadoEnum == null) {
+            if (estado == null || estado.isBlank()) {
+                return ResponseEntity.ok(comprobanteVentaService.listarTodos());
+            }
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA o ANULADA."));
         }

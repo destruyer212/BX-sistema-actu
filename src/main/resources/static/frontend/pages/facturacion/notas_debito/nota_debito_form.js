@@ -315,7 +315,7 @@ async function guardarNota(emitir) {
 
   try {
     const resp = await window.http.post(url, payload);
-    toastSuccess(emitir ? "Nota enviada a SUNAT" : "Borrador guardado");
+    toastSuccess(emitir ? "Nota emitida (pendiente de envío a SUNAT)" : "Borrador guardado");
     notaState.notaId = resp.data?.id || notaState.notaId;
     actualizarTotalesDesdeNota(resp.data);
     mostrarEstado(resp.data?.estado);
@@ -351,6 +351,9 @@ function formatearNumero(serie, correlativo) {
 }
 
 function formatearFecha(valor) {
+  if (window.DateUtils?.formatDateTime) {
+    return window.DateUtils.formatDateTime(valor);
+  }
   if (!valor) return "";
   return String(valor).replace("T", " ").substring(0, 16);
 }

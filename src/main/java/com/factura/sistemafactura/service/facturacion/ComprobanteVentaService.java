@@ -7,6 +7,8 @@ import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaDe
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaDetalleResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaRequest;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaResponse;
+import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoPrefillDetalle;
+import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoPrefillResponse;
 import com.factura.sistemafactura.dto.common.NumeroDocumento;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.personas.Cliente;
@@ -17,6 +19,7 @@ import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.personas.Funcionario;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
+import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
@@ -106,6 +109,15 @@ public class ComprobanteVentaService {
     }
 
     @Transactional(readOnly = true)
+    public List<ComprobanteBorradorListadoResponse> listarTodos() {
+        Sort sort = Sort.by(Sort.Order.desc("fechaEmisionReal"), Sort.Order.desc("fechaEmision"), Sort.Order.desc("id"));
+        List<ComprobanteVenta> comps = comprobanteVentaRepository.findAll(sort);
+        return comps.stream()
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
     public List<ComprobanteBorradorListadoResponse> listarPorEstado(EstadoComprobanteVenta estado) {
         Sort sort = resolverOrdenEstado(estado);
         long totalStart = System.nanoTime();
@@ -155,6 +167,49 @@ public class ComprobanteVentaService {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
         return mapearRespuesta(comp);
+    }
+
+    public NotaCreditoPrefillResponse obtenerNotaCreditoPrefill(Long id) {
+        ComprobanteVenta comp = comprobanteVentaRepository.findWithDetallesById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (comp.getEstado() != EstadoComprobanteVenta.EMITIDA) {
+            throw new IllegalStateException("El comprobante no está EMITIDA");
+        }
+        if (comp.getSunatEstado() != SunatEstado.ACEPTADA) {
+            throw new IllegalStateException("El comprobante no está ACEPTADA por SUNAT");
+        }
+        NotaCreditoPrefillResponse resp = new NotaCreditoPrefillResponse();
+        resp.setComprobanteId(comp.getId());
+        resp.setComprobanteTipo(comp.getTipo() != null ? comp.getTipo().name() : null);
+        resp.setComprobanteSerie(comp.getSerie());
+        resp.setComprobanteCorrelativo(comp.getCorrelativo());
+        String numero = comp.getNumero();
+        if ((numero == null || numero.isBlank()) && comp.getSerie() != null && comp.getCorrelativo() != null) {
+            numero = comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo());
+        }
+        resp.setComprobanteNumero(numero);
+        resp.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
+        resp.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
+        resp.setSunatEstado(comp.getSunatEstado() != null ? comp.getSunatEstado().name() : null);
+        resp.setFechaRespuestaSunat(convertirUtcALima(comp.getFechaRespuestaSunat()));
+        resp.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
+        resp.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
+        resp.setClienteDireccion(comp.getDireccion());
+        resp.setSubtotal(comp.getSubtotal());
+        resp.setIgv(comp.getIgv());
+        resp.setTotal(comp.getTotal());
+        List<NotaCreditoPrefillDetalle> detalles = comp.getDetalles() == null ? List.of()
+                : comp.getDetalles().stream().map(det -> {
+                    NotaCreditoPrefillDetalle d = new NotaCreditoPrefillDetalle();
+                    d.setProductoId(det.getProducto() != null ? det.getProducto().getId() : null);
+                    d.setProductoNombre(det.getProducto() != null ? det.getProducto().getNombre() : null);
+                    d.setCantidad(det.getCantidad());
+                    d.setPrecioUnitario(det.getPrecioUnitario());
+                    d.setTotal(det.getTotalItem() != null ? det.getTotalItem() : det.getTotal());
+                    return d;
+                }).collect(Collectors.toList());
+        resp.setDetalles(detalles);
+        return resp;
     }
 
     @Transactional

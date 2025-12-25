@@ -6,10 +6,15 @@ import java.time.LocalDateTime;
 public class NotaListResponse {
 
     private Long id;
+    private String tipoDocumento;
     private String numero;
+    private String serie;
+    private Integer correlativo;
     private LocalDateTime fechaEmision;
     private String clienteNombre;
     private String clienteDocumento;
+    private String clienteDocTipo;
+    private String clienteDocNro;
     private String comprobanteNumero;
     private String motivoCodigo;
     private String motivoDescripcion;
@@ -18,6 +23,9 @@ public class NotaListResponse {
     private BigDecimal total;
     private String estado;
     private String sunatEstado;
+    private String sunatMensaje;
+    private LocalDateTime fechaEnvioSunat;
+    private LocalDateTime fechaRespuestaSunat;
 
     public Long getId() {
         return id;
@@ -27,12 +35,36 @@ public class NotaListResponse {
         this.id = id;
     }
 
+    public String getTipoDocumento() {
+        return tipoDocumento;
+    }
+
+    public void setTipoDocumento(String tipoDocumento) {
+        this.tipoDocumento = tipoDocumento;
+    }
+
     public String getNumero() {
         return numero;
     }
 
     public void setNumero(String numero) {
         this.numero = numero;
+    }
+
+    public String getSerie() {
+        return serie;
+    }
+
+    public void setSerie(String serie) {
+        this.serie = serie;
+    }
+
+    public Integer getCorrelativo() {
+        return correlativo;
+    }
+
+    public void setCorrelativo(Integer correlativo) {
+        this.correlativo = correlativo;
     }
 
     public LocalDateTime getFechaEmision() {
@@ -57,6 +89,22 @@ public class NotaListResponse {
 
     public void setClienteDocumento(String clienteDocumento) {
         this.clienteDocumento = clienteDocumento;
+    }
+
+    public String getClienteDocTipo() {
+        return clienteDocTipo;
+    }
+
+    public void setClienteDocTipo(String clienteDocTipo) {
+        this.clienteDocTipo = clienteDocTipo;
+    }
+
+    public String getClienteDocNro() {
+        return clienteDocNro;
+    }
+
+    public void setClienteDocNro(String clienteDocNro) {
+        this.clienteDocNro = clienteDocNro;
     }
 
     public String getComprobanteNumero() {
@@ -121,5 +169,29 @@ public class NotaListResponse {
 
     public void setSunatEstado(String sunatEstado) {
         this.sunatEstado = sunatEstado;
+    }
+
+    public String getSunatMensaje() {
+        return sunatMensaje;
+    }
+
+    public void setSunatMensaje(String sunatMensaje) {
+        this.sunatMensaje = sunatMensaje;
+    }
+
+    public LocalDateTime getFechaEnvioSunat() {
+        return fechaEnvioSunat;
+    }
+
+    public void setFechaEnvioSunat(LocalDateTime fechaEnvioSunat) {
+        this.fechaEnvioSunat = fechaEnvioSunat;
+    }
+
+    public LocalDateTime getFechaRespuestaSunat() {
+        return fechaRespuestaSunat;
+    }
+
+    public void setFechaRespuestaSunat(LocalDateTime fechaRespuestaSunat) {
+        this.fechaRespuestaSunat = fechaRespuestaSunat;
     }
 }

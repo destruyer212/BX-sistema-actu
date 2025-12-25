@@ -34,14 +34,21 @@
           <div id="notaCreditoLoader" class="text-center text-muted py-4">Cargando formulario...</div>
           <div id="notaCreditoForm" class="d-none">
             <div class="row g-3 mb-4">
-              <div class="col-md-4">
+              <div class="col-md-4 nota-comprobante-wrapper">
                 <label class="form-label fw-semibold">Buscar comprobante</label>
-                <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="F001-00001234">
+                <div class="input-group">
+                  <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="F001-00001234" autocomplete="off">
+                  <button type="button" class="btn btn-outline-secondary d-none" id="notaComprobanteClear" title="Limpiar comprobante" aria-label="Limpiar comprobante">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div id="notaComprobanteDropdown" class="nota-comprobante-dropdown d-none"></div>
+                <div class="form-text" id="notaComprobanteStatus">Cargando comprobantes...</div>
+                <button type="button" class="btn btn-sm btn-outline-danger mt-2 d-none" id="notaComprobanteRetry">
+                  Reintentar
+                </button>
               </div>
-              <div class="col-md-8">
-                <label class="form-label fw-semibold">Comprobante afectado</label>
-                <select class="form-select" id="notaComprobanteId"></select>
-              </div>
+              <select class="form-select d-none" id="notaComprobanteId"></select>
               <div class="col-md-6">
                 <label class="form-label fw-semibold">Cliente</label>
                 <input type="text" class="form-control" id="notaCliente" readonly>
@@ -71,13 +78,14 @@
                   <option value="08">08 - Bonificación</option>
                   <option value="09">09 - Disminución en el valor</option>
                   <option value="10">10 - Otros conceptos</option>
+                  <option value="OTROS">OTROS - Personalizado</option>
                 </select>
               </div>
               <div class="col-md-8">
                 <label class="form-label fw-semibold">Descripción del motivo</label>
                 <input type="text" class="form-control" id="notaMotivoDescripcion" placeholder="Detalle del motivo">
               </div>
-              <div class="col-12">
+              <div class="col-12" id="notaModoWrapper">
                 <label class="form-label fw-semibold">Modo</label>
                 <div class="d-flex gap-3 flex-wrap">
                   <div class="form-check">
@@ -89,8 +97,11 @@
                     <label class="form-check-label" for="notaModoGlobal">Global</label>
                   </div>
                 </div>
+                <div class="form-text">
+                  Por ítem: afecta líneas específicas del comprobante. Global: aplica un ajuste total.
+                </div>
               </div>
-              <div class="col-12">
+              <div class="col-12" id="notaAfectaStockWrapper">
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" id="notaAfectaStock">
                   <label class="form-check-label" for="notaAfectaStock">Afecta stock (retorno físico)</label>
@@ -114,9 +125,11 @@
                 <thead class="table-light">
                   <tr>
                     <th style="width: 220px;">Producto / Descripción</th>
-                    <th style="width: 120px;">Cantidad</th>
+                    <th id="notaCantidadHeader" style="width: 120px;">Cantidad</th>
+                    <th id="notaStockReducirHeader" class="nota-stock-reducir-col d-none" style="width: 160px;">Stock a reducir</th>
+                    <th class="nota-resultado-col d-none" style="width: 160px;">Cantidad resultante</th>
                     <th style="width: 160px;">Precio unitario</th>
-                    <th style="width: 160px;">Total</th>
+                    <th id="notaTotalHeader" style="width: 160px;">Total</th>
                     <th style="width: 60px;"></th>
                   </tr>
                 </thead>

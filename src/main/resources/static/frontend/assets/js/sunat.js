@@ -23,18 +23,98 @@ async function cargarSunat() {
   const estadoEl = document.getElementById("sunatEstado");
   const tbody = document.getElementById("sunatBody");
   if (!tbody) return;
-  estadoEl.textContent = "Cargando comprobantes emitidos...";
+  estadoEl.textContent = "Cargando documentos SUNAT...";
   try {
-    const resp = await window.http.get(`/api/comprobantes?estado=${SUNAT_LISTA_ESTADO}`);
-    const datos = Array.isArray(resp.data) ? resp.data : [];
-    const filtrados = datos.filter(item => Number(item?.correlativo || 0) >= 4);
-    renderSunatTabla(filtrados);
-    estadoEl.textContent = filtrados.length ? "" : "Sin comprobantes emitidos.";
+    const [compResult, ncResult, ndResult] = await Promise.allSettled([
+      window.http.get("/api/comprobantes"),
+      window.http.get("/api/notas-credito"),
+      window.http.get("/api/notas-debito")
+    ]);
+    const comprobantes = extractList(compResult);
+    const notasCredito = extractList(ncResult);
+    const notasDebito = extractList(ndResult);
+    console.info("[SUNAT] NC size", notasCredito.length, notasCredito[0]);
+    console.info("[SUNAT] ND size", notasDebito.length, notasDebito[0]);
+    const normalizados = [
+      ...normalizarComprobantes(comprobantes),
+      ...normalizarNotas(notasCredito, "NOTA_CREDITO"),
+      ...normalizarNotas(notasDebito, "NOTA_DEBITO")
+    ];
+    normalizados.sort((a, b) => {
+      const da = new Date(a.fechaEnvioSunat || a.fechaEmisionReal || a.fechaEmision || 0).getTime();
+      const db = new Date(b.fechaEnvioSunat || b.fechaEmisionReal || b.fechaEmision || 0).getTime();
+      if (da !== db) return db - da;
+      return (b.id || 0) - (a.id || 0);
+    });
+    console.info("[SUNAT] rows final", normalizados.length);
+    renderSunatTabla(normalizados);
+    estadoEl.textContent = normalizados.length ? "" : "Sin documentos emitidos.";
   } catch (e) {
     console.error("Error cargando SUNAT", e?.response || e);
-    estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los comprobantes";
+    estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los documentos";
     tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">Error al cargar</td></tr>';
   }
+}
+
+function extractList(result) {
+  if (result.status !== "fulfilled") return [];
+  const data = result.value?.data;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.content)) return data.content;
+  if (Array.isArray(data?.data)) return data.data;
+  console.warn("[SUNAT] payload shape inesperado:", data);
+  return [];
+}
+
+function normalizarComprobantes(lista) {
+  return lista
+    .map(item => ({
+      key: buildKey(item?.id, item?.tipo || "COMPROBANTE"),
+      id: item?.id,
+      tipoDocumento: item?.tipo || null,
+      tipo: item?.tipo || null,
+      numero: item?.numero,
+      serie: item?.serie,
+      correlativo: item?.correlativo,
+      fechaEmision: item?.fechaEmisionReal || item?.fechaEmision,
+      clienteNombre: item?.clienteNombre,
+      clienteDocTipo: item?.clienteDocTipo,
+      clienteDocNro: item?.clienteDocNro || item?.clienteDocumento,
+      sunatEstado: item?.sunatEstado,
+      sunatMensaje: item?.sunatMensaje,
+      fechaEnvioSunat: item?.fechaEnvioSunat,
+      fechaRespuestaSunat: item?.fechaRespuestaSunat,
+      total: item?.total,
+      estado: item?.estado
+    }));
+}
+
+function normalizarNotas(lista, tipoDocumento) {
+  return lista
+    .map(item => ({
+      key: buildKey(item?.id, tipoDocumento),
+      id: item?.id,
+      tipoDocumento,
+      tipo: tipoDocumento,
+      numero: item?.numero,
+      serie: item?.serie,
+      correlativo: item?.correlativo,
+      fechaEmision: item?.fechaEmision,
+      clienteNombre: item?.clienteNombre,
+      clienteDocTipo: item?.clienteDocTipo,
+      clienteDocNro: item?.clienteDocNro || item?.clienteDocumento,
+      sunatEstado: item?.sunatEstado,
+      sunatMensaje: item?.sunatMensaje,
+      fechaEnvioSunat: item?.fechaEnvioSunat,
+      fechaRespuestaSunat: item?.fechaRespuestaSunat,
+      total: item?.total,
+      estado: item?.estado
+    }));
+}
+
+function buildKey(id, tipoDocumento) {
+  if (id == null) return "";
+  return `${tipoDocumento}:${id}`;
 }
 
 function renderSunatTabla(lista) {
@@ -46,8 +126,8 @@ function renderSunatTabla(lista) {
   }
   sunatCache.clear();
   lista.forEach(item => {
-    if (item?.id != null) {
-      sunatCache.set(item.id, item);
+    if (item?.key) {
+      sunatCache.set(item.key, item);
     }
   });
   tbody.innerHTML = lista.map(item => {
@@ -60,10 +140,10 @@ function renderSunatTabla(lista) {
     const accion = renderAccionSunat(item);
     const cliente = renderClienteSunat(item);
     return `
-      <tr data-id="${item.id}">
+      <tr data-key="${item.key}">
         <td>${esc(numero)}</td>
         <td>${fechaEmision}</td>
-        <td>${esc(item.tipo) || "-"}</td>
+        <td>${esc(item.tipoDocumento || item.tipo) || "-"}</td>
         <td>${cliente}</td>
         <td>${estado}</td>
         <td title="${esc(mensaje.full)}">${esc(mensaje.short)}</td>
@@ -78,8 +158,18 @@ function renderSunatTabla(lista) {
 function renderAccionSunat(item) {
   const estado = (item.sunatEstado || "").toUpperCase();
   const numero = esc(obtenerNumeroDisplay(item));
+  const tipoDocumento = item.tipoDocumento || item.tipo;
+  const esNota = tipoDocumento === "NOTA_CREDITO" || tipoDocumento === "NOTA_DEBITO";
+  const estadoDoc = String(item.estado || "").toUpperCase();
+  if (estadoDoc && estadoDoc !== SUNAT_LISTA_ESTADO) {
+    const msg = estadoDoc === "ANULADA" ? "Documento anulado" : "Primero emite";
+    return `<span class="text-muted" title="${msg}">-</span>`;
+  }
+  if (!estadoDoc && estadoDoc !== "") {
+    return `<span class="text-muted" title="Primero emite">-</span>`;
+  }
   const enviarBtn = `
-    <button class="btn btn-sm btn-outline-warning me-1" onclick="enviarSunat(${item.id}, this)" data-numero="${numero}">
+    <button class="btn btn-sm btn-outline-warning me-1" onclick="enviarSunat('${item.key}', '${tipoDocumento}', ${item.id}, this)" data-numero="${numero}">
       <span class="sunat-btn-text">${estado === "RECHAZADA" || estado === "ERROR" ? "Reintentar" : "Enviar a SUNAT"}</span>
     </button>
   `;
@@ -92,12 +182,36 @@ function renderAccionSunat(item) {
     return enviarBtn;
   }
   if (estado === "ERROR" || estado === "RECHAZADA") {
-    return `${verBtn}${enviarBtn}`;
+    return esNota ? enviarBtn : `${verBtn}${enviarBtn}`;
   }
-  return verBtn;
+  return esNota ? "-" : verBtn;
 }
 
-async function enviarSunat(id, btn) {
+function resolveSunatEndpoint(tipoDocumento, id) {
+  if (tipoDocumento === "NOTA_CREDITO") {
+    return `/api/notas-credito/${id}/enviar-sunat`;
+  }
+  if (tipoDocumento === "NOTA_DEBITO") {
+    return `/api/notas-debito/${id}/enviar-sunat`;
+  }
+  return `/api/comprobantes/${id}/enviar-sunat`;
+}
+
+function normalizarRespuestaSunat(data, tipoDocumento) {
+  return {
+    tipoDocumento,
+    tipo: tipoDocumento,
+    numero: data?.numero,
+    serie: data?.serie,
+    correlativo: data?.correlativo,
+    sunatEstado: data?.sunatEstado,
+    sunatMensaje: data?.sunatMensaje,
+    fechaEnvioSunat: data?.fechaEnvioSunat,
+    fechaRespuestaSunat: data?.fechaRespuestaSunat
+  };
+}
+
+async function enviarSunat(key, tipoDocumento, id, btn) {
   const numero = btn?.dataset?.numero || id;
   const ok = await uiConfirm({
     title: "Enviar a SUNAT",
@@ -114,14 +228,15 @@ async function enviarSunat(id, btn) {
   try {
     const token = window.AuthGuard?.getToken ? AuthGuard.getToken() : localStorage.getItem("AUTH_TOKEN");
     const config = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
-    const resp = await window.http.post(`/api/comprobantes/${id}/enviar-sunat`, null, config);
+    const endpoint = resolveSunatEndpoint(tipoDocumento, id);
+    const resp = await window.http.post(endpoint, null, config);
     const data = resp.data || {};
     if (data.sunatEstado === "ACEPTADA") {
       toastSuccess("Enviado y ACEPTADO por SUNAT");
     } else {
       toastError(`SUNAT rechazó: ${data.sunatMensaje || "Error"}`);
     }
-    actualizarFilaSunat(id, data);
+    actualizarFilaSunat(key, normalizarRespuestaSunat(data, tipoDocumento));
   } catch (e) {
     console.error("Error enviando SUNAT", e?.response || e);
     const msg = e?.response?.data?.message
@@ -135,27 +250,30 @@ async function enviarSunat(id, btn) {
   }
 }
 
-function actualizarFilaSunat(id, data) {
-  const row = document.querySelector(`tr[data-id="${id}"]`);
+function actualizarFilaSunat(key, data) {
+  const row = document.querySelector(`tr[data-key="${key}"]`);
   if (!row) {
     cargarSunat();
     return;
   }
+  const existente = sunatCache.get(key) || {};
+  const merged = { ...existente, ...data, key };
+  sunatCache.set(key, merged);
   const estadoCell = row.children[4];
   const mensajeCell = row.children[5];
   const envioCell = row.children[6];
   const respuestaCell = row.children[7];
   const accionCell = row.children[8];
 
-  if (estadoCell) estadoCell.innerHTML = renderSunatEstado(data.sunatEstado);
+  if (estadoCell) estadoCell.innerHTML = renderSunatEstado(merged.sunatEstado);
   if (mensajeCell) {
-    const mensaje = truncarTexto(data.sunatMensaje, 40);
+    const mensaje = truncarTexto(merged.sunatMensaje, 40);
     mensajeCell.textContent = mensaje.short;
     mensajeCell.title = mensaje.full;
   }
-  if (envioCell) envioCell.textContent = formatearFechaHora(data.fechaEnvioSunat);
-  if (respuestaCell) respuestaCell.textContent = formatearFechaHora(data.fechaRespuestaSunat);
-  if (accionCell) accionCell.innerHTML = renderAccionSunat({ ...data, id });
+  if (envioCell) envioCell.textContent = formatearFechaHora(merged.fechaEnvioSunat);
+  if (respuestaCell) respuestaCell.textContent = formatearFechaHora(merged.fechaRespuestaSunat);
+  if (accionCell) accionCell.innerHTML = renderAccionSunat(merged);
 }
 
 async function verSunat(id) {
@@ -371,16 +489,11 @@ function renderSunatEstado(estado) {
 }
 
 function formatearFechaHora(valor) {
+  if (window.DateUtils?.formatDateTime) {
+    return window.DateUtils.formatDateTime(valor, true) || "-";
+  }
   if (!valor) return "-";
-  const date = new Date(valor);
-  if (Number.isNaN(date.getTime())) return "-";
-  const dia = String(date.getDate()).padStart(2, "0");
-  const mes = String(date.getMonth() + 1).padStart(2, "0");
-  const anio = date.getFullYear();
-  const hora = String(date.getHours()).padStart(2, "0");
-  const minutos = String(date.getMinutes()).padStart(2, "0");
-  const segundos = String(date.getSeconds()).padStart(2, "0");
-  return `${dia}/${mes}/${anio} ${hora}:${minutos}:${segundos}`;
+  return String(valor);
 }
 
 function truncarTexto(texto, max) {

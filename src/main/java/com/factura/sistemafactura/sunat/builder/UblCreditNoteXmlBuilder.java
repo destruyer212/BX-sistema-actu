@@ -30,6 +30,9 @@ public class UblCreditNoteXmlBuilder {
     private static final String NS_CREDIT_NOTE = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
     private static final String NS_CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
     private static final String NS_CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+    private static final String NS_EXT = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
+    private static final String NS_SAC = "urn:sunat:names:specification:ubl:peru:schema:xsd:SunatAggregateComponents-1";
+    private static final String NS_DS = "http://www.w3.org/2000/09/xmldsig#";
 
     private final EmisorProperties emisorProperties;
 
@@ -43,14 +46,20 @@ public class UblCreditNoteXmlBuilder {
             Element creditNote = doc.createElementNS(NS_CREDIT_NOTE, "CreditNote");
             creditNote.setAttribute("xmlns:cac", NS_CAC);
             creditNote.setAttribute("xmlns:cbc", NS_CBC);
+            creditNote.setAttribute("xmlns:ext", NS_EXT);
+            creditNote.setAttribute("xmlns:sac", NS_SAC);
+            creditNote.setAttribute("xmlns:ds", NS_DS);
             doc.appendChild(creditNote);
 
+            Element additionalContent = appendExtensions(doc, creditNote);
             appendText(doc, creditNote, NS_CBC, "UBLVersionID", "2.1");
             appendText(doc, creditNote, NS_CBC, "CustomizationID", "2.0");
             appendText(doc, creditNote, NS_CBC, "ID", buildNumero(nota));
             appendText(doc, creditNote, NS_CBC, "IssueDate", resolveIssueDate(nota).toString());
             appendText(doc, creditNote, NS_CBC, "DocumentCurrencyCode", "PEN");
+            appendText(doc, creditNote, NS_CBC, "LineCountNumeric", String.valueOf(countLines(nota)));
 
+            appendAdditionalInformation(doc, additionalContent, nota);
             appendDiscrepancyResponse(doc, creditNote, nota);
             appendBillingReference(doc, creditNote, nota);
             appendSignature(doc, creditNote, emisorProperties);
@@ -66,12 +75,72 @@ public class UblCreditNoteXmlBuilder {
         }
     }
 
+    private Element appendExtensions(Document doc, Element root) {
+        Element extensions = doc.createElementNS(NS_EXT, "ext:UBLExtensions");
+        Element additionalExtension = doc.createElementNS(NS_EXT, "ext:UBLExtension");
+        Element additionalContent = doc.createElementNS(NS_EXT, "ext:ExtensionContent");
+        additionalExtension.appendChild(additionalContent);
+        extensions.appendChild(additionalExtension);
+
+        Element signatureExtension = doc.createElementNS(NS_EXT, "ext:UBLExtension");
+        Element signatureContent = doc.createElementNS(NS_EXT, "ext:ExtensionContent");
+        signatureExtension.appendChild(signatureContent);
+        extensions.appendChild(signatureExtension);
+
+        root.appendChild(extensions);
+        return additionalContent;
+    }
+
+    private void appendAdditionalInformation(Document doc, Element content, NotaCredito nota) {
+        if (content == null) {
+            return;
+        }
+        Element info = doc.createElementNS(NS_SAC, "sac:AdditionalInformation");
+        content.appendChild(info);
+
+        Element total = doc.createElementNS(NS_SAC, "sac:AdditionalMonetaryTotal");
+        info.appendChild(total);
+        appendText(doc, total, NS_CBC, "ID", "1001");
+        Element amount = appendText(doc, total, NS_CBC, "PayableAmount", formatAmount(resolveLineExtensionTotal(nota)));
+        amount.setAttribute("currencyID", "PEN");
+    }
+
+    private BigDecimal resolveLineExtensionTotal(NotaCredito nota) {
+        if (nota == null) {
+            return BigDecimal.ZERO;
+        }
+        if (nota.getSubtotal() != null) {
+            return nota.getSubtotal();
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        if (nota.getDetalles() == null) {
+            return total;
+        }
+        for (NotaCreditoDetalle det : nota.getDetalles()) {
+            if (det == null) {
+                continue;
+            }
+            BigDecimal line = det.getSubtotalItem();
+            if (line != null) {
+                total = total.add(line);
+            }
+        }
+        return total;
+    }
+
     private void appendDiscrepancyResponse(Document doc, Element root, NotaCredito nota) {
         Element discrep = doc.createElementNS(NS_CAC, "cac:DiscrepancyResponse");
         root.appendChild(discrep);
         appendText(doc, discrep, NS_CBC, "ReferenceID", resolveComprobanteNumero(nota.getComprobanteVenta()));
         appendText(doc, discrep, NS_CBC, "ResponseCode", safe(nota.getMotivoCodigo(), "01"));
         appendText(doc, discrep, NS_CBC, "Description", safe(nota.getMotivoDescripcion(), "-"));
+    }
+
+    private int countLines(NotaCredito nota) {
+        if (nota == null || nota.getDetalles() == null) {
+            return 0;
+        }
+        return nota.getDetalles().size();
     }
 
     private void appendBillingReference(Document doc, Element root, NotaCredito nota) {
@@ -117,17 +186,19 @@ public class UblCreditNoteXmlBuilder {
         party.appendChild(legal);
         appendText(doc, legal, NS_CBC, "RegistrationName", safe(emisor.getRazonSocial(), emisor.getRuc(), "EMISOR"));
 
-        if (emisor.getDireccion() != null) {
-            Element address = doc.createElementNS(NS_CAC, "cac:RegistrationAddress");
-            legal.appendChild(address);
-            appendText(doc, address, NS_CBC, "ID", safe(emisor.getUbigeo(), "150101"));
-            appendText(doc, address, NS_CBC, "StreetName", emisor.getDireccion());
-            appendText(doc, address, NS_CBC, "CityName", safe(emisor.getProvincia(), "LIMA"));
-            appendText(doc, address, NS_CBC, "CountrySubentity", safe(emisor.getDepartamento(), "LIMA"));
-            appendText(doc, address, NS_CBC, "District", safe(emisor.getDistrito(), "LIMA"));
+        Element address = doc.createElementNS(NS_CAC, "cac:RegistrationAddress");
+        legal.appendChild(address);
+        appendText(doc, address, NS_CBC, "ID", safe(emisor.getUbigeo(), "150101"));
+        appendText(doc, address, NS_CBC, "AddressTypeCode", resolveLocalAnexo(emisor));
+        appendTextIfPresent(doc, address, NS_CBC, "StreetName", emisor.getDireccion());
+        appendTextIfPresent(doc, address, NS_CBC, "CityName", emisor.getProvincia());
+        appendTextIfPresent(doc, address, NS_CBC, "CountrySubentity", emisor.getDepartamento());
+        appendTextIfPresent(doc, address, NS_CBC, "District", emisor.getDistrito());
+        String pais = emisor.getPais();
+        if (pais != null && !pais.isBlank()) {
             Element country = doc.createElementNS(NS_CAC, "cac:Country");
             address.appendChild(country);
-            appendText(doc, country, NS_CBC, "IdentificationCode", safe(emisor.getPais(), "PE"));
+            appendText(doc, country, NS_CBC, "IdentificationCode", pais);
         }
     }
 
@@ -168,13 +239,16 @@ public class UblCreditNoteXmlBuilder {
         taxAmount.setAttribute("currencyID", "PEN");
         Element subtotal = doc.createElementNS(NS_CAC, "cac:TaxSubtotal");
         taxTotal.appendChild(subtotal);
+        BigDecimal taxable = resolveLineExtensionTotal(nota);
+        Element taxableAmount = appendText(doc, subtotal, NS_CBC, "TaxableAmount", formatAmount(taxable));
+        taxableAmount.setAttribute("currencyID", "PEN");
         Element taxAmountLine = appendText(doc, subtotal, NS_CBC, "TaxAmount", formatAmount(igv));
         taxAmountLine.setAttribute("currencyID", "PEN");
         Element taxCategory = doc.createElementNS(NS_CAC, "cac:TaxCategory");
         subtotal.appendChild(taxCategory);
         appendText(doc, taxCategory, NS_CBC, "ID", info.category);
-        appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
         appendText(doc, taxCategory, NS_CBC, "Percent", porcentaje);
+        appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
         Element taxScheme = doc.createElementNS(NS_CAC, "cac:TaxScheme");
         taxCategory.appendChild(taxScheme);
         appendText(doc, taxScheme, NS_CBC, "ID", "1000");
@@ -226,15 +300,17 @@ public class UblCreditNoteXmlBuilder {
             taxAmount.setAttribute("currencyID", "PEN");
             Element taxSubtotal = doc.createElementNS(NS_CAC, "cac:TaxSubtotal");
             taxTotal.appendChild(taxSubtotal);
+            Element taxableAmount = appendText(doc, taxSubtotal, NS_CBC, "TaxableAmount", formatAmount(lineSubtotal));
+            taxableAmount.setAttribute("currencyID", "PEN");
             Element taxAmountSub = appendText(doc, taxSubtotal, NS_CBC, "TaxAmount", formatAmount(igvLinea));
             taxAmountSub.setAttribute("currencyID", "PEN");
             Element taxCategory = doc.createElementNS(NS_CAC, "cac:TaxCategory");
             taxSubtotal.appendChild(taxCategory);
             appendText(doc, taxCategory, NS_CBC, "ID", info.category);
-            appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
             BigDecimal porcentaje = det.getIgvPorcentaje();
             String porcentajeTexto = porcentaje != null ? porcentaje.setScale(2, RoundingMode.HALF_UP).toPlainString() : (info.gravado ? "18.00" : "0.00");
             appendText(doc, taxCategory, NS_CBC, "Percent", porcentajeTexto);
+            appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
             Element taxScheme = doc.createElementNS(NS_CAC, "cac:TaxScheme");
             taxCategory.appendChild(taxScheme);
             appendText(doc, taxScheme, NS_CBC, "ID", "1000");
@@ -308,6 +384,13 @@ public class UblCreditNoteXmlBuilder {
         return el;
     }
 
+    private void appendTextIfPresent(Document doc, Element parent, String ns, String localName, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        appendText(doc, parent, ns, localName, value.trim());
+    }
+
     private String formatAmount(BigDecimal val) {
         if (val == null) {
             return "0.00";
@@ -356,6 +439,17 @@ public class UblCreditNoteXmlBuilder {
             return det.getProducto().getNombre();
         }
         return "ITEM";
+    }
+
+    private String resolveLocalAnexo(EmisorProperties emisor) {
+        if (emisor == null) {
+            return "0000";
+        }
+        String value = emisor.getLocalAnexo();
+        if (value == null || value.isBlank()) {
+            return "0000";
+        }
+        return value.trim();
     }
 
     private String safe(String... values) {

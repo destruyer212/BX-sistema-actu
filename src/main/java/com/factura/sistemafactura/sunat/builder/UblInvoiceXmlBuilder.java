@@ -114,6 +114,7 @@ public class UblInvoiceXmlBuilder {
             Element address = doc.createElementNS(NS_CAC, "cac:RegistrationAddress");
             legal.appendChild(address);
             appendText(doc, address, NS_CBC, "ID", safe(emisor.getUbigeo(), "150101"));
+            appendText(doc, address, NS_CBC, "AddressTypeCode", resolveLocalAnexo(emisor));
             appendText(doc, address, NS_CBC, "StreetName", emisor.getDireccion());
             appendText(doc, address, NS_CBC, "CityName", safe(emisor.getProvincia(), "LIMA"));
             appendText(doc, address, NS_CBC, "CountrySubentity", safe(emisor.getDepartamento(), "LIMA"));
@@ -418,6 +419,17 @@ public class UblInvoiceXmlBuilder {
             }
         }
         return "";
+    }
+
+    private String resolveLocalAnexo(EmisorProperties emisor) {
+        if (emisor == null) {
+            return "0000";
+        }
+        String value = emisor.getLocalAnexo();
+        if (value == null || value.isBlank()) {
+            return "0000";
+        }
+        return value.trim();
     }
 
     private LocalDate resolveIssueDate(ComprobanteVenta comp) {

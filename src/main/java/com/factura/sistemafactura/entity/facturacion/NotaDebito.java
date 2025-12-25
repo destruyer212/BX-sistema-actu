@@ -75,7 +75,7 @@ public class NotaDebito {
     @Column(name = "sunat_ticket", length = 50)
     private String sunatTicket;
 
-    @Column(name = "sunat_hash", length = 200)
+    @Column(name = "sunat_hash", columnDefinition = "TEXT")
     private String sunatHash;
 
     @Column(name = "sunat_mensaje", length = 255)
