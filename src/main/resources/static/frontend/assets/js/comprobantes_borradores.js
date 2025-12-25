@@ -89,6 +89,11 @@ function construirAcciones(item, estadoActual) {
           <i class="bi bi-printer"></i>
         </button>`
       : "";
+    const pdfBtn = item.tipo === "FACTURA" || item.tipo === "BOLETA"
+      ? `<button class="btn btn-sm btn-outline-danger ms-1" onclick="cvPdf(${item.id}, '${esc(item.tipo)}')" title="PDF">
+          <i class="bi bi-file-earmark-pdf"></i>
+        </button>`
+      : "";
     const guiaId = item.guiaRemisionId || item.guiaId || null;
     const guiaNumero = item.guiaRemisionNumero || item.guiaNumero || "";
     const guiaBtn = guiaId
@@ -106,6 +111,7 @@ function construirAcciones(item, estadoActual) {
         <i class="bi bi-x-circle"></i>
       </button>
       ${imprimir}
+      ${pdfBtn}
       ${guiaBtn}
     `;
   }
@@ -181,6 +187,12 @@ function cvImprimir(url) {
     </html>
   `);
   ventana.document.close();
+}
+
+function cvPdf(id, tipo) {
+  if (!id || !tipo) return;
+  const safeTipo = String(tipo).toUpperCase();
+  window.open(`/api/pdf/${safeTipo}/${id}`, "_blank", "noopener,noreferrer");
 }
 
 function construirNumero(serie, correlativo) {

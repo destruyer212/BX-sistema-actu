@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <title>PDF Nota Pedido</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Helvetica", "Arial", sans-serif; color: #000; font-size: 9px; }
+    .page { width: 100%; }
+
+    .header-table { width: 100%; border-collapse: collapse; }
+    .header-left { vertical-align: top; text-align: center; padding-right: 6mm; }
+    .header-right { width: 75mm; border: 1px solid #000; padding: 6mm 6mm 4mm; vertical-align: top; }
+
+    .emisor-nombre { font-size: 14px; font-weight: bold; margin-bottom: 2mm; }
+    .emisor-dir { font-size: 9px; line-height: 1.3; margin-bottom: 2mm; white-space: pre-line; }
+    .emisor-contacto { font-size: 9px; line-height: 1.3; }
+    .ruc-line, .tipo-line, .serie-line, .fecha-line { font-size: 11px; line-height: 1.35; }
+    .tipo-line { font-weight: bold; }
+    .serie-line { margin-bottom: 5mm; }
+
+    .client-box { border: 1px solid #000; padding: 3mm 4mm; margin-top: 4mm; }
+    .client-box table { width: 100%; border-collapse: collapse; }
+    .client-box td { font-size: 9px; padding: 0.6mm 0; vertical-align: top; }
+    .client-box .label { width: 32mm; font-weight: bold; }
+    .client-box .value { white-space: pre-line; }
+
+    .items-table { width: 100%; border: 1px solid #000; border-collapse: collapse; table-layout: fixed; margin-top: 4mm; }
+    .items-table thead th { font-size: 8.5px; padding: 1mm 1mm; border-bottom: 1px solid #000; }
+    .items-table tbody td { font-size: 8.5px; padding: 0.6mm 1mm; border: 0; }
+    .items-table tbody tr { height: 4.6mm; page-break-inside: avoid; }
+    .items-table thead { display: table-header-group; }
+
+    .col-cant { width: 12mm; }
+    .col-desc { width: 100mm; text-align: left; }
+    .col-unit { width: 20mm; }
+    .col-dcto { width: 15mm; }
+    .col-total { width: 22mm; }
+
+    .items-table th:nth-child(1),
+    .items-table td:nth-child(1) { text-align: center; }
+    .items-table th:nth-child(2),
+    .items-table td:nth-child(2) { text-align: left; }
+    .items-table th:nth-child(3),
+    .items-table td:nth-child(3),
+    .items-table th:nth-child(4),
+    .items-table td:nth-child(4),
+    .items-table th:nth-child(5),
+    .items-table td:nth-child(5) { text-align: right; }
+
+    .amount { white-space: nowrap; }
+    .desc-text { white-space: normal; word-wrap: break-word; line-height: 1.1; max-height: 2.2em; overflow: hidden; display: block; }
+
+    .total-letras { border: 1px solid #000; margin-top: 4mm; height: 8mm; line-height: 8mm; padding: 0 2mm; font-size: 9px; }
+
+    .footer-table { width: 100%; border-collapse: collapse; margin-top: 3mm; }
+    .footer-left { width: 45mm; vertical-align: top; }
+    .footer-center { vertical-align: top; text-align: center; font-size: 9px; padding-top: 1.5mm; }
+    .footer-center .emisor-nombre-footer,
+    .footer-center .cuentas-footer { font-weight: bold; white-space: pre-line; }
+    .footer-right { width: 55mm; vertical-align: top; }
+
+    .qr { width: 30mm; height: 30mm; }
+    .hash { font-size: 7px; margin-top: 1mm; }
+
+    .totals-box { border: 1px solid #000; padding: 1mm; font-size: 9px; }
+    .totals-box table { width: 100%; border-collapse: collapse; }
+    .totals-box td { padding: 0.3mm 0; }
+    .totals-box td:last-child { text-align: right; }
+
+    .footnote { font-size: 6px; margin-top: 2mm; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <table class="header-table">
+      <tr>
+        <td class="header-left">
+          <div class="emisor-nombre" th:text="${document.emisor.razonSocial}">EMISOR</div>
+          <div class="emisor-dir" th:text="${document.emisor.direccion}">DIRECCION</div>
+          <div class="emisor-contacto">Correo: <span th:text="${document.emisor.correo}">-</span></div>
+          <div class="emisor-contacto">Celular: <span th:text="${document.emisor.celular}">-</span></div>
+        </td>
+        <td class="header-right">
+          <div class="ruc-line">RUC <span th:text="${document.emisor.ruc}">-</span></div>
+          <div class="tipo-line" th:text="${document.documento.tipoTexto}">NOTA DE PEDIDO</div>
+          <div class="serie-line" th:text="${document.documento.numero}">NP01 - 00000001</div>
+          <div class="fecha-line">FECHA: <span th:text="${document.documento.fechaEmision}">-</span></div>
+        </td>
+      </tr>
+    </table>
+
+    <div class="client-box">
+      <table>
+        <tr>
+          <td class="label" th:text="${document.cliente.tipoDoc}">DNI</td>
+          <td class="value" th:text="${document.cliente.numDoc}">-</td>
+        </tr>
+        <tr>
+          <td class="label">R.SOCIAL</td>
+          <td class="value" th:text="${document.cliente.razonSocial}">-</td>
+        </tr>
+        <tr>
+          <td class="label">DIRECCION</td>
+          <td class="value" th:text="${document.cliente.direccion}">-</td>
+        </tr>
+        <tr>
+          <td class="label">FORMA DE PAGO</td>
+          <td class="value" th:text="${document.documento.formaPago}">-</td>
+        </tr>
+      </table>
+    </div>
+
+    <table class="items-table">
+      <colgroup>
+        <col class="col-cant" />
+        <col class="col-desc" />
+        <col class="col-unit" />
+        <col class="col-dcto" />
+        <col class="col-total" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>CANT</th>
+          <th>DESCRIPCION</th>
+          <th>P. UNIT</th>
+          <th>DCTO</th>
+          <th>TOTAL ITEM</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="item : ${document.items}">
+          <td th:text="${item.cantidad}">1</td>
+          <td><span class="desc-text" th:text="${item.descripcion}">-</span></td>
+          <td class="amount" th:text="${item.precioUnitario}">0.00</td>
+          <td class="amount" th:text="${item.descuento}">0.00</td>
+          <td class="amount" th:text="${item.totalItem}">0.00</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="total-letras" th:text="${document.totalEnLetras}">SON: -</div>
+
+    <table class="footer-table">
+      <tr>
+        <td class="footer-left">
+          <img class="qr" th:src="${document.qrDataUri}" alt="QR" />
+          <div class="hash">Hash: <span th:text="${document.hashTexto}">-</span></div>
+        </td>
+        <td class="footer-center">
+          <div class="emisor-nombre-footer" th:text="${document.emisor.razonSocial}">EMISOR</div>
+          <div class="cuentas-footer" th:text="${document.emisor.cuentasPagoTexto}">-</div>
+        </td>
+        <td class="footer-right">
+          <div class="totals-box">
+            <table>
+              <tr>
+                <td>SUB-TOTAL:</td>
+                <td class="amount" th:text="${document.totales.subtotal}">0.00</td>
+              </tr>
+              <tr>
+                <td>TOTAL IGV:</td>
+                <td class="amount" th:text="${document.totales.igv}">0.00</td>
+              </tr>
+              <tr>
+                <td><strong>TOTAL</strong></td>
+                <td class="amount"><strong th:text="${document.totales.total}">0.00</strong></td>
+              </tr>
+            </table>
+          </div>
+        </td>
+      </tr>
+    </table>
+
+    <div class="footnote" th:text="${document.legalTexto}">-</div>
+  </div>
+</body>
+</html>
