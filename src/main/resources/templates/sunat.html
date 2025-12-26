@@ -48,6 +48,7 @@
                         <th>Tipo</th>
                         <th>Cliente</th>
                         <th>Estado SUNAT</th>
+                        <th>Baja SUNAT</th>
                         <th>Mensaje SUNAT</th>
                         <th>Fecha envío</th>
                         <th>Fecha respuesta</th>
@@ -56,7 +57,7 @@
                     </thead>
                     <tbody id="sunatBody">
                       <tr>
-                        <td colspan="9" class="text-center text-muted py-4">Cargando...</td>
+                        <td colspan="10" class="text-center text-muted py-4">Cargando...</td>
                       </tr>
                     </tbody>
                   </table>
@@ -152,6 +153,38 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
           <button type="button" class="btn btn-primary" id="sunatExportPdfBtn"><i class="bi bi-file-earmark-pdf me-1"></i>Exportar PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="bajaSunatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header bg-danger text-white">
+          <h5 class="modal-title">Dar de baja</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2 small text-muted">Comprobante: <span class="fw-semibold" id="bajaComprobanteLabel">-</span></div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Motivo de baja *</label>
+            <textarea class="form-control form-control-sm" id="bajaMotivo" rows="3" maxlength="255"
+              placeholder="Escribe el motivo de baja (máx. 255)"></textarea>
+            <div class="form-text">Obligatorio. Máx 255 caracteres.</div>
+            <div class="text-danger small" id="bajaMotivoError"></div>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="bajaConfirmCheck">
+            <label class="form-check-label small" for="bajaConfirmCheck">
+              Confirmo dar de baja este comprobante.
+            </label>
+          </div>
+          <div class="text-danger small mt-2" id="bajaModalError"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-danger btn-sm" id="bajaConfirmBtn">Dar de baja</button>
         </div>
       </div>
     </div>

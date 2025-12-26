@@ -6,6 +6,7 @@ import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaBa
 import com.factura.sistemafactura.service.facturacion.ComprobanteVentaService;
 import com.factura.sistemafactura.service.facturacion.NotaPedidoService;
 import com.factura.sistemafactura.service.sunat.ComprobanteBajaSunatService;
+import com.factura.sistemafactura.service.sunat.SunatBajaException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -91,10 +92,21 @@ public class ComprobanteVentaAccionController {
             String codigo = request != null ? request.getCodigo() : null;
             var resp = comprobanteBajaSunatService.enviarBaja(id, motivo, codigo);
             return ResponseEntity.ok(resp);
+        } catch (SunatBajaException ex) {
+            return ResponseEntity.status(500).body(Map.of(
+                    "message", "Error enviando baja a SUNAT",
+                    "traceId", safeText(ex.getTraceId()),
+                    "detalle", safeText(ex.getDetalle()),
+                    "paso", safeText(ex.getPaso())
+            ));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(409).body(Map.of("message", ex.getMessage()));
         }
+    }
+
+    private String safeText(String value) {
+        return value == null || value.isBlank() ? "-" : value;
     }
 }

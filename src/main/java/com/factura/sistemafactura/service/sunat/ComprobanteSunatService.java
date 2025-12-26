@@ -123,6 +123,7 @@ public class ComprobanteSunatService {
         validarCreditoSunatOrThrow(comp);
 
         logEnvioSunat(comp);
+        log.info("[SUNAT_EMITIR] compId={} numero={} endpoint={}", comp.getId(), comp.getNumero(), sunatProperties.getUrl());
         String baseName = buildBaseName(comp);
         logSunatPayload(comp, baseName, null, false);
         SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
@@ -176,6 +177,7 @@ public class ComprobanteSunatService {
                 saveSoapEvidence(evidenceDir, baseNameResolved, soapResult.getRequestXml(),
                         soapResult.getResponseXml(), null);
             }
+            String ticket = extraerTicketDesdeSoap(soapResult.getResponseXml());
             byte[] cdrZip = soapResult.getCdrZip();
 
             String responseCode = null;
@@ -250,9 +252,15 @@ public class ComprobanteSunatService {
             }
             comp.setFechaRespuestaSunat(LocalDateTime.now(ZONA_LIMA));
             comp.setSunatHash(signed.getSignatureValue());
-            comp.setSunatTicket(null);
+            comp.setSunatTicket(ticket != null && !ticket.isBlank() ? ticket : null);
             comp.setSunatMensaje(acortar(description));
             comp.setSunatEstado(esAceptado(responseCode) ? SunatEstado.ACEPTADA : SunatEstado.RECHAZADA);
+            log.info("[SUNAT_EMITIR_RESP] compId={} status={} ticket={} hash={} mensaje={}",
+                    comp.getId(),
+                    comp.getSunatEstado(),
+                    comp.getSunatTicket(),
+                    comp.getSunatHash(),
+                    acortar(description));
         } catch (SunatSoapFaultException ex) {
             String fault = acortar(ex.getMessage());
             if (shouldSaveSoapEvidence(evidence)) {
@@ -295,6 +303,26 @@ public class ComprobanteSunatService {
 
         ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
         return mapearRespuesta(guardado);
+    }
+
+    private String extraerTicketDesdeSoap(String responseXml) {
+        if (responseXml == null || responseXml.isBlank()) {
+            return null;
+        }
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            org.w3c.dom.Document doc = factory.newDocumentBuilder()
+                    .parse(new InputSource(new StringReader(responseXml)));
+            org.w3c.dom.NodeList nodes = doc.getElementsByTagNameNS("*", "ticket");
+            if (nodes != null && nodes.getLength() > 0) {
+                String value = nodes.item(0).getTextContent();
+                return value != null ? value.trim() : null;
+            }
+        } catch (Exception ex) {
+            log.debug("[SUNAT] No se pudo parsear ticket en SOAP response: {}", acortar(ex.getMessage()));
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)

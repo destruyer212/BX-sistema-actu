@@ -198,7 +198,7 @@ class ComprobanteBajaSunatServiceTest {
                 sunatProperties,
                 new EmisorProperties()) {
             @Override
-            protected SunatSoapClient.SoapStatusResult consultarEstadoSunat(String ticket) {
+            protected SunatSoapClient.SoapStatusResult consultarEstadoSunat(String traceId, String ticket) {
                 return new SunatSoapClient.SoapStatusResult("99", "Rechazado", null, null, null);
             }
         };

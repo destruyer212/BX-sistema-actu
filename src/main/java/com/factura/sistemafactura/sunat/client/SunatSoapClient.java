@@ -164,6 +164,12 @@ public class SunatSoapClient {
         }
     }
 
+    public SoapTicketResult sendSummaryWithTrace(String traceId, String url, String username, String password,
+            String fileName, byte[] zipBytes) {
+        log.info("[SUNAT][SOAP][SEND_SUMMARY] traceId={} endpoint={} file={}", traceId, url, fileName);
+        return sendSummaryWithTrace(url, username, password, fileName, zipBytes);
+    }
+
     public SoapStatusResult getStatusWithTrace(String url, String username, String password, String ticket) {
         SOAPConnection connection = null;
         SOAPMessage requestMessage = null;
@@ -246,6 +252,11 @@ public class SunatSoapClient {
                 }
             }
         }
+    }
+
+    public SoapStatusResult getStatusWithTrace(String traceId, String url, String username, String password, String ticket) {
+        log.info("[SUNAT][SOAP][GET_STATUS] traceId={} endpoint={} ticket={}", traceId, url, ticket);
+        return getStatusWithTrace(url, username, password, ticket);
     }
 
     private void addUsernameToken(SOAPMessage message, String username, String password) throws Exception {

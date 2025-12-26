@@ -1,7 +1,11 @@
 const SUNAT_LISTA_ESTADO = "EMITIDA";
+const ESTADOS_ANULADOS = new Set(["ANULADO_POR_BAJA", "ANULADO_POR_NC"]);
 const sunatCache = new Map();
+const sunatRowLoading = new Set();
 let sunatDebugModal;
 let sunatDebugState = { id: null, data: null };
+let bajaModalInstance;
+let bajaContext = null;
 
 document.addEventListener("DOMContentLoaded", () => {
   const refreshBtn = document.getElementById("sunatRefreshBtn");
@@ -16,6 +20,11 @@ document.addEventListener("DOMContentLoaded", () => {
   if (modalEl && window.bootstrap?.Modal) {
     sunatDebugModal = new bootstrap.Modal(modalEl);
   }
+  const bajaModalEl = document.getElementById("bajaSunatModal");
+  if (bajaModalEl && window.bootstrap?.Modal) {
+    bajaModalInstance = bootstrap.Modal.getOrCreateInstance(bajaModalEl);
+  }
+  document.getElementById("bajaConfirmBtn")?.addEventListener("click", enviarBajaDesdeModal);
   cargarSunat();
 });
 
@@ -52,7 +61,7 @@ async function cargarSunat() {
   } catch (e) {
     console.error("Error cargando SUNAT", e?.response || e);
     estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los documentos";
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Error al cargar</td></tr>';
   }
 }
 
@@ -84,6 +93,11 @@ function normalizarComprobantes(lista) {
       sunatMensaje: item?.sunatMensaje,
       fechaEnvioSunat: item?.fechaEnvioSunat,
       fechaRespuestaSunat: item?.fechaRespuestaSunat,
+      sunatBajaEstado: item?.sunatBajaEstado,
+      sunatBajaTicket: item?.sunatBajaTicket,
+      sunatBajaMensaje: item?.sunatBajaMensaje,
+      fechaEnvioBaja: item?.fechaEnvioBaja,
+      fechaRespuestaBaja: item?.fechaRespuestaBaja,
       total: item?.total,
       estado: item?.estado
     }));
@@ -121,7 +135,7 @@ function renderSunatTabla(lista) {
   const tbody = document.getElementById("sunatBody");
   if (!tbody) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
     return;
   }
   sunatCache.clear();
@@ -134,6 +148,7 @@ function renderSunatTabla(lista) {
     const numero = obtenerNumeroDisplay(item);
     const fechaEmision = formatearFechaHora(item.fechaEmisionReal || item.fechaEmision);
     const estado = renderSunatEstado(item.sunatEstado);
+    const baja = renderBajaCell(item);
     const mensaje = truncarTexto(item.sunatMensaje, 40);
     const envio = formatearFechaHora(item.fechaEnvioSunat);
     const respuesta = formatearFechaHora(item.fechaRespuestaSunat);
@@ -146,6 +161,7 @@ function renderSunatTabla(lista) {
         <td>${esc(item.tipoDocumento || item.tipo) || "-"}</td>
         <td>${cliente}</td>
         <td>${estado}</td>
+        <td>${baja}</td>
         <td title="${esc(mensaje.full)}">${esc(mensaje.short)}</td>
         <td>${envio}</td>
         <td>${respuesta}</td>
@@ -161,31 +177,55 @@ function renderAccionSunat(item) {
   const tipoDocumento = item.tipoDocumento || item.tipo;
   const esNota = tipoDocumento === "NOTA_CREDITO" || tipoDocumento === "NOTA_DEBITO";
   const estadoDoc = String(item.estado || "").toUpperCase();
-  const esAnulado = estadoDoc.startsWith("ANULAD");
+  const esAnulado = ESTADOS_ANULADOS.has(estadoDoc);
+
+  if (esAnulado) {
+    return `<span class="badge bg-secondary">Anulado</span>`;
+  }
   if (estadoDoc && estadoDoc !== SUNAT_LISTA_ESTADO) {
-    const msg = esAnulado ? "Documento anulado" : "Primero emite";
-    return `<span class="text-muted" title="${msg}">-</span>`;
+    return `<span class="text-muted" title="Primero emite">-</span>`;
   }
   if (!estadoDoc && estadoDoc !== "") {
     return `<span class="text-muted" title="Primero emite">-</span>`;
   }
+
   const enviarBtn = `
     <button class="btn btn-sm btn-outline-warning me-1" onclick="enviarSunat('${item.key}', '${tipoDocumento}', ${item.id}, this)" data-numero="${numero}">
       <span class="sunat-btn-text">${estado === "RECHAZADA" || estado === "ERROR" ? "Reintentar" : "Enviar a SUNAT"}</span>
     </button>
   `;
   const verBtn = `
-    <button class="btn btn-sm btn-outline-primary" onclick="verSunat(${item.id})" title="Ver SUNAT">
+    <button class="btn btn-sm btn-outline-primary me-1" onclick="verSunat(${item.id})" title="Ver SUNAT">
       <i class="bi bi-eye"></i>
     </button>
   `;
+
+  const bajaEstado = String(item.sunatBajaEstado || "").toUpperCase();
+  const bajaTicket = item.sunatBajaTicket || "";
+  const bajaPendiente = bajaEstado === "PENDIENTE" || (!bajaEstado && bajaTicket);
+  const bajaAceptada = bajaEstado === "ACEPTADA";
+  const puedeBaja = !esNota && estadoDoc === SUNAT_LISTA_ESTADO && estado === "ACEPTADA" && !bajaPendiente && !bajaAceptada;
+  const bajaBtn = puedeBaja
+    ? `<button class="btn btn-sm btn-outline-danger me-1" onclick="abrirBajaModal('${item.key}')" title="Dar de baja">
+        <i class="bi bi-x-circle"></i>
+      </button>`
+    : "";
+  const bajaConsultarBtn = !esNota && bajaPendiente && bajaTicket
+    ? `<button class="btn btn-sm btn-outline-warning me-1" onclick="consultarBajaSunat('${item.key}', this)" title="Consultar BAJA">
+        <i class="bi bi-clock-history"></i>
+      </button>`
+    : "";
+
   if (!estado || estado === "PENDIENTE") {
     return enviarBtn;
   }
   if (estado === "ERROR" || estado === "RECHAZADA") {
     return esNota ? enviarBtn : `${verBtn}${enviarBtn}`;
   }
-  return esNota ? "-" : verBtn;
+  if (esNota) {
+    return "-";
+  }
+  return `${verBtn}${bajaConsultarBtn}${bajaBtn}` || "-";
 }
 
 function resolveSunatEndpoint(tipoDocumento, id) {
@@ -261,12 +301,14 @@ function actualizarFilaSunat(key, data) {
   const merged = { ...existente, ...data, key };
   sunatCache.set(key, merged);
   const estadoCell = row.children[4];
-  const mensajeCell = row.children[5];
-  const envioCell = row.children[6];
-  const respuestaCell = row.children[7];
-  const accionCell = row.children[8];
+  const bajaCell = row.children[5];
+  const mensajeCell = row.children[6];
+  const envioCell = row.children[7];
+  const respuestaCell = row.children[8];
+  const accionCell = row.children[9];
 
   if (estadoCell) estadoCell.innerHTML = renderSunatEstado(merged.sunatEstado);
+  if (bajaCell) bajaCell.innerHTML = renderBajaCell(merged);
   if (mensajeCell) {
     const mensaje = truncarTexto(merged.sunatMensaje, 40);
     mensajeCell.textContent = mensaje.short;
@@ -275,6 +317,163 @@ function actualizarFilaSunat(key, data) {
   if (envioCell) envioCell.textContent = formatearFechaHora(merged.fechaEnvioSunat);
   if (respuestaCell) respuestaCell.textContent = formatearFechaHora(merged.fechaRespuestaSunat);
   if (accionCell) accionCell.innerHTML = renderAccionSunat(merged);
+}
+
+function abrirBajaModal(key) {
+  const item = sunatCache.get(key);
+  if (!item) {
+    toastError("No se encontró el comprobante.");
+    return;
+  }
+  if (!bajaModalInstance && window.bootstrap?.Modal) {
+    const modalEl = document.getElementById("bajaSunatModal");
+    if (modalEl) {
+      bajaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+    }
+  }
+  bajaContext = {
+    key,
+    id: item.id,
+    numero: obtenerNumeroDisplay(item)
+  };
+  limpiarBajaModal();
+  const label = document.getElementById("bajaComprobanteLabel");
+  if (label) {
+    label.textContent = bajaContext.numero || `#${bajaContext.id}`;
+  }
+  bajaModalInstance?.show();
+}
+
+function limpiarBajaModal() {
+  const motivo = document.getElementById("bajaMotivo");
+  const error = document.getElementById("bajaMotivoError");
+  const general = document.getElementById("bajaModalError");
+  const check = document.getElementById("bajaConfirmCheck");
+  if (motivo) motivo.value = "";
+  if (error) error.textContent = "";
+  if (general) general.textContent = "";
+  if (check) check.checked = false;
+}
+
+async function enviarBajaDesdeModal() {
+  if (!bajaContext?.id) return;
+  const motivoInput = document.getElementById("bajaMotivo");
+  const error = document.getElementById("bajaMotivoError");
+  const general = document.getElementById("bajaModalError");
+  const check = document.getElementById("bajaConfirmCheck");
+  const btn = document.getElementById("bajaConfirmBtn");
+  if (error) error.textContent = "";
+  if (general) general.textContent = "";
+  const motivo = (motivoInput?.value || "").trim();
+  if (!motivo) {
+    if (error) error.textContent = "Motivo es obligatorio.";
+    return;
+  }
+  if (motivo.length < 5) {
+    if (error) error.textContent = "Motivo debe tener al menos 5 caracteres.";
+    return;
+  }
+  if (motivo.length > 255) {
+    if (error) error.textContent = "Motivo supera 255 caracteres.";
+    return;
+  }
+  if (!check?.checked) {
+    if (general) general.textContent = "Confirma la baja antes de continuar.";
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enviando';
+  }
+  setRowLoading(bajaContext.key, true);
+  try {
+    const resp = await window.http.post(`/api/sunat/comprobantes/${bajaContext.id}/baja`, { motivo });
+    const data = resp.data || {};
+    actualizarFilaSunat(bajaContext.key, normalizarRespuestaBaja(data));
+    const numero = data.numero || bajaContext.numero || bajaContext.id;
+    if (data.sunatBajaTicket) {
+      toastSuccess(`Baja enviada. Ticket: ${data.sunatBajaTicket}`);
+    } else {
+      toastSuccess(`Baja enviada: ${numero}`);
+    }
+    bajaModalInstance?.hide();
+  } catch (e) {
+    console.error("Error dando de baja comprobante", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo dar de baja el comprobante";
+    if (general) {
+      general.textContent = msg;
+    } else {
+      toastError(msg);
+    }
+  } finally {
+    setRowLoading(bajaContext.key, false);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = "Dar de baja";
+    }
+  }
+}
+
+async function consultarBajaSunat(key, btn) {
+  const item = sunatCache.get(key);
+  if (!item?.id) return;
+  const originalHtml = btn?.innerHTML || "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Consultando';
+  }
+  setRowLoading(key, true);
+  try {
+    const resp = await window.http.post(`/api/sunat/baja/${item.id}/consultar`);
+    const data = resp.data || {};
+    actualizarFilaSunat(key, normalizarRespuestaBaja(data));
+    const estado = String(data.sunatBajaEstado || "").toUpperCase();
+    if (estado === "ACEPTADA") {
+      toastSuccess("SUNAT ACEPTÓ la baja");
+    } else if (estado === "RECHAZADA") {
+      toastError(`SUNAT rechazó la baja: ${data.sunatBajaMensaje || "Sin detalle"}`);
+    } else {
+      toastSuccess("SUNAT aún en proceso (PENDIENTE)");
+    }
+  } catch (e) {
+    console.error("Error consultando baja SUNAT", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo consultar la baja";
+    toastError(msg);
+    if (btn) {
+      btn.innerHTML = originalHtml;
+    }
+  } finally {
+    setRowLoading(key, false);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml || "Consultar BAJA";
+    }
+  }
+}
+
+function normalizarRespuestaBaja(data) {
+  return {
+    sunatBajaEstado: data?.sunatBajaEstado,
+    sunatBajaTicket: data?.sunatBajaTicket,
+    sunatBajaMensaje: data?.sunatBajaMensaje,
+    fechaEnvioBaja: data?.fechaEnvioBaja,
+    fechaRespuestaBaja: data?.fechaRespuestaBaja,
+    estado: data?.estado
+  };
+}
+
+function setRowLoading(key, loading) {
+  if (!key) return;
+  const row = document.querySelector(`tr[data-key="${key}"]`);
+  if (!row) return;
+  if (loading) {
+    sunatRowLoading.add(key);
+  } else {
+    sunatRowLoading.delete(key);
+  }
+  row.querySelectorAll("button").forEach(button => {
+    button.disabled = loading;
+  });
 }
 
 async function verSunat(id) {
@@ -474,6 +673,49 @@ function formatAddress(address) {
 
 function renderSunatEstado(estado) {
   const value = (estado || "PENDIENTE").toUpperCase();
+  if (value === "ACEPTADA") {
+    return `<span class="badge bg-success">ACEPTADA</span>`;
+  }
+  if (value === "RECHAZADA") {
+    return `<span class="badge bg-danger">RECHAZADA</span>`;
+  }
+  if (value === "OBSERVADA") {
+    return `<span class="badge bg-warning text-dark">OBSERVADA</span>`;
+  }
+  if (value === "ERROR") {
+    return `<span class="badge bg-danger-subtle text-danger">ERROR</span>`;
+  }
+  return `<span class="badge bg-secondary">PENDIENTE</span>`;
+}
+
+function renderBajaCell(item) {
+  const estado = String(item?.sunatBajaEstado || "").toUpperCase();
+  const ticket = item?.sunatBajaTicket || "";
+  const mensaje = item?.sunatBajaMensaje || "";
+  const envio = item?.fechaEnvioBaja ? formatearFechaHora(item.fechaEnvioBaja) : "";
+  const respuesta = item?.fechaRespuestaBaja ? formatearFechaHora(item.fechaRespuestaBaja) : "";
+  if (!estado && !ticket && !mensaje && !envio && !respuesta) {
+    return '<span class="text-muted">-</span>';
+  }
+  const badge = estado ? renderEstadoBadge(estado) : '<span class="text-muted">-</span>';
+  const title = mensaje ? ` title="${esc(mensaje)}"` : "";
+  const envioLine = envio ? `<div class="small text-muted">Envio: ${envio}</div>` : "";
+  const respuestaLine = respuesta ? `<div class="small text-muted">Resp: ${respuesta}</div>` : "";
+  return `
+    <div${title}>
+      ${badge}
+      <div class="small text-muted">Ticket: ${ticket ? esc(ticket) : "-"}</div>
+      ${envioLine}
+      ${respuestaLine}
+    </div>
+  `;
+}
+
+function renderEstadoBadge(estado) {
+  const value = (estado || "").toUpperCase();
+  if (!value) {
+    return '<span class="text-muted">-</span>';
+  }
   if (value === "ACEPTADA") {
     return `<span class="badge bg-success">ACEPTADA</span>`;
   }
