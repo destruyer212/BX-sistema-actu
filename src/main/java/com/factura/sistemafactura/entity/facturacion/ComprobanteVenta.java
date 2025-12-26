@@ -95,6 +95,12 @@ public class ComprobanteVenta {
     @Column(name = "sunat_baja_mensaje", length = 255)
     private String sunatBajaMensaje;
 
+    @Column(name = "sunat_baja_ra_serie", length = 20)
+    private String sunatBajaRaSerie;
+
+    @Column(name = "sunat_baja_ra_correlativo", length = 10)
+    private String sunatBajaRaCorrelativo;
+
     @Column(name = "fecha_envio_baja")
     private LocalDateTime fechaEnvioBaja;
 
@@ -339,6 +345,22 @@ public class ComprobanteVenta {
 
     public void setSunatBajaMensaje(String sunatBajaMensaje) {
         this.sunatBajaMensaje = sunatBajaMensaje;
+    }
+
+    public String getSunatBajaRaSerie() {
+        return sunatBajaRaSerie;
+    }
+
+    public void setSunatBajaRaSerie(String sunatBajaRaSerie) {
+        this.sunatBajaRaSerie = sunatBajaRaSerie;
+    }
+
+    public String getSunatBajaRaCorrelativo() {
+        return sunatBajaRaCorrelativo;
+    }
+
+    public void setSunatBajaRaCorrelativo(String sunatBajaRaCorrelativo) {
+        this.sunatBajaRaCorrelativo = sunatBajaRaCorrelativo;
     }
 
     public LocalDateTime getFechaEnvioBaja() {

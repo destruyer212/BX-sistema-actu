@@ -203,6 +203,7 @@ function renderAccionSunat(item) {
   const bajaEstado = String(item.sunatBajaEstado || "").toUpperCase();
   const bajaTicket = item.sunatBajaTicket || "";
   const bajaPendiente = bajaEstado === "PENDIENTE" || (!bajaEstado && bajaTicket);
+  const bajaRechazada = bajaEstado === "RECHAZADA";
   const bajaAceptada = bajaEstado === "ACEPTADA";
   const puedeBaja = !esNota && estadoDoc === SUNAT_LISTA_ESTADO && estado === "ACEPTADA" && !bajaPendiente && !bajaAceptada;
   const bajaBtn = puedeBaja
@@ -210,9 +211,24 @@ function renderAccionSunat(item) {
         <i class="bi bi-x-circle"></i>
       </button>`
     : "";
-  const bajaConsultarBtn = !esNota && bajaPendiente && bajaTicket
+  const bajaConsultarBtn = !esNota && bajaTicket && (bajaPendiente || bajaRechazada)
     ? `<button class="btn btn-sm btn-outline-warning me-1" onclick="consultarBajaSunat('${item.key}', this)" title="Consultar BAJA">
         <i class="bi bi-clock-history"></i>
+      </button>`
+    : "";
+  const bajaCdrBtn = !esNota && bajaAceptada
+    ? `<button class="btn btn-sm btn-outline-success me-1" onclick="descargarBajaCdr('${item.key}', this)" title="Descargar CDR baja">
+        <i class="bi bi-download"></i>
+      </button>`
+    : "";
+  const bajaXmlBtn = !esNota && bajaTicket
+    ? `<button class="btn btn-sm btn-outline-secondary me-1" onclick="descargarBajaXml('${item.key}', this)" title="Descargar XML baja">
+        <i class="bi bi-filetype-xml"></i>
+      </button>`
+    : "";
+  const bajaZipBtn = !esNota && bajaTicket
+    ? `<button class="btn btn-sm btn-outline-secondary me-1" onclick="descargarBajaZip('${item.key}', this)" title="Descargar ZIP baja">
+        <i class="bi bi-file-earmark-zip"></i>
       </button>`
     : "";
 
@@ -225,7 +241,7 @@ function renderAccionSunat(item) {
   if (esNota) {
     return "-";
   }
-  return `${verBtn}${bajaConsultarBtn}${bajaBtn}` || "-";
+  return `${verBtn}${bajaConsultarBtn}${bajaCdrBtn}${bajaXmlBtn}${bajaZipBtn}${bajaBtn}` || "-";
 }
 
 function resolveSunatEndpoint(tipoDocumento, id) {
@@ -449,6 +465,97 @@ async function consultarBajaSunat(key, btn) {
       btn.innerHTML = originalHtml || "Consultar BAJA";
     }
   }
+}
+
+async function descargarBajaCdr(key, btn) {
+  const item = sunatCache.get(key);
+  if (!item?.id) return;
+  const originalHtml = btn?.innerHTML || "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Descargando';
+  }
+  setRowLoading(key, true);
+  try {
+    const resp = await window.http.get(`/api/sunat/baja/${item.id}/cdr`, { responseType: "blob" });
+    const blob = new Blob([resp.data], { type: "application/zip" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const fileName = resolveDownloadFileName(resp.headers, item);
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error("Error descargando CDR baja", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo descargar CDR de baja";
+    toastError(msg);
+  } finally {
+    setRowLoading(key, false);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml || "Descargar CDR";
+    }
+  }
+}
+
+async function descargarBajaXml(key, btn) {
+  await descargarBajaArchivo(key, btn, "xml");
+}
+
+async function descargarBajaZip(key, btn) {
+  await descargarBajaArchivo(key, btn, "zip");
+}
+
+async function descargarBajaArchivo(key, btn, tipo) {
+  const item = sunatCache.get(key);
+  if (!item?.id) return;
+  const originalHtml = btn?.innerHTML || "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Descargando';
+  }
+  setRowLoading(key, true);
+  try {
+    const resp = await window.http.get(`/api/sunat/baja/${item.id}/${tipo}`, { responseType: "blob" });
+    const contentType = tipo === "xml" ? "application/xml" : "application/zip";
+    const blob = new Blob([resp.data], { type: contentType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const fallbackName = tipo === "xml" ? "baja.xml" : "baja.zip";
+    link.href = url;
+    link.download = resolveDownloadFileName(resp.headers, item, fallbackName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error("Error descargando archivo baja", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo descargar archivo de baja";
+    toastError(msg);
+  } finally {
+    setRowLoading(key, false);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml || "Descargar";
+    }
+  }
+}
+
+function resolveDownloadFileName(headers, item, fallbackName) {
+  const disposition = headers?.["content-disposition"] || headers?.["Content-Disposition"];
+  if (disposition) {
+    const match = /filename="([^"]+)"/i.exec(disposition);
+    if (match && match[1]) {
+      return match[1];
+    }
+  }
+  if (fallbackName) {
+    return fallbackName;
+  }
+  return `R-${(item?.sunatBajaTicket || "baja")}.zip`;
 }
 
 function normalizarRespuestaBaja(data) {
@@ -701,12 +808,16 @@ function renderBajaCell(item) {
   const title = mensaje ? ` title="${esc(mensaje)}"` : "";
   const envioLine = envio ? `<div class="small text-muted">Envio: ${envio}</div>` : "";
   const respuestaLine = respuesta ? `<div class="small text-muted">Resp: ${respuesta}</div>` : "";
+  const cdrLine = estado === "ACEPTADA"
+    ? `<div class="small text-success">CDR baja: disponible</div>`
+    : "";
   return `
     <div${title}>
       ${badge}
       <div class="small text-muted">Ticket: ${ticket ? esc(ticket) : "-"}</div>
       ${envioLine}
       ${respuestaLine}
+      ${cdrLine}
     </div>
   `;
 }

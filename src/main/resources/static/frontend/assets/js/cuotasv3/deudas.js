@@ -7,7 +7,8 @@ let deudasState = {
   pagos: [],
   seleccionCuotas: new Map(),
   evidencias: [],
-  deudaResumen: null
+  deudaResumen: null,
+  guardandoPago: false
 };
 
 const POR_VENCER_DIAS = 7;
@@ -569,7 +570,7 @@ function abrirModalPago() {
 function abrirModalDeuda() {
   const comprobante = deudasState.comprobanteSeleccionado;
   if (!comprobante) {
-    showToast("Selecciona un comprobante", "warning");
+    showToastLocal("Selecciona un comprobante", "warning");
     return;
   }
 
@@ -599,15 +600,15 @@ function manejarEvidenciasSeleccionadas(event) {
   if (!files.length) return;
   for (const file of files) {
     if (deudasState.evidencias.length >= MAX_EVIDENCIAS) {
-      showToast(`Maximo ${MAX_EVIDENCIAS} evidencias`, "warning");
+      showToastLocal(`Maximo ${MAX_EVIDENCIAS} evidencias`, "warning");
       break;
     }
     if (!file.type || !EVIDENCIA_MIME_PERMITIDO.includes(file.type)) {
-      showToast("Solo se permiten imagenes jpg/png/webp", "warning");
+      showToastLocal("Solo se permiten imagenes jpg/png/webp", "warning");
       continue;
     }
     if (file.size > MAX_EVIDENCIA_BYTES) {
-      showToast("Cada imagen debe pesar maximo 5MB", "warning");
+      showToastLocal("Cada imagen debe pesar maximo 5MB", "warning");
       continue;
     }
     const previewUrl = URL.createObjectURL(file);
@@ -711,11 +712,11 @@ function actualizarMontoTotal() {
 async function registrarDeuda() {
   const comprobante = deudasState.comprobanteSeleccionado;
   if (!comprobante) {
-    showToast("Selecciona un comprobante", "warning");
+    showToastLocal("Selecciona un comprobante", "warning");
     return;
   }
   if (deudasState.deudaResumen?.tieneDeudaGenerada || (deudasState.cuotas || []).length) {
-    showToast("Ya existe deuda generada para este comprobante", "warning");
+    showToastLocal("Ya existe deuda generada para este comprobante", "warning");
     return;
   }
 
@@ -723,11 +724,11 @@ async function registrarDeuda() {
   const cuotas = parseInt(document.getElementById("deudaCuotas").value || "0", 10);
   const dias = parseInt(document.getElementById("deudaFrecuencia").value || "0", 10);
   if (!cuotas || cuotas < 1) {
-    showToast("Cantidad de cuotas requerida", "warning");
+    showToastLocal("Cantidad de cuotas requerida", "warning");
     return;
   }
   if (!dias || dias < 1) {
-    showToast("Días entre cuotas requerido", "warning");
+    showToastLocal("Días entre cuotas requerido", "warning");
     return;
   }
 
@@ -774,7 +775,7 @@ async function registrarDeuda() {
         cargarPagos(comprobante.comprobanteId)
       ]);
     }
-    showToast("Deuda generada correctamente", "success");
+    showToastLocal("Deuda generada correctamente", "success");
   } catch (error) {
     showError(error, "No se pudo generar la deuda");
   }
@@ -822,6 +823,7 @@ async function uploadEvidencia(file, nombre, mime) {
 }
 
 async function registrarPago() {
+  if (deudasState.guardandoPago) return;
   const comprobante = deudasState.comprobanteSeleccionado;
   if (!comprobante) return;
 
@@ -834,7 +836,7 @@ async function registrarPago() {
   }).filter((item) => item.montoAplicado > 0);
 
   if (!detalle.length) {
-    showToast("Selecciona al menos un abono con monto valido", "warning");
+    showToastLocal("Selecciona al menos un abono con monto valido", "warning");
     return;
   }
 
@@ -845,22 +847,24 @@ async function registrarPago() {
     ? (bancoOtro?.value?.trim() || "")
     : bancoSeleccionado;
   if (bancoSeleccionado === "OTRO" && !bancoFinal) {
-    showToast("Ingresa el banco", "warning");
+    showToastLocal("Ingresa el banco", "warning");
     bancoOtro?.focus();
     return;
   }
   const referenciaBanco = document.getElementById("pagoReferencia").value.trim();
   if (!referenciaBanco) {
-    showToast("Referencia bancaria requerida", "warning");
+    showToastLocal("Referencia bancaria requerida", "warning");
     return;
   }
 
+  setPagoLoadingState(true, "Guardando...");
   let evidencias = [];
   try {
     evidencias = await subirEvidencias();
   } catch (error) {
     const msg = error?.message || "No se pudieron subir las evidencias";
-    showToast(msg, "danger");
+    showToastLocal(msg, "danger");
+    setPagoLoadingState(false);
     return;
   }
 
@@ -884,7 +888,7 @@ async function registrarPago() {
     const cuotasAplicadas = data.cuotas || [];
     const totalAplicado = payload.montoTotal || 0;
     const mensaje = `Se registro S/ ${formatNumber(totalAplicado)} aplicado a ${detalle.length} abonos`;
-    showToast(mensaje, "success");
+    showToastLocal(mensaje, "success");
     limpiarEvidenciasPreview();
 
     const modalEl = document.getElementById("pagoModal");
@@ -905,6 +909,27 @@ async function registrarPago() {
     }
   } catch (error) {
     showError(error, "No se pudo registrar el abono");
+  } finally {
+    setPagoLoadingState(false);
+  }
+}
+
+function setPagoLoadingState(isLoading, label) {
+  deudasState.guardandoPago = isLoading;
+  const btn = document.getElementById("guardarPagoBtn");
+  if (!btn) return;
+  if (isLoading) {
+    if (!btn.dataset.originalLabel) {
+      btn.dataset.originalLabel = btn.innerHTML;
+    }
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${label || "Guardando..."}`;
+    return;
+  }
+  btn.disabled = false;
+  if (btn.dataset.originalLabel) {
+    btn.innerHTML = btn.dataset.originalLabel;
+    delete btn.dataset.originalLabel;
   }
 }
 
@@ -1145,15 +1170,16 @@ async function fetchJson(url, method = "GET", body = null) {
 
 function showError(error, fallback) {
   const message = error?.response?.data?.message || error?.response?.data?.detail || fallback;
-  showToast(message || fallback, "danger");
+  showToastLocal(message || fallback, "danger");
 }
 
-function showToast(message, type) {
-  if (window.showToast) {
-    window.showToast(message, 4000, type || "info");
-  } else {
-    alert(message);
+function showToastLocal(message, type) {
+  const toastFn = window.showToast;
+  if (typeof toastFn === "function" && toastFn !== showToastLocal) {
+    toastFn(message, 4000, type || "info");
+    return;
   }
+  alert(message);
 }
 
 function escapeHtml(value) {

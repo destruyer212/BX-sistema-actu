@@ -2,12 +2,7 @@ package com.factura.sistemafactura.controller.facturacion;
 
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoRequest;
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoResponse;
-import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoEmitirRequest;
-import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaResponse;
-import com.factura.sistemafactura.exception.business.ConflictException;
-import com.factura.sistemafactura.dto.common.NumeroDocumento;
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoFacturarRequest;
-import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoListadoResponse;
 import com.factura.sistemafactura.service.facturacion.NotaPedidoService;
 import org.slf4j.Logger;
@@ -112,28 +107,12 @@ public class NotaPedidoController {
     }
 
     @PostMapping("/{id}/emitir-comprobante")
-    public ResponseEntity<?> emitirComprobante(@PathVariable Long id,
-            @Validated @RequestBody NotaPedidoEmitirRequest request) {
-        try {
-            log.info("[NotaPedido] emitir comprobante request notaId={} tipo={}", id, request != null ? request.getTipo() : null);
-            ComprobanteVentaResponse resp = notaPedidoService.emitirComprobanteDesdeNota(id, request.getTipo());
-            return ResponseEntity.ok(resp);
-        } catch (IllegalArgumentException ex) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", ex.getMessage(),
-                    "code", "VALIDACION"
-            ));
-        } catch (IllegalStateException ex) {
-            return ResponseEntity.status(409).body(Map.of(
-                    "message", ex.getMessage(),
-                    "code", "ESTADO_INVALIDO"
-            ));
-        } catch (ConflictException ex) {
-            return ResponseEntity.status(409).body(Map.of(
-                    "message", ex.getMessage(),
-                    "code", "CONFLICTO"
-            ));
-        }
+    public ResponseEntity<?> emitirComprobante(@PathVariable Long id) {
+        log.info("[NotaPedido] emitir comprobante bloqueado notaId={}", id);
+        return ResponseEntity.status(409).body(Map.of(
+                "message", "No se permite emitir comprobantes desde Nota de Pedido.",
+                "code", "BLOQUEADO"
+        ));
     }
 
     @PutMapping("/{id}/confirmar")

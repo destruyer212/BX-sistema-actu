@@ -41,6 +41,7 @@ let npnPageLoadToken = 0;
 let npnPageActive = true;
 let npnPageLoading = false;
 let npnActionInProgress = false;
+let npnRedirecting = false;
 const CATALOGO_KEY_ALL = "__all__";
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -92,8 +93,6 @@ function bindEvents() {
   document.getElementById("npnPriceValor")?.addEventListener("input", recalcularPrecioModal);
   document.getElementById("npnGuardar")?.addEventListener("click", () => confirmarAccion("GUARDAR"));
   document.getElementById("npnAprobar")?.addEventListener("click", () => confirmarAccion("APROBAR"));
-  document.getElementById("npnEmitirFactura")?.addEventListener("click", () => confirmarEmision("FACTURA"));
-  document.getElementById("npnEmitirBoleta")?.addEventListener("click", () => confirmarEmision("BOLETA"));
   document.getElementById("npnCrearOtraNota")?.addEventListener("click", crearOtraNotaPedido);
   document.getElementById("npnCancelar")?.addEventListener("click", (ev) => {
     ev.preventDefault();
@@ -440,7 +439,6 @@ async function cargarNotaExistente(id, loadToken) {
       || comprobanteEstado === "ANULADO_POR_BAJA"
       || comprobanteEstado === "ANULADO_POR_NC";
     const esEditable = nota.estado === "PENDIENTE" && !cerrada;
-    toggleEmitirButtons(nota.estado === "CONFIRMADA" && !cerrada);
     aplicarModoLectura(!esEditable);
     if (cerrada) {
       toastInfo(`NP cerrada: comprobante ${comprobanteEstado}`);
@@ -668,9 +666,6 @@ function seleccionarCliente(btn) {
     document.getElementById("npnDireccion").value = npnState.cliente.direccion;
   }
   markDirty();
-  if (npnState.notaEstado === "CONFIRMADA") {
-    toggleEmitirButtons(true);
-  }
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
   limpiarResultadosClientes();
   renderProductos(npnState.catalogLista || []);
@@ -1619,17 +1614,16 @@ async function guardarNota(aprobar) {
     aplicarRespuestaNota(notaResp);
     const estado = npnState.notaEstado;
     const aprobada = esNotaAprobada(estado, notaResp);
-    const confirmada = estado === "CONFIRMADA" || aprobada;
-    toastSuccess(aprobar ? "Nota aprobada correctamente" : "Nota de pedido guardada exitosamente");
-    if (aprobar) {
-      toggleEmitirButtons(confirmada);
-      if (aprobada) {
-        aplicarModoLectura(true);
-      }
-      resetDirty();
-    } else {
+    toastSuccess(aprobar ? "Nota de pedido aprobada correctamente" : "Nota de pedido guardada correctamente");
+    resetDirty();
+    npnRedirecting = true;
+    setActionLoadingState(true, {
+      buttonId: aprobar ? "npnAprobar" : "npnGuardar",
+      label: "Redirigiendo..."
+    });
+    setTimeout(() => {
       window.location.href = "/nota-pedido";
-    }
+    }, 900);
   } catch (e) {
     const backendData = e?.response?.data;
     console.error("Error guardando nota de pedido", backendData, e);
@@ -1639,7 +1633,9 @@ async function guardarNota(aprobar) {
     const msg = backendData?.message || "No se pudo guardar la nota de pedido.";
     toastError(fieldMsg ? `${msg}. ${fieldMsg}` : msg);
   } finally {
-    setActionLoadingState(false);
+    if (!npnRedirecting) {
+      setActionLoadingState(false);
+    }
   }
 }
 
@@ -1714,91 +1710,6 @@ async function confirmarAccion(tipo) {
   }
 }
 
-async function confirmarEmision(tipo) {
-  if (npnActionInProgress) return;
-  if (!npnState.notaId) {
-    toastInfo("Primero aprueba la nota de pedido.");
-    return;
-  }
-  if (npnState.notaEstado !== "CONFIRMADA") {
-    toastInfo("La nota de pedido debe estar confirmada para emitir.");
-    return;
-  }
-  if (!validarTipoComprobanteCliente(tipo)) {
-    return;
-  }
-  // Antes: window.confirm(...) para confirmar emisión.
-  const ok = await uiConfirm({
-    title: "Emitir comprobante",
-    message: `¿Emitir ${tipo} para esta Nota de Pedido?`,
-    confirmText: "Emitir",
-    cancelText: "Cancelar",
-    variant: "warning"
-  });
-  if (!ok) return;
-  try {
-    setActionLoadingState(true, {
-      buttonId: tipo === "FACTURA" ? "npnEmitirFactura" : "npnEmitirBoleta",
-      label: "Emitiendo..."
-    });
-    const resp = await window.http.post(`/api/nota-pedido/${npnState.notaId}/emitir-comprobante`, { tipo });
-    const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toastSuccess(`Comprobante emitido: ${numero}`);
-    toggleEmitirButtons(false);
-    toggleCrearOtraNota(true);
-    aplicarModoLectura(true);
-    resetDirty();
-  } catch (e) {
-    console.error("Error emitiendo comprobante", e?.response?.data || e);
-    const msg = e?.response?.data?.message || "No se pudo emitir el comprobante";
-    toastError(msg);
-  } finally {
-    setActionLoadingState(false);
-  }
-}
-
-function validarTipoComprobanteCliente(tipo) {
-  const persona = (npnState.cliente?.tipoPersonaCodigo || "").toUpperCase();
-  const ruc = (npnState.cliente?.ruc || "").toString().trim();
-  if (persona === "JURIDICA" && tipo !== "FACTURA") {
-    toastError("Cliente jurídico solo puede emitir FACTURA.");
-    return false;
-  }
-  if (persona === "NATURAL" && tipo === "FACTURA" && !ruc) {
-    toastError("Para emitir FACTURA el cliente debe tener RUC.");
-    return false;
-  }
-  return true;
-}
-
-function toggleEmitirButtons(visible) {
-  const facturaBtn = document.getElementById("npnEmitirFactura");
-  const boletaBtn = document.getElementById("npnEmitirBoleta");
-  const persona = (npnState.cliente?.tipoPersonaCodigo || "").toUpperCase();
-  const ruc = (npnState.cliente?.ruc || "").toString().trim();
-  [facturaBtn, boletaBtn].forEach(btn => {
-    if (!btn) return;
-    if (visible) {
-      btn.classList.remove("d-none");
-      btn.disabled = false;
-    } else {
-      btn.classList.add("d-none");
-      btn.disabled = true;
-    }
-  });
-  if (!visible) return;
-  if (persona === "JURIDICA") {
-    if (boletaBtn) {
-      boletaBtn.classList.add("d-none");
-      boletaBtn.disabled = true;
-    }
-  } else if (persona === "NATURAL") {
-    if (facturaBtn) {
-      facturaBtn.disabled = !ruc;
-    }
-  }
-}
-
 function toggleCrearOtraNota(visible) {
   const btn = document.getElementById("npnCrearOtraNota");
   if (!btn) return;
@@ -1832,7 +1743,6 @@ async function crearOtraNotaPedido() {
   if (vendedorSel) vendedorSel.value = "";
   const ajusteFormaSel = document.getElementById("npnAjusteForma");
   if (ajusteFormaSel) ajusteFormaSel.value = "PORCENTAJE";
-  toggleEmitirButtons(false);
   aplicarModoLectura(false);
   setFechaHoy();
   await loadNextNumber(true);

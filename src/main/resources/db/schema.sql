@@ -325,6 +325,8 @@ CREATE TABLE `comprobante_venta` (
   `sunat_baja_ticket` varchar(50) DEFAULT NULL,
   `sunat_baja_estado` enum('PENDIENTE','ACEPTADA','RECHAZADA') DEFAULT NULL,
   `sunat_baja_mensaje` varchar(255) DEFAULT NULL,
+  `sunat_baja_ra_serie` varchar(20) DEFAULT NULL,
+  `sunat_baja_ra_correlativo` varchar(10) DEFAULT NULL,
   `subtotal` decimal(12,2) NOT NULL,
   `igv` decimal(12,2) NOT NULL,
   `total` decimal(12,2) NOT NULL,
