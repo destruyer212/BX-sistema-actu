@@ -4,9 +4,12 @@ import com.factura.sistemafactura.dto.almacen.kardex.KardexMovimientoResponse;
 import com.factura.sistemafactura.dto.almacen.stock.MovimientoAprobacionRequest;
 import com.factura.sistemafactura.dto.almacen.stock.MovimientoCancelacionRequest;
 import com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest;
+import com.factura.sistemafactura.dto.common.PageResponse;
 import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
-import com.factura.sistemafactura.entity.almacen.MovimientoStock;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -27,6 +30,9 @@ import java.util.Locale;
 @RequestMapping("/api/movimientos")
 public class MovimientoStockController {
 
+    private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE_SIZE = 200;
+
     private final MovimientoStockService movimientoStockService;
 
     public MovimientoStockController(MovimientoStockService movimientoStockService) {
@@ -41,14 +47,21 @@ public class MovimientoStockController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('MOVIMIENTO_VER')")
-    public ResponseEntity<List<KardexMovimientoResponse>> listar(
+    public ResponseEntity<PageResponse<KardexMovimientoResponse>> listar(
             @RequestParam(required = false) String texto,
             @RequestParam(required = false) Long almacenId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
-            @RequestParam(required = false) String estado) {
-        return ResponseEntity.ok(movimientoStockService.listar(texto, almacenId, fechaInicio, fechaFin,
-                parseEstado(estado)));
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        int safePage = page != null && page >= 0 ? page : 0;
+        int safeSize = size != null && size > 0 ? Math.min(size, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
+        Sort sortSpec = resolveSort(sort);
+        Page<KardexMovimientoResponse> result = movimientoStockService.listar(texto, almacenId, fechaInicio, fechaFin,
+                parseEstado(estado), PageRequest.of(safePage, safeSize, sortSpec));
+        return ResponseEntity.ok(PageResponse.from(result));
     }
 
     @PostMapping("/{movimientoId}/aprobar")
@@ -82,5 +95,29 @@ public class MovimientoStockController {
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    private Sort resolveSort(String sort) {
+        if (sort == null || sort.isBlank()) {
+            return Sort.by(Sort.Order.desc("fechaMovimiento"), Sort.Order.desc("id"));
+        }
+        String[] parts = sort.trim().split(",");
+        String field = parts.length > 0 ? parts[0].trim() : "fechaMovimiento";
+        if (!isSortableField(field)) {
+            field = "fechaMovimiento";
+        }
+        Sort.Direction dir = Sort.Direction.DESC;
+        if (parts.length > 1) {
+            try {
+                dir = Sort.Direction.fromString(parts[1].trim());
+            } catch (IllegalArgumentException ex) {
+                dir = Sort.Direction.DESC;
+            }
+        }
+        return Sort.by(new Sort.Order(dir, field), Sort.Order.desc("id"));
+    }
+
+    private boolean isSortableField(String field) {
+        return "fechaMovimiento".equals(field) || "id".equals(field);
     }
 }

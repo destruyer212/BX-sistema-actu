@@ -1,6 +1,10 @@
 let movimientos = [];
 let movimientosCache = null;
 const CACHE_TTL_MS = 60000; // 1 minute
+const DEFAULT_PAGE_SIZE = 50;
+const MAX_PAGE_LINKS = 5;
+const DEFAULT_SORT = "fechaMovimiento,desc";
+let paging = { page: 0, size: DEFAULT_PAGE_SIZE, totalPages: 0, totalElements: 0 };
 let filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
 let filtroTimer = null;
 let modalComprobantes;
@@ -31,8 +35,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     const btnImprimir = document.getElementById("btnImprimirComprobantesKardex");
     btnImprimir?.addEventListener("click", () => imprimirComprobantes(comprobantesActualesKardex));
     inicializarFiltros();
+    document.getElementById("kardexPagination")?.addEventListener("click", handlePaginationClick);
     document.getElementById("btnInventariosPendientes")?.addEventListener("click", abrirInventariosPendientesModal);
     document.getElementById("movimientosTableBody")?.addEventListener("click", handleActionClick);
+    setRangoRapidoFecha("30", false);
     await Promise.all([cargarAlmacenes(), cargarMovimientos()]);
     inicializarEventosStockKardex();
     inicializarInventarioModal();
@@ -54,16 +60,19 @@ function inicializarFiltros() {
     });
     almacen?.addEventListener("change", () => {
         filtros.almacenId = almacen.value || "";
+        resetPagina();
         cargarMovimientos(true);
     });
     fechaInicio?.addEventListener("change", () => {
         filtros.fechaInicio = fechaInicio.value || null;
         validarRangoFechas();
+        resetPagina();
         cargarMovimientos(true);
     });
     fechaFin?.addEventListener("change", () => {
         filtros.fechaFin = fechaFin.value || null;
         validarRangoFechas();
+        resetPagina();
         cargarMovimientos(true);
     });
     fechaHoy?.addEventListener("click", () => setRangoRapidoFecha("hoy"));
@@ -282,15 +291,30 @@ function programarRecarga() {
     if (filtroTimer) {
         clearTimeout(filtroTimer);
     }
+    resetPagina();
     filtroTimer = setTimeout(() => cargarMovimientos(), 350);
+}
+
+function resetPagina() {
+    paging.page = 0;
+}
+
+function handlePaginationClick(event) {
+    const link = event.target.closest("a[data-page]");
+    if (!link) return;
+    event.preventDefault();
+    const page = Number(link.dataset.page);
+    if (Number.isNaN(page) || page === paging.page) return;
+    paging.page = page;
+    cargarMovimientos(true);
 }
 
 async function cargarMovimientos(force) {
     const tbody = document.getElementById("movimientosTableBody");
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando movimientos...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando kardex...</td></tr>';
     }
-    const params = {};
+    const params = buildParams();
     if (filtros.texto) params.texto = filtros.texto;
     if (filtros.almacenId) params.almacenId = filtros.almacenId;
     if (filtros.fechaInicio) params.fechaInicio = filtros.fechaInicio;
@@ -302,19 +326,54 @@ async function cargarMovimientos(force) {
             const cached = movimientosCache;
             if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS && cached.key === cacheKey) {
                 movimientos = cached.data;
+                if (cached.paging) {
+                    paging = { ...paging, ...cached.paging };
+                }
                 renderTabla();
+                renderPaginacion();
                 return;
             }
         }
         const respuesta = await window.http.get(API_MOVIMIENTOS, { params });
-        movimientos = Array.isArray(respuesta.data) ? respuesta.data : (respuesta.data?.content || []);
-        movimientosCache = { data: movimientos.slice(), timestamp: Date.now(), key: cacheKey };
+        const payload = respuesta?.data || {};
+        movimientos = Array.isArray(payload.content) ? payload.content : (Array.isArray(payload) ? payload : []);
+        actualizarPaginacion(payload, movimientos.length);
+        movimientosCache = {
+            data: movimientos.slice(),
+            timestamp: Date.now(),
+            key: cacheKey,
+            paging: { ...paging },
+        };
         renderTabla();
+        renderPaginacion();
     } catch (error) {
         console.error("Error al cargar movimientos", error);
         if (tbody) {
             tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">No se pudieron cargar los movimientos.</td></tr>';
         }
+    }
+}
+
+function buildParams() {
+    return {
+        page: paging.page || 0,
+        size: paging.size || DEFAULT_PAGE_SIZE,
+        sort: DEFAULT_SORT,
+    };
+}
+
+function actualizarPaginacion(payload, fallbackCount) {
+    const page = Number(payload.page);
+    const size = Number(payload.size);
+    const totalElements = Number(payload.totalElements);
+    const totalPages = Number(payload.totalPages);
+    if (!Number.isNaN(page)) paging.page = page;
+    if (!Number.isNaN(size) && size > 0) paging.size = size;
+    if (!Number.isNaN(totalElements)) paging.totalElements = totalElements;
+    if (!Number.isNaN(totalPages)) {
+        paging.totalPages = totalPages;
+    } else {
+        paging.totalPages = paging.size > 0 ? Math.ceil((fallbackCount || 0) / paging.size) : 0;
     }
 }
 
@@ -328,6 +387,47 @@ function renderTabla() {
     }
 
     tbody.innerHTML = lista.map(mov => crearFilaMovimiento(mov)).join("");
+}
+
+function renderPaginacion() {
+    const container = document.getElementById("kardexPagination");
+    if (!container) return;
+    const totalPages = paging.totalPages || 0;
+    if (totalPages <= 1) {
+        container.innerHTML = "";
+        return;
+    }
+    const current = paging.page || 0;
+    const maxLinks = MAX_PAGE_LINKS;
+    let start = Math.max(0, current - Math.floor(maxLinks / 2));
+    let end = Math.min(totalPages - 1, start + maxLinks - 1);
+    if (end - start < maxLinks - 1) {
+        start = Math.max(0, end - (maxLinks - 1));
+    }
+
+    const items = [];
+    const prevDisabled = current <= 0;
+    items.push(buildPageItem("«", current - 1, prevDisabled, false));
+    for (let i = start; i <= end; i += 1) {
+        items.push(buildPageItem(String(i + 1), i, false, i === current));
+    }
+    const nextDisabled = current >= totalPages - 1;
+    items.push(buildPageItem("»", current + 1, nextDisabled, false));
+    container.innerHTML = items.join("");
+}
+
+function buildPageItem(label, page, disabled, active) {
+    const liClass = [
+        "page-item",
+        disabled ? "disabled" : "",
+        active ? "active" : "",
+    ].filter(Boolean).join(" ");
+    const safePage = disabled ? "" : String(page);
+    return `
+        <li class="${liClass}">
+            <a class="page-link" href="#" data-page="${safePage}">${label}</a>
+        </li>
+    `;
 }
 
 function getMovimientosFiltrados() {
@@ -708,13 +808,11 @@ function mostrarToast(mensaje, tipo = "info") {
 function limpiarFiltros() {
     document.getElementById("filtroTexto").value = "";
     document.getElementById("filtroAlmacen").value = "";
-    document.getElementById("filtroFechaInicio").value = "";
-    document.getElementById("filtroFechaFin").value = "";
-    document.getElementById("filtroFechaHoy")?.classList.remove("active");
-    document.getElementById("filtroFecha30")?.classList.remove("active");
     filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
     document.querySelectorAll(".mov-type-toggle").forEach(btn => btn.classList.remove("active"));
-    cargarMovimientos();
+    setRangoRapidoFecha("30", false);
+    resetPagina();
+    cargarMovimientos(true);
 }
 
 function ordenarMovimientos(lista) {
@@ -749,7 +847,7 @@ function highlightMovimiento(id) {
     }, 2000);
 }
 
-function setRangoRapidoFecha(opcion) {
+function setRangoRapidoFecha(opcion, autoLoad = true) {
     const hoy = new Date();
     const inicio = new Date();
     const fin = new Date();
@@ -766,7 +864,10 @@ function setRangoRapidoFecha(opcion) {
     document.getElementById("filtroFechaFin").value = filtros.fechaFin;
     document.getElementById("filtroFechaHoy").classList.toggle("active", opcion === "hoy");
     document.getElementById("filtroFecha30").classList.toggle("active", opcion === "30");
-    cargarMovimientos();
+    if (autoLoad) {
+        resetPagina();
+        cargarMovimientos(true);
+    }
 }
 
 function validarRangoFechas() {

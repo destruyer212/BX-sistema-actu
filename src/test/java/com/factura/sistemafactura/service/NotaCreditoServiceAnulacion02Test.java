@@ -40,6 +40,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -459,9 +461,9 @@ class NotaCreditoServiceAnulacion02Test {
         }
 
         @Override
-        public List<KardexMovimientoResponse> listar(String texto, Long almacenId, java.time.LocalDate fechaInicio,
-                java.time.LocalDate fechaFin, EstadoMovimiento estado) {
-            throw new UnsupportedOperationException("No requerido");
+        public Page<KardexMovimientoResponse> listar(String texto, Long almacenId, java.time.LocalDate fechaInicio,
+                java.time.LocalDate fechaFin, EstadoMovimiento estado, Pageable pageable) {
+            return Page.empty();
         }
 
         @Override

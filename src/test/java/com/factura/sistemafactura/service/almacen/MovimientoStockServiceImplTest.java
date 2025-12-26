@@ -9,7 +9,7 @@ import com.factura.sistemafactura.entity.almacen.MovimientoStock;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.catalogos.TipoMovimiento;
 import com.factura.sistemafactura.entity.personas.Proveedor;
-import com.factura.sistemafactura.entity.personas.Rol;
+import com.factura.sistemafactura.entity.seguridad.Rol;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoCompraComprobanteRepository;

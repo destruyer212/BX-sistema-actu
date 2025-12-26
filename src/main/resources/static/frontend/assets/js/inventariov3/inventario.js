@@ -1,8 +1,12 @@
 const INVENTARIO_MATRIX_ENDPOINT = "/api/inventariov3/stock-matriz";
 const INVENTARIO_PENDIENTES_ENDPOINT = "/api/inventariov3/pendientes";
+const PRODUCTO_FOTO_ENDPOINT = "/api/productos";
 const INVENTARIO_EDITS_STORAGE_KEY = "inventarioV3Edits";
 const SEARCH_DEBOUNCE_MS = 200;
+const FOTO_MAX_BYTES = 5 * 1024 * 1024;
+const FOTO_ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 let searchTimer;
+let permisosUsuario = new Set();
 
 const inventarioState = {
   productos: [],
@@ -11,6 +15,7 @@ const inventarioState = {
   edits: new Map(),
   pendientes: new Map(),
   errors: new Map(),
+  fotosPendientes: new Map(),
   locked: false,
   restoredEdits: false,
   hiddenCount: 0,
@@ -21,7 +26,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("inventarioSearch")?.addEventListener("input", onSearchInput);
   document.getElementById("editarTablaBtn")?.addEventListener("click", desbloquearEdicion);
   document.getElementById("guardarPendientesBtn")?.addEventListener("click", guardarPendientes);
-  cargarInventario();
+  document.getElementById("inventarioBody")?.addEventListener("click", onFotoActionClick);
+  document.getElementById("inventarioBody")?.addEventListener("change", onFotoInputChange);
+  cargarPermisosUsuario().finally(() => {
+    cargarInventario();
+  });
 });
 
 async function cargarInventario() {
@@ -29,6 +38,12 @@ async function cargarInventario() {
   if (tbody) {
     tbody.innerHTML = `<tr><td colspan="${calcularColspan()}" class="text-center text-muted">Cargando inventario...</td></tr>`;
   }
+  inventarioState.fotosPendientes.forEach((pending) => {
+    if (pending?.previewUrl) {
+      URL.revokeObjectURL(pending.previewUrl);
+    }
+  });
+  inventarioState.fotosPendientes.clear();
   try {
     const data = await fetchJson(INVENTARIO_MATRIX_ENDPOINT);
     inventarioState.productos = Array.isArray(data.items) ? data.items : [];
@@ -321,12 +336,12 @@ function renderTabla() {
       }).join("");
 
       return `
-        <tr class="${rowClass}">
+        <tr class="${rowClass}" data-producto-id="${escAttr(productoId)}">
           <td class="inventario-col-codigo">${escapeHtml(producto.codigo || "-")}</td>
           <td class="inventario-col-producto">${escapeHtml(producto.nombre || "-")}</td>
           ${columnas}
           <td class="inventario-col-acciones text-center">
-            <span class="text-muted">-</span>
+            ${renderAccionesFoto(producto)}
           </td>
         </tr>`;
     })
@@ -335,6 +350,258 @@ function renderTabla() {
   tbody.querySelectorAll("input[data-producto-id]").forEach((input) => {
     input.addEventListener("input", onNuevoStockChange);
   });
+}
+
+async function cargarPermisosUsuario() {
+  try {
+    const res = await authFetch("/api/usuarios/me/permisos", {
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      credentials: "include",
+    });
+    if (!res.ok) {
+      permisosUsuario = new Set();
+      return;
+    }
+    const data = await res.json();
+    const lista = Array.isArray(data) ? data : (data?.permisos || []);
+    permisosUsuario = new Set(
+      lista
+        .map((p) => (p?.codigo ?? p ?? "").toString().toUpperCase())
+        .filter(Boolean)
+    );
+  } catch (_) {
+    permisosUsuario = new Set();
+  }
+}
+
+function hasPermiso(codigo) {
+  if (!codigo) return false;
+  return permisosUsuario.has(String(codigo).toUpperCase());
+}
+
+function onFotoActionClick(event) {
+  const btn = event.target.closest("button[data-foto-action]");
+  if (!btn) return;
+  const action = btn.dataset.fotoAction;
+  const productoId = Number(btn.dataset.productoId);
+  if (!productoId || !action) return;
+  if (action === "select") {
+    abrirSelectorFoto(productoId);
+  } else if (action === "preview") {
+    verFotoProducto(productoId);
+  } else if (action === "upload") {
+    subirFotoProducto(productoId);
+  }
+}
+
+function onFotoInputChange(event) {
+  const input = event.target;
+  if (!input || !input.dataset?.fotoInput) return;
+  const productoId = Number(input.dataset.productoId);
+  if (!productoId) return;
+  const file = input.files && input.files[0];
+  if (!file) {
+    limpiarFotoPendiente(productoId);
+    actualizarFotoFila(productoId);
+    return;
+  }
+  const error = validarFotoArchivo(file);
+  if (error) {
+    showToast(error, "danger");
+    input.value = "";
+    limpiarFotoPendiente(productoId);
+    actualizarFotoFila(productoId);
+    return;
+  }
+  guardarFotoPendiente(productoId, file);
+  actualizarFotoFila(productoId);
+}
+
+function abrirSelectorFoto(productoId) {
+  const row = document.querySelector(`tr[data-producto-id="${cssEscape(productoId)}"]`);
+  const input = row?.querySelector("input[data-foto-input]");
+  input?.click();
+}
+
+function validarFotoArchivo(file) {
+  if (!file) return "No se seleccionó archivo";
+  if (file.size > FOTO_MAX_BYTES) {
+    return "La imagen supera el límite de 5MB";
+  }
+  const type = (file.type || "").toLowerCase();
+  if (type && !FOTO_ALLOWED_TYPES.has(type)) {
+    return "Formato inválido. Usa JPG, PNG o WEBP";
+  }
+  const nombre = (file.name || "").toLowerCase();
+  if (nombre && !/\.(jpg|jpeg|png|webp)$/.test(nombre)) {
+    return "Formato inválido. Usa JPG, PNG o WEBP";
+  }
+  return "";
+}
+
+function guardarFotoPendiente(productoId, file) {
+  const prev = inventarioState.fotosPendientes.get(productoId);
+  if (prev?.previewUrl) {
+    URL.revokeObjectURL(prev.previewUrl);
+  }
+  const previewUrl = URL.createObjectURL(file);
+  inventarioState.fotosPendientes.set(productoId, { file, previewUrl, uploading: false });
+}
+
+function limpiarFotoPendiente(productoId) {
+  const prev = inventarioState.fotosPendientes.get(productoId);
+  if (prev?.previewUrl) {
+    URL.revokeObjectURL(prev.previewUrl);
+  }
+  inventarioState.fotosPendientes.delete(productoId);
+}
+
+function obtenerFotoParaPreview(productoId) {
+  const pending = inventarioState.fotosPendientes.get(productoId);
+  if (pending?.previewUrl) return pending.previewUrl;
+  const producto = inventarioState.productos.find((p) => Number(p.productoId) === Number(productoId));
+  return producto?.foto || "";
+}
+
+function verFotoProducto(productoId) {
+  const url = obtenerFotoParaPreview(productoId);
+  if (!url) {
+    showToast("No hay foto para mostrar", "warning");
+    return;
+  }
+  mostrarFotoEnModal(url);
+}
+
+function mostrarFotoEnModal(url) {
+  const modalEl = document.getElementById("inventarioFotoModal");
+  const imgEl = document.getElementById("inventarioFotoModalImg");
+  const emptyEl = document.getElementById("inventarioFotoModalEmpty");
+  if (!modalEl || !imgEl || !emptyEl) {
+    window.open(url, "_blank");
+    return;
+  }
+  imgEl.onerror = () => {
+    imgEl.src = "";
+    imgEl.classList.add("d-none");
+    emptyEl.textContent = "No se pudo cargar la imagen.";
+    emptyEl.classList.remove("d-none");
+  };
+  imgEl.src = url;
+  imgEl.classList.remove("d-none");
+  emptyEl.classList.add("d-none");
+  const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+  bsModal.show();
+}
+
+function setFotoUploading(productoId, uploading) {
+  const pending = inventarioState.fotosPendientes.get(productoId);
+  if (pending) {
+    pending.uploading = uploading;
+  } else if (uploading) {
+    inventarioState.fotosPendientes.set(productoId, { file: null, previewUrl: "", uploading: true });
+  }
+  actualizarFotoFila(productoId);
+}
+
+async function subirFotoProducto(productoId) {
+  if (!hasPermiso("PRODUCTO_EDITAR") && !hasPermiso("PRODUCTO_CREAR")) {
+    showToast("No tienes permisos para subir fotos.", "warning");
+    return;
+  }
+  const pending = inventarioState.fotosPendientes.get(productoId);
+  if (!pending?.file || pending.uploading) {
+    showToast("Selecciona una imagen antes de subir", "warning");
+    return;
+  }
+  setFotoUploading(productoId, true);
+  const formData = new FormData();
+  formData.append("file", pending.file);
+  try {
+    const resp = await authFetch(`${PRODUCTO_FOTO_ENDPOINT}/${productoId}/foto`, {
+      method: "POST",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      body: formData,
+      credentials: "include",
+    });
+    if (!resp.ok) {
+      const detail = await resp.json().catch(() => ({}));
+      throw new Error(detail?.message || "No se pudo subir la foto");
+    }
+    const data = await resp.json();
+    const url = data?.url || "";
+    const producto = inventarioState.productos.find((p) => Number(p.productoId) === Number(productoId));
+    if (producto) {
+      producto.foto = url;
+      producto.tieneFoto = true;
+    }
+    limpiarFotoPendiente(productoId);
+    const nombreProducto = producto?.nombre || "";
+    const mensaje = nombreProducto ? `Foto guardada para ${nombreProducto}` : "Foto guardada";
+    showToast(mensaje, "success");
+    actualizarFotoFila(productoId);
+  } catch (error) {
+    showToast(error?.message || "No se pudo subir la foto", "danger");
+    setFotoUploading(productoId, false);
+  }
+}
+
+function actualizarFotoFila(productoId) {
+  const row = document.querySelector(`tr[data-producto-id="${cssEscape(productoId)}"]`);
+  if (!row) return;
+  const cell = row.querySelector(".inventario-col-acciones");
+  if (!cell) return;
+  const producto = inventarioState.productos.find((p) => Number(p.productoId) === Number(productoId));
+  if (!producto) return;
+  cell.innerHTML = renderAccionesFoto(producto);
+}
+
+function cssEscape(value) {
+  if (window.CSS && typeof window.CSS.escape === "function") {
+    return window.CSS.escape(String(value));
+  }
+  return String(value).replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+}
+
+function renderAccionesFoto(producto) {
+  const productoId = Number(producto.productoId);
+  const pending = inventarioState.fotosPendientes.get(productoId);
+  const hasPending = !!pending?.file;
+  const uploading = !!pending?.uploading;
+  const fotoUrl = producto?.foto || "";
+  const hasFoto = !!fotoUrl;
+  const puedeSubir = hasPermiso("PRODUCTO_EDITAR") || hasPermiso("PRODUCTO_CREAR");
+  const puedeVer = hasPermiso("PRODUCTO_VER") || puedeSubir;
+  const previewVisible = (hasPending && puedeSubir) || (hasFoto && puedeVer);
+  const selectLabel = hasFoto || hasPending ? "Cambiar" : "Agregar foto";
+  const status = uploading
+    ? '<span class="text-muted"><span class="spinner-border spinner-border-sm me-1"></span>Subiendo...</span>'
+    : hasPending
+      ? '<span class="badge bg-warning text-dark">Listo para subir</span>'
+      : hasFoto
+        ? '<span class="badge bg-success">Con foto</span>'
+        : '<span class="text-muted">Sin foto</span>';
+  return `
+    <div class="inventario-foto-actions">
+      <div class="d-flex flex-wrap gap-1 justify-content-center">
+        <button class="btn btn-outline-secondary btn-sm" data-foto-action="select" data-producto-id="${escAttr(productoId)}"
+          ${uploading || !puedeSubir ? "disabled" : ""} title="${puedeSubir ? selectLabel : "Sin permisos"}">
+          <i class="bi bi-camera me-1"></i>${selectLabel}
+        </button>
+        <button class="btn btn-outline-primary btn-sm ${previewVisible ? "" : "d-none"}" data-foto-action="preview"
+          data-producto-id="${escAttr(productoId)}" ${uploading ? "disabled" : ""}>
+          Ver foto
+        </button>
+        <button class="btn btn-outline-success btn-sm ${hasPending && puedeSubir ? "" : "d-none"}" data-foto-action="upload"
+          data-producto-id="${escAttr(productoId)}" ${uploading || !puedeSubir ? "disabled" : ""}>
+          ${uploading ? '<span class="spinner-border spinner-border-sm me-1"></span>Subiendo' : "Subir"}
+        </button>
+      </div>
+      <input type="file" class="d-none inventario-foto-input"
+        data-foto-input="true" data-producto-id="${escAttr(productoId)}"
+        accept="image/jpeg,image/jpg,image/png,image/webp">
+      <div class="inventario-foto-indicator">${status}</div>
+    </div>
+  `;
 }
 
 function onSearchInput() {

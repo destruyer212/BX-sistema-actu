@@ -57,7 +57,7 @@
 }
 
 .inventario-table .inventario-col-acciones {
-  min-width: 120px;
+  min-width: 180px;
 }
 
 .inventario-table .inventario-col-producto {
@@ -149,6 +149,21 @@
 
 .inventario-status.warn {
   color: #d97706;
+}
+
+.inventario-foto-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.inventario-foto-actions .btn {
+  white-space: nowrap;
+}
+
+.inventario-foto-indicator {
+  font-size: 0.75rem;
 }
 
 @media (max-width: 768px) {

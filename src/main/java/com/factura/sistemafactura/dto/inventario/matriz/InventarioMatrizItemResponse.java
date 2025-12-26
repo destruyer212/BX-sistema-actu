@@ -6,6 +6,8 @@ public class InventarioMatrizItemResponse {
     private Long productoId;
     private String codigo;
     private String nombre;
+    private String foto;
+    private Boolean tieneFoto;
     private List<InventarioMatrizCeldaResponse> celdas;
 
     public Long getProductoId() {
@@ -30,6 +32,22 @@ public class InventarioMatrizItemResponse {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    public String getFoto() {
+        return foto;
+    }
+
+    public void setFoto(String foto) {
+        this.foto = foto;
+    }
+
+    public Boolean getTieneFoto() {
+        return tieneFoto;
+    }
+
+    public void setTieneFoto(Boolean tieneFoto) {
+        this.tieneFoto = tieneFoto;
     }
 
     public List<InventarioMatrizCeldaResponse> getCeldas() {

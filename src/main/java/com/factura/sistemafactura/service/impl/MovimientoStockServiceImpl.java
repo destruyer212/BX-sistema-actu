@@ -31,6 +31,8 @@ import com.factura.sistemafactura.service.almacen.StockEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
@@ -42,11 +44,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -67,6 +66,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
     private final Environment environment;
     private static final Long TIPO_MOVIMIENTO_COMPRA = 1L;
     private static final Long TIPO_MOVIMIENTO_INVENTARIO = 4L;
+    private static final int DEFAULT_DIAS_KARDEX = 30;
 
     public MovimientoStockServiceImpl(MovimientoStockRepository movimientoStockRepository,
             ProductoRepository productoRepository,
@@ -164,10 +164,21 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<KardexMovimientoResponse> listar(String texto, Long almacenId, LocalDate fechaInicio,
-            LocalDate fechaFin, EstadoMovimiento estado) {
+    public Page<KardexMovimientoResponse> listar(String texto, Long almacenId, LocalDate fechaInicio,
+            LocalDate fechaFin, EstadoMovimiento estado, Pageable pageable) {
+        long start = System.nanoTime();
         LocalDate inicio = fechaInicio;
         LocalDate fin = fechaFin;
+        boolean sinFiltros = (texto == null || texto.isBlank())
+                && almacenId == null
+                && inicio == null
+                && fin == null
+                && estado == null;
+        if (sinFiltros) {
+            LocalDate hoy = LocalDate.now();
+            inicio = hoy.minusDays(DEFAULT_DIAS_KARDEX);
+            fin = hoy;
+        }
         if (inicio != null && fin != null && fin.isBefore(inicio)) {
             LocalDate tmp = inicio;
             inicio = fin;
@@ -204,31 +215,24 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             spec = spec.and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("fechaMovimiento"), hasta));
         }
 
-        List<MovimientoStock> movimientos = movimientoStockRepository.findAll(
-                spec, Sort.by(Sort.Direction.DESC, "fechaMovimiento", "id"));
+        Page<MovimientoStock> movimientos = movimientoStockRepository.findAll(spec,
+                pageable == null
+                        ? org.springframework.data.domain.PageRequest.of(0, 50,
+                            Sort.by(Sort.Direction.DESC, "fechaMovimiento", "id"))
+                        : pageable);
 
-        Map<Long, Integer> saldoDespuesPorMovimiento = calcularSaldoDespuesDeMovimiento(movimientos);
-        List<Long> movimientoIds = movimientos.stream()
-                .map(MovimientoStock::getId)
-                .collect(Collectors.toList());
-        Map<Long, List<String>> comprobantesPorMovimiento = movimientoIds.isEmpty()
-                ? Collections.emptyMap()
-                : movimientoCompraComprobanteRepository.findByMovimientoStockIdIn(movimientoIds)
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                c -> c.getMovimientoStock().getId(),
-                                Collectors.mapping(MovimientoCompraComprobante::getArchivo, Collectors.toList())));
+        if (isDevLogging()) {
+            long queryMs = (System.nanoTime() - start) / 1_000_000;
+            log.info("[KARDEX] step=query_ms={} rows={}", queryMs, movimientos.getNumberOfElements());
+        }
 
-        Map<Long, MovimientoCompra> compraPorMovimiento = movimientoIds.isEmpty()
-                ? Collections.emptyMap()
-                : movimientoCompraRepository.findByMovimientoStockIdIn(movimientoIds)
-                        .stream()
-                        .collect(Collectors.toMap(mc -> mc.getMovimientoStock().getId(), mc -> mc));
-
-        return movimientos.stream()
-                .map(mov -> mapearKardexResponse(mov, saldoDespuesPorMovimiento.get(mov.getId()),
-                        comprobantesPorMovimiento.get(mov.getId()), compraPorMovimiento.get(mov.getId())))
-                .collect(Collectors.toList());
+        Page<KardexMovimientoResponse> mapped = movimientos.map(this::mapearMovimientoListado);
+        if (isDevLogging()) {
+            long totalMs = (System.nanoTime() - start) / 1_000_000;
+            log.info("[KARDEX] step=total_ms={} page={} size={} total={}", totalMs,
+                    mapped.getNumber(), mapped.getSize(), mapped.getTotalElements());
+        }
+        return mapped;
     }
 
     @Override
@@ -369,6 +373,32 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         MovimientoCompra compra = movimientoCompraRepository.findFirstByMovimientoStockId(movimiento.getId())
                 .orElse(null);
         return mapearKardexResponse(movimiento, stockActual, comprobantes, compra);
+    }
+
+    private KardexMovimientoResponse mapearMovimientoListado(MovimientoStock mov) {
+        if (mov == null) {
+            return null;
+        }
+        String detalle = mov.getDetalle() != null ? mov.getDetalle() : mov.getMotivo();
+        boolean entrada = mov.getDireccion() != null
+                ? mov.getDireccion() == DireccionMovimiento.ENTRADA
+                : !esSalida(mov.getTipoMovimiento(), detalle);
+        KardexMovimientoResponse dto = new KardexMovimientoResponse();
+        dto.setId(mov.getId());
+        dto.setProductoId(mov.getProducto() != null ? mov.getProducto().getId() : null);
+        dto.setCodigoInventario(mov.getProducto() != null ? mov.getProducto().getCodigoInventario() : null);
+        dto.setProducto(mov.getProducto() != null ? mov.getProducto().getNombre() : null);
+        dto.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
+        dto.setAlmacen(mov.getAlmacen() != null ? mov.getAlmacen().getNombre() : null);
+        dto.setTipoMovimiento(mov.getTipoMovimiento() != null ? mov.getTipoMovimiento().getNombre() : null);
+        dto.setEntrada(entrada);
+        dto.setCantidad(mov.getCantidad());
+        dto.setMotivo(mov.getMotivo());
+        dto.setDetalle(mov.getDetalle());
+        dto.setDireccion(mov.getDireccion() != null ? mov.getDireccion().name().toLowerCase(Locale.ROOT) : null);
+        dto.setFechaMovimiento(mov.getFechaMovimiento());
+        dto.setEstado(mov.getEstado() != null ? mov.getEstado().name() : null);
+        return dto;
     }
 
     private Integer obtenerStockActual(MovimientoStock mov) {
@@ -583,45 +613,6 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         return dto;
     }
 
-    private Map<Long, Integer> calcularSaldoDespuesDeMovimiento(List<MovimientoStock> movimientosFiltrados) {
-        Map<Long, Integer> resultado = new HashMap<>();
-        if (movimientosFiltrados.isEmpty()) {
-            return resultado;
-        }
-
-        Map<String, Integer> stockActualPorClave = new HashMap<>();
-        for (MovimientoStock mov : movimientosFiltrados) {
-            Long prodId = mov.getProducto() != null ? mov.getProducto().getId() : null;
-            Long almId = mov.getAlmacen() != null ? mov.getAlmacen().getId() : null;
-            if (prodId == null || almId == null) {
-                continue;
-            }
-            String key = clave(prodId, almId);
-            stockActualPorClave.computeIfAbsent(key,
-                    k -> stockAlmacenRepository.findByProductoIdAndAlmacenId(prodId, almId)
-                            .map(sa -> sa.getStock() == null ? 0 : sa.getStock())
-                            .orElse(0));
-        }
-
-        for (Map.Entry<String, Integer> entry : stockActualPorClave.entrySet()) {
-            long[] ids = parseClave(entry.getKey());
-            List<MovimientoStock> historial = movimientoStockRepository
-                    .findByProductoIdAndAlmacenIdOrderByFechaMovimientoDescIdDesc(ids[0], ids[1]);
-            int saldo = entry.getValue();
-            for (MovimientoStock mov : historial) {
-                if (!EstadoMovimiento.APROBADO.equals(mov.getEstado())) {
-                    continue;
-                }
-                resultado.put(mov.getId(), saldo);
-                String detalle = mov.getDetalle() != null ? mov.getDetalle() : mov.getMotivo();
-                Boolean salidaFlag = mov.getDireccion() != null ? mov.getDireccion() == DireccionMovimiento.SALIDA
-                        : null;
-                saldo = saldo - calcularAjuste(mov.getTipoMovimiento(), mov.getCantidad(), salidaFlag, detalle);
-            }
-        }
-        return resultado;
-    }
-
     private boolean esSalida(TipoMovimiento tipo, String detalle) {
         String nombre = tipo != null && tipo.getNombre() != null ? tipo.getNombre().toLowerCase(Locale.ROOT) : "";
         boolean salidaBasica = nombre.contains("salida") || nombre.contains("venta") || nombre.contains("egreso");
@@ -635,17 +626,5 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             }
         }
         return salidaBasica;
-    }
-
-    private String clave(Long productoId, Long almacenId) {
-        return productoId + ":" + almacenId;
-    }
-
-    private long[] parseClave(String clave) {
-        String[] parts = clave.split(":");
-        if (parts.length != 2) {
-            return new long[] { 0L, 0L };
-        }
-        return new long[] { Long.parseLong(parts[0]), Long.parseLong(parts[1]) };
     }
 }

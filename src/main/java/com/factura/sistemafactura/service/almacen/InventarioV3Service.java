@@ -221,6 +221,9 @@ public class InventarioV3Service {
             item.setProductoId(producto.getId());
             item.setCodigo(producto.getCodigoInventario());
             item.setNombre(producto.getNombre());
+            String foto = producto.getFoto();
+            item.setFoto(foto);
+            item.setTieneFoto(foto != null && !foto.isBlank());
             List<InventarioMatrizCeldaResponse> celdas = new ArrayList<>();
             for (Almacen almacen : almacenes) {
                 InventarioMatrizCeldaResponse celda = new InventarioMatrizCeldaResponse();

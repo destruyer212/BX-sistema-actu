@@ -3,6 +3,7 @@ package com.factura.sistemafactura.service.impl;
 import com.factura.sistemafactura.dto.almacen.productos.MotivoBloqueoTipoIgv;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
 import com.factura.sistemafactura.entity.catalogos.Categoria;
 import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
@@ -20,7 +21,10 @@ import com.factura.sistemafactura.repository.catalogos.ModeloRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
+import com.factura.sistemafactura.service.almacen.CloudinaryService;
 import com.factura.sistemafactura.service.almacen.ProductoService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -29,11 +33,27 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class ProductoServiceImpl implements ProductoService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductoServiceImpl.class);
+    private static final long MAX_FOTO_BYTES = 5 * 1024 * 1024;
+    private static final Set<String> ALLOWED_MIME = Set.of(
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp"
+    );
+    private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
+    private static final String FOTO_FOLDER = "productos/imagenes";
 
     private final ProductoRepository productoRepository;
     private final CategoriaRepository categoriaRepository;
@@ -43,6 +63,7 @@ public class ProductoServiceImpl implements ProductoService {
     private final ModeloRepository modeloRepository;
     private final ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository;
     private final NotaPedidoDetalleRepository notaPedidoDetalleRepository;
+    private final CloudinaryService cloudinaryService;
 
     public ProductoServiceImpl(ProductoRepository productoRepository,
                                CategoriaRepository categoriaRepository,
@@ -51,7 +72,8 @@ public class ProductoServiceImpl implements ProductoService {
                                UsuarioRepository usuarioRepository,
                                ModeloRepository modeloRepository,
                                ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository,
-                               NotaPedidoDetalleRepository notaPedidoDetalleRepository) {
+                               NotaPedidoDetalleRepository notaPedidoDetalleRepository,
+                               CloudinaryService cloudinaryService) {
         this.productoRepository = productoRepository;
         this.categoriaRepository = categoriaRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
@@ -60,6 +82,7 @@ public class ProductoServiceImpl implements ProductoService {
         this.modeloRepository = modeloRepository;
         this.comprobanteVentaDetalleRepository = comprobanteVentaDetalleRepository;
         this.notaPedidoDetalleRepository = notaPedidoDetalleRepository;
+        this.cloudinaryService = cloudinaryService;
     }
 
     @Override
@@ -204,6 +227,48 @@ public class ProductoServiceImpl implements ProductoService {
         }
         resp.setMotivoBloqueoTipoIgv(!esAdmin ? MotivoBloqueoTipoIgv.ROL : null);
         resp.setPuedeEditarIgv(esAdmin);
+    }
+
+    @Override
+    @Transactional
+    public ProductoFotoResponse actualizarFoto(Long id, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("No se envió archivo");
+        }
+        String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
+        String traceId = UUID.randomUUID().toString();
+        Usuario usuario = obtenerUsuarioActual();
+        Long userId = usuario != null ? usuario.getId() : null;
+        log.info("[PROD_FOTO_SUBIR] traceId={} productoId={} userId={} size={} mime={}",
+                traceId, id, userId, file.getSize(), contentType);
+        if (file.getSize() > MAX_FOTO_BYTES) {
+            throw new IllegalArgumentException("El archivo supera el límite de 5MB");
+        }
+        if (!ALLOWED_MIME.contains(contentType)) {
+            throw new IllegalArgumentException("Solo se permiten imagenes jpg/jpeg/png/webp");
+        }
+        String filename = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "");
+        if (!filename.isBlank()) {
+            String ext = StringUtils.getFilenameExtension(filename);
+            if (ext == null || !ALLOWED_EXT.contains(ext.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Formato de archivo no permitido");
+            }
+        }
+
+        Producto p = productoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        String url = cloudinaryService.upload(file, FOTO_FOLDER);
+        p.setFoto(url);
+        productoRepository.save(p);
+        return new ProductoFotoResponse(url, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String obtenerFotoUrl(Long id) {
+        Producto p = productoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        return p.getFoto();
     }
 
     private Modelo obtenerModeloValido(Long modeloId) {
