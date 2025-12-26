@@ -579,7 +579,8 @@ public class NotaPedidoService {
             return;
         }
         if (comprobanteVentaRepository.existsByNotaPedidoIdAndEstadoIn(notaPedidoId,
-                List.of(EstadoComprobanteVenta.EMITIDA, EstadoComprobanteVenta.ANULADA))) {
+                List.of(EstadoComprobanteVenta.EMITIDA, EstadoComprobanteVenta.ANULADA,
+                        EstadoComprobanteVenta.ANULADO_POR_NC))) {
             throw new ConflictException("Nota de Pedido cerrada: ya tiene comprobante EMITIDA/ANULADA");
         }
     }
@@ -680,6 +681,14 @@ public class NotaPedidoService {
                 resp.setComprobanteEstado(EstadoComprobanteVenta.EMITIDA.name());
                 resp.setComprobanteId(comp.getId());
             });
+            if (resp.getComprobanteEstado() == null) {
+                comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.ANULADO_POR_NC).ifPresent(comp -> {
+                    resp.setTieneComprobante(true);
+                    resp.setComprobanteNumero(comp.getNumero());
+                    resp.setComprobanteEstado(EstadoComprobanteVenta.ANULADO_POR_NC.name());
+                    resp.setComprobanteId(comp.getId());
+                });
+            }
             if (resp.getComprobanteEstado() == null) {
                 comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.ANULADA).ifPresent(comp -> {
                     resp.setTieneComprobante(true);
@@ -1253,7 +1262,7 @@ public class NotaPedidoService {
     private int estadoPrioridad(EstadoComprobanteVenta estado) {
         if (estado == EstadoComprobanteVenta.EMITIDA) return 3;
         if (estado == EstadoComprobanteVenta.BORRADOR) return 2;
-        if (estado == EstadoComprobanteVenta.ANULADA) return 1;
+        if (estado == EstadoComprobanteVenta.ANULADA || estado == EstadoComprobanteVenta.ANULADO_POR_NC) return 1;
         return 0;
     }
 

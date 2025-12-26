@@ -85,32 +85,22 @@
                 <label class="form-label fw-semibold">Descripción del motivo</label>
                 <input type="text" class="form-control" id="notaMotivoDescripcion" placeholder="Detalle del motivo">
               </div>
-              <div class="col-12" id="notaModoWrapper">
-                <label class="form-label fw-semibold">Modo</label>
-                <div class="d-flex gap-3 flex-wrap">
-                  <div class="form-check">
-                    <input class="form-check-input" type="radio" name="notaModo" id="notaModoItem" value="ITEM" checked>
-                    <label class="form-check-label" for="notaModoItem">Por ítem</label>
-                  </div>
-                  <div class="form-check">
-                    <input class="form-check-input" type="radio" name="notaModo" id="notaModoGlobal" value="GLOBAL">
-                    <label class="form-check-label" for="notaModoGlobal">Global</label>
-                  </div>
-                </div>
-                <div class="form-text">
-                  Por ítem: afecta líneas específicas del comprobante. Global: aplica un ajuste total.
-                </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Aplicación</label>
+                <div class="form-control-plaintext" id="notaAplicacionInfo">Calculado por el sistema</div>
               </div>
-              <div class="col-12" id="notaAfectaStockWrapper">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" id="notaAfectaStock">
-                  <label class="form-check-label" for="notaAfectaStock">Afecta stock (retorno físico)</label>
-                </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Stock</label>
+                <div class="form-control-plaintext" id="notaStockInfo">Calculado por el sistema</div>
               </div>
               <div class="col-md-4" id="notaAlmacenWrapper">
                 <label class="form-label fw-semibold">Almacén</label>
                 <select class="form-select" id="notaAlmacenId"></select>
               </div>
+            </div>
+
+            <div id="notaMotivo01Alert" class="alert alert-warning d-none" role="alert">
+              Motivo 01: anulación total. Los detalles se generan automáticamente desde el comprobante y no son editables. El stock se revertirá al aceptar SUNAT.
             </div>
 
             <div class="mb-3 d-flex justify-content-between align-items-center">

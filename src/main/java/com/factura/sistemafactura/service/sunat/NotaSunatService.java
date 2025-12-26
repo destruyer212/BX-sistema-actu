@@ -660,10 +660,12 @@ public class NotaSunatService {
     private void validarAfectaStockCredito(NotaCredito nota) {
         if (Boolean.TRUE.equals(nota.getAfectaStock())) {
             String codigo = nota.getMotivoCodigo();
-            if (codigo == null || (!codigo.equals("01") && !codigo.equals("06") && !codigo.equals("07"))) {
+            if (codigo == null || (!codigo.equals("01") && !codigo.equals("02")
+                    && !codigo.equals("06") && !codigo.equals("07") && !codigo.equals("10"))) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Motivo no permite afectar stock");
             }
-            boolean requiereAlmacen = !("07".equals(codigo) && nota.getModo() == ModoNota.ITEM);
+            boolean requiereAlmacen = !("07".equals(codigo) && nota.getModo() == ModoNota.ITEM)
+                    && !"01".equals(codigo) && !"02".equals(codigo);
             if (requiereAlmacen && (nota.getAlmacen() == null || nota.getAlmacen().getId() == null)) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Debe seleccionar almacén para retorno físico");
             }

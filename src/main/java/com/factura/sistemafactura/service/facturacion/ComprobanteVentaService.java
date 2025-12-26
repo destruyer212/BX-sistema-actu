@@ -18,6 +18,7 @@ import com.factura.sistemafactura.entity.facturacion.NotaPedido;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.personas.Funcionario;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
 import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
@@ -29,11 +30,13 @@ import com.factura.sistemafactura.entity.enums.FormaAjuste;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
+import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
+import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaPedidoRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
@@ -73,6 +76,7 @@ public class ComprobanteVentaService {
     private final AlmacenRepository almacenRepository;
     private final ProductoRepository productoRepository;
     private final NotaPedidoRepository notaPedidoRepository;
+    private final NotaCreditoRepository notaCreditoRepository;
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
     private final UsuarioRepository usuarioRepository;
@@ -85,6 +89,7 @@ public class ComprobanteVentaService {
             AlmacenRepository almacenRepository,
             ProductoRepository productoRepository,
             NotaPedidoRepository notaPedidoRepository,
+            NotaCreditoRepository notaCreditoRepository,
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
             UsuarioRepository usuarioRepository,
@@ -96,6 +101,7 @@ public class ComprobanteVentaService {
         this.almacenRepository = almacenRepository;
         this.productoRepository = productoRepository;
         this.notaPedidoRepository = notaPedidoRepository;
+        this.notaCreditoRepository = notaCreditoRepository;
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
         this.usuarioRepository = usuarioRepository;
@@ -404,6 +410,21 @@ public class ComprobanteVentaService {
     public ComprobanteVentaResponse anular(Long id) {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        boolean nc02Aceptada = notaCreditoRepository.existsByComprobanteVentaIdAndMotivoCodigoAndEstadoAndSunatEstado(
+                comp.getId(), "02", EstadoComprobanteNota.EMITIDA, SunatEstado.ACEPTADA);
+        if (comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_NC) {
+            if (nc02Aceptada) {
+                throw new ConflictException("No se puede anular: el comprobante ya fue anulado por NC 02 aceptada.");
+            }
+            throw new ConflictException("No se puede anular: el comprobante ya fue anulado por NC 01 aceptada.");
+        }
+        if (notaCreditoRepository.existsByComprobanteVentaIdAndMotivoCodigoAndEstadoAndSunatEstado(
+                comp.getId(), "01", EstadoComprobanteNota.EMITIDA, SunatEstado.ACEPTADA)) {
+            throw new ConflictException("No se puede anular: el comprobante ya fue anulado por NC 01 aceptada.");
+        }
+        if (nc02Aceptada) {
+            throw new ConflictException("No se puede anular: el comprobante ya fue anulado por NC 02 aceptada.");
+        }
         if (comp.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             String mensaje = comp.getEstado() == EstadoComprobanteVenta.ANULADA
                     ? "El comprobante ya está anulado"
@@ -592,7 +613,7 @@ public class ComprobanteVentaService {
         if (estado == EstadoComprobanteVenta.EMITIDA) {
             return Sort.by(Sort.Order.desc("fechaEmisionReal"), Sort.Order.desc("fechaEmision"), Sort.Order.desc("id"));
         }
-        if (estado == EstadoComprobanteVenta.ANULADA) {
+        if (estado == EstadoComprobanteVenta.ANULADA || estado == EstadoComprobanteVenta.ANULADO_POR_NC) {
             return Sort.by(Sort.Order.desc("fechaAnulacion"), Sort.Order.desc("id"));
         }
         return Sort.by(Sort.Order.desc("fechaBorrador"), Sort.Order.desc("id"));

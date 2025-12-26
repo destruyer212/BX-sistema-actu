@@ -69,7 +69,7 @@ public class ComprobanteVenta {
     private NotaPedido notaPedido;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "estado", nullable = false, length = 10)
+    @Column(name = "estado", nullable = false, length = 20)
     private EstadoComprobanteVenta estado;
 
     @Enumerated(EnumType.STRING)

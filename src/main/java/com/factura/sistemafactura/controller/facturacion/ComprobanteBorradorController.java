@@ -40,7 +40,7 @@ public class ComprobanteBorradorController {
                 return ResponseEntity.ok(comprobanteVentaService.listarTodos());
             }
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA o ANULADA."));
+                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADA o ANULADO_POR_NC."));
         }
         return ResponseEntity.ok(comprobanteVentaService.listarPorEstado(estadoEnum));
     }
@@ -53,7 +53,7 @@ public class ComprobanteBorradorController {
         EstadoComprobanteVenta estadoEnum = parseEstado(estado);
         if (estadoEnum == null) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA o ANULADA."));
+                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADA o ANULADO_POR_NC."));
         }
         int safePage = page == null || page < 0 ? 0 : page;
         int safeSize = size == null || size < 1 ? 50 : size;

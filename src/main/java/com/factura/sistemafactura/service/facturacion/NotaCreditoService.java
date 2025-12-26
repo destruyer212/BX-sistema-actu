@@ -31,6 +31,7 @@ import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoDetalleRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
+import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.service.sunat.NotaSunatService;
@@ -60,9 +61,28 @@ public class NotaCreditoService {
 
     private static final Logger log = LoggerFactory.getLogger(NotaCreditoService.class);
     private static final BigDecimal IGV_PORCENTAJE = new BigDecimal("18.00");
-    private static final Set<String> MOTIVOS_STOCK = Set.of("01", "06", "07");
+    private static final String MOTIVO_ANULACION_OPERACION = "01";
+    private static final String MOTIVO_ANULACION_RUC = "02";
+    private static final Set<String> MOTIVOS_ANULACION_TOTAL = Set.of(
+            MOTIVO_ANULACION_OPERACION, MOTIVO_ANULACION_RUC);
+    private static final Set<String> MOTIVOS_MODO_GLOBAL = Set.of("01", "02", "04", "06");
+    private static final Set<String> MOTIVOS_MODO_ITEM = Set.of("03", "05", "07", "08", "09");
+    private static final Set<String> MOTIVOS_STOCK = Set.of("06", "07", "10");
     private static final int MAX_REINTENTOS_NUMERO = 3;
     private static final Long TIPO_MOVIMIENTO_ANULACION_VENTA_ID = 6L;
+    private static final List<EstadoComprobanteNota> ESTADOS_NC_ANULACION_BLOQUEO = List.of(
+            EstadoComprobanteNota.BORRADOR, EstadoComprobanteNota.EMITIDA);
+    private static final List<SunatEstado> SUNAT_NC_ANULACION_BLOQUEO = List.of(
+            SunatEstado.PENDIENTE, SunatEstado.ACEPTADA);
+    private static final List<EstadoComprobanteNota> ESTADOS_NC_EMITIDA = List.of(EstadoComprobanteNota.EMITIDA);
+    private static final List<SunatEstado> SUNAT_NC_ACEPTADA = List.of(SunatEstado.ACEPTADA);
+    private static final String MSG_NC01_ACEPTADA = "No se puede generar nota de crédito: el comprobante ya fue anulado por NC 01 aceptada.";
+    private static final String MSG_NC01_EN_PROCESO = "No se puede generar nota de crédito: existe una NC 01 en proceso para este comprobante.";
+    private static final String MSG_NC02_ACEPTADA = "No se puede generar nota de crédito: el comprobante ya fue anulado por NC 02 aceptada.";
+    private static final String MSG_NC02_EN_PROCESO = "No se puede generar nota de crédito: existe una NC 02 en proceso para este comprobante.";
+    private static final String MSG_BAJA_EN_PROCESO = "No se puede generar nota de crédito: el comprobante tiene baja en proceso/aceptada.";
+    private static final String MSG_NC01_OTRA_NC = "No se puede emitir NC01: ya existe otra NC emitida/aceptada para este comprobante.";
+    private static final String MSG_NC02_OTRA_NC = "No se puede emitir NC02: ya existe otra NC emitida/aceptada para este comprobante.";
 
     private final NotaCreditoRepository notaCreditoRepository;
     private final ComprobanteVentaRepository comprobanteVentaRepository;
@@ -162,7 +182,24 @@ public class NotaCreditoService {
         if (nota.getEstado() == EstadoComprobanteNota.EMITIDA) {
             throw new IllegalStateException("La nota ya fue emitida");
         }
+        ComprobanteVenta comprobante = lockComprobanteVenta(nota.getComprobanteVenta());
+        validarBlindajeNcAnulacion(comprobante, nota.getId());
+        if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
+            throw new IllegalStateException("Solo se permiten notas sobre comprobantes emitidos");
+        }
+        if (comprobante.getSunatEstado() != SunatEstado.ACEPTADA) {
+            throw new IllegalStateException("Solo se permiten notas sobre comprobantes aceptados por SUNAT");
+        }
+        aplicarDerivadosNota(nota, comprobante);
+        if (isMotivoAnulacionTotal(nota.getMotivoCodigo())) {
+            validarAnulacionTotal(nota.getMotivoCodigo(), comprobante,
+                    nota.getSubtotal(), nota.getIgv(), nota.getTotal());
+        }
+        validarEmisionNcAnulacion(comprobante, nota);
         nota.setEstado(EstadoComprobanteNota.EMITIDA);
+        if (MOTIVO_ANULACION_RUC.equals(nota.getMotivoCodigo())) {
+            log.info("[NC02_EMITIR] notaId={} comprobanteId={}", nota.getId(), comprobante.getId());
+        }
         if (nota.getSerie() == null || nota.getCorrelativo() == null) {
             var numero = siguienteNumeroNotaCredito();
             nota.setSerie(numero.getSerie());
@@ -195,6 +232,14 @@ public class NotaCreditoService {
     public NotaResponse enviarSunat(Long id) {
         NotaCredito nota = notaCreditoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de crédito no encontrada"));
+        ComprobanteVenta comprobante = lockComprobanteVenta(nota.getComprobanteVenta());
+        validarBlindajeNcAnulacion(comprobante, nota.getId());
+        SunatEstado estadoAnterior = nota.getSunatEstado();
+        aplicarDerivadosNota(nota, comprobante);
+        if (isMotivoAnulacionTotal(nota.getMotivoCodigo())) {
+            validarAnulacionTotal(nota.getMotivoCodigo(), comprobante,
+                    nota.getSubtotal(), nota.getIgv(), nota.getTotal());
+        }
         log.info("[NC_SUNAT_ENVIAR] notaId={} estado={} sunatEstado={}", nota.getId(), nota.getEstado(), nota.getSunatEstado());
         NotaSunatService.SunatNotaResultado resultado = notaSunatService.enviarNotaCredito(nota);
         nota.setSunatEstado(resultado.getSunatEstado());
@@ -205,8 +250,24 @@ public class NotaCreditoService {
         nota.setFechaRespuestaSunat(resultado.getFechaRespuesta());
         NotaCredito guardada = notaCreditoRepository.save(nota);
         log.info("[NC_SUNAT_RESULT] notaId={} sunatEstado={}", guardada.getId(), guardada.getSunatEstado());
-        if (Boolean.TRUE.equals(guardada.getAfectaStock()) && resultado.getSunatEstado() == SunatEstado.ACEPTADA) {
-            registrarMovimientosStock(guardada);
+        boolean aceptada = resultado.getSunatEstado() == SunatEstado.ACEPTADA
+                && isMotivoAnulacionTotal(guardada.getMotivoCodigo())
+                && guardada.getEstado() == EstadoComprobanteNota.EMITIDA;
+        if (aceptada) {
+            comprobante.setEstado(EstadoComprobanteVenta.ANULADO_POR_NC);
+            if (comprobante.getFechaAnulacion() == null) {
+                comprobante.setFechaAnulacion(guardada.getFechaRespuestaSunat() != null
+                        ? guardada.getFechaRespuestaSunat()
+                        : java.time.LocalDateTime.now());
+            }
+            comprobanteVentaRepository.save(comprobante);
+            if (estadoAnterior != SunatEstado.ACEPTADA) {
+                registrarMovimientosStock(guardada);
+            }
+            if (MOTIVO_ANULACION_RUC.equals(guardada.getMotivoCodigo())) {
+                log.info("[NC02_SUNAT_ACEPTADA] notaId={} comprobanteId={}",
+                        guardada.getId(), comprobante.getId());
+            }
         }
         return mapearDetalle(guardada);
     }
@@ -267,35 +328,17 @@ public class NotaCreditoService {
         if (request.getMotivoDescripcion() == null || request.getMotivoDescripcion().isBlank()) {
             throw new IllegalArgumentException("Debe ingresar la descripción del motivo");
         }
-        if (request.getDetalles() == null || request.getDetalles().isEmpty()) {
+        boolean esAnulacion = isMotivoAnulacionTotal(motivo.getCodigo());
+        if (!esAnulacion && (request.getDetalles() == null || request.getDetalles().isEmpty())) {
             throw new IllegalArgumentException("La nota requiere al menos un detalle");
         }
-        ModoNota modo = request.getModo() != null ? request.getModo() : ModoNota.ITEM;
-
-        Boolean afectaStock = request.getAfectaStock() != null ? request.getAfectaStock() : Boolean.FALSE;
-        if (afectaStock && !MOTIVOS_STOCK.contains(motivo.getCodigo())) {
-            throw new IllegalArgumentException("El motivo seleccionado no permite afectar stock");
+        ModoNota modo = esAnulacion ? ModoNota.GLOBAL : deriveModo(motivo.getCodigo(), request.getDetalles());
+        if (!esAnulacion) {
+            validarModoDerivado(motivo.getCodigo(), modo, request.getDetalles());
         }
-        Almacen almacen = null;
-        if (afectaStock) {
-            boolean requiereAlmacen = !("07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM);
-            if (requiereAlmacen && request.getAlmacenId() == null) {
-                throw new IllegalArgumentException("Debe seleccionar un almacén para el retorno físico");
-            }
-            if (request.getAlmacenId() != null) {
-                almacen = almacenRepository.findById(request.getAlmacenId())
-                        .orElseThrow(() -> new IllegalArgumentException("Almacén no encontrado"));
-            }
-        }
-
-        ComprobanteVenta comprobante;
-        if ("07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM) {
-            comprobante = comprobanteVentaRepository.findWithDetallesByIdForUpdate(request.getComprobanteId())
-                    .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        } else {
-            comprobante = comprobanteVentaRepository.findWithDetallesById(request.getComprobanteId())
-                    .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        }
+        ComprobanteVenta comprobante = comprobanteVentaRepository.findWithDetallesByIdForUpdate(request.getComprobanteId())
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        validarBlindajeNcAnulacion(comprobante, request.getId());
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             throw new IllegalStateException("Solo se permiten notas sobre comprobantes emitidos");
         }
@@ -305,7 +348,21 @@ public class NotaCreditoService {
         if (comprobante.getTipo() != TipoComprobanteVenta.FACTURA && comprobante.getTipo() != TipoComprobanteVenta.BOLETA) {
             throw new IllegalArgumentException("Tipo de comprobante no válido para nota de crédito");
         }
-        boolean esDevolucionItem = "07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM;
+        boolean afectaStock = esAnulacion ? true : deriveAfectaStock(motivo.getCodigo(), modo, request.getDetalles());
+        Almacen almacen = null;
+        if (!esAnulacion && afectaStock) {
+            boolean requiereAlmacen = !("07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM);
+            if (request.getAlmacenId() != null) {
+                almacen = almacenRepository.findById(request.getAlmacenId())
+                        .orElseThrow(() -> new IllegalArgumentException("Almacén no encontrado"));
+            } else if (requiereAlmacen && comprobante.getAlmacen() != null) {
+                almacen = comprobante.getAlmacen();
+            }
+            if (requiereAlmacen && almacen == null) {
+                throw new IllegalArgumentException("Debe seleccionar un almacén para el retorno físico");
+            }
+        }
+        boolean esDevolucionItem = !esAnulacion && "07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM;
         Map<Long, Integer> vendidosPorProducto = new HashMap<>();
         Map<Long, BigDecimal> precioOriginalPorProducto = new HashMap<>();
         if (esDevolucionItem) {
@@ -387,16 +444,42 @@ public class NotaCreditoService {
             nota.setNumero(numero.getNumero());
         }
 
-        for (NotaDetalleRequest detReq : request.getDetalles()) {
-            BigDecimal precioOverride = esDevolucionItem ? precioOriginalPorProducto.get(detReq.getProductoId()) : null;
-            NotaCreditoDetalle det = buildDetalle(detReq, modo, precioOverride);
-            det.setNotaCredito(nota);
-            nota.getDetalles().add(det);
+        nota.getDetalles().clear();
+        if (esAnulacion) {
+            List<NotaCreditoDetalle> detalles = buildDetallesDesdeComprobante(comprobante);
+            for (NotaCreditoDetalle det : detalles) {
+                det.setNotaCredito(nota);
+                nota.getDetalles().add(det);
+            }
+            nota.setSubtotal(scale2(comprobante.getSubtotal()));
+            nota.setIgv(scale2(comprobante.getIgv()));
+            nota.setTotal(scale2(comprobante.getTotal()));
+        } else {
+            for (NotaDetalleRequest detReq : request.getDetalles()) {
+                BigDecimal precioOverride = esDevolucionItem ? precioOriginalPorProducto.get(detReq.getProductoId()) : null;
+                NotaCreditoDetalle det = buildDetalle(detReq, modo, precioOverride);
+                det.setNotaCredito(nota);
+                nota.getDetalles().add(det);
+            }
+            Totales totales = calcularTotalesDesdeDetalles(nota.getDetalles());
+            nota.setSubtotal(totales.subtotal);
+            nota.setIgv(totales.igv);
+            nota.setTotal(totales.total);
         }
-        Totales totales = calcularTotalesDesdeDetalles(nota.getDetalles());
-        nota.setSubtotal(totales.subtotal);
-        nota.setIgv(totales.igv);
-        nota.setTotal(totales.total);
+        if (esAnulacion) {
+            validarAnulacionTotal(motivo.getCodigo(), comprobante,
+                    nota.getSubtotal(), nota.getIgv(), nota.getTotal());
+            if (!emitir && existeOtraNcEmitidaOAceptada(comprobante.getId(), request.getId())) {
+                throw new ConflictException(resolveMsgOtraNc(motivo.getCodigo()));
+            }
+            if (MOTIVO_ANULACION_RUC.equals(motivo.getCodigo())) {
+                log.info("[NC02_GUARDAR] comprobanteId={} notaId={} emitir={}",
+                        comprobante.getId(), nota.getId(), emitir);
+            }
+        }
+        if (emitir) {
+            validarEmisionNcAnulacion(comprobante, nota);
+        }
 
         NotaCredito guardada;
         if (emitir) {
@@ -525,6 +608,52 @@ public class NotaCreditoService {
         return buildDetalle(detReq, modo, null);
     }
 
+    private List<NotaCreditoDetalle> buildDetallesDesdeComprobante(ComprobanteVenta comprobante) {
+        if (comprobante == null || comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
+            throw new IllegalStateException("El comprobante no tiene detalles para la anulación total");
+        }
+        List<NotaCreditoDetalle> detalles = new ArrayList<>();
+        for (ComprobanteVentaDetalle detVenta : comprobante.getDetalles()) {
+            if (detVenta == null) {
+                continue;
+            }
+            Producto producto = detVenta.getProducto();
+            if (producto == null || producto.getId() == null) {
+                throw new IllegalStateException("Detalle de comprobante sin producto válido");
+            }
+            NotaCreditoDetalle det = new NotaCreditoDetalle();
+            det.setProducto(producto);
+            String descripcion = producto.getNombre();
+            det.setDescripcion(descripcion != null ? descripcion.trim() : null);
+            det.setCantidad(detVenta.getCantidad());
+            det.setPrecioUnitario(detVenta.getPrecioUnitario());
+
+            BigDecimal subtotalItem = detVenta.getSubtotalItem();
+            BigDecimal igvItem = detVenta.getIgvItem();
+            BigDecimal totalItem = detVenta.getTotalItem();
+            BigDecimal igvPorcentaje = detVenta.getIgvPorcentaje();
+            Boolean precioIncluyeIgv = detVenta.getPrecioIncluyeIgv();
+            if (subtotalItem == null || igvItem == null || totalItem == null || igvPorcentaje == null || precioIncluyeIgv == null) {
+                LineaTotales linea = calcularLinea(detVenta.getPrecioUnitario(), detVenta.getCantidad(), producto);
+                subtotalItem = linea.subtotalItem;
+                igvItem = linea.igvItem;
+                totalItem = linea.totalItem;
+                igvPorcentaje = linea.igvPorcentaje;
+                precioIncluyeIgv = linea.precioIncluyeIgv;
+            }
+            det.setSubtotalItem(subtotalItem);
+            det.setIgvItem(igvItem);
+            det.setTotalItem(totalItem);
+            det.setIgvPorcentaje(igvPorcentaje);
+            det.setPrecioIncluyeIgv(precioIncluyeIgv);
+
+            BigDecimal total = detVenta.getTotal();
+            det.setTotal(total != null ? total : subtotalItem);
+            detalles.add(det);
+        }
+        return detalles;
+    }
+
     private Totales calcularTotalesDesdeDetalles(List<NotaCreditoDetalle> detalles) {
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal igv = BigDecimal.ZERO;
@@ -577,10 +706,30 @@ public class NotaCreditoService {
     }
 
     private void registrarMovimientosStock(NotaCredito nota) {
+        if (nota == null || nota.getId() == null) {
+            return;
+        }
+        if (!isMotivoAnulacionTotal(nota.getMotivoCodigo())) {
+            return;
+        }
+        if (!Boolean.TRUE.equals(nota.getAfectaStock())) {
+            return;
+        }
+        Long comprobanteId = nota.getComprobanteVenta() != null ? nota.getComprobanteVenta().getId() : null;
+        boolean existePorNota = movimientoStockRepository.existsByNotaCreditoIdAndTipoMovimientoId(
+                nota.getId(), TIPO_MOVIMIENTO_ANULACION_VENTA_ID);
+        boolean existePorComp = comprobanteId != null && movimientoStockRepository
+                .existsByComprobanteVentaIdAndTipoMovimientoId(comprobanteId, TIPO_MOVIMIENTO_ANULACION_VENTA_ID);
+        if (existePorNota || existePorComp) {
+            log.warn("[NC_STOCK] Movimiento ya registrado notaId={} compId={} tipoMov={}",
+                    nota.getId(), comprobanteId, TIPO_MOVIMIENTO_ANULACION_VENTA_ID);
+            return;
+        }
         if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
             return;
         }
         boolean esDevolucionItem = "07".equals(nota.getMotivoCodigo()) && nota.getModo() == ModoNota.ITEM;
+        boolean usarAlmacenPorProducto = esDevolucionItem || isMotivoAnulacionTotal(nota.getMotivoCodigo());
         Long almacenFallbackId = nota.getAlmacen() != null ? nota.getAlmacen().getId() : null;
         if (almacenFallbackId == null && nota.getComprobanteVenta() != null && nota.getComprobanteVenta().getAlmacen() != null) {
             almacenFallbackId = nota.getComprobanteVenta().getAlmacen().getId();
@@ -630,19 +779,12 @@ public class NotaCreditoService {
                     throw new IllegalStateException("Cantidad devuelta supera la cantidad vendida del producto " + productoId);
                 }
             }
-            Long almacenId = esDevolucionItem ? almacenPorProducto.get(productoId) : null;
+            Long almacenId = usarAlmacenPorProducto ? almacenPorProducto.get(productoId) : null;
             if (almacenId == null) {
                 almacenId = almacenFallbackId;
             }
             if (almacenId == null) {
                 throw new IllegalStateException("No se pudo determinar almacén para el retorno físico");
-            }
-            if (nota.getId() != null
-                    && movimientoStockRepository.existsByNotaCreditoIdAndTipoMovimientoIdAndProductoIdAndAlmacenId(
-                    nota.getId(), TIPO_MOVIMIENTO_ANULACION_VENTA_ID, productoId, almacenId)) {
-                log.warn("[NC_STOCK] Movimiento ya registrado notaId={} prodId={} almacenId={}",
-                        nota.getId(), productoId, almacenId);
-                continue;
             }
             com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest movimiento = new com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest();
             movimiento.setProductoId(productoId);
@@ -675,15 +817,23 @@ public class NotaCreditoService {
                         + " | Comprobante=" + (comprobanteLabel != null ? comprobanteLabel : "-"));
             }
             movimiento.setSalida(false);
-            var kardex = movimientoStockService.registrarMovimiento(movimiento);
-            if (!"APROBADO".equalsIgnoreCase(kardex.getEstado())) {
-                movimientoStockService.aprobarMovimiento(kardex.getId(), movimiento.getMotivo());
+            try {
+                var kardex = movimientoStockService.registrarMovimiento(movimiento);
+                com.factura.sistemafactura.entity.almacen.MovimientoStock movStock =
+                        movimientoStockRepository.findById(kardex.getId()).orElse(null);
+                if (movStock == null) {
+                    continue;
+                }
+                movStock.setNotaCredito(nota);
+                movStock.setComprobanteVenta(nota.getComprobanteVenta());
+                movimientoStockRepository.save(movStock);
+                if (!"APROBADO".equalsIgnoreCase(kardex.getEstado())) {
+                    movimientoStockService.aprobarMovimiento(kardex.getId(), movimiento.getMotivo());
+                }
+            } catch (DataIntegrityViolationException ex) {
+                log.warn("[NC_STOCK] Movimiento duplicado por constraint notaId={} compId={} tipoMov={}",
+                        nota.getId(), comprobanteId, TIPO_MOVIMIENTO_ANULACION_VENTA_ID);
             }
-            movimientoStockRepository.findById(kardex.getId()).ifPresent(ms -> {
-                ms.setNotaCredito(nota);
-                ms.setComprobanteVenta(nota.getComprobanteVenta());
-                movimientoStockRepository.save(ms);
-            });
         }
     }
 
@@ -829,6 +979,211 @@ public class NotaCreditoService {
         }
     }
 
+    private ComprobanteVenta lockComprobanteVenta(ComprobanteVenta comprobante) {
+        if (comprobante == null || comprobante.getId() == null) {
+            throw new IllegalArgumentException("Comprobante no encontrado");
+        }
+        return comprobanteVentaRepository.findWithDetallesByIdForUpdate(comprobante.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+    }
+
+    private void validarBlindajeNcAnulacion(ComprobanteVenta comprobante, Long notaId) {
+        if (comprobante == null) {
+            return;
+        }
+        if (comprobante.getEstado() == EstadoComprobanteVenta.ANULADA) {
+            throw new ConflictException(MSG_BAJA_EN_PROCESO);
+        }
+        NcAnulacionStatus status01 = resolveNcAnulacionStatus(comprobante.getId(), MOTIVO_ANULACION_OPERACION, notaId);
+        if (status01 == NcAnulacionStatus.ACEPTADA) {
+            throw new ConflictException(MSG_NC01_ACEPTADA);
+        }
+        NcAnulacionStatus status02 = resolveNcAnulacionStatus(comprobante.getId(), MOTIVO_ANULACION_RUC, notaId);
+        if (status02 == NcAnulacionStatus.ACEPTADA) {
+            throw new ConflictException(MSG_NC02_ACEPTADA);
+        }
+        if (comprobante.getEstado() == EstadoComprobanteVenta.ANULADO_POR_NC) {
+            throw new ConflictException(MSG_NC01_ACEPTADA);
+        }
+        if (status01 == NcAnulacionStatus.EN_PROCESO) {
+            throw new ConflictException(MSG_NC01_EN_PROCESO);
+        }
+        if (status02 == NcAnulacionStatus.EN_PROCESO) {
+            throw new ConflictException(MSG_NC02_EN_PROCESO);
+        }
+    }
+
+    private void validarEmisionNcAnulacion(ComprobanteVenta comprobante, NotaCredito nota) {
+        if (nota == null || !isMotivoAnulacionTotal(nota.getMotivoCodigo())) {
+            return;
+        }
+        String codigo = normalizarMotivoCodigo(nota.getMotivoCodigo());
+        if (comprobante == null || comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
+            throw new ConflictException("No se puede emitir NC" + codigo + ": el comprobante no está EMITIDA.");
+        }
+        if (existeOtraNcEmitidaOAceptada(comprobante.getId(), nota.getId())) {
+            throw new ConflictException(resolveMsgOtraNc(codigo));
+        }
+    }
+
+    private NcAnulacionStatus resolveNcAnulacionStatus(Long comprobanteId, String motivoCodigo, Long excludeNotaId) {
+        if (comprobanteId == null) {
+            return NcAnulacionStatus.NONE;
+        }
+        String codigo = normalizarMotivoCodigo(motivoCodigo);
+        boolean aceptada = notaCreditoRepository
+                .existsByComprobanteVentaIdAndMotivoCodigoAndEstadoAndSunatEstadoExcludingId(
+                        comprobanteId, codigo, EstadoComprobanteNota.EMITIDA, SunatEstado.ACEPTADA, excludeNotaId);
+        if (aceptada) {
+            return NcAnulacionStatus.ACEPTADA;
+        }
+        boolean enProceso = notaCreditoRepository
+                .existsByComprobanteVentaIdAndMotivoCodigoAndEstadoInOrSunatEstadoInExcludingId(
+                        comprobanteId, codigo, ESTADOS_NC_ANULACION_BLOQUEO, SUNAT_NC_ANULACION_BLOQUEO, excludeNotaId);
+        return enProceso ? NcAnulacionStatus.EN_PROCESO : NcAnulacionStatus.NONE;
+    }
+
+    private boolean existeOtraNcEmitidaOAceptada(Long comprobanteId, Long excludeNotaId) {
+        if (comprobanteId == null) {
+            return false;
+        }
+        return notaCreditoRepository.existsByComprobanteVentaIdAndEstadoInOrSunatEstadoInExcludingId(
+                comprobanteId, ESTADOS_NC_EMITIDA, SUNAT_NC_ACEPTADA, excludeNotaId);
+    }
+
+    private void aplicarDerivadosNota(NotaCredito nota, ComprobanteVenta comprobante) {
+        if (nota == null) {
+            return;
+        }
+        ModoNota modo = isMotivoAnulacionTotal(nota.getMotivoCodigo())
+                ? ModoNota.GLOBAL
+                : deriveModoFromDetalles(nota.getMotivoCodigo(), nota.getDetalles());
+        boolean afectaStock = isMotivoAnulacionTotal(nota.getMotivoCodigo())
+                ? true
+                : deriveAfectaStockFromDetalles(nota.getMotivoCodigo(), modo, nota.getDetalles());
+        nota.setModo(modo);
+        nota.setAfectaStock(afectaStock);
+        if (!afectaStock) {
+            return;
+        }
+        boolean requiereAlmacen = !("07".equals(nota.getMotivoCodigo()) && modo == ModoNota.ITEM)
+                && !isMotivoAnulacionTotal(nota.getMotivoCodigo());
+        if (nota.getAlmacen() == null && comprobante != null && comprobante.getAlmacen() != null) {
+            nota.setAlmacen(comprobante.getAlmacen());
+        }
+        if (requiereAlmacen && nota.getAlmacen() == null) {
+            throw new IllegalStateException("Debe seleccionar un almacén para el retorno físico");
+        }
+    }
+
+    private ModoNota deriveModo(String motivoCodigo, List<NotaDetalleRequest> detalles) {
+        boolean tieneProducto = detalles != null
+                && detalles.stream().anyMatch(det -> det != null && det.getProductoId() != null);
+        return deriveModoFromFlags(motivoCodigo, tieneProducto);
+    }
+
+    private ModoNota deriveModoFromDetalles(String motivoCodigo, List<NotaCreditoDetalle> detalles) {
+        boolean tieneProducto = detalles != null
+                && detalles.stream().anyMatch(det -> det != null && det.getProducto() != null);
+        return deriveModoFromFlags(motivoCodigo, tieneProducto);
+    }
+
+    private ModoNota deriveModoFromFlags(String motivoCodigo, boolean tieneProducto) {
+        String codigo = normalizarMotivoCodigo(motivoCodigo);
+        if (MOTIVOS_MODO_GLOBAL.contains(codigo)) {
+            return ModoNota.GLOBAL;
+        }
+        if (MOTIVOS_MODO_ITEM.contains(codigo)) {
+            return ModoNota.ITEM;
+        }
+        return tieneProducto ? ModoNota.ITEM : ModoNota.GLOBAL;
+    }
+
+    private boolean deriveAfectaStock(String motivoCodigo, ModoNota modo, List<NotaDetalleRequest> detalles) {
+        boolean tieneCantidadDevuelta = detalles != null
+                && detalles.stream().anyMatch(det -> det != null && det.getCantidad() != null && det.getCantidad() > 0);
+        return deriveAfectaStockFromFlags(motivoCodigo, modo, tieneCantidadDevuelta);
+    }
+
+    private boolean deriveAfectaStockFromDetalles(String motivoCodigo, ModoNota modo, List<NotaCreditoDetalle> detalles) {
+        boolean tieneCantidadDevuelta = detalles != null
+                && detalles.stream().anyMatch(det -> det != null && det.getCantidad() != null && det.getCantidad() > 0);
+        return deriveAfectaStockFromFlags(motivoCodigo, modo, tieneCantidadDevuelta);
+    }
+
+    private boolean deriveAfectaStockFromFlags(String motivoCodigo, ModoNota modo, boolean tieneCantidadDevuelta) {
+        String codigo = normalizarMotivoCodigo(motivoCodigo);
+        if (isMotivoAnulacionTotal(codigo)) {
+            return true;
+        }
+        if (MOTIVOS_STOCK.contains(codigo)) {
+            if ("10".equals(codigo)) {
+                return modo == ModoNota.ITEM && tieneCantidadDevuelta;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void validarModoDerivado(String motivoCodigo, ModoNota modo, List<NotaDetalleRequest> detalles) {
+        if (detalles == null) {
+            return;
+        }
+        boolean tieneProducto = detalles.stream().anyMatch(det -> det != null && det.getProductoId() != null);
+        if (modo == ModoNota.GLOBAL && tieneProducto) {
+            throw new IllegalArgumentException("El motivo seleccionado requiere aplicación global; no se permiten detalles por ítem");
+        }
+        if (modo == ModoNota.ITEM) {
+            boolean tieneCambio = detalles.stream().anyMatch(det -> det != null && det.getCantidad() != null && det.getCantidad() > 0);
+            if (!tieneCambio) {
+                throw new IllegalArgumentException("Debe indicar al menos una línea con cambio para la nota de crédito");
+            }
+        }
+    }
+
+    private String normalizarMotivoCodigo(String codigo) {
+        return codigo != null ? codigo.trim() : "";
+    }
+
+    private boolean isMotivoAnulacionTotal(String motivoCodigo) {
+        String codigo = normalizarMotivoCodigo(motivoCodigo);
+        return MOTIVOS_ANULACION_TOTAL.contains(codigo);
+    }
+
+    private String resolveMsgOtraNc(String motivoCodigo) {
+        String codigo = normalizarMotivoCodigo(motivoCodigo);
+        if (MOTIVO_ANULACION_RUC.equals(codigo)) {
+            return MSG_NC02_OTRA_NC;
+        }
+        return MSG_NC01_OTRA_NC;
+    }
+
+    private void validarAnulacionTotal(String motivoCodigo, ComprobanteVenta comprobante,
+            BigDecimal subtotal, BigDecimal igv, BigDecimal total) {
+        if (comprobante == null) {
+            throw new ConflictException("Motivo " + motivoCodigo + " requiere anulación total del comprobante");
+        }
+        if (!equalsScale2(comprobante.getSubtotal(), subtotal)
+                || !equalsScale2(comprobante.getIgv(), igv)
+                || !equalsScale2(comprobante.getTotal(), total)) {
+            throw new ConflictException("Motivo " + motivoCodigo + " requiere anulación total del comprobante");
+        }
+    }
+
+    private boolean equalsScale2(BigDecimal a, BigDecimal b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        return scale2(a).compareTo(scale2(b)) == 0;
+    }
+
+    private BigDecimal scale2(BigDecimal valor) {
+        if (valor == null) {
+            return null;
+        }
+        return valor.setScale(2, RoundingMode.HALF_UP);
+    }
+
     private Usuario obtenerUsuarioActual() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) {
@@ -879,5 +1234,11 @@ public class NotaCreditoService {
             this.igvPorcentaje = igvPorcentaje;
             this.precioIncluyeIgv = precioIncluyeIgv;
         }
+    }
+
+    private enum NcAnulacionStatus {
+        NONE,
+        EN_PROCESO,
+        ACEPTADA
     }
 }

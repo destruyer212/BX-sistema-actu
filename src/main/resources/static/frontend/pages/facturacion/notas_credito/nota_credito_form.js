@@ -1,4 +1,7 @@
-const MOTIVOS_STOCK = new Set(["01", "06", "07"]);
+const MOTIVOS_MODO_GLOBAL = new Set(["01", "02", "04", "06"]);
+const MOTIVOS_MODO_ITEM = new Set(["03", "05", "07", "08", "09"]);
+const MOTIVOS_ANULACION_TOTAL = new Set(["01", "02"]);
+const MOTIVOS_STOCK_BASE = new Set(["01", "02", "06", "07"]);
 const MOTIVOS_SUGERIDOS = {
   "01": "Anulación de la operación",
   "02": "Anulación por error en el RUC",
@@ -17,7 +20,7 @@ const MAX_COMPROBANTES = 20;
 const IGV_RATE = 0.18;
 const notaState = {
   notaId: null,
-  modo: "ITEM",
+  modo: "GLOBAL",
   viewMode: false,
   prefillComprobanteId: null,
   comprobantes: [],
@@ -73,14 +76,6 @@ function inicializarFormulario() {
     actualizarMotivoDescripcion();
     renderDetalle();
   });
-  document.getElementById("notaAfectaStock")?.addEventListener("change", actualizarAlmacenVisible);
-  document.querySelectorAll("input[name='notaModo']")?.forEach(radio => {
-    radio.addEventListener("change", () => {
-      if (document.getElementById("notaMotivoCodigo")?.value === "07") return;
-      notaState.modo = obtenerModoSeleccionado();
-      renderDetalle();
-    });
-  });
 
   Promise.all([cargarComprobantes(), cargarAlmacenes()])
     .then(() => {
@@ -93,7 +88,6 @@ function inicializarFormulario() {
         cargarComprobanteParaNotaCredito(notaState.prefillComprobanteId, "query");
         return;
       }
-      notaState.modo = obtenerModoSeleccionado();
       renderDetalle();
     });
 }
@@ -182,9 +176,6 @@ async function cargarComprobanteParaNotaCredito(id, source) {
     document.getElementById("notaTotalFactura").value = formatearMonto(data.total);
     const detalles = Array.isArray(data.detalles) ? data.detalles : [];
     notaState.comprobanteDetalles.set(String(id), detalles);
-    document.getElementById("notaModoItem").checked = true;
-    document.getElementById("notaModoGlobal").checked = false;
-    notaState.modo = "ITEM";
     logPrefill("detalles_count", detalles.length);
     renderDetalle(detalles.map(det => ({
       productoId: det.productoId,
@@ -447,18 +438,19 @@ async function cargarNota(id) {
 
 function renderNota(nota) {
   if (!nota) return;
-  notaState.modo = nota.modo || "ITEM";
+  notaState.modo = nota.modo || resolverModoDerivado(nota.motivoCodigo, nota.detalles || []);
   document.getElementById("notaComprobanteId").value = nota.comprobanteId || "";
   document.getElementById("notaMotivoCodigo").value = nota.motivoCodigo || "";
   document.getElementById("notaMotivoDescripcion").value = nota.motivoDescripcion || "";
-  document.getElementById("notaAfectaStock").checked = Boolean(nota.afectaStock);
+  const afectaStock = typeof nota.afectaStock === "boolean"
+    ? nota.afectaStock
+    : resolverAfectaStockDerivado(nota.motivoCodigo, notaState.modo, nota.detalles || []);
   if (nota.almacenId) {
     document.getElementById("notaAlmacenId").value = nota.almacenId;
   }
 
-  document.getElementById("notaModoItem").checked = notaState.modo === "ITEM";
-  document.getElementById("notaModoGlobal").checked = notaState.modo === "GLOBAL";
-  actualizarAfectaStock();
+  actualizarIndicadores(notaState.modo, afectaStock);
+  actualizarAlmacenVisible(nota.motivoCodigo, notaState.modo, afectaStock);
   actualizarComprobanteInfo(true);
   renderDetalle(nota.detalles || []);
   actualizarTotalesDesdeNota(nota);
@@ -484,61 +476,178 @@ function mostrarEstado(estado) {
   badge.classList.remove("d-none");
 }
 
-function obtenerModoSeleccionado() {
-  const motivo = document.getElementById("notaMotivoCodigo")?.value;
-  if (motivo === "07") {
-    return "ITEM";
-  }
-  return document.getElementById("notaModoGlobal")?.checked ? "GLOBAL" : "ITEM";
+function esMotivoAnulacionCodigo(motivoCodigo) {
+  return MOTIVOS_ANULACION_TOTAL.has(String(motivoCodigo || "").trim());
 }
 
-function esMotivoDevolucionItem() {
-  const motivo = document.getElementById("notaMotivoCodigo")?.value;
-  return motivo === "07" && obtenerModoSeleccionado() === "ITEM";
-}
-
-function aplicarReglasMotivo() {
-  const esDevolucionItem = esMotivoDevolucionItem();
-  const modoWrapper = document.getElementById("notaModoWrapper");
-  const afectaWrapper = document.getElementById("notaAfectaStockWrapper");
-  const afectaCheckbox = document.getElementById("notaAfectaStock");
-  const almacenWrapper = document.getElementById("notaAlmacenWrapper");
-  const almacenSelect = document.getElementById("notaAlmacenId");
-  const modoItem = document.getElementById("notaModoItem");
-  const modoGlobal = document.getElementById("notaModoGlobal");
-
-  if (esDevolucionItem) {
-    if (modoItem) {
-      modoItem.checked = true;
-      modoItem.disabled = true;
-    }
-    if (modoGlobal) {
-      modoGlobal.checked = false;
-      modoGlobal.disabled = true;
-    }
-    if (modoWrapper) modoWrapper.classList.add("d-none");
-    if (afectaWrapper) afectaWrapper.classList.add("d-none");
-    if (almacenWrapper) almacenWrapper.classList.add("d-none");
-    if (afectaCheckbox) {
-      afectaCheckbox.checked = true;
-      afectaCheckbox.disabled = true;
-    }
-    if (almacenSelect) {
-      almacenSelect.value = "";
-    }
-    notaState.modo = "ITEM";
+function actualizarAnulacionAlert(motivoCodigo) {
+  const alert = document.getElementById("notaMotivo01Alert");
+  if (!alert) return;
+  if (!esMotivoAnulacionCodigo(motivoCodigo)) {
+    alert.classList.add("d-none");
     return;
   }
-
-  if (modoWrapper) modoWrapper.classList.remove("d-none");
-  if (afectaWrapper) afectaWrapper.classList.remove("d-none");
-  if (modoItem) modoItem.disabled = false;
-  if (modoGlobal) modoGlobal.disabled = false;
-  if (afectaCheckbox) {
-    afectaCheckbox.disabled = false;
+  const codigo = String(motivoCodigo || "").trim();
+  if (codigo === "02") {
+    alert.textContent = "Motivo 02: anulación total por RUC errado. Los detalles se generan automáticamente desde el comprobante y no son editables. El stock se revertirá al aceptar SUNAT.";
+  } else {
+    alert.textContent = "Motivo 01: anulación total. Los detalles se generan automáticamente desde el comprobante y no son editables. El stock se revertirá al aceptar SUNAT.";
   }
-  actualizarAfectaStock();
-  notaState.modo = obtenerModoSeleccionado();
+  alert.classList.remove("d-none");
+}
+
+function applyNcAnulacionReadOnly(isAnulacion) {
+  const form = document.getElementById("notaCreditoForm");
+  if (!form) return;
+  const allowIds = new Set([
+    "notaComprobanteFiltro",
+    "notaComprobanteClear",
+    "notaComprobanteRetry",
+    "notaComprobanteId",
+    "notaMotivoCodigo",
+    "notaMotivoDescripcion",
+    "notaGuardarBtn",
+    "notaEmitirBtn",
+    "notaCancelarBtn"
+  ]);
+  form.querySelectorAll("input, select, textarea, button").forEach(el => {
+    if (allowIds.has(el.id)) {
+      return;
+    }
+    if (isAnulacion) {
+      if (el.dataset.nc01PrevDisabled == null) {
+        el.dataset.nc01PrevDisabled = el.disabled ? "true" : "false";
+      }
+      el.disabled = true;
+      if ("readOnly" in el) {
+        if (el.dataset.nc01PrevReadonly == null) {
+          el.dataset.nc01PrevReadonly = el.readOnly ? "true" : "false";
+        }
+        el.readOnly = true;
+      }
+      return;
+    }
+    if (el.dataset.nc01PrevDisabled != null) {
+      if (el.dataset.nc01PrevDisabled === "false") {
+        el.disabled = false;
+      }
+      delete el.dataset.nc01PrevDisabled;
+    }
+    if ("readOnly" in el && el.dataset.nc01PrevReadonly != null) {
+      el.readOnly = el.dataset.nc01PrevReadonly === "true";
+      delete el.dataset.nc01PrevReadonly;
+    }
+  });
+}
+
+function obtenerDetallesDesdeComprobante() {
+  const compId = document.getElementById("notaComprobanteId")?.value;
+  if (!compId) return [];
+  const items = notaState.comprobanteDetalles.get(String(compId)) || [];
+  return items.map(item => ({
+    productoId: item.productoId ?? null,
+    descripcion: (item.descripcion || item.productoNombre || "").trim(),
+    cantidad: Number(item.cantidad || 0),
+    precioUnitario: Number(item.precioUnitario || 0)
+  })).filter(det => det.cantidad > 0);
+}
+
+function resolverModoDerivado(motivoCodigo, detalles = []) {
+  const codigo = String(motivoCodigo || "").trim();
+  if (MOTIVOS_MODO_GLOBAL.has(codigo)) return "GLOBAL";
+  if (MOTIVOS_MODO_ITEM.has(codigo)) return "ITEM";
+  const tieneProducto = detalles.some(det => det && det.productoId != null);
+  return tieneProducto ? "ITEM" : "GLOBAL";
+}
+
+function resolverAfectaStockDerivado(motivoCodigo, modo, detalles = []) {
+  const codigo = String(motivoCodigo || "").trim();
+  if (MOTIVOS_STOCK_BASE.has(codigo)) {
+    return true;
+  }
+  if (codigo === "10" || codigo.toUpperCase() === "OTROS") {
+    if (modo === "ITEM" && detalles.some(det => Number(det?.cantidad || 0) > 0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function obtenerModoDerivado(detalles = []) {
+  const motivo = document.getElementById("notaMotivoCodigo")?.value;
+  return resolverModoDerivado(motivo, detalles);
+}
+
+function esMotivoDevolucionItem(detalles = []) {
+  const motivo = document.getElementById("notaMotivoCodigo")?.value;
+  return motivo === "07" && obtenerModoDerivado(detalles) === "ITEM";
+}
+
+function aplicarReglasMotivo(detalles = []) {
+  const motivo = document.getElementById("notaMotivoCodigo")?.value;
+  const modo = resolverModoDerivado(motivo, detalles);
+  const afectaStock = resolverAfectaStockDerivado(motivo, modo, detalles);
+  notaState.modo = modo;
+  actualizarIndicadores(modo, afectaStock);
+  actualizarAlmacenVisible(motivo, modo, afectaStock);
+}
+
+function actualizarIndicadores(modo, afectaStock) {
+  const modoEl = document.getElementById("notaAplicacionInfo");
+  const stockEl = document.getElementById("notaStockInfo");
+  if (modoEl) {
+    modoEl.textContent = modo === "ITEM" ? "Por ítem" : "Global";
+  }
+  if (stockEl) {
+    stockEl.textContent = afectaStock ? "Sí" : "No";
+  }
+}
+
+function actualizarAlmacenVisible(motivo, modo, afectaStock) {
+  const wrapper = document.getElementById("notaAlmacenWrapper");
+  const select = document.getElementById("notaAlmacenId");
+  if (!wrapper) return;
+  if (!afectaStock) {
+    wrapper.classList.add("d-none");
+    if (select) select.value = "";
+    return;
+  }
+  if (motivo === "07" && modo === "ITEM") {
+    wrapper.classList.add("d-none");
+    if (select) select.value = "";
+    return;
+  }
+  if (MOTIVOS_ANULACION_TOTAL.has(String(motivo || "").trim())) {
+    wrapper.classList.add("d-none");
+    if (select) select.value = "";
+    return;
+  }
+  wrapper.classList.remove("d-none");
+}
+
+function renderDetalleAnulacion(detalles = []) {
+  const tbody = document.getElementById("notaDetalleBody");
+  if (!tbody) return;
+  actualizarAnulacionAlert(document.getElementById("notaMotivoCodigo")?.value);
+  aplicarReglasMotivo(detalles);
+  actualizarHeaderDetalle(false);
+  const addBtn = document.getElementById("notaAgregarFila");
+  if (addBtn) addBtn.disabled = true;
+
+  tbody.innerHTML = "";
+  const colCount = 5;
+  const source = detalles.length ? detalles : obtenerDetallesDesdeComprobante();
+  if (!source.length) {
+    tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Selecciona un comprobante para cargar el detalle.</td></tr>`;
+    return;
+  }
+  source.forEach(det => agregarFilaItem({
+    productoId: det.productoId,
+    productoNombre: det.productoNombre,
+    descripcion: det.descripcion || det.productoNombre || "",
+    cantidad: det.cantidad,
+    precioUnitario: det.precioUnitario
+  }, true, false, true));
 }
 
 function renderDetalle(detalles = []) {
@@ -546,13 +655,21 @@ function renderDetalle(detalles = []) {
   if (!tbody) return;
   tbody.innerHTML = "";
 
-  aplicarReglasMotivo();
-  const esDevolucionItem = esMotivoDevolucionItem();
+  const motivo = document.getElementById("notaMotivoCodigo")?.value;
+  if (esMotivoAnulacionCodigo(motivo)) {
+    renderDetalleAnulacion(detalles);
+    applyNcAnulacionReadOnly(true);
+    return;
+  }
+  actualizarAnulacionAlert(motivo);
+  applyNcAnulacionReadOnly(false);
+  aplicarReglasMotivo(detalles);
+  const modo = notaState.modo;
+  const esDevolucionItem = esMotivoDevolucionItem(detalles);
   actualizarHeaderDetalle(esDevolucionItem);
 
-  const modo = obtenerModoSeleccionado();
-  notaState.modo = modo;
-  document.getElementById("notaAgregarFila").disabled = modo === "ITEM";
+  const addBtn = document.getElementById("notaAgregarFila");
+  if (addBtn) addBtn.disabled = modo === "ITEM";
   const colCount = esDevolucionItem ? 7 : 5;
 
   if (modo === "GLOBAL") {
@@ -613,7 +730,7 @@ function renderDetalle(detalles = []) {
   validarDevolucionItem();
 }
 
-function agregarFilaItem(data = {}, disableRemove, esDevolucionItem) {
+function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
   const tbody = document.getElementById("notaDetalleBody");
   if (!tbody) return;
   const tr = document.createElement("tr");
@@ -622,6 +739,8 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem) {
   const cantidadOriginal = Number(data.cantidadOriginal ?? data.cantidad ?? 0);
   const stockReducir = Number(data.stockReducir ?? 0);
   const precioUnitario = Number(data.precioUnitario ?? 0);
+  const readOnlyAttr = readOnly ? "readonly disabled" : "";
+  const removeDisabled = disableRemove || readOnly;
   tr.dataset.originalQty = String(cantidadOriginal);
   tr.dataset.precioUnitario = String(precioUnitario);
 
@@ -632,7 +751,7 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem) {
       </td>
       <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" value="${cantidadOriginal}" readonly></td>
       <td class="nota-stock-reducir-col">
-        <input type="number" class="form-control form-control-sm nota-stock-reducir-input" min="0" max="${cantidadOriginal}" step="1" value="${stockReducir}">
+        <input type="number" class="form-control form-control-sm nota-stock-reducir-input" min="0" max="${cantidadOriginal}" step="1" value="${stockReducir}" ${readOnlyAttr}>
         <div class="nota-row-error text-danger small mt-1 d-none"></div>
       </td>
       <td class="nota-resultado-col">
@@ -664,13 +783,13 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem) {
 
   tr.innerHTML = `
     <td>
-      <input type="text" class="form-control form-control-sm nota-desc-input" value="${descripcion}" placeholder="Descripción">
+      <input type="text" class="form-control form-control-sm nota-desc-input" value="${descripcion}" placeholder="Descripción" ${readOnlyAttr}>
     </td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}"></td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" step="0.01" value="${precioUnitario}"></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}" ${readOnlyAttr}></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" step="0.01" value="${precioUnitario}" ${readOnlyAttr}></td>
     <td><input type="text" class="form-control form-control-sm nota-row-input" readonly></td>
     <td class="text-center">
-      <button type="button" class="btn btn-sm btn-outline-danger" ${disableRemove ? "disabled" : ""}>X</button>
+      <button type="button" class="btn btn-sm btn-outline-danger" ${removeDisabled ? "disabled" : ""}>X</button>
     </td>
   `;
   const [descInput, cantidadInput, precioInput, totalInput] = tr.querySelectorAll("input");
@@ -681,7 +800,7 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem) {
   descInput.addEventListener("input", onChange);
   cantidadInput.addEventListener("input", onChange);
   precioInput.addEventListener("input", onChange);
-  if (!disableRemove) {
+  if (!removeDisabled) {
     removeBtn.addEventListener("click", () => {
       tr.remove();
     });
@@ -719,34 +838,6 @@ function agregarFilaGlobal(data = {}) {
   onChange();
 }
 
-function actualizarAfectaStock() {
-  const motivo = document.getElementById("notaMotivoCodigo").value;
-  const checkbox = document.getElementById("notaAfectaStock");
-  if (!checkbox) return;
-  if (esMotivoDevolucionItem()) {
-    checkbox.checked = true;
-    checkbox.disabled = true;
-    actualizarAlmacenVisible();
-    return;
-  }
-  const permitido = MOTIVOS_STOCK.has(motivo);
-  checkbox.disabled = !permitido;
-  if (!permitido) {
-    checkbox.checked = false;
-  }
-  actualizarAlmacenVisible();
-}
-
-function actualizarAlmacenVisible() {
-  const wrapper = document.getElementById("notaAlmacenWrapper");
-  const checkbox = document.getElementById("notaAfectaStock");
-  if (!wrapper || !checkbox) return;
-  if (esMotivoDevolucionItem()) {
-    wrapper.classList.add("d-none");
-    return;
-  }
-  wrapper.classList.toggle("d-none", !checkbox.checked);
-}
 
 function actualizarTotalesDesdeNota(nota) {
   if (!nota) return;
@@ -903,20 +994,25 @@ async function guardarNota(emitir) {
       return;
     }
   }
-  const detalles = obtenerDetallesDesdeTabla();
+  const esAnulacion = esMotivoAnulacionCodigo(motivoCodigo);
+  const detalles = esAnulacion ? obtenerDetallesDesdeComprobante() : obtenerDetallesDesdeTabla();
   if (!detalles.length) {
-    toastError("Agrega al menos un detalle válido");
+    toastError(esAnulacion
+      ? "Selecciona un comprobante con detalle para la anulación total"
+      : "Agrega al menos un detalle válido");
     return;
   }
 
+  const almacenWrapper = document.getElementById("notaAlmacenWrapper");
+  const almacenId = almacenWrapper && !almacenWrapper.classList.contains("d-none")
+    ? Number(document.getElementById("notaAlmacenId").value || 0) || null
+    : null;
   const payload = {
     id: notaState.notaId,
     comprobanteId,
     motivoCodigo,
     motivoDescripcion,
-    modo: obtenerModoSeleccionado(),
-    afectaStock: document.getElementById("notaAfectaStock").checked,
-    almacenId: Number(document.getElementById("notaAlmacenId").value || 0) || null,
+    almacenId,
     detalles: detalles.map(det => ({
       productoId: det.productoId,
       descripcion: det.descripcion.trim(),
@@ -931,6 +1027,14 @@ async function guardarNota(emitir) {
     const resp = await window.http.post(url, payload);
     toastSuccess(emitir ? "Nota emitida (pendiente de envío a SUNAT)" : "Borrador guardado");
     notaState.notaId = resp.data?.id || notaState.notaId;
+    if (resp.data) {
+      const modoResp = resp.data.modo || resolverModoDerivado(resp.data.motivoCodigo, resp.data.detalles || []);
+      const afectaResp = typeof resp.data.afectaStock === "boolean"
+        ? resp.data.afectaStock
+        : resolverAfectaStockDerivado(resp.data.motivoCodigo, modoResp, resp.data.detalles || []);
+      actualizarIndicadores(modoResp, afectaResp);
+      actualizarAlmacenVisible(resp.data.motivoCodigo, modoResp, afectaResp);
+    }
     actualizarTotalesDesdeNota(resp.data);
     mostrarEstado(resp.data?.estado);
     if (emitir) {

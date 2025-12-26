@@ -18,7 +18,7 @@ class ComprobanteVentaServiceCalculoTest {
     @Test
     void calculaTotalesPorItemYNoInflaTotal() throws Exception {
         ComprobanteVentaService service = new ComprobanteVentaService(
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
 
         Method metodo = ComprobanteVentaService.class
                 .getDeclaredMethod("calcularTotalesDetalle", List.class);
@@ -56,7 +56,7 @@ class ComprobanteVentaServiceCalculoTest {
     @Test
     void ajustaDiferenciaSoloEnUltimoItem() throws Exception {
         ComprobanteVentaService service = new ComprobanteVentaService(
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
 
         Method metodo = ComprobanteVentaService.class
                 .getDeclaredMethod("aplicarAjusteUltimoItem", ComprobanteVentaDetalle.class, BigDecimal.class);
@@ -92,7 +92,7 @@ class ComprobanteVentaServiceCalculoTest {
     @Test
     void calculaExoneradoSinIgv() throws Exception {
         ComprobanteVentaService service = new ComprobanteVentaService(
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
 
         Method metodo = ComprobanteVentaService.class
                 .getDeclaredMethod("calcularTotalesDetalle", List.class);
@@ -118,7 +118,7 @@ class ComprobanteVentaServiceCalculoTest {
     @Test
     void calculaInafectoSinIgv() throws Exception {
         ComprobanteVentaService service = new ComprobanteVentaService(
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
 
         Method metodo = ComprobanteVentaService.class
                 .getDeclaredMethod("calcularTotalesDetalle", List.class);
@@ -144,7 +144,7 @@ class ComprobanteVentaServiceCalculoTest {
     @Test
     void afectoIgvCeroAnulaGravado() throws Exception {
         ComprobanteVentaService service = new ComprobanteVentaService(
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
 
         Method metodo = ComprobanteVentaService.class
                 .getDeclaredMethod("calcularTotalesDetalle", List.class);
