@@ -72,7 +72,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                                                 + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
                                                 + "style-src-elem 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
                                                 + "font-src 'self' https://cdn.jsdelivr.net data:; "
-                                                + "img-src 'self' data: https:; "
+                                                + "img-src 'self' data: blob: https:; "
                                                 + "connect-src 'self' https://cdn.jsdelivr.net");
                 http.headers()
                                 .httpStrictTransportSecurity()

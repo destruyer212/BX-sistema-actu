@@ -2,6 +2,8 @@ package com.factura.sistemafactura.repository.facturacion;
 
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.SunatEstado;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -36,6 +38,10 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
     @Query("select c from ComprobanteVenta c where c.id = :id")
     Optional<ComprobanteVenta> findWithDetallesByIdForUpdate(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ComprobanteVenta c where c.id = :id")
+    Optional<ComprobanteVenta> findByIdForUpdate(@Param("id") Long id);
+
     boolean existsByNotaPedidoId(Long notaPedidoId);
     Optional<ComprobanteVenta> findFirstByNotaPedidoId(Long notaPedidoId);
     boolean existsByNotaPedidoIdAndEstado(Long notaPedidoId, EstadoComprobanteVenta estado);
@@ -44,4 +50,15 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
     List<ComprobanteVenta> findByNotaPedidoId(Long notaPedidoId);
     List<ComprobanteVenta> findByNotaPedidoIdIn(List<Long> notaPedidoIds);
     List<ComprobanteVenta> findByEstadoOrderByFechaEmisionDescIdDesc(EstadoComprobanteVenta estado);
+
+    @EntityGraph(attributePaths = {"cliente"})
+    List<ComprobanteVenta> findByFormaPagoAndEstadoAndSunatEstado(FormaPagoComprobante formaPago,
+                                                                  EstadoComprobanteVenta estado,
+                                                                  SunatEstado sunatEstado);
+
+    @EntityGraph(attributePaths = {"cliente"})
+    List<ComprobanteVenta> findByClienteIdAndFormaPagoAndEstadoAndSunatEstado(Long clienteId,
+                                                                              FormaPagoComprobante formaPago,
+                                                                              EstadoComprobanteVenta estado,
+                                                                              SunatEstado sunatEstado);
 }

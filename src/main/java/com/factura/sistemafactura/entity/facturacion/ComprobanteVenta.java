@@ -85,6 +85,22 @@ public class ComprobanteVenta {
     @Column(name = "sunat_mensaje", length = 255)
     private String sunatMensaje;
 
+    @Column(name = "sunat_baja_ticket", length = 50)
+    private String sunatBajaTicket;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sunat_baja_estado", length = 10)
+    private SunatEstado sunatBajaEstado;
+
+    @Column(name = "sunat_baja_mensaje", length = 255)
+    private String sunatBajaMensaje;
+
+    @Column(name = "fecha_envio_baja")
+    private LocalDateTime fechaEnvioBaja;
+
+    @Column(name = "fecha_respuesta_baja")
+    private LocalDateTime fechaRespuestaBaja;
+
     @Column(name = "fecha_envio_sunat")
     private LocalDateTime fechaEnvioSunat;
 
@@ -148,6 +164,12 @@ public class ComprobanteVenta {
 
     @Column(length = 255)
     private String observaciones;
+
+    @Column(name = "motivo_anulacion", length = 255)
+    private String motivoAnulacion;
+
+    @Column(name = "motivo_baja", length = 255)
+    private String motivoBaja;
 
     @Column(name = "cuotas")
     private Integer cuotas;
@@ -293,6 +315,46 @@ public class ComprobanteVenta {
 
     public void setSunatMensaje(String sunatMensaje) {
         this.sunatMensaje = sunatMensaje;
+    }
+
+    public String getSunatBajaTicket() {
+        return sunatBajaTicket;
+    }
+
+    public void setSunatBajaTicket(String sunatBajaTicket) {
+        this.sunatBajaTicket = sunatBajaTicket;
+    }
+
+    public SunatEstado getSunatBajaEstado() {
+        return sunatBajaEstado;
+    }
+
+    public void setSunatBajaEstado(SunatEstado sunatBajaEstado) {
+        this.sunatBajaEstado = sunatBajaEstado;
+    }
+
+    public String getSunatBajaMensaje() {
+        return sunatBajaMensaje;
+    }
+
+    public void setSunatBajaMensaje(String sunatBajaMensaje) {
+        this.sunatBajaMensaje = sunatBajaMensaje;
+    }
+
+    public LocalDateTime getFechaEnvioBaja() {
+        return fechaEnvioBaja;
+    }
+
+    public void setFechaEnvioBaja(LocalDateTime fechaEnvioBaja) {
+        this.fechaEnvioBaja = fechaEnvioBaja;
+    }
+
+    public LocalDateTime getFechaRespuestaBaja() {
+        return fechaRespuestaBaja;
+    }
+
+    public void setFechaRespuestaBaja(LocalDateTime fechaRespuestaBaja) {
+        this.fechaRespuestaBaja = fechaRespuestaBaja;
     }
 
     public LocalDateTime getFechaEnvioSunat() {
@@ -446,6 +508,22 @@ public class ComprobanteVenta {
 
     public void setObservaciones(String observaciones) {
         this.observaciones = observaciones;
+    }
+
+    public String getMotivoAnulacion() {
+        return motivoAnulacion;
+    }
+
+    public void setMotivoAnulacion(String motivoAnulacion) {
+        this.motivoAnulacion = motivoAnulacion;
+    }
+
+    public String getMotivoBaja() {
+        return motivoBaja;
+    }
+
+    public void setMotivoBaja(String motivoBaja) {
+        this.motivoBaja = motivoBaja;
     }
 
     public Integer getCuotas() {

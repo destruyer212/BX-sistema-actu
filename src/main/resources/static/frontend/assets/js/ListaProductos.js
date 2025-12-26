@@ -29,10 +29,9 @@ let proveedores = [];
 let proveedoresCache = null;
 let proveedoresPromise = null;
 let ultimoProveedorSeleccionado = "";
-let comprobantesIngresoFiles = [];
-let comprobantesProductoFiles = [];
-let comprobantesProductoPreviewUrls = [];
-let comprobantesProductoFingerprints = new Set();
+let productoComprobantesUploader = null;
+let ingresoComprobantesUploader = null;
+let comprobantePreviewUploader = null;
 let stockEventSource = null;
 let stockEventRetryMs = 2000;
 let pendingStockRefresh = false;
@@ -167,6 +166,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 URL.revokeObjectURL(comprobantePreviewUrl);
                 comprobantePreviewUrl = null;
             }
+            comprobantePreviewUploader = null;
+            comprobantePreviewIndex = 0;
             if (comprobantePreviewImage) {
                 comprobantePreviewImage.src = "";
             }
@@ -400,37 +401,7 @@ function inicializarFiltros() {
     btnExcelWin?.addEventListener("click", exportarExcelWindows);
     inicializarEstadoTabs();
     fotoInput?.addEventListener("change", handleFotoSeleccion);
-    comprobantesProductoAddBtn?.addEventListener("click", () => {
-        comprobantesProductoInput?.click();
-    });
-    comprobantesProductoInput?.addEventListener("change", (e) => {
-        const files = Array.from(e.target?.files || []);
-        if (files.length) {
-            let agregados = 0;
-            let duplicados = 0;
-            files.forEach(file => {
-                const fingerprint = obtenerFingerprint(file);
-                if (fingerprint && comprobantesProductoFingerprints.has(fingerprint)) {
-                    duplicados += 1;
-                    return;
-                }
-                comprobantesProductoFiles.push(file);
-                if (fingerprint) {
-                    comprobantesProductoFingerprints.add(fingerprint);
-                }
-                agregados += 1;
-            });
-            if (duplicados > 0) {
-                notificarWarning("Esta imagen ya fue agregada.");
-            }
-            if (agregados > 0) {
-                renderComprobantesProductoList();
-            }
-        }
-        if (comprobantesProductoInput) {
-            comprobantesProductoInput.value = "";
-        }
-    });
+    inicializarUploadersComprobantes();
     tipoMovimiento?.addEventListener("change", toggleTrasladoCampos);
     almacenStockSelect?.addEventListener("change", () => {
         if (document.getElementById("tipoMovimientoSelect")?.value === "ajuste") {
@@ -520,9 +491,6 @@ function inicializarFiltros() {
     cantidadIngresoInput?.addEventListener("input", actualizarValidacionIngreso);
     sanitizeEnteroInput(cantidadTrasladoInput, false);
     sanitizeEnteroInput(detalleNumeroInput, false);
-    comprobantesIngresoInput?.addEventListener("change", (e) => {
-        comprobantesIngresoFiles = Array.from(e.target?.files || []);
-    });
 
     if (errorModalEl) {
         errorModalEl.addEventListener("show.bs.modal", () => {
@@ -837,58 +805,162 @@ function renderAlmacenesSelects() {
     renderTablaHeader();
 }
 
-function renderComprobantesProductoList() {
-    const list = document.getElementById("productoComprobantesList");
-    if (!list) return;
-    comprobantesProductoPreviewUrls.forEach(url => URL.revokeObjectURL(url));
-    comprobantesProductoPreviewUrls = [];
-    list.innerHTML = "";
-    if (!comprobantesProductoFiles.length) {
-        list.innerHTML = '<div class="text-muted small">Sin fotos seleccionadas.</div>';
-        return;
-    }
-    comprobantesProductoFiles.forEach((file, index) => {
-        const url = URL.createObjectURL(file);
-        comprobantesProductoPreviewUrls.push(url);
-        const row = document.createElement("div");
-        row.className = "d-flex align-items-center gap-2 border rounded p-2 bg-white";
-        const img = document.createElement("img");
-        img.src = url;
-        img.alt = file.name || `Comprobante ${index + 1}`;
-        img.className = "rounded border";
-        img.style.width = "56px";
-        img.style.height = "56px";
-        img.style.objectFit = "cover";
-        const info = document.createElement("div");
-        info.className = "flex-grow-1";
-        const name = document.createElement("div");
-        name.className = "small fw-semibold";
-        name.textContent = file.name || `Foto ${index + 1}`;
-        const meta = document.createElement("div");
-        meta.className = "text-muted small";
-        meta.textContent = formatBytes(file.size);
-        const viewBtn = document.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "btn btn-outline-primary btn-sm";
-        viewBtn.textContent = "Ver";
-        viewBtn.addEventListener("click", () => mostrarComprobantePreview(index));
-        const removeBtn = document.createElement("button");
-        removeBtn.type = "button";
-        removeBtn.className = "btn btn-outline-danger btn-sm";
-        removeBtn.textContent = "Quitar";
-        removeBtn.addEventListener("click", () => {
-            const actual = comprobantesProductoFiles[index];
-            const fingerprint = obtenerFingerprint(actual);
-            if (fingerprint) {
-                comprobantesProductoFingerprints.delete(fingerprint);
-            }
-            comprobantesProductoFiles.splice(index, 1);
-            renderComprobantesProductoList();
+function inicializarUploadersComprobantes() {
+    if (!productoComprobantesUploader) {
+        productoComprobantesUploader = createMultiFileUploader({
+            inputId: "productoComprobantesInput",
+            addBtnId: "productoComprobantesAddBtn",
+            listId: "productoComprobantesList",
+            allowMultiple: true,
+            emptyText: "Sin fotos seleccionadas."
         });
-        info.append(name, meta);
-        row.append(img, info, viewBtn, removeBtn);
-        list.append(row);
+    } else {
+        productoComprobantesUploader.render();
+    }
+    if (!ingresoComprobantesUploader) {
+        ingresoComprobantesUploader = createMultiFileUploader({
+            inputId: "ingresoComprobantesInput",
+            addBtnId: "ingresoComprobantesAddBtn",
+            listId: "ingresoComprobantesList",
+            allowMultiple: true,
+            emptyText: "Sin fotos seleccionadas."
+        });
+    } else {
+        ingresoComprobantesUploader.render();
+    }
+}
+
+function createMultiFileUploader({ inputId, addBtnId, listId, allowMultiple = true, emptyText = "Sin fotos seleccionadas." }) {
+    const input = document.getElementById(inputId);
+    const list = document.getElementById(listId);
+    if (!input || !list) return null;
+    const addBtn = document.getElementById(addBtnId);
+    const state = {
+        files: [],
+        previewUrls: [],
+        fingerprints: new Set()
+    };
+
+    const notifyDuplicate = () => {
+        if (typeof notificarWarning === "function") {
+            notificarWarning("Esta imagen ya fue agregada.");
+        }
+    };
+
+    const clearPreviewUrls = () => {
+        state.previewUrls.forEach(url => URL.revokeObjectURL(url));
+        state.previewUrls = [];
+    };
+
+    const setFiles = (files) => {
+        state.files = Array.from(files || []);
+        state.fingerprints = new Set(state.files.map(obtenerFingerprint).filter(Boolean));
+        input.value = "";
+        render();
+    };
+
+    const addFiles = (files) => {
+        let agregados = 0;
+        let duplicados = 0;
+        (files || []).forEach(file => {
+            const fingerprint = obtenerFingerprint(file);
+            if (fingerprint && state.fingerprints.has(fingerprint)) {
+                duplicados += 1;
+                return;
+            }
+            if (!allowMultiple) {
+                state.files = [];
+                state.fingerprints.clear();
+            }
+            state.files.push(file);
+            if (fingerprint) {
+                state.fingerprints.add(fingerprint);
+            }
+            agregados += 1;
+        });
+        if (duplicados > 0) {
+            notifyDuplicate();
+        }
+        if (agregados > 0) {
+            render();
+        }
+    };
+
+    const removeFile = (index) => {
+        const actual = state.files[index];
+        const fingerprint = obtenerFingerprint(actual);
+        if (fingerprint) {
+            state.fingerprints.delete(fingerprint);
+        }
+        state.files.splice(index, 1);
+        render();
+    };
+
+    const render = () => {
+        clearPreviewUrls();
+        list.innerHTML = "";
+        if (!state.files.length) {
+            list.innerHTML = `<div class="text-muted small">${emptyText}</div>`;
+            return;
+        }
+        state.files.forEach((file, index) => {
+            const url = URL.createObjectURL(file);
+            state.previewUrls.push(url);
+            const row = document.createElement("div");
+            row.className = "d-flex align-items-center gap-2 border rounded p-2 bg-white";
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = file.name || `Comprobante ${index + 1}`;
+            img.className = "rounded border";
+            img.style.width = "56px";
+            img.style.height = "56px";
+            img.style.objectFit = "cover";
+            const info = document.createElement("div");
+            info.className = "flex-grow-1";
+            const name = document.createElement("div");
+            name.className = "small fw-semibold";
+            name.textContent = file.name || `Foto ${index + 1}`;
+            const meta = document.createElement("div");
+            meta.className = "text-muted small";
+            meta.textContent = formatBytes(file.size);
+            const viewBtn = document.createElement("button");
+            viewBtn.type = "button";
+            viewBtn.className = "btn btn-outline-primary btn-sm";
+            viewBtn.textContent = "Ver";
+            viewBtn.addEventListener("click", () => abrirComprobantePreview(uploader, index));
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "btn btn-outline-danger btn-sm";
+            removeBtn.textContent = "Quitar";
+            removeBtn.addEventListener("click", () => removeFile(index));
+            info.append(name, meta);
+            row.append(img, info, viewBtn, removeBtn);
+            list.append(row);
+        });
+    };
+
+    const uploader = {
+        getFiles: () => state.files.slice(),
+        clear: () => setFiles([]),
+        render
+    };
+
+    addBtn?.addEventListener("click", () => {
+        input.click();
     });
+    input.addEventListener("change", (e) => {
+        const files = Array.from(e.target?.files || []);
+        if (!files.length) return;
+        if (allowMultiple) {
+            addFiles(files);
+        } else {
+            setFiles([files[0]]);
+        }
+        input.value = "";
+    });
+
+    render();
+    return uploader;
 }
 
 function obtenerFingerprint(file) {
@@ -899,11 +971,17 @@ function obtenerFingerprint(file) {
     return `${name}|${size}|${lastModified}`;
 }
 
+function abrirComprobantePreview(uploader, index) {
+    comprobantePreviewUploader = uploader;
+    mostrarComprobantePreview(index);
+}
+
 function mostrarComprobantePreview(index) {
-    if (!Array.isArray(comprobantesProductoFiles) || !comprobantesProductoFiles.length) return;
-    const total = comprobantesProductoFiles.length;
+    const files = comprobantePreviewUploader?.getFiles?.() || [];
+    if (!files.length) return;
+    const total = files.length;
     const nextIndex = Math.min(Math.max(index, 0), total - 1);
-    const file = comprobantesProductoFiles[nextIndex];
+    const file = files[nextIndex];
     if (!file || !comprobantePreviewImage) return;
     comprobantePreviewIndex = nextIndex;
     if (comprobantePreviewUrl) {
@@ -1446,14 +1524,9 @@ async function openProductoModal(producto) {
     if (compraProveedorSelect) {
         compraProveedorSelect.value = "";
     }
-    comprobantesProductoFiles = [];
-    comprobantesProductoFingerprints.clear();
-    comprobantesProductoPreviewUrls.forEach(url => URL.revokeObjectURL(url));
-    comprobantesProductoPreviewUrls = [];
-    const comprobantesInput = document.getElementById("productoComprobantesInput");
-    if (comprobantesInput) comprobantesInput.value = "";
-    renderComprobantesProductoList();
+    productoComprobantesUploader?.clear();
     fotoSeleccionada = producto?.foto || null;
+    actualizarFotoPreview();
     validarFormularioProducto();
 }
 
@@ -1526,9 +1599,7 @@ async function openIngresoStockModal() {
     } catch (_) {
         mostrarError("No se pudieron cargar los proveedores. Intenta nuevamente.", document.getElementById("ingresoStockError"));
     }
-    comprobantesIngresoFiles = [];
-    const comprobantesInput = document.getElementById("ingresoComprobantesInput");
-    if (comprobantesInput) comprobantesInput.value = "";
+    ingresoComprobantesUploader?.clear();
     productoIngresoSeleccionado = null;
     document.getElementById("ingresoStockError").textContent = "";
     setFieldError("ingresoProveedorSelect", "");
@@ -1801,7 +1872,7 @@ function actualizarValidacionIngreso() {
 
         const costoRaw = costoInput?.value ?? "";
         const costoNum = Number(costoRaw);
-        if (costoRaw === "" || !Number.isFinite(costoNum) || costoNum < 0) {
+        if (costoRaw === "" || !Number.isFinite(costoNum)) {
             setFieldError("ingresoCostoUnitario", "Ingresa el precio de compra");
             disabled = true;
         } else {
@@ -2141,7 +2212,7 @@ function ingresarStock() {
         return;
     }
 
-    subirComprobantes(comprobantesIngresoFiles)
+    subirComprobantes(ingresoComprobantesUploader?.getFiles() || [])
         .then((comprobantesUrls) => {
             const promesas = movimientos.map(mov => registrarMovimientoStock({ ...mov, comprobantes: comprobantesUrls }));
             return Promise.all(promesas);
@@ -2195,22 +2266,27 @@ function guardarProducto() {
     const compraCosto = esNuevo ? Number(document.getElementById("productoCompraCostoInput")?.value) : null;
 
     const modeloSeleccionado = document.getElementById("modeloInput")?.value || "";
-    const tipoIgvSeleccionado = obtenerTipoIgvSeleccionado();
+    const tipoIgvSelect = document.getElementById("productoTipoIgvSelect");
+    const tipoIgvSeleccionado = tipoIgvSelect ? obtenerTipoIgvSeleccionado() : "GRAVADO";
+    const precioUnitarioRaw = document.getElementById("precioUnitarioInput").value;
+    const precioCompraRaw = document.getElementById("precioCompraInput").value;
+    const precioMayorRaw = document.getElementById("precioMayorInput").value;
+    const precioPreferencialRaw = document.getElementById("precioPreferencialInput").value;
+    const precioOfertaRaw = document.getElementById("precioOfertaInput").value;
     const payload = {
         codigoInventario: document.getElementById("codigoInput").value.trim(),
         nombre: document.getElementById("nombreInput").value.trim(),
         detalle: document.getElementById("detalleInput").value.trim(),
         categoriaId: document.getElementById("categoriaInput").value,
         modeloId: modeloSeleccionado ? Number(modeloSeleccionado) : null,
-        precioUnitario: Number(document.getElementById("precioUnitarioInput").value),
-        precioCompra: Number(document.getElementById("precioCompraInput").value) || 0,
-        precioMayor: Number(document.getElementById("precioMayorInput").value) || 0,
-        precioPreferencial: Number(document.getElementById("precioPreferencialInput").value) || 0,
-        precioOferta: Number(document.getElementById("precioOfertaInput").value) || 0,
+        precioUnitario: precioUnitarioRaw === "" ? null : Number(precioUnitarioRaw),
+        precioCompra: precioCompraRaw === "" ? null : Number(precioCompraRaw),
+        precioMayor: precioMayorRaw === "" ? null : Number(precioMayorRaw),
+        precioPreferencial: precioPreferencialRaw === "" ? null : Number(precioPreferencialRaw),
+        precioOferta: precioOfertaRaw === "" ? null : Number(precioOfertaRaw),
         stockAlmacen1: esNuevo ? 0 : stockAlmacen1Actual,
         stockAlmacen2: esNuevo ? 0 : stockAlmacen2Actual,
         stockAlmacen3: esNuevo ? 0 : stockAlmacen3Actual,
-        tipoIgv: tipoIgvSeleccionado,
         foto: ""
     };
 
@@ -2227,7 +2303,8 @@ function guardarProducto() {
     const id = document.getElementById("productoId").value;
     const method = id ? "put" : "post";
     const endpoint = id ? `/api/productos/${id}` : "/api/productos";
-    const cambioTipoIgv = !esNuevo && tipoIgvSeleccionado !== (productoIgvOriginal || "GRAVADO");
+    const cambioTipoIgv = !esNuevo && !!tipoIgvSelect
+        && tipoIgvSeleccionado !== (productoIgvOriginal || "GRAVADO");
     const puedeEditarIgv = !!productoActual?.puedeEditarIgv;
     if (cambioTipoIgv && puedeEditarIgv) {
         const ok = window.confirm("¿Seguro que deseas cambiar el Tipo IGV de este producto?");
@@ -2237,6 +2314,7 @@ function guardarProducto() {
         }
     }
 
+    const comprobantesProductoFiles = productoComprobantesUploader?.getFiles() || [];
     const comprobantesPromise = esNuevo && comprobantesProductoFiles.length
         ? subirComprobantes(comprobantesProductoFiles)
         : Promise.resolve([]);
@@ -2907,26 +2985,56 @@ function resetFotoSeleccion() {
     limpiarPreviewFoto();
 }
 
+function actualizarFotoPreview() {
+    const img = document.getElementById("productoFotoPreview");
+    const empty = document.getElementById("productoFotoPreviewEmpty");
+    if (!img) return;
+    const url = fotoPreviewUrl || fotoSeleccionada || productoActual?.foto || "";
+    if (!url) {
+        img.src = "";
+        img.classList.add("d-none");
+        if (empty) {
+            empty.textContent = "Sin foto cargada.";
+            empty.classList.remove("d-none");
+        }
+        return;
+    }
+    img.onerror = () => {
+        img.src = "";
+        img.classList.add("d-none");
+        if (empty) {
+            empty.textContent = "No se pudo cargar la imagen.";
+            empty.classList.remove("d-none");
+        }
+    };
+    img.src = url;
+    img.classList.remove("d-none");
+    if (empty) {
+        empty.classList.add("d-none");
+    }
+}
+
 function handleFotoSeleccion(e) {
     const file = e.target?.files?.[0];
     resetFotoSeleccion();
     if (!file) {
         fotoSeleccionada = productoActual?.foto || null;
+        actualizarFotoPreview();
         return;
     }
+    fotoSeleccionada = null;
     fotoSeleccionadaFile = file;
     fotoPreviewUrl = URL.createObjectURL(file);
+    actualizarFotoPreview();
 }
 
 function verFoto() {
-    if (modalEsEdicion) {
-        const urlEdicion = productoActual?.foto || fotoSeleccionada || fotoPreviewUrl;
-        if (!urlEdicion) return notificar("No hay foto para mostrar");
-        return mostrarFotoEnModal(urlEdicion);
+    const url = fotoPreviewUrl || fotoSeleccionada || productoActual?.foto;
+    if (!url) {
+        const msg = modalEsEdicion ? "No hay foto para mostrar" : "Selecciona una imagen para previsualizar";
+        return notificar(msg);
     }
-    const urlCreacion = fotoPreviewUrl;
-    if (!urlCreacion) return notificar("Selecciona una imagen para previsualizar");
-    mostrarFotoEnModal(urlCreacion);
+    mostrarFotoEnModal(url);
 }
 
 function uploadFotoSeleccionada() {
@@ -2955,6 +3063,7 @@ function uploadFotoSeleccionada() {
             fotoSeleccionada = url;
             fotoSeleccionadaFile = null;
             limpiarPreviewFoto();
+            actualizarFotoPreview();
             return url;
         })
         .catch((err) => {
@@ -3415,7 +3524,7 @@ function validarFormularioProducto(fromSubmit = false) {
 
         const costoRaw = document.getElementById("productoCompraCostoInput")?.value;
         const costo = Number(costoRaw);
-        if (!costoRaw || !Number.isFinite(costo) || costo <= 0) {
+        if (costoRaw === "" || !Number.isFinite(costo)) {
             setFieldError("productoCompraCostoInput", "Costo inválido");
             valido = false;
         } else {
@@ -3443,8 +3552,8 @@ function validarFormularioProducto(fromSubmit = false) {
             return;
         }
         const num = Number(raw);
-        if (!Number.isFinite(num) || num <= 0) {
-            setFieldError(id, "Debe ser mayor a 0");
+        if (!Number.isFinite(num)) {
+            setFieldError(id, "Formato inválido");
             valido = false;
             precios[key] = null;
             return;
@@ -3452,31 +3561,7 @@ function validarFormularioProducto(fromSubmit = false) {
         setFieldError(id, "");
         precios[key] = num;
     });
-
-    const order = [
-        { key: "compra", id: "precioCompraInput", label: "Compra" },
-        { key: "oferta", id: "precioOfertaInput", label: "Oferta" },
-        { key: "preferencial", id: "precioPreferencialInput", label: "Preferencial" },
-        { key: "mayor", id: "precioMayorInput", label: "Mayor" },
-        { key: "unitario", id: "precioUnitarioInput", label: "Unitario" }
-    ];
-    let orderError = "";
-    for (let i = 0; i < order.length - 1; i += 1) {
-        const current = order[i];
-        const next = order[i + 1];
-        const a = precios[current.key];
-        const b = precios[next.key];
-        if (a == null || b == null) {
-            continue;
-        }
-        if (!(a < b)) {
-            setFieldError(next.id, `Debe ser mayor que ${current.label}`);
-            orderError = "Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario";
-            valido = false;
-            break;
-        }
-    }
-    setPriceOrderError(orderError);
+    setPriceOrderError("");
 
     setGroupError("stockInicialInputsContainer", "");
 

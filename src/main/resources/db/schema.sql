@@ -304,7 +304,7 @@ CREATE TABLE `comprobante_pago_detalle` (
 --
 
 DROP TABLE IF EXISTS `comprobante_venta`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @sav ed_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `comprobante_venta` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -322,6 +322,9 @@ CREATE TABLE `comprobante_venta` (
   `sunat_estado` enum('PENDIENTE','ACEPTADA','RECHAZADA') NOT NULL DEFAULT 'PENDIENTE',
   `sunat_ticket` varchar(50) DEFAULT NULL,
   `sunat_hash` text DEFAULT NULL,
+  `sunat_baja_ticket` varchar(50) DEFAULT NULL,
+  `sunat_baja_estado` enum('PENDIENTE','ACEPTADA','RECHAZADA') DEFAULT NULL,
+  `sunat_baja_mensaje` varchar(255) DEFAULT NULL,
   `subtotal` decimal(12,2) NOT NULL,
   `igv` decimal(12,2) NOT NULL,
   `total` decimal(12,2) NOT NULL,
@@ -333,6 +336,8 @@ CREATE TABLE `comprobante_venta` (
   `ajuste_valor` decimal(12,2) DEFAULT NULL,
   `ajuste_monto` decimal(12,2) NOT NULL DEFAULT '0.00',
   `sunat_mensaje` varchar(255) DEFAULT NULL,
+  `fecha_envio_baja` timestamp NULL DEFAULT NULL,
+  `fecha_respuesta_baja` timestamp NULL DEFAULT NULL,
   `fecha_envio_sunat` timestamp NULL DEFAULT NULL,
   `fecha_respuesta_sunat` timestamp NULL DEFAULT NULL,
   `forma_pago` enum('CONTADO','CREDITO') NOT NULL DEFAULT 'CONTADO',
@@ -345,6 +350,8 @@ CREATE TABLE `comprobante_venta` (
   `frecuencia_dias` int DEFAULT NULL,
   `observaciones_pago` varchar(255) DEFAULT NULL,
   `observaciones` varchar(500) DEFAULT NULL,
+  `motivo_anulacion` varchar(255) DEFAULT NULL,
+  `motivo_baja` varchar(255) DEFAULT NULL,
   `fecha_borrador` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `fecha_emision_real` timestamp NULL DEFAULT NULL,
   `fecha_anulacion` timestamp NULL DEFAULT NULL,
@@ -811,6 +818,7 @@ CREATE TABLE `movimiento_stock` (
   KEY `fk_mov_cv` (`comprobante_venta_id`),
   KEY `fk_mov_nc` (`nota_credito_id`),
   UNIQUE KEY `uq_mov_nc_tipo_producto_almacen` (`nota_credito_id`,`tipo_movimiento_id`,`producto_id`,`almacen_id`),
+  UNIQUE KEY `uq_mov_cv_tipo_producto_almacen` (`comprobante_venta_id`,`tipo_movimiento_id`,`producto_id`,`almacen_id`),
   KEY `idx_mov_ubicacion` (`ubicacion_id`),
   CONSTRAINT `fk_mov_aprobado_por` FOREIGN KEY (`aprobado_por`) REFERENCES `usuarios` (`id`),
   CONSTRAINT `fk_mov_cancelado_por` FOREIGN KEY (`cancelado_por`) REFERENCES `usuarios` (`id`),

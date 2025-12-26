@@ -757,7 +757,7 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
       <td class="nota-resultado-col">
         <input type="number" class="form-control form-control-sm nota-result-qty-input" readonly>
       </td>
-      <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" step="0.01" value="${precioUnitario}" readonly></td>
+      <td><input type="number" class="form-control form-control-sm nota-row-input" value="${precioUnitario}" readonly></td>
       <td><input type="text" class="form-control form-control-sm nota-row-input nota-total-input" readonly></td>
       <td class="text-center">
         <button type="button" class="btn btn-sm btn-outline-danger" disabled>X</button>
@@ -786,7 +786,7 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
       <input type="text" class="form-control form-control-sm nota-desc-input" value="${descripcion}" placeholder="Descripción" ${readOnlyAttr}>
     </td>
     <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}" ${readOnlyAttr}></td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" step="0.01" value="${precioUnitario}" ${readOnlyAttr}></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${precioUnitario}" ${readOnlyAttr}></td>
     <td><input type="text" class="form-control form-control-sm nota-row-input" readonly></td>
     <td class="text-center">
       <button type="button" class="btn btn-sm btn-outline-danger" ${removeDisabled ? "disabled" : ""}>X</button>
@@ -819,7 +819,7 @@ function agregarFilaGlobal(data = {}) {
       <input type="text" class="form-control form-control-sm nota-desc-input" value="${escAttr(data.descripcion || "")}" placeholder="Descripción">
     </td>
     <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}"></td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" step="0.01" value="${data.precioUnitario || 0}"></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${data.precioUnitario || 0}"></td>
     <td><input type="text" class="form-control form-control-sm nota-row-input" readonly></td>
     <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger">X</button></td>
   `;
@@ -876,7 +876,7 @@ function recalcularTotalesDevolucionItem() {
     const cantidad = parseInt(stockInput.value || "0", 10);
     const precioUnitario = parseFloat(row.dataset.precioUnitario || "0");
     if (!Number.isFinite(cantidad) || cantidad <= 0) return;
-    if (!Number.isFinite(precioUnitario) || precioUnitario <= 0) return;
+    if (!Number.isFinite(precioUnitario)) return;
     subtotal += cantidad * precioUnitario;
   });
   const igv = subtotal * IGV_RATE;
@@ -958,10 +958,7 @@ function obtenerDetallesDesdeTabla() {
     const productoId = row.dataset.productoId ? Number(row.dataset.productoId) : null;
     const importe = calcularImporte(cantidad, precioUnitario);
     return { productoId, descripcion, cantidad, precioUnitario, importe };
-  }).filter(det => {
-    if (esDevolucionItem) return det.cantidad > 0;
-    return det.cantidad > 0 && det.precioUnitario > 0;
-  });
+  }).filter(det => det.cantidad > 0);
 }
 
 function calcularImporte(cantidad, precioUnitario) {

@@ -16,7 +16,7 @@
     <div class="inventario-header">
       <div>
         <h4 class="mb-1 fw-bold">Inventario (Inventariado)</h4>
-        <p class="text-muted mb-0">Editar stock y aprobar inventarios en lote.</p>
+        <p class="text-muted mb-0">Editar stock y guardar pendientes.</p>
       </div>
       <div class="inventario-actions">
         <div class="input-group input-group-sm">
@@ -28,37 +28,27 @@
 
     <div class="inventario-toolbar">
       <div class="inventario-toolbar-left">
-        <label for="inventarioAlmacenSelect" class="form-label mb-0">Almacen</label>
-        <select class="form-select form-select-sm" id="inventarioAlmacenSelect"></select>
         <span class="badge text-bg-light" id="inventarioVentanaInfo">Ventana: -</span>
       </div>
       <div class="inventario-toolbar-right">
+        <button class="btn btn-outline-secondary btn-sm" id="editarTablaBtn" disabled>
+          <i class="bi bi-pencil me-1"></i>Editar
+        </button>
         <button class="btn btn-outline-primary btn-sm" id="guardarPendientesBtn">
           <i class="bi bi-save me-1"></i>Guardar pendientes
-        </button>
-        <button class="btn btn-success btn-sm" id="aprobarPendientesBtn">
-          <i class="bi bi-check2-circle me-1"></i>Aprobar inventarios
         </button>
       </div>
     </div>
 
+    <div class="alert alert-info d-none" id="inventarioHiddenNotice"></div>
     <div class="alert alert-warning d-none" id="inventarioWarning"></div>
 
     <div class="table-responsive">
       <table class="table table-sm align-middle inventario-table">
-        <thead class="table-light">
-        <tr>
-          <th style="width: 160px;">Codigo</th>
-          <th>Producto</th>
-          <th class="text-end" style="width: 140px;">Stock actual</th>
-          <th class="text-end" style="width: 160px;">Nuevo stock</th>
-          <th class="text-center" style="width: 120px;">Confirmar</th>
-          <th style="width: 140px;">Estado</th>
-        </tr>
-        </thead>
+        <thead class="table-light" id="inventarioHead"></thead>
         <tbody id="inventarioBody">
         <tr>
-          <td colspan="6" class="text-center text-muted">Cargando inventario...</td>
+          <td colspan="3" class="text-center text-muted">Cargando inventario...</td>
         </tr>
         </tbody>
       </table>

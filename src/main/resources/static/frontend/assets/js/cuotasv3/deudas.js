@@ -6,7 +6,8 @@ let deudasState = {
   cuotas: [],
   pagos: [],
   seleccionCuotas: new Map(),
-  evidencias: []
+  evidencias: [],
+  deudaResumen: null
 };
 
 const POR_VENCER_DIAS = 7;
@@ -21,20 +22,34 @@ document.addEventListener("DOMContentLoaded", () => {
   const searchInput = document.getElementById("clienteSearch");
   const filterSelect = document.getElementById("clienteFilter");
   const abrirPagoBtn = document.getElementById("abrirPagoBtn");
+  const abrirDeudaBtn = document.getElementById("abrirDeudaBtn");
   const evidenciaInput = document.getElementById("evidenciaFiles");
   const evidenciaUploadBtn = document.getElementById("evidenciaUploadBtn");
   const guardarPagoBtn = document.getElementById("guardarPagoBtn");
+  const guardarDeudaBtn = document.getElementById("guardarDeudaBtn");
   const bancoSelect = document.getElementById("pagoBanco");
   const pagoModalEl = document.getElementById("pagoModal");
+  const deudaModalEl = document.getElementById("deudaModal");
+  const deudaTipo = document.getElementById("deudaTipo");
+  const deudaCuotas = document.getElementById("deudaCuotas");
+  const deudaFrecuencia = document.getElementById("deudaFrecuencia");
+  const deudaFecha = document.getElementById("deudaFechaPrimerVencimiento");
 
   searchInput?.addEventListener("input", renderClientes);
   filterSelect?.addEventListener("change", renderClientes);
   abrirPagoBtn?.addEventListener("click", abrirModalPago);
+  abrirDeudaBtn?.addEventListener("click", abrirModalDeuda);
   evidenciaUploadBtn?.addEventListener("click", () => evidenciaInput?.click());
   evidenciaInput?.addEventListener("change", manejarEvidenciasSeleccionadas);
   guardarPagoBtn?.addEventListener("click", registrarPago);
+  guardarDeudaBtn?.addEventListener("click", registrarDeuda);
   bancoSelect?.addEventListener("change", toggleBancoOtro);
   pagoModalEl?.addEventListener("hidden.bs.modal", limpiarEvidenciasPreview);
+  deudaModalEl?.addEventListener("hidden.bs.modal", limpiarFormularioDeuda);
+  deudaTipo?.addEventListener("change", renderPreviewDeuda);
+  deudaCuotas?.addEventListener("input", renderPreviewDeuda);
+  deudaFrecuencia?.addEventListener("input", renderPreviewDeuda);
+  deudaFecha?.addEventListener("change", renderPreviewDeuda);
 
   cargarClientes();
 });
@@ -198,6 +213,7 @@ function renderComprobantes() {
 
 async function seleccionarComprobante(comprobante) {
   deudasState.comprobanteSeleccionado = comprobante;
+  deudasState.deudaResumen = null;
   deudasState.seleccionCuotas.clear();
   renderComprobantes();
   renderCuotas();
@@ -229,6 +245,16 @@ async function cargarCuotas(comprobanteId) {
   }
 }
 
+async function cargarResumenDeuda(comprobanteId) {
+  const http = await getHttp();
+  const url = `/api/cuotasv3/comprobantes/${comprobanteId}/resumen`;
+  const response = http ? await http.get(url) : await fetchJson(url);
+  const data = response?.data || response || null;
+  deudasState.deudaResumen = data;
+  actualizarResumenDeuda(data);
+  return data;
+}
+
 function renderCuotas() {
   const tbody = document.getElementById("cuotasTable");
   const label = document.getElementById("comprobanteSeleccionadoLabel");
@@ -236,6 +262,7 @@ function renderCuotas() {
   const resumenPagado = document.getElementById("resumenPagado");
   const resumenSaldo = document.getElementById("resumenSaldo");
   const abrirPagoBtn = document.getElementById("abrirPagoBtn");
+  const abrirDeudaBtn = document.getElementById("abrirDeudaBtn");
   const secuenciaInfo = document.getElementById("cuotaSecuencialInfo");
 
   if (!tbody || !label) return;
@@ -245,6 +272,7 @@ function renderCuotas() {
     label.textContent = "Selecciona un comprobante";
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Sin comprobante seleccionado</td></tr>';
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
+    if (abrirDeudaBtn) abrirDeudaBtn.disabled = true;
     actualizarResumen(null);
     return;
   }
@@ -256,8 +284,15 @@ function renderCuotas() {
   actualizarResumen(deudasState.resumen);
 
   if (!cuotas.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Sin abonos registrados</td></tr>';
+    const mensajeVacio = comprobante.estado === "PENDIENTE_DEUDA"
+      ? "Sin deuda generada"
+      : "Sin abonos registrados";
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">${mensajeVacio}</td></tr>`;
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
+    if (abrirDeudaBtn) {
+      const puedeGenerar = comprobante.estado === "PENDIENTE_DEUDA";
+      abrirDeudaBtn.disabled = !puedeGenerar;
+    }
     if (secuenciaInfo) {
       secuenciaInfo.textContent = "";
       secuenciaInfo.classList.add("d-none");
@@ -311,6 +346,9 @@ function renderCuotas() {
   if (abrirPagoBtn) {
     abrirPagoBtn.disabled = deudasState.seleccionCuotas.size === 0;
   }
+  if (abrirDeudaBtn) {
+    abrirDeudaBtn.disabled = true;
+  }
 
   if (secuenciaInfo) {
     if (primeraPendiente != null) {
@@ -338,6 +376,64 @@ function actualizarResumen(resumen) {
   resumenTotal.textContent = formatMoney(resumen.total);
   resumenPagado.textContent = formatMoney(resumen.totalPagado);
   resumenSaldo.textContent = formatMoney(resumen.totalSaldo);
+}
+
+function actualizarResumenDeuda(resumen) {
+  const numero = document.getElementById("deudaResumenNumero");
+  const fecha = document.getElementById("deudaResumenFecha");
+  const subtotal = document.getElementById("deudaResumenSubtotal");
+  const igv = document.getElementById("deudaResumenIgv");
+  const total = document.getElementById("deudaResumenTotal");
+  const saldo = document.getElementById("deudaResumenSaldo");
+  const alerta = document.getElementById("deudaResumenAlerta");
+  const guardarBtn = document.getElementById("guardarDeudaBtn");
+  const modalLabel = document.getElementById("deudaModalComprobante");
+  if (!numero || !fecha || !subtotal || !igv || !total || !saldo || !alerta || !guardarBtn) return;
+
+  if (!resumen) {
+    numero.textContent = "-";
+    fecha.textContent = "-";
+    subtotal.textContent = "S/ 0.00";
+    igv.textContent = "S/ 0.00";
+    total.textContent = "S/ 0.00";
+    saldo.textContent = "S/ 0.00";
+    alerta.classList.add("d-none");
+    guardarBtn.disabled = true;
+    toggleInputsDeuda(true);
+    return;
+  }
+
+  numero.textContent = resumen.numero || "-";
+  if (modalLabel) {
+    modalLabel.textContent = resumen.numero || "-";
+  }
+  fecha.textContent = resumen.fechaEmision ? formatDateTime(resumen.fechaEmision) : "-";
+  subtotal.textContent = formatMoney(resumen.subtotal);
+  igv.textContent = formatMoney(resumen.igv);
+  total.textContent = formatMoney(resumen.total);
+  saldo.textContent = formatMoney(resumen.saldo != null ? resumen.saldo : resumen.total);
+
+  if (resumen.tieneDeudaGenerada) {
+    alerta.textContent = "Este comprobante ya tiene deuda generada.";
+    alerta.classList.remove("d-none");
+    guardarBtn.disabled = true;
+    toggleInputsDeuda(true);
+  } else {
+    alerta.classList.add("d-none");
+    guardarBtn.disabled = false;
+    toggleInputsDeuda(false);
+  }
+}
+
+function toggleInputsDeuda(disabled) {
+  const tipo = document.getElementById("deudaTipo");
+  const cuotas = document.getElementById("deudaCuotas");
+  const dias = document.getElementById("deudaFrecuencia");
+  const fecha = document.getElementById("deudaFechaPrimerVencimiento");
+  if (tipo) tipo.disabled = disabled;
+  if (cuotas) cuotas.disabled = disabled;
+  if (dias) dias.disabled = disabled;
+  if (fecha) fecha.disabled = disabled;
 }
 
 async function cargarPagos(comprobanteId) {
@@ -470,6 +566,33 @@ function abrirModalPago() {
   modal.show();
 }
 
+function abrirModalDeuda() {
+  const comprobante = deudasState.comprobanteSeleccionado;
+  if (!comprobante) {
+    showToast("Selecciona un comprobante", "warning");
+    return;
+  }
+
+  const modalEl = document.getElementById("deudaModal");
+  if (!modalEl || !window.bootstrap?.Modal) return;
+
+  cargarResumenDeuda(comprobante.comprobanteId)
+    .then(() => {
+      const fechaDefault = resolverFechaBaseResumen(deudasState.deudaResumen);
+      document.getElementById("deudaTipo").value = "ABONOS";
+      document.getElementById("deudaCuotas").value = "";
+      document.getElementById("deudaFrecuencia").value = "";
+      document.getElementById("deudaFechaPrimerVencimiento").value = fechaDefault || "";
+      renderPreviewDeuda();
+
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modal.show();
+    })
+    .catch((error) => {
+      showError(error, "No se pudo cargar el resumen del comprobante");
+    });
+}
+
 function manejarEvidenciasSeleccionadas(event) {
   const files = Array.from(event.target.files || []);
   event.target.value = "";
@@ -583,6 +706,78 @@ function actualizarMontoTotal() {
     }
   });
   document.getElementById("pagoMonto").value = formatNumber(total);
+}
+
+async function registrarDeuda() {
+  const comprobante = deudasState.comprobanteSeleccionado;
+  if (!comprobante) {
+    showToast("Selecciona un comprobante", "warning");
+    return;
+  }
+  if (deudasState.deudaResumen?.tieneDeudaGenerada || (deudasState.cuotas || []).length) {
+    showToast("Ya existe deuda generada para este comprobante", "warning");
+    return;
+  }
+
+  const tipoDeuda = (document.getElementById("deudaTipo").value || "ABONOS").trim();
+  const cuotas = parseInt(document.getElementById("deudaCuotas").value || "0", 10);
+  const dias = parseInt(document.getElementById("deudaFrecuencia").value || "0", 10);
+  if (!cuotas || cuotas < 1) {
+    showToast("Cantidad de cuotas requerida", "warning");
+    return;
+  }
+  if (!dias || dias < 1) {
+    showToast("Días entre cuotas requerido", "warning");
+    return;
+  }
+
+  let fechaPrimerVencimiento = document.getElementById("deudaFechaPrimerVencimiento").value;
+  if (!fechaPrimerVencimiento) {
+    fechaPrimerVencimiento = resolverFechaBaseResumen(deudasState.deudaResumen);
+  }
+
+  const payload = {
+    tipoDeuda,
+    cuotas,
+    diasEntreCuotas: dias,
+    fechaPrimerVencimiento: fechaPrimerVencimiento || null
+  };
+
+  try {
+    const http = await getHttp();
+    const url = `/api/cuotasv3/comprobantes/${comprobante.comprobanteId}/generar-deuda`;
+    const response = http ? await http.post(url, payload) : await fetchJson(url, "POST", payload);
+    const data = response?.data || response || {};
+    deudasState.cuotas = data.cuotas || [];
+    deudasState.resumen = data.resumen || null;
+    if (deudasState.comprobanteSeleccionado) {
+      deudasState.comprobanteSeleccionado.estado = "AL_DIA";
+    }
+    if (deudasState.deudaResumen) {
+      deudasState.deudaResumen.tieneDeudaGenerada = true;
+    }
+    renderCuotas();
+    renderComprobantes();
+
+    const modalEl = document.getElementById("deudaModal");
+    if (modalEl && window.bootstrap?.Modal) {
+      bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    }
+
+    await cargarClientes();
+    if (deudasState.clienteSeleccionado) {
+      await cargarComprobantes(deudasState.clienteSeleccionado.clienteId);
+    }
+    if (comprobante) {
+      await Promise.all([
+        cargarCuotas(comprobante.comprobanteId),
+        cargarPagos(comprobante.comprobanteId)
+      ]);
+    }
+    showToast("Deuda generada correctamente", "success");
+  } catch (error) {
+    showError(error, "No se pudo generar la deuda");
+  }
 }
 
 async function subirEvidencias() {
@@ -753,6 +948,33 @@ function renderEstado(estado) {
   return estado.replace("_", " ");
 }
 
+function limpiarFormularioDeuda() {
+  const tipo = document.getElementById("deudaTipo");
+  const cuotas = document.getElementById("deudaCuotas");
+  const dias = document.getElementById("deudaFrecuencia");
+  const fecha = document.getElementById("deudaFechaPrimerVencimiento");
+  const previewBody = document.getElementById("deudaPreviewBody");
+  const alerta = document.getElementById("deudaResumenAlerta");
+  if (tipo) tipo.value = "ABONOS";
+  if (cuotas) cuotas.value = "";
+  if (dias) dias.value = "";
+  if (fecha) fecha.value = "";
+  toggleInputsDeuda(false);
+  if (alerta) alerta.classList.add("d-none");
+  if (previewBody) {
+    previewBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted" id="deudaPreviewEmpty">Complete los datos</td></tr>';
+  }
+}
+
+function resolverFechaBaseResumen(resumen) {
+  const fecha = resumen?.fechaEmision || null;
+  if (fecha && typeof fecha === "string" && fecha.length >= 10) {
+    return fecha.substring(0, 10);
+  }
+  const hoy = new Date();
+  return hoy.toISOString().substring(0, 10);
+}
+
 function formatMoney(value) {
   const num = Number(value || 0);
   return `S/ ${num.toFixed(2)}`;
@@ -771,6 +993,49 @@ function formatDate(value) {
 function formatDateTime(value) {
   if (!value) return "-";
   return value.replace("T", " ").substring(0, 16);
+}
+
+function renderPreviewDeuda() {
+  const tbody = document.getElementById("deudaPreviewBody");
+  if (!tbody) return;
+
+  const resumen = deudasState.deudaResumen;
+  const cuotas = parseInt(document.getElementById("deudaCuotas").value || "0", 10);
+  const dias = parseInt(document.getElementById("deudaFrecuencia").value || "0", 10);
+  const fechaBase = document.getElementById("deudaFechaPrimerVencimiento").value
+    || resolverFechaBaseResumen(resumen);
+  const total = Number(resumen?.total || 0);
+
+  if (!resumen || !cuotas || cuotas < 1 || !dias || dias < 1 || !fechaBase || Number.isNaN(total) || total <= 0) {
+    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted" id="deudaPreviewEmpty">Complete los datos</td></tr>';
+    return;
+  }
+
+  const totalCentimos = Math.round(total * 100);
+  const base = Math.floor(totalCentimos / cuotas);
+  let acumulado = 0;
+  const baseDate = parseFechaLocalISO(fechaBase);
+  if (!baseDate) {
+    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted" id="deudaPreviewEmpty">Fecha inválida</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = "";
+  for (let i = 1; i <= cuotas; i += 1) {
+    const montoCentimos = (i === cuotas) ? (totalCentimos - acumulado) : base;
+    acumulado += montoCentimos;
+    const monto = (montoCentimos / 100).toFixed(2);
+    const fecha = sumarDias(baseDate, (i - 1) * dias);
+    const fechaTexto = formatDate(fecha.toISOString().substring(0, 10));
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${i}</td>
+      <td>${fechaTexto}</td>
+      <td class="text-end">S/ ${monto}</td>
+    `;
+    tbody.appendChild(tr);
+  }
 }
 
 function formatDateTimeLocal(value) {
@@ -840,6 +1105,25 @@ function parseFechaLocal(value) {
   }
   const fallback = new Date(value);
   return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function parseFechaLocalISO(value) {
+  if (!value || typeof value !== "string") return null;
+  const parts = value.split("-");
+  if (parts.length !== 3) return null;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(day)) {
+    return null;
+  }
+  return new Date(year, month - 1, day);
+}
+
+function sumarDias(date, dias) {
+  const nueva = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  nueva.setDate(nueva.getDate() + dias);
+  return nueva;
 }
 
 async function fetchJson(url, method = "GET", body = null) {

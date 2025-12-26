@@ -16,18 +16,13 @@ public class ProductoRequest {
     private Long categoriaId;
     private Long modeloId;
     @NotNull
-    @PositiveOrZero
     private Double precioUnitario;
     @NotNull
-    @PositiveOrZero
     private Double precioCompra;
     @NotNull
-    @PositiveOrZero
     private Double precioMayor;
     @NotNull
-    @PositiveOrZero
     private Double precioPreferencial;
-    @PositiveOrZero
     private Double precioOferta;
     @PositiveOrZero
     private Integer stockAlmacen1;

@@ -196,7 +196,7 @@ function agregarFilaItem(data = {}, disableRemove) {
       <input type="text" class="form-control form-control-sm nota-desc-input" value="${escAttr(data.descripcion || data.productoNombre || "")}" placeholder="Descripción">
     </td>
     <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}"></td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" step="0.01" value="${data.precioUnitario || 0}"></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${data.precioUnitario || 0}"></td>
     <td><input type="text" class="form-control form-control-sm nota-row-input" readonly></td>
     <td class="text-center">
       <button type="button" class="btn btn-sm btn-outline-primary" ${disableRemove ? "disabled" : ""}>X</button>
@@ -229,7 +229,7 @@ function agregarFilaGlobal(data = {}) {
       <input type="text" class="form-control form-control-sm nota-desc-input" value="${escAttr(data.descripcion || "")}" placeholder="Descripción">
     </td>
     <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}"></td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" min="0" step="0.01" value="${data.precioUnitario || 0}"></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${data.precioUnitario || 0}"></td>
     <td><input type="text" class="form-control form-control-sm nota-row-input" readonly></td>
     <td class="text-center"><button type="button" class="btn btn-sm btn-outline-primary">X</button></td>
   `;
@@ -264,7 +264,7 @@ function obtenerDetallesDesdeTabla() {
     const productoId = row.dataset.productoId ? Number(row.dataset.productoId) : null;
     const importe = calcularImporte(cantidad, precioUnitario);
     return { productoId, descripcion, cantidad, precioUnitario, importe };
-  }).filter(det => det.cantidad > 0 && det.precioUnitario > 0);
+  }).filter(det => det.cantidad > 0);
 }
 
 function calcularImporte(cantidad, precioUnitario) {

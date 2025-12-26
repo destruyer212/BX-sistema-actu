@@ -23,6 +23,11 @@ public class ComprobanteVentaResponse {
     private String notaPedidoNumero;
     private EstadoComprobanteVenta estado;
     private SunatEstado sunatEstado;
+    private SunatEstado sunatBajaEstado;
+    private String sunatBajaTicket;
+    private String sunatBajaMensaje;
+    private LocalDateTime fechaEnvioBaja;
+    private LocalDateTime fechaRespuestaBaja;
     private BigDecimal subtotal;
     private BigDecimal igv;
     private BigDecimal total;
@@ -152,6 +157,46 @@ public class ComprobanteVentaResponse {
 
     public void setSunatEstado(SunatEstado sunatEstado) {
         this.sunatEstado = sunatEstado;
+    }
+
+    public SunatEstado getSunatBajaEstado() {
+        return sunatBajaEstado;
+    }
+
+    public void setSunatBajaEstado(SunatEstado sunatBajaEstado) {
+        this.sunatBajaEstado = sunatBajaEstado;
+    }
+
+    public String getSunatBajaTicket() {
+        return sunatBajaTicket;
+    }
+
+    public void setSunatBajaTicket(String sunatBajaTicket) {
+        this.sunatBajaTicket = sunatBajaTicket;
+    }
+
+    public String getSunatBajaMensaje() {
+        return sunatBajaMensaje;
+    }
+
+    public void setSunatBajaMensaje(String sunatBajaMensaje) {
+        this.sunatBajaMensaje = sunatBajaMensaje;
+    }
+
+    public LocalDateTime getFechaEnvioBaja() {
+        return fechaEnvioBaja;
+    }
+
+    public void setFechaEnvioBaja(LocalDateTime fechaEnvioBaja) {
+        this.fechaEnvioBaja = fechaEnvioBaja;
+    }
+
+    public LocalDateTime getFechaRespuestaBaja() {
+        return fechaRespuestaBaja;
+    }
+
+    public void setFechaRespuestaBaja(LocalDateTime fechaRespuestaBaja) {
+        this.fechaRespuestaBaja = fechaRespuestaBaja;
     }
 
     public BigDecimal getSubtotal() {

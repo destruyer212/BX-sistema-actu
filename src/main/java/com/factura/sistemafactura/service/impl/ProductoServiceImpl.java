@@ -29,8 +29,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 
@@ -97,7 +95,7 @@ public class ProductoServiceImpl implements ProductoService {
 
         Producto p = new Producto();
         Modelo modelo = obtenerModeloValido(request.getModeloId());
-        asignarValoresProducto(p, request, categoria, modelo);
+        asignarValoresProducto(p, request, categoria, modelo, true);
         Producto saved = productoRepository.save(p);
 
         actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
@@ -121,24 +119,8 @@ public class ProductoServiceImpl implements ProductoService {
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> { throw new IllegalArgumentException("Código inventario ya existe"); });
 
-        TipoIgv tipoIgvSolicitado = request.getTipoIgv() != null ? request.getTipoIgv()
-                : (p.getTipoIgv() != null ? p.getTipoIgv() : TipoIgv.GRAVADO);
-        boolean afectoSolicitado = tipoIgvSolicitado == TipoIgv.GRAVADO;
-        boolean cambioIgv = (p.getTipoIgv() != tipoIgvSolicitado)
-                || (p.getAfectoIgv() != null && p.getAfectoIgv() != afectoSolicitado);
-        if (cambioIgv) {
-            Usuario usuario = obtenerUsuarioActual();
-            if (!esAdministrador(usuario)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No autorizado a cambiar Tipo IGV");
-            }
-            if (productoUsadoEnVentasONotas(id)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "No se puede cambiar Tipo IGV: el producto ya fue usado en ventas o notas");
-            }
-        }
-
         Modelo modelo = obtenerModeloValido(request.getModeloId());
-        asignarValoresProducto(p, request, categoria, modelo);
+        asignarValoresProducto(p, request, categoria, modelo, false);
         Producto saved = productoRepository.save(p);
 
         actualizarStockInicial(saved.getId(), request.getStockAlmacen1(), 1L);
@@ -170,26 +152,25 @@ public class ProductoServiceImpl implements ProductoService {
         return resp;
     }
 
-    private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria, Modelo modelo) {
-        validarPreciosProducto(request);
-        TipoIgv tipoIgv = request.getTipoIgv() != null
-                ? request.getTipoIgv()
-                : (p.getTipoIgv() != null ? p.getTipoIgv() : TipoIgv.GRAVADO);
-        boolean afecto = tipoIgv == TipoIgv.GRAVADO;
+    private void asignarValoresProducto(Producto p, ProductoRequest request, Categoria categoria, Modelo modelo,
+            boolean esNuevo) {
         p.setCodigoInventario(request.getCodigoInventario());
         p.setNombre(request.getNombre());
         p.setDetalle(request.getDetalle());
         p.setCategoria(categoria);
         p.setModelo(modelo);
         p.setPrecioUnitario(BigDecimal.valueOf(request.getPrecioUnitario()));
-        p.setPrecioCompra(BigDecimal.valueOf(request.getPrecioCompra() != null ? request.getPrecioCompra() : 0));
-        p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor() != null ? request.getPrecioMayor() : 0));
-        p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial() != null ? request.getPrecioPreferencial() : 0));
-        p.setPrecioOferta(BigDecimal.valueOf(request.getPrecioOferta() != null ? request.getPrecioOferta() : 0));
+        p.setPrecioCompra(BigDecimal.valueOf(request.getPrecioCompra()));
+        p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor()));
+        p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial()));
+        p.setPrecioOferta(request.getPrecioOferta() != null ? BigDecimal.valueOf(request.getPrecioOferta()) : null);
         p.setEstado(EstadoRegistro.ACTIVO);
         p.setFoto(request.getFoto());
+        TipoIgv tipoIgv = esNuevo
+                ? TipoIgv.GRAVADO
+                : (p.getTipoIgv() != null ? p.getTipoIgv() : TipoIgv.GRAVADO);
         p.setTipoIgv(tipoIgv);
-        p.setAfectoIgv(afecto);
+        p.setAfectoIgv(tipoIgv == TipoIgv.GRAVADO);
         Usuario usuario = obtenerUsuarioActual();
         if (usuario != null && usuario.getId() != null) {
             Usuario ref = new Usuario();
@@ -223,38 +204,6 @@ public class ProductoServiceImpl implements ProductoService {
         }
         resp.setMotivoBloqueoTipoIgv(!esAdmin ? MotivoBloqueoTipoIgv.ROL : null);
         resp.setPuedeEditarIgv(esAdmin);
-    }
-
-    private void validarPreciosProducto(ProductoRequest request) {
-        BigDecimal compra = toPositive(request.getPrecioCompra(), "precioCompra");
-        BigDecimal oferta = toPositive(request.getPrecioOferta(), "precioOferta");
-        BigDecimal preferencial = toPositive(request.getPrecioPreferencial(), "precioPreferencial");
-        BigDecimal mayor = toPositive(request.getPrecioMayor(), "precioMayor");
-        BigDecimal unitario = toPositive(request.getPrecioUnitario(), "precioUnitario");
-
-        if (compra.compareTo(oferta) >= 0) {
-            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioOferta debe ser mayor que precioCompra");
-        }
-        if (oferta.compareTo(preferencial) >= 0) {
-            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioPreferencial debe ser mayor que precioOferta");
-        }
-        if (preferencial.compareTo(mayor) >= 0) {
-            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioMayor debe ser mayor que precioPreferencial");
-        }
-        if (mayor.compareTo(unitario) >= 0) {
-            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: precioUnitario debe ser mayor que precioMayor");
-        }
-    }
-
-    private BigDecimal toPositive(Double value, String fieldName) {
-        if (value == null) {
-            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: " + fieldName + " es obligatorio");
-        }
-        BigDecimal bd = BigDecimal.valueOf(value);
-        if (bd.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Orden requerido: Compra < Oferta < Preferencial < Mayor < Unitario. Campo inválido: " + fieldName + " debe ser mayor a 0");
-        }
-        return bd;
     }
 
     private Modelo obtenerModeloValido(Long modeloId) {

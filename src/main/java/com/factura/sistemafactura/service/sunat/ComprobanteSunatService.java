@@ -9,7 +9,6 @@ import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
-import com.factura.sistemafactura.service.facturacion.ComprobanteCuotaGeneratorService;
 import com.factura.sistemafactura.service.ubigeo.UbigeoResolverService;
 import com.factura.sistemafactura.sunat.util.CdrParser;
 import com.factura.sistemafactura.sunat.model.AddressInfo;
@@ -79,14 +78,11 @@ public class ComprobanteSunatService {
     private final SunatSoapClient soapClient;
     private final CdrParser cdrParser;
     private final ObjectMapper objectMapper;
-    private final ComprobanteCuotaGeneratorService comprobanteCuotaGeneratorService;
-
     public ComprobanteSunatService(ComprobanteVentaRepository comprobanteVentaRepository,
                                    SunatProperties sunatProperties,
                                    EmisorProperties emisorProperties,
                                    UbigeoResolverService ubigeoResolverService,
-                                   ObjectMapper objectMapper,
-                                   ComprobanteCuotaGeneratorService comprobanteCuotaGeneratorService) {
+                                   ObjectMapper objectMapper) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.sunatProperties = sunatProperties;
         this.emisorProperties = emisorProperties;
@@ -98,7 +94,6 @@ public class ComprobanteSunatService {
         this.soapClient = new SunatSoapClient();
         this.cdrParser = new CdrParser();
         this.objectMapper = objectMapper;
-        this.comprobanteCuotaGeneratorService = comprobanteCuotaGeneratorService;
     }
 
     @Transactional
@@ -167,7 +162,6 @@ public class ComprobanteSunatService {
                 comp.setSunatEstado(SunatEstado.ACEPTADA);
                 log.info("[SUNAT][RESPUESTA] status=MOCK code=0 message=Simulado cdr=none");
                 ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
-                comprobanteCuotaGeneratorService.generarSiAplica(guardado);
                 return mapearRespuesta(guardado);
             }
 
@@ -300,7 +294,6 @@ public class ComprobanteSunatService {
         }
 
         ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
-        comprobanteCuotaGeneratorService.generarSiAplica(guardado);
         return mapearRespuesta(guardado);
     }
 
@@ -1041,10 +1034,10 @@ public class ComprobanteSunatService {
                 if (det.getCantidad() == null || det.getCantidad() <= 0) {
                     faltantes.add("detalle[" + i + "].cantidad");
                 }
-                if (det.getPrecioUnitario() == null || det.getPrecioUnitario().signum() <= 0) {
+                if (det.getPrecioUnitario() == null) {
                     faltantes.add("detalle[" + i + "].precio");
                 }
-                if (det.getTotal() == null || det.getTotal().signum() <= 0) {
+                if (det.getTotal() == null) {
                     faltantes.add("detalle[" + i + "].total");
                 }
                 i++;

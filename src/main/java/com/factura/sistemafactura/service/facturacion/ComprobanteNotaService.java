@@ -183,8 +183,8 @@ public class ComprobanteNotaService {
         if (det.getDescripcion() == null || det.getDescripcion().isBlank()) {
             throw new IllegalArgumentException("La descripción es obligatoria");
         }
-        if (det.getPrecioUnitario() == null || det.getPrecioUnitario().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("El precio unitario debe ser mayor a cero");
+        if (det.getPrecioUnitario() == null) {
+            throw new IllegalArgumentException("El precio unitario es obligatorio");
         }
     }
 

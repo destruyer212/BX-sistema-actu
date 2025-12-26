@@ -53,7 +53,7 @@ function renderBorradores(lista, estadoActual) {
     const venc = formatearFecha(item.fechaVencimiento);
     const numero = obtenerNumeroDisplay(item);
     const formaTipo = `${item.formaPago || "-"} / ${item.tipoPago || "-"}`;
-    const acciones = construirAcciones(item, estadoActual);
+    const acciones = construirAcciones(item, estadoActual, numero);
     return `
       <tr data-id="${item.id}">
         <td>${esc(item.tipo) || "-"}</td>
@@ -73,7 +73,7 @@ function renderBorradores(lista, estadoActual) {
   }).join("");
 }
 
-function construirAcciones(item, estadoActual) {
+function construirAcciones(item, estadoActual, numero) {
   if (estadoActual === "BORRADOR") {
     return `
       <button class="btn btn-sm btn-outline-primary me-1" onclick="cvEditar(${item.id})" title="Editar">
@@ -85,6 +85,11 @@ function construirAcciones(item, estadoActual) {
     `;
   }
   if (estadoActual === "EMITIDA") {
+    const sunatEstado = String(item.sunatEstado || "").toUpperCase();
+    const bajaEstado = String(item.sunatBajaEstado || "").toUpperCase();
+    const bajaPendiente = bajaEstado === "PENDIENTE";
+    const bajaAceptada = bajaEstado === "ACEPTADA";
+    const puedeBaja = item.estado === "EMITIDA" && sunatEstado === "ACEPTADA" && !bajaPendiente && !bajaAceptada;
     const imprimir = item.imprimirUrl
       ? `<button class="btn btn-sm btn-outline-success" onclick="cvImprimir('${esc(item.imprimirUrl)}')" title="Imprimir">
           <i class="bi bi-printer"></i>
@@ -104,13 +109,22 @@ function construirAcciones(item, estadoActual) {
       : `<button class="btn btn-sm btn-outline-info ms-1" onclick="abrirGuiaDesdeComprobante(${item.id})" title="Crear guía de remisión">
           <i class="bi bi-truck"></i> Guía
         </button>`;
+    const bajaBtn = puedeBaja
+      ? `<button class="btn btn-sm btn-outline-danger me-1" onclick="cvCancelar(${item.id}, '${esc(numero)}')" title="Dar de baja">
+          <i class="bi bi-x-circle"></i>
+        </button>`
+      : "";
+    const bajaConsultarBtn = bajaPendiente
+      ? `<button class="btn btn-sm btn-outline-warning me-1" onclick="cvCancelar(${item.id}, '${esc(numero)}', '${esc(bajaEstado)}', '${esc(item.sunatBajaTicket || "")}', '${esc(item.sunatBajaMensaje || "")}')" title="Consultar baja">
+          <i class="bi bi-clock-history"></i>
+        </button>`
+      : "";
     return `
       <button class="btn btn-sm btn-outline-secondary me-1" onclick="cvVer(${item.id})" title="Ver">
         <i class="bi bi-eye"></i>
       </button>
-      <button class="btn btn-sm btn-outline-danger me-1" onclick="cvCancelar(${item.id})" title="Cancelar">
-        <i class="bi bi-x-circle"></i>
-      </button>
+      ${bajaConsultarBtn}
+      ${bajaBtn}
       ${imprimir}
       ${pdfBtn}
       ${guiaBtn}
@@ -152,25 +166,23 @@ async function cvEmitir(id) {
   }
 }
 
-async function cvCancelar(id) {
-  // Antes: window.confirm(...) para anular comprobante.
-  const ok = await uiConfirm({
-    title: "Anular comprobante",
-    message: "¿Seguro que deseas anular este comprobante?",
-    confirmText: "Anular",
-    cancelText: "Cancelar",
-    variant: "danger"
-  });
-  if (!ok) return;
-  try {
-    const resp = await window.http.post(`/api/comprobante-venta/${id}/anular`);
-    const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
-    toastSuccess(`Comprobante anulado: ${numero}`);
-    activarTab("EMITIDA");
-  } catch (e) {
-    console.error("Error anulando comprobante", e?.response || e);
-    toastError(e?.response?.data?.message || "No se pudo anular el comprobante");
+async function cvCancelar(id, numero, bajaEstado = "", bajaTicket = "", bajaMensaje = "") {
+  if (!id) return;
+  ensureBajaModal();
+  bajaContext = {
+    id,
+    numero,
+    estado: bajaEstado || "",
+    ticket: bajaTicket || "",
+    mensaje: bajaMensaje || ""
+  };
+  limpiarBajaModal();
+  const label = document.getElementById("bajaComprobanteLabel");
+  if (label) {
+    label.textContent = numero || `#${id}`;
   }
+  renderBajaModalState();
+  bajaModalInstance?.show();
 }
 
 
@@ -260,6 +272,8 @@ function esc(texto) {
 
 let guiaModalInstance;
 let guiaContext = null;
+let bajaModalInstance;
+let bajaContext = null;
 
 function ensureGuiaModal() {
   if (document.getElementById("guiaRemisionModal")) {
@@ -351,6 +365,213 @@ function ensureGuiaModal() {
   guiaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
   document.getElementById("guiaModalidad")?.addEventListener("change", actualizarModalidadGuia);
   document.getElementById("guiaGuardarBtn")?.addEventListener("click", enviarGuiaDesdeModal);
+}
+
+function ensureBajaModal() {
+  if (document.getElementById("bajaSunatModal")) {
+    bajaModalInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById("bajaSunatModal"));
+    return;
+  }
+  const modalHtml = `
+    <div class="modal fade" id="bajaSunatModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-danger text-white">
+            <h5 class="modal-title">Dar de baja</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-2 small text-muted">Comprobante: <span class="fw-semibold" id="bajaComprobanteLabel">-</span></div>
+            <div id="bajaInputBlock">
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Motivo de baja *</label>
+                <textarea class="form-control form-control-sm" id="bajaMotivo" rows="3" maxlength="255"
+                  placeholder="Escribe el motivo de baja (máx. 255)"></textarea>
+                <div class="form-text">Obligatorio. Máx 255 caracteres.</div>
+                <div class="text-danger small" id="bajaMotivoError"></div>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="bajaConfirmCheck">
+                <label class="form-check-label small" for="bajaConfirmCheck">
+                  Confirmo dar de baja este comprobante.
+                </label>
+              </div>
+            </div>
+            <div class="border rounded p-2 d-none mt-3" id="bajaStatusBlock">
+              <div class="small text-muted">Ticket SUNAT: <span class="fw-semibold" id="bajaTicketLabel">-</span></div>
+              <div class="small text-muted">Estado: <span class="fw-semibold" id="bajaEstadoLabel">-</span></div>
+              <div class="small text-muted" id="bajaMensajeLabel"></div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <div class="text-danger small me-auto" id="bajaModalError"></div>
+            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-outline-primary btn-sm d-none" id="bajaConsultarBtn">Consultar SUNAT</button>
+            <button type="button" class="btn btn-danger btn-sm" id="bajaConfirmBtn">Dar de baja</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+  const modalEl = document.getElementById("bajaSunatModal");
+  bajaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+  document.getElementById("bajaConfirmBtn")?.addEventListener("click", enviarBajaDesdeModal);
+  document.getElementById("bajaConsultarBtn")?.addEventListener("click", consultarBajaDesdeModal);
+}
+
+function limpiarBajaModal() {
+  const motivo = document.getElementById("bajaMotivo");
+  const error = document.getElementById("bajaMotivoError");
+  const general = document.getElementById("bajaModalError");
+  const check = document.getElementById("bajaConfirmCheck");
+  const status = document.getElementById("bajaStatusBlock");
+  const inputBlock = document.getElementById("bajaInputBlock");
+  const ticket = document.getElementById("bajaTicketLabel");
+  const estado = document.getElementById("bajaEstadoLabel");
+  const mensaje = document.getElementById("bajaMensajeLabel");
+  const consult = document.getElementById("bajaConsultarBtn");
+  const confirm = document.getElementById("bajaConfirmBtn");
+  if (motivo) motivo.value = "";
+  if (error) error.textContent = "";
+  if (general) general.textContent = "";
+  if (check) check.checked = false;
+  if (ticket) ticket.textContent = "-";
+  if (estado) estado.textContent = "-";
+  if (mensaje) mensaje.textContent = "";
+  if (status) status.classList.add("d-none");
+  if (inputBlock) inputBlock.classList.remove("d-none");
+  if (consult) consult.classList.add("d-none");
+  if (confirm) confirm.classList.remove("d-none");
+}
+
+function renderBajaModalState() {
+  const inputBlock = document.getElementById("bajaInputBlock");
+  const statusBlock = document.getElementById("bajaStatusBlock");
+  const ticketEl = document.getElementById("bajaTicketLabel");
+  const estadoEl = document.getElementById("bajaEstadoLabel");
+  const mensajeEl = document.getElementById("bajaMensajeLabel");
+  const consultBtn = document.getElementById("bajaConsultarBtn");
+  const confirmBtn = document.getElementById("bajaConfirmBtn");
+
+  const estado = String(bajaContext?.estado || "").toUpperCase();
+  const ticket = bajaContext?.ticket || "";
+  const mensaje = bajaContext?.mensaje || "";
+  const pendiente = estado === "PENDIENTE" && ticket;
+  const aceptada = estado === "ACEPTADA";
+  const showStatus = pendiente || aceptada;
+
+  if (ticketEl) ticketEl.textContent = ticket || "-";
+  if (estadoEl) estadoEl.textContent = estado || "-";
+  if (mensajeEl) mensajeEl.textContent = mensaje || "";
+
+  if (inputBlock) inputBlock.classList.toggle("d-none", showStatus);
+  if (statusBlock) statusBlock.classList.toggle("d-none", !showStatus);
+  if (confirmBtn) confirmBtn.classList.toggle("d-none", showStatus);
+  if (consultBtn) consultBtn.classList.toggle("d-none", !pendiente);
+}
+
+async function enviarBajaDesdeModal() {
+  if (!bajaContext?.id) return;
+  const motivoInput = document.getElementById("bajaMotivo");
+  const error = document.getElementById("bajaMotivoError");
+  const general = document.getElementById("bajaModalError");
+  const check = document.getElementById("bajaConfirmCheck");
+  const btn = document.getElementById("bajaConfirmBtn");
+  if (error) error.textContent = "";
+  if (general) general.textContent = "";
+  const motivo = (motivoInput?.value || "").trim();
+  if (!motivo) {
+    if (error) error.textContent = "Motivo es obligatorio.";
+    return;
+  }
+  if (motivo.length < 5) {
+    if (error) error.textContent = "Motivo debe tener al menos 5 caracteres.";
+    return;
+  }
+  if (motivo.length > 255) {
+    if (error) error.textContent = "Motivo supera 255 caracteres.";
+    return;
+  }
+  if (!check?.checked) {
+    if (general) general.textContent = "Confirma la baja antes de continuar.";
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Procesando';
+  }
+  try {
+    const resp = await window.http.post(`/api/sunat/comprobantes/${bajaContext.id}/baja`, { motivo });
+    const data = resp.data || {};
+    bajaContext.estado = data.sunatBajaEstado || "PENDIENTE";
+    bajaContext.ticket = data.sunatBajaTicket || "";
+    bajaContext.mensaje = data.sunatBajaMensaje || "";
+    renderBajaModalState();
+    const numero = data.numero || bajaContext.numero || bajaContext.id;
+    if (bajaContext.ticket) {
+      toastSuccess(`Baja enviada a SUNAT: ${numero} (ticket ${bajaContext.ticket})`);
+    } else {
+      toastSuccess(`Baja enviada a SUNAT: ${numero}`);
+    }
+  } catch (e) {
+    console.error("Error dando de baja comprobante", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo dar de baja el comprobante";
+    if (general) {
+      general.textContent = msg;
+    } else {
+      toastError(msg);
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = "Dar de baja";
+    }
+  }
+}
+
+async function consultarBajaDesdeModal() {
+  if (!bajaContext?.id) return;
+  const general = document.getElementById("bajaModalError");
+  const btn = document.getElementById("bajaConsultarBtn");
+  if (general) general.textContent = "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Consultando';
+  }
+  try {
+    const resp = await window.http.post(`/api/sunat/baja/${bajaContext.id}/consultar`);
+    const data = resp.data || {};
+    bajaContext.estado = data.sunatBajaEstado || bajaContext.estado;
+    bajaContext.ticket = data.sunatBajaTicket || bajaContext.ticket;
+    bajaContext.mensaje = data.sunatBajaMensaje || "";
+    renderBajaModalState();
+
+    const estado = String(bajaContext.estado || "").toUpperCase();
+    if (estado === "ACEPTADA") {
+      toastSuccess("SUNAT ACEPTÓ la baja");
+      bajaModalInstance?.hide();
+      activarTab("ANULADOS");
+    } else if (estado === "RECHAZADA") {
+      toastError(`SUNAT rechazó la baja: ${bajaContext.mensaje || "Sin detalle"}`);
+      activarTab("EMITIDA");
+    } else {
+      toastSuccess("SUNAT aún en proceso (PENDIENTE)");
+    }
+  } catch (e) {
+    console.error("Error consultando baja SUNAT", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo consultar la baja";
+    if (general) {
+      general.textContent = msg;
+    } else {
+      toastError(msg);
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = "Consultar SUNAT";
+    }
+  }
 }
 
 function actualizarModalidadGuia() {

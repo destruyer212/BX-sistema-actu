@@ -38,6 +38,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -65,6 +66,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
     private final StockEventPublisher stockEventPublisher;
     private final Environment environment;
     private static final Long TIPO_MOVIMIENTO_COMPRA = 1L;
+    private static final Long TIPO_MOVIMIENTO_INVENTARIO = 4L;
 
     public MovimientoStockServiceImpl(MovimientoStockRepository movimientoStockRepository,
             ProductoRepository productoRepository,
@@ -251,6 +253,12 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         if (!EstadoMovimiento.PENDIENTE.equals(mov.getEstado())) {
             throw new IllegalStateException("Solo se pueden aprobar movimientos pendientes");
         }
+        if (mov.getTipoMovimiento() != null && TIPO_MOVIMIENTO_INVENTARIO.equals(mov.getTipoMovimiento().getId())) {
+            Long prodId = mov.getProducto() != null ? mov.getProducto().getId() : null;
+            Long almId = mov.getAlmacen() != null ? mov.getAlmacen().getId() : null;
+            log.info("[INV4_APROBAR] movId={} prodId={} almacenId={} stockPrev={} stockNuevo={}",
+                    mov.getId(), prodId, almId, mov.getStockAnterior(), mov.getStockAcumulado());
+        }
         aplicarStockParaMovimiento(mov);
         mov.setEstado(EstadoMovimiento.APROBADO);
         mov.setFechaAprobacion(LocalDateTime.now());
@@ -309,6 +317,20 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
                     return s;
                 });
         int stockAnterior = stock.getStock() == null ? 0 : stock.getStock();
+        if (esInventarioPendiente(mov) && mov.getStockAcumulado() != null) {
+            int stockObjetivo = mov.getStockAcumulado();
+            int delta = stockObjetivo - stockAnterior;
+            if (stockObjetivo < 0) {
+                throw new IllegalArgumentException("Stock insuficiente");
+            }
+            mov.setStockAnterior(stockAnterior);
+            mov.setStockAcumulado(stockObjetivo);
+            mov.setCantidad(Math.abs(delta));
+            mov.setDireccion(delta >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
+            stock.setStock(stockObjetivo);
+            stockAlmacenRepository.save(stock);
+            return;
+        }
         String detalle = mov.getDetalle() != null ? mov.getDetalle() : mov.getMotivo();
         Boolean salidaFlag = mov.getDireccion() != null
                 ? mov.getDireccion() == DireccionMovimiento.SALIDA
@@ -322,6 +344,20 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         stockAlmacenRepository.save(stock);
         mov.setStockAnterior(stockAnterior);
         mov.setStockAcumulado(nuevoStock);
+    }
+
+    private boolean esInventarioPendiente(MovimientoStock mov) {
+        if (mov == null || mov.getTipoMovimiento() == null || mov.getTipoMovimiento().getId() == null) {
+            return false;
+        }
+        if (!TIPO_MOVIMIENTO_INVENTARIO.equals(mov.getTipoMovimiento().getId())) {
+            return false;
+        }
+        String detalle = mov.getDetalle();
+        if (detalle == null) {
+            return false;
+        }
+        return detalle.trim().equalsIgnoreCase("Inventario pendiente");
     }
 
     private KardexMovimientoResponse mapearMovimientoDetallado(MovimientoStock movimiento) {
@@ -433,14 +469,29 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         compra.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
         movimientoCompraRepository.save(compra);
 
-        MovimientoCompraPrecio precio = new MovimientoCompraPrecio();
-        precio.setMovimientoStock(movimiento);
-        precio.setProducto(movimiento.getProducto());
-        precio.setProveedor(proveedor);
-        precio.setPrecio(request.getCostoUnitario());
-        precio.setRegistradoPor(crearReferenciaUsuario(usuario.getId()));
-        precio.setObservacion(request.getDetalle());
-        movimientoCompraPrecioRepository.save(precio);
+        Producto producto = movimiento.getProducto();
+        BigDecimal nuevoCosto = request.getCostoUnitario();
+        BigDecimal costoActual = producto != null ? producto.getPrecioCompra() : null;
+        boolean cambioPrecio = producto != null
+                && nuevoCosto != null
+                && (costoActual == null || costoActual.compareTo(nuevoCosto) != 0);
+        if (cambioPrecio) {
+            producto.setPrecioCompra(nuevoCosto);
+            productoRepository.save(producto);
+
+            MovimientoCompraPrecio precio = new MovimientoCompraPrecio();
+            precio.setMovimientoStock(movimiento);
+            precio.setProducto(producto);
+            precio.setProveedor(proveedor);
+            precio.setPrecio(nuevoCosto);
+            precio.setRegistradoPor(crearReferenciaUsuario(usuario.getId()));
+            String observacion = request.getDetalle();
+            if (observacion == null || observacion.isBlank()) {
+                observacion = "Actualizado por ingreso de stock";
+            }
+            precio.setObservacion(observacion);
+            movimientoCompraPrecioRepository.save(precio);
+        }
 
         List<String> comprobantes = request.getComprobantes();
         if (isDevLogging()) {

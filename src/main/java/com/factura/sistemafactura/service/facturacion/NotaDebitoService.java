@@ -292,8 +292,8 @@ public class NotaDebitoService {
         if (detReq.getCantidad() == null || detReq.getCantidad() < 1) {
             throw new IllegalArgumentException("La cantidad debe ser mayor a cero");
         }
-        if (detReq.getPrecioUnitario() == null || detReq.getPrecioUnitario().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("El precio unitario debe ser mayor a cero");
+        if (detReq.getPrecioUnitario() == null) {
+            throw new IllegalArgumentException("El precio unitario es obligatorio");
         }
 
         Producto producto = null;

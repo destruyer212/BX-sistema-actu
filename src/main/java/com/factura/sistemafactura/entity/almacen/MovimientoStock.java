@@ -52,6 +52,12 @@ public class MovimientoStock {
     @JoinColumn(name = "nota_credito_id")
     private NotaCredito notaCredito;
 
+    @Column(name = "documento_tipo", length = 20)
+    private String documentoTipo;
+
+    @Column(name = "documento_id")
+    private Long documentoId;
+
     @Column(length = 255)
     private String motivo;
 
@@ -153,6 +159,22 @@ public class MovimientoStock {
 
     public void setNotaCredito(NotaCredito notaCredito) {
         this.notaCredito = notaCredito;
+    }
+
+    public String getDocumentoTipo() {
+        return documentoTipo;
+    }
+
+    public void setDocumentoTipo(String documentoTipo) {
+        this.documentoTipo = documentoTipo;
+    }
+
+    public Long getDocumentoId() {
+        return documentoId;
+    }
+
+    public void setDocumentoId(Long documentoId) {
+        this.documentoId = documentoId;
     }
 
     public String getMotivo() {

@@ -6,6 +6,8 @@ import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteCuotaItemRes
 import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteCuotasResponse;
 import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteCuotasResumenResponse;
 import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteDeudaResponse;
+import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteDeudaResumenResponse;
+import com.factura.sistemafactura.dto.facturacion.deudas.GenerarDeudaRequest;
 import com.factura.sistemafactura.dto.facturacion.pagos.ComprobantePagoDetalleResponse;
 import com.factura.sistemafactura.dto.facturacion.pagos.ComprobantePagoResponse;
 import com.factura.sistemafactura.dto.facturacion.pagos.PagoAplicacionRequest;
@@ -18,9 +20,12 @@ import com.factura.sistemafactura.entity.facturacion.ComprobanteCuota;
 import com.factura.sistemafactura.entity.facturacion.ComprobantePago;
 import com.factura.sistemafactura.entity.facturacion.ComprobantePagoDetalle;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.SunatEstado;
+import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
@@ -31,6 +36,8 @@ import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaReposit
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -54,10 +61,12 @@ import java.util.stream.Collectors;
 @Service
 public class DeudasService {
 
+    private static final Logger log = LoggerFactory.getLogger(DeudasService.class);
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final BigDecimal TOLERANCIA = new BigDecimal("0.01");
     private static final int MAX_EVIDENCIAS = 5;
+    private static final String ESTADO_PENDIENTE_DEUDA = "PENDIENTE_DEUDA";
 
     private final ComprobanteCuotaRepository comprobanteCuotaRepository;
     private final ComprobantePagoRepository comprobantePagoRepository;
@@ -108,16 +117,8 @@ public class DeudasService {
             if (cliente == null || cliente.getId() == null) {
                 continue;
             }
-            ClienteDeudaResponse item = acumulado.computeIfAbsent(cliente.getId(), id -> {
-                ClienteDeudaResponse resp = new ClienteDeudaResponse();
-                resp.setClienteId(id);
-                resp.setDocumento(obtenerDocumentoCliente(cliente));
-                resp.setNombre(buildNombreCliente(cliente));
-                resp.setTotalDeudaPendiente(ZERO);
-                resp.setCantCuotasPendientes(0);
-                resp.setCantCuotasVencidas(0);
-                return resp;
-            });
+            ClienteDeudaResponse item = acumulado.computeIfAbsent(cliente.getId(),
+                    id -> crearClienteDeudaResponse(cliente));
             item.setTotalDeudaPendiente(item.getTotalDeudaPendiente().add(saldo));
             if (cuota.getEstado() == EstadoComprobanteCuota.VENCIDA) {
                 item.setCantCuotasVencidas(item.getCantCuotasVencidas() + 1);
@@ -136,6 +137,21 @@ public class DeudasService {
             }
         }
 
+        List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
+                .findByFormaPagoAndEstadoAndSunatEstado(FormaPagoComprobante.CREDITO,
+                        EstadoComprobanteVenta.EMITIDA,
+                        SunatEstado.ACEPTADA);
+        for (ComprobanteVenta comprobante : comprobantesCredito) {
+            Cliente cliente = comprobante != null ? comprobante.getCliente() : null;
+            if (cliente == null || cliente.getId() == null) {
+                continue;
+            }
+            if (!esComprobanteCreditoActivo(comprobante)) {
+                continue;
+            }
+            acumulado.computeIfAbsent(cliente.getId(), id -> crearClienteDeudaResponse(cliente));
+        }
+
         List<ClienteDeudaResponse> respuesta = new ArrayList<>(acumulado.values());
         respuesta.forEach(item -> item.setTotalDeudaPendiente(normalizar(item.getTotalDeudaPendiente())));
         return respuesta;
@@ -149,15 +165,39 @@ public class DeudasService {
         if (!clienteRepository.existsById(clienteId)) {
             throw new IllegalArgumentException("Cliente no encontrado");
         }
+        Map<Long, ComprobanteDeudaAcumulado> acumulado = new HashMap<>();
+        List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
+                .findByClienteIdAndFormaPagoAndEstadoAndSunatEstado(clienteId,
+                        FormaPagoComprobante.CREDITO,
+                        EstadoComprobanteVenta.EMITIDA,
+                        SunatEstado.ACEPTADA);
+        for (ComprobanteVenta comprobante : comprobantesCredito) {
+            if (!esComprobanteCreditoActivo(comprobante)) {
+                continue;
+            }
+            ComprobanteDeudaAcumulado item = acumulado.computeIfAbsent(comprobante.getId(), id -> {
+                ComprobanteDeudaAcumulado acc = new ComprobanteDeudaAcumulado();
+                acc.comprobante = comprobante;
+                acc.sinCuotas = true;
+                return acc;
+            });
+            item.sinCuotas = true;
+        }
+
         List<ComprobanteCuota> cuotas = comprobanteCuotaRepository
                 .findByComprobanteClienteIdAndComprobanteFormaPago(clienteId, FormaPagoComprobante.CREDITO);
         if (cuotas.isEmpty()) {
-            return List.of();
+            if (acumulado.isEmpty()) {
+                return List.of();
+            }
+            return acumulado.values().stream()
+                    .map(this::mapearComprobanteDeuda)
+                    .sorted(Comparator.comparing(ComprobanteDeudaResponse::getFechaEmisionReal,
+                            Comparator.nullsLast(Comparator.reverseOrder())))
+                    .collect(Collectors.toList());
         }
         LocalDate hoy = LocalDate.now(ZONA_LIMA);
         List<ComprobanteCuota> cuotasActualizadas = actualizarEstados(cuotas, hoy, hoy, null);
-
-        Map<Long, ComprobanteDeudaAcumulado> acumulado = new HashMap<>();
         for (ComprobanteCuota cuota : cuotasActualizadas) {
             ComprobanteVenta comprobante = cuota.getComprobante();
             if (comprobante == null || comprobante.getId() == null) {
@@ -169,8 +209,10 @@ public class DeudasService {
             ComprobanteDeudaAcumulado item = acumulado.computeIfAbsent(comprobante.getId(), id -> {
                 ComprobanteDeudaAcumulado acc = new ComprobanteDeudaAcumulado();
                 acc.comprobante = comprobante;
+                acc.sinCuotas = false;
                 return acc;
             });
+            item.sinCuotas = false;
             if (cuota.getEstado() == EstadoComprobanteCuota.ANULADA) {
                 continue;
             }
@@ -208,11 +250,159 @@ public class DeudasService {
                 .map(this::mapearCuota)
                 .collect(Collectors.toList());
 
-        ComprobanteCuotasResumenResponse resumen = construirResumen(cuotasActualizadas);
+        ComprobanteCuotasResumenResponse resumen = cuotasActualizadas.isEmpty()
+                ? construirResumenSinCuotas(comprobante)
+                : construirResumen(cuotasActualizadas);
         ComprobanteCuotasResponse response = new ComprobanteCuotasResponse();
         response.setComprobanteId(comprobanteId);
         response.setCuotas(items);
         response.setResumen(resumen);
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public ComprobanteDeudaResumenResponse obtenerResumenDeuda(Long comprobanteId) {
+        if (comprobanteId == null) {
+            throw new IllegalArgumentException("Comprobante invalido");
+        }
+        ComprobanteVenta comprobante = comprobanteVentaRepository.findById(comprobanteId)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (!esComprobanteCreditoActivo(comprobante)) {
+            throw new IllegalArgumentException("Comprobante no habilitado para deuda");
+        }
+        boolean tieneDeuda = comprobanteCuotaRepository.existsByComprobanteId(comprobanteId);
+        BigDecimal total = normalizar(comprobante.getTotal());
+        BigDecimal subtotal = normalizar(comprobante.getSubtotal());
+        BigDecimal igv = normalizar(comprobante.getIgv());
+        BigDecimal saldo = total;
+        if (tieneDeuda) {
+            List<ComprobanteCuota> cuotas = comprobanteCuotaRepository
+                    .findByComprobanteIdOrderByNroCuotaAsc(comprobanteId);
+            BigDecimal totalPagado = BigDecimal.ZERO;
+            for (ComprobanteCuota cuota : cuotas) {
+                if (cuota.getEstado() == EstadoComprobanteCuota.ANULADA) {
+                    continue;
+                }
+                totalPagado = totalPagado.add(normalizar(cuota.getMontoPagado()));
+            }
+            saldo = calcularSaldo(total, totalPagado);
+        }
+
+        ComprobanteDeudaResumenResponse response = new ComprobanteDeudaResumenResponse();
+        response.setId(comprobante.getId());
+        response.setNumero(comprobante.getNumero());
+        response.setFechaEmision(comprobante.getFechaEmisionReal() != null
+                ? comprobante.getFechaEmisionReal()
+                : comprobante.getFechaEmision());
+        response.setSubtotal(subtotal);
+        response.setIgv(igv);
+        response.setTotal(total);
+        response.setSaldo(saldo);
+        response.setTieneDeudaGenerada(tieneDeuda);
+        return response;
+    }
+
+    @Transactional
+    public ComprobanteCuotasResponse generarDeuda(Long comprobanteId, GenerarDeudaRequest request) {
+        if (comprobanteId == null) {
+            throw new IllegalArgumentException("Comprobante invalido");
+        }
+        validarGenerarDeuda(request);
+        ComprobanteVenta comprobante = comprobanteVentaRepository.findByIdForUpdate(comprobanteId)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (!esComprobanteCreditoActivo(comprobante)) {
+            throw new IllegalArgumentException("Comprobante no habilitado para cuotas");
+        }
+        if (comprobanteCuotaRepository.existsByComprobanteId(comprobanteId)) {
+            log.info("[DEUDA_BLOQUEADA_EXISTE] comprobanteId={}", comprobanteId);
+            throw new ConflictException("La deuda ya fue generada para este comprobante");
+        }
+
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+        Usuario usuarioRef = crearReferenciaUsuario(usuario.getId());
+
+        TipoPagoComprobante tipoDeuda = resolverTipoDeuda(request.getTipoDeuda());
+        if (tipoDeuda != null) {
+            comprobante.setTipoPago(tipoDeuda);
+        }
+
+        Integer nroCuotas = request.getNroCuotas();
+        Integer frecuenciaDias = request.getFrecuenciaDias();
+        LocalDate fechaPrimerVencimiento = resolverFechaPrimerVencimiento(comprobante, request.getFechaPrimerVencimiento());
+        BigDecimal total = normalizar(comprobante.getTotal());
+        BigDecimal montoCuota = request.getMontoCuota() != null ? normalizar(request.getMontoCuota()) : null;
+
+        if (montoCuota != null && montoCuota.compareTo(ZERO) <= 0) {
+            throw new ValidationException(Map.of("montoCuota", "El monto por cuota debe ser mayor a cero"));
+        }
+        if (montoCuota != null && nroCuotas != null && nroCuotas > 1) {
+            BigDecimal minimo = montoCuota.multiply(BigDecimal.valueOf(nroCuotas - 1L));
+            if (minimo.add(TOLERANCIA).compareTo(total) >= 0) {
+                throw new ValidationException(Map.of("montoCuota", "El monto por cuota no es valido"));
+            }
+        }
+
+        List<ComprobanteCuota> cuotas = new ArrayList<>();
+        BigDecimal sum = BigDecimal.ZERO;
+        BigDecimal base = montoCuota == null
+                ? total.divide(BigDecimal.valueOf(nroCuotas), 2, RoundingMode.DOWN)
+                : montoCuota;
+        for (int i = 1; i <= nroCuotas; i++) {
+            BigDecimal monto;
+            if (montoCuota != null && i < nroCuotas) {
+                monto = montoCuota;
+            } else if (montoCuota != null) {
+                monto = total.subtract(sum);
+            } else {
+                monto = i == nroCuotas ? total.subtract(sum) : base;
+            }
+            monto = normalizar(monto);
+            if (monto.compareTo(ZERO) <= 0) {
+                throw new ValidationException(Map.of("montoCuota", "El monto por cuota no es valido"));
+            }
+            sum = sum.add(monto);
+            LocalDate dueDate = i == 1
+                    ? fechaPrimerVencimiento
+                    : fechaPrimerVencimiento.plusDays((long) frecuenciaDias * (i - 1));
+            ComprobanteCuota cuota = new ComprobanteCuota();
+            cuota.setComprobante(comprobante);
+            cuota.setNroCuota(i);
+            cuota.setFechaVencimiento(dueDate);
+            cuota.setMonto(monto);
+            cuota.setMontoPagado(ZERO);
+            cuota.setEstado(EstadoComprobanteCuota.PENDIENTE);
+            cuota.setCreadoPor(usuarioRef);
+            cuotas.add(cuota);
+        }
+
+        BigDecimal totalCuotas = normalizar(sum);
+        if (totalCuotas.subtract(total).abs().compareTo(TOLERANCIA) > 0) {
+            throw new ValidationException(Map.of("montoCuota", "La suma de cuotas no cuadra con el total"));
+        }
+        log.info("[DEUDA_SUM_OK] comprobanteId={} cuotas={} total={} sum={}",
+                comprobanteId, nroCuotas, total, totalCuotas);
+
+        comprobante.setCuotas(nroCuotas);
+        comprobante.setFrecuenciaDias(frecuenciaDias);
+        comprobante.setFechaVencimiento(fechaPrimerVencimiento);
+
+        List<ComprobanteCuota> guardadas;
+        try {
+            guardadas = comprobanteCuotaRepository.saveAll(cuotas);
+        } catch (DataIntegrityViolationException ex) {
+            log.warn("[DEUDA_BLOQUEADA_EXISTE] comprobanteId={} error={}", comprobanteId, ex.getMessage());
+            throw new ConflictException("La deuda ya fue generada para este comprobante");
+        }
+
+        log.info("[DEUDA_GENERAR] comprobanteId={} cuotas={}", comprobanteId, nroCuotas);
+
+        ComprobanteCuotasResponse response = new ComprobanteCuotasResponse();
+        response.setComprobanteId(comprobanteId);
+        response.setCuotas(guardadas.stream().map(this::mapearCuota).collect(Collectors.toList()));
+        response.setResumen(construirResumen(guardadas));
         return response;
     }
 
@@ -415,6 +605,35 @@ public class DeudasService {
         }
     }
 
+    private void validarGenerarDeuda(GenerarDeudaRequest request) {
+        Map<String, String> errores = new LinkedHashMap<>();
+        if (request == null) {
+            throw new IllegalArgumentException("Solicitud invalida");
+        }
+        if (request.getNroCuotas() == null || request.getNroCuotas() < 1) {
+            errores.put("nroCuotas", "nroCuotas requerido");
+        }
+        if (request.getFrecuenciaDias() == null || request.getFrecuenciaDias() < 1) {
+            errores.put("frecuenciaDias", "frecuenciaDias requerido");
+        }
+        if (request.getMontoCuota() != null && request.getMontoCuota().compareTo(ZERO) <= 0) {
+            errores.put("montoCuota", "montoCuota debe ser mayor a cero");
+        }
+        if (request.getTipoDeuda() != null && !request.getTipoDeuda().isBlank()) {
+            try {
+                TipoPagoComprobante tipo = resolverTipoDeuda(request.getTipoDeuda());
+                if (tipo != TipoPagoComprobante.ABONOS && tipo != TipoPagoComprobante.LETRAS) {
+                    errores.put("tipoDeuda", "tipoDeuda debe ser ABONOS o LETRAS");
+                }
+            } catch (ValidationException ex) {
+                errores.put("tipoDeuda", "tipoDeuda invalido");
+            }
+        }
+        if (!errores.isEmpty()) {
+            throw new ValidationException(errores);
+        }
+    }
+
     private Map<Long, PagoAplicacionRequest> normalizarAplicaciones(List<PagoAplicacionRequest> aplicaciones) {
         Map<Long, PagoAplicacionRequest> resultado = new LinkedHashMap<>();
         for (PagoAplicacionRequest aplicacion : aplicaciones) {
@@ -533,6 +752,29 @@ public class DeudasService {
         return resumen;
     }
 
+    private ComprobanteCuotasResumenResponse construirResumenSinCuotas(ComprobanteVenta comprobante) {
+        ComprobanteCuotasResumenResponse resumen = new ComprobanteCuotasResumenResponse();
+        BigDecimal total = normalizar(comprobante != null ? comprobante.getTotal() : ZERO);
+        resumen.setTotal(total);
+        resumen.setTotalPagado(ZERO);
+        resumen.setTotalSaldo(total);
+        resumen.setCantPendientes(0);
+        resumen.setCantVencidas(0);
+        resumen.setCantPagadas(0);
+        return resumen;
+    }
+
+    private ClienteDeudaResponse crearClienteDeudaResponse(Cliente cliente) {
+        ClienteDeudaResponse resp = new ClienteDeudaResponse();
+        resp.setClienteId(cliente.getId());
+        resp.setDocumento(obtenerDocumentoCliente(cliente));
+        resp.setNombre(buildNombreCliente(cliente));
+        resp.setTotalDeudaPendiente(ZERO);
+        resp.setCantCuotasPendientes(0);
+        resp.setCantCuotasVencidas(0);
+        return resp;
+    }
+
     private ComprobantePagoResponse mapearPago(ComprobantePago pago, List<ComprobantePagoDetalle> detalles) {
         ComprobantePagoResponse resp = new ComprobantePagoResponse();
         resp.setPagoId(pago.getId());
@@ -571,10 +813,17 @@ public class DeudasService {
         resp.setComprobanteId(comprobante.getId());
         resp.setNumero(comprobante.getNumero());
         resp.setFechaEmisionReal(comprobante.getFechaEmisionReal());
-        resp.setTotal(normalizar(comprobante.getTotal()));
-        resp.setTotalPagado(normalizar(acc.totalPagado));
-        resp.setSaldo(normalizar(acc.saldo));
-        if (acc.saldo.compareTo(ZERO) <= 0) {
+        BigDecimal total = normalizar(comprobante.getTotal());
+        BigDecimal totalPagado = normalizar(acc.totalPagado);
+        BigDecimal saldo = acc.sinCuotas ? total : normalizar(acc.saldo);
+        resp.setTotal(total);
+        resp.setTotalPagado(totalPagado);
+        resp.setSaldo(saldo);
+        if (acc.sinCuotas) {
+            resp.setEstado(ESTADO_PENDIENTE_DEUDA);
+            return resp;
+        }
+        if (saldo.compareTo(ZERO) <= 0) {
             resp.setEstado("PAGADO");
         } else if (acc.tieneVencidas) {
             resp.setEstado("VENCIDO");
@@ -620,6 +869,31 @@ public class DeudasService {
         return valor.setScale(2, RoundingMode.HALF_UP);
     }
 
+    private LocalDate resolverFechaPrimerVencimiento(ComprobanteVenta comprobante, LocalDate fecha) {
+        if (fecha != null) {
+            return fecha;
+        }
+        LocalDateTime emision = comprobante != null && comprobante.getFechaEmisionReal() != null
+                ? comprobante.getFechaEmisionReal()
+                : (comprobante != null ? comprobante.getFechaEmision() : null);
+        if (emision != null) {
+            return emision.toLocalDate();
+        }
+        return LocalDate.now(ZONA_LIMA);
+    }
+
+    private TipoPagoComprobante resolverTipoDeuda(String tipoDeuda) {
+        if (tipoDeuda == null || tipoDeuda.isBlank()) {
+            return null;
+        }
+        try {
+            TipoPagoComprobante tipo = TipoPagoComprobante.valueOf(tipoDeuda.trim().toUpperCase());
+            return TipoPagoComprobante.normalizarRequest(tipo);
+        } catch (IllegalArgumentException ex) {
+            throw new ValidationException(Map.of("tipoDeuda", "tipoDeuda invalido"));
+        }
+    }
+
     private Usuario obtenerUsuarioActual() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) {
@@ -655,8 +929,8 @@ public class DeudasService {
         if (comprobante.getEstado() == null || comprobante.getSunatEstado() == null) {
             return false;
         }
-        return comprobante.getEstado() == com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta.EMITIDA
-                && comprobante.getSunatEstado() == com.factura.sistemafactura.entity.enums.SunatEstado.ACEPTADA;
+        return comprobante.getEstado() == EstadoComprobanteVenta.EMITIDA
+                && comprobante.getSunatEstado() == SunatEstado.ACEPTADA;
     }
 
     private void aplicarEvidencias(ComprobantePago pago, List<PagoEvidenciaRequest> evidencias) {
@@ -817,6 +1091,7 @@ public class DeudasService {
         private BigDecimal saldo = ZERO;
         private BigDecimal totalPagado = ZERO;
         private boolean tieneVencidas;
+        private boolean sinCuotas;
     }
 
 }

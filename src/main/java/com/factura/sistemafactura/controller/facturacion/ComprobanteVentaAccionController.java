@@ -1,9 +1,11 @@
 package com.factura.sistemafactura.controller.facturacion;
 
-import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteBorradorUpdateRequest;
+import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaResponse;
+import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaBajaRequest;
 import com.factura.sistemafactura.service.facturacion.ComprobanteVentaService;
 import com.factura.sistemafactura.service.facturacion.NotaPedidoService;
+import com.factura.sistemafactura.service.sunat.ComprobanteBajaSunatService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,11 +24,14 @@ public class ComprobanteVentaAccionController {
 
     private final NotaPedidoService notaPedidoService;
     private final ComprobanteVentaService comprobanteVentaService;
+    private final ComprobanteBajaSunatService comprobanteBajaSunatService;
 
     public ComprobanteVentaAccionController(NotaPedidoService notaPedidoService,
-            ComprobanteVentaService comprobanteVentaService) {
+            ComprobanteVentaService comprobanteVentaService,
+            ComprobanteBajaSunatService comprobanteBajaSunatService) {
         this.notaPedidoService = notaPedidoService;
         this.comprobanteVentaService = comprobanteVentaService;
+        this.comprobanteBajaSunatService = comprobanteBajaSunatService;
     }
 
     @GetMapping("/{id}")
@@ -79,9 +84,12 @@ public class ComprobanteVentaAccionController {
     }
 
     @PostMapping("/{id}/anular")
-    public ResponseEntity<?> anular(@PathVariable Long id) {
+    public ResponseEntity<?> anular(@PathVariable Long id,
+            @RequestBody(required = false) ComprobanteVentaBajaRequest request) {
         try {
-            ComprobanteVentaResponse resp = comprobanteVentaService.anular(id);
+            String motivo = request != null ? request.getMotivo() : null;
+            String codigo = request != null ? request.getCodigo() : null;
+            var resp = comprobanteBajaSunatService.enviarBaja(id, motivo, codigo);
             return ResponseEntity.ok(resp);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));

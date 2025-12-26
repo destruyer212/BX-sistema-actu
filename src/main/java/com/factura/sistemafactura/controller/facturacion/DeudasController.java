@@ -3,6 +3,7 @@ package com.factura.sistemafactura.controller.facturacion;
 import com.factura.sistemafactura.dto.facturacion.deudas.ClienteDeudaResponse;
 import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteCuotasResponse;
 import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteDeudaResponse;
+import com.factura.sistemafactura.dto.facturacion.deudas.GenerarDeudaRequest;
 import com.factura.sistemafactura.dto.facturacion.pagos.ComprobantePagoResponse;
 import com.factura.sistemafactura.dto.facturacion.pagos.RegistrarPagoRequest;
 import com.factura.sistemafactura.dto.facturacion.pagos.RegistrarPagoResponse;
@@ -40,6 +41,12 @@ public class DeudasController {
     @GetMapping("/comprobantes/{comprobanteId}/cuotas")
     public ResponseEntity<ComprobanteCuotasResponse> obtenerCuotas(@PathVariable Long comprobanteId) {
         return ResponseEntity.ok(deudasService.obtenerCuotasComprobante(comprobanteId));
+    }
+
+    @PostMapping("/comprobantes/{comprobanteId}/generar")
+    public ResponseEntity<ComprobanteCuotasResponse> generarDeuda(@PathVariable Long comprobanteId,
+                                                                  @RequestBody GenerarDeudaRequest request) {
+        return ResponseEntity.ok(deudasService.generarDeuda(comprobanteId, request));
     }
 
     @GetMapping("/comprobantes/{comprobanteId}/pagos")

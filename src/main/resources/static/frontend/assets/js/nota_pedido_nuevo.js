@@ -915,10 +915,6 @@ function renderProductos(lista) {
       const precio = parseFloat(btn.getAttribute("data-precio"));
       const tipo = btn.getAttribute("data-tipo") || "UNITARIO";
       if (btn.disabled) return;
-      if (tipo === "OFERTA" && !clientePuedeUsarOferta()) {
-        toast("El precio oferta solo está disponible para clientes especiales.");
-        return;
-      }
       openPriceModal(id, precio, { precioTipo: tipo });
     });
   });
@@ -942,24 +938,19 @@ window.abrirModalTraslado = function (btn) {
 };
 
 function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock) {
-  if (precio == null) {
-    return `<div class="npn-price-label">-</div>`;
-  }
-  const valor = Number(precio).toFixed(2);
-  const restringido = tipo === "OFERTA" && !clientePuedeUsarOferta();
+  const tienePrecio = precio != null && precio !== "";
+  const valor = tienePrecio && Number.isFinite(Number(precio)) ? Number(precio).toFixed(2) : "";
+  const texto = tienePrecio ? `S/. ${valor}` : "S/. -";
   const attrs = [];
   attrs.push(`data-id="${producto.id}"`);
-  attrs.push(`data-precio="${valor}"`);
+  attrs.push(`data-precio="${tienePrecio ? valor : ""}"`);
   attrs.push(`data-tipo="${tipo}"`);
   if (sinStock) {
     attrs.push("disabled");
     attrs.push('title="Sin stock en almacenes activos"');
-  } else if (restringido) {
-    attrs.push('disabled');
-    attrs.push('title="Solo clientes especiales pueden usar precio oferta"');
   }
   return `<button type="button" class="npn-price-btn w-100" ${attrs.join(" ")}>
-            S/. ${valor}<div class="npn-price-label">${etiqueta}</div>
+            ${texto}<div class="npn-price-label">${etiqueta}</div>
           </button>`;
 }
 
@@ -1029,16 +1020,8 @@ async function openPriceModal(productoId, precio, opts = {}) {
     return;
   }
   const precioTipo = opts.precioTipo || "UNITARIO";
-  if (precioTipo === "OFERTA" && !clientePuedeUsarOferta()) {
-    toast("El precio oferta solo está disponible para clientes especiales.");
-    return;
-  }
   await ensureAlmacenes();
   const precioBase = obtenerPrecioBaseDesdeProducto(producto, precioTipo, opts.precioBase);
-  if (precioBase == null) {
-    toast("No se encontró un precio base válido para este producto.");
-    return;
-  }
   npnState.seleccion = { productoId, editar: Boolean(opts.editar), precioTipo, precioBase };
   document.getElementById("npnPriceNombre").textContent = producto.nombre || "Producto";
   document.getElementById("npnPriceValor").value = isFinite(precio) ? Number(precio).toFixed(2) : "";
@@ -1229,7 +1212,7 @@ function recalcularPrecioModal() {
   totalLabel.value = total;
   const subtotal = (isFinite(precio) ? precio : 0) * total;
   subtotalLabel.value = `S/ ${subtotal.toFixed(2)}`;
-  if (!isFinite(precio) || precio <= 0) {
+  if (!isFinite(precio)) {
     mensaje.textContent = "Ingresa un precio válido.";
     error = true;
   } else if (total <= 0) {
@@ -1263,7 +1246,7 @@ function confirmarSeleccionPrecio() {
       total += val;
     }
   });
-  if (!isFinite(precio) || precio <= 0 || total <= 0 || error) {
+  if (!isFinite(precio) || total <= 0 || error) {
     toastInfo("Revisa precio y retiros por almacén.");
     return;
   }

@@ -26,11 +26,11 @@ import com.factura.sistemafactura.repository.facturacion.NotaCreditoDetalleRepos
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
-import com.factura.sistemafactura.service.facturacion.ComprobanteVentaService;
+import com.factura.sistemafactura.config.properties.EmisorProperties;
+import com.factura.sistemafactura.config.properties.SunatProperties;
+import com.factura.sistemafactura.service.sunat.ComprobanteBajaSunatService;
 import com.factura.sistemafactura.service.facturacion.NotaCreditoService;
 import com.factura.sistemafactura.service.facturacion.SeriesService;
-import com.factura.sistemafactura.service.facturacion.AjusteSnapshotService;
-import com.factura.sistemafactura.service.facturacion.ReceptorSnapshotService;
 import com.factura.sistemafactura.dto.common.NumeroDocumento;
 import com.factura.sistemafactura.service.sunat.NotaSunatService;
 import org.junit.jupiter.api.AfterEach;
@@ -282,24 +282,26 @@ class NotaCreditoServiceAnulacion01Test {
         assertEquals("No se puede generar nota de crédito: el comprobante ya fue anulado por NC 01 aceptada.",
                 ex.getMessage());
 
-        ComprobanteVentaService comprobanteService = new ComprobanteVentaService(
+        SunatProperties sunatProperties = mock(SunatProperties.class);
+        when(sunatProperties.isMock()).thenReturn(true);
+        when(sunatProperties.getRuc()).thenReturn("20600099999");
+        EmisorProperties emisorProperties = new EmisorProperties();
+        emisorProperties.setRuc("20600099999");
+        emisorProperties.setRazonSocial("EMISOR TEST");
+        ComprobanteBajaSunatService bajaService = new ComprobanteBajaSunatService(
                 comprobanteVentaRepository,
-                mock(com.factura.sistemafactura.repository.personas.ClienteRepository.class),
-                mock(com.factura.sistemafactura.repository.almacen.AlmacenRepository.class),
-                mock(com.factura.sistemafactura.repository.almacen.ProductoRepository.class),
-                mock(com.factura.sistemafactura.repository.facturacion.NotaPedidoRepository.class),
                 notaCreditoRepository,
-                mock(MovimientoStockService.class),
                 movimientoStockRepository,
-                mock(UsuarioRepository.class),
-                mock(SeriesService.class),
-                mock(ReceptorSnapshotService.class),
-                mock(AjusteSnapshotService.class));
+                mock(MovimientoStockService.class),
+                usuarioRepository,
+                sunatProperties,
+                emisorProperties);
 
-        when(comprobanteVentaRepository.findById(20L)).thenReturn(Optional.of(comp));
+        when(comprobanteVentaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(comp));
 
-        ConflictException exBaja = assertThrows(ConflictException.class, () -> comprobanteService.anular(20L));
-        assertEquals("No se puede anular: el comprobante ya fue anulado por NC 01 aceptada.", exBaja.getMessage());
+        IllegalStateException exBaja = assertThrows(IllegalStateException.class,
+                () -> bajaService.enviarBaja(20L, "Baja por NC", null));
+        assertEquals("No se puede dar de baja: el comprobante ya fue anulado por NC 01 aceptada.", exBaja.getMessage());
     }
 
     @Test

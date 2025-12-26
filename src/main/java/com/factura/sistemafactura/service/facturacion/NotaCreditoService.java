@@ -404,12 +404,10 @@ public class NotaCreditoService {
         }
         boolean esDevolucionItem = !esAnulacion && "07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM;
         Map<Long, Integer> vendidosPorProducto = new HashMap<>();
-        Map<Long, BigDecimal> precioOriginalPorProducto = new HashMap<>();
         if (esDevolucionItem) {
             if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
                 throw new IllegalStateException("El comprobante no tiene detalles para devolución por ítem");
             }
-            Map<Long, BigDecimal> preciosDuplicados = new HashMap<>();
             for (ComprobanteVentaDetalle det : comprobante.getDetalles()) {
                 if (det.getProducto() == null || det.getProducto().getId() == null) {
                     continue;
@@ -417,19 +415,6 @@ public class NotaCreditoService {
                 Long productoId = det.getProducto().getId();
                 int qty = det.getCantidad() != null ? det.getCantidad() : 0;
                 vendidosPorProducto.merge(productoId, qty, Integer::sum);
-                BigDecimal precio = det.getPrecioUnitario();
-                if (precio != null) {
-                    BigDecimal actual = precioOriginalPorProducto.get(productoId);
-                    if (actual == null) {
-                        precioOriginalPorProducto.put(productoId, precio);
-                    } else if (actual.compareTo(precio) != 0) {
-                        preciosDuplicados.put(productoId, precio);
-                    }
-                }
-            }
-            if (!preciosDuplicados.isEmpty()) {
-                Long productoId = preciosDuplicados.keySet().stream().findFirst().orElse(null);
-                throw new IllegalStateException("El comprobante tiene precios distintos para el producto " + productoId);
             }
             for (NotaDetalleRequest detReq : request.getDetalles()) {
                 if (detReq.getProductoId() == null) {
@@ -438,13 +423,6 @@ public class NotaCreditoService {
                 int vendida = vendidosPorProducto.getOrDefault(detReq.getProductoId(), 0);
                 if (detReq.getCantidad() != null && detReq.getCantidad() > vendida) {
                     throw new IllegalArgumentException("Cantidad devuelta supera la cantidad vendida para el producto " + detReq.getProductoId());
-                }
-                BigDecimal precioOriginal = precioOriginalPorProducto.get(detReq.getProductoId());
-                if (precioOriginal == null) {
-                    throw new IllegalArgumentException("No se encontró precio original para el producto " + detReq.getProductoId());
-                }
-                if (detReq.getPrecioUnitario() != null && detReq.getPrecioUnitario().compareTo(precioOriginal) != 0) {
-                    throw new IllegalArgumentException("El precio unitario no coincide con el comprobante para el producto " + detReq.getProductoId());
                 }
             }
             validarDisponibilidadDevolucionItem(request.getDetalles(), vendidosPorProducto,
@@ -498,8 +476,7 @@ public class NotaCreditoService {
             validarTotalesDetalleAnulacion(motivo.getCodigo(), nota, detalleTotales);
         } else {
             for (NotaDetalleRequest detReq : request.getDetalles()) {
-                BigDecimal precioOverride = esDevolucionItem ? precioOriginalPorProducto.get(detReq.getProductoId()) : null;
-                NotaCreditoDetalle det = buildDetalle(detReq, modo, precioOverride);
+                NotaCreditoDetalle det = buildDetalle(detReq, modo, null);
                 det.setNotaCredito(nota);
                 nota.getDetalles().add(det);
             }
@@ -611,8 +588,8 @@ public class NotaCreditoService {
             throw new IllegalArgumentException("La cantidad debe ser mayor a cero");
         }
         BigDecimal precioUnitario = precioUnitarioOverride != null ? precioUnitarioOverride : detReq.getPrecioUnitario();
-        if (precioUnitario == null || precioUnitario.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("El precio unitario debe ser mayor a cero");
+        if (precioUnitario == null) {
+            throw new IllegalArgumentException("El precio unitario es obligatorio");
         }
 
         Producto producto = null;
@@ -1047,6 +1024,10 @@ public class NotaCreditoService {
             return;
         }
         if (comprobante.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA) {
+            throw new ConflictException(MSG_BAJA_EN_PROCESO);
+        }
+        SunatEstado bajaEstado = comprobante.getSunatBajaEstado();
+        if (bajaEstado == SunatEstado.PENDIENTE || bajaEstado == SunatEstado.ACEPTADA) {
             throw new ConflictException(MSG_BAJA_EN_PROCESO);
         }
         NcAnulacionStatus status01 = resolveNcAnulacionStatus(comprobante.getId(), MOTIVO_ANULACION_OPERACION, notaId);

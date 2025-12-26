@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 public class InventarioAprobacionRechazoItemResponse {
     private Long movimientoId;
+    private Long productoId;
+    private Long almacenId;
     private LocalDateTime fechaMovimiento;
     private LocalDateTime fechaLimite;
     private String motivo;
@@ -14,6 +16,22 @@ public class InventarioAprobacionRechazoItemResponse {
 
     public void setMovimientoId(Long movimientoId) {
         this.movimientoId = movimientoId;
+    }
+
+    public Long getProductoId() {
+        return productoId;
+    }
+
+    public void setProductoId(Long productoId) {
+        this.productoId = productoId;
+    }
+
+    public Long getAlmacenId() {
+        return almacenId;
+    }
+
+    public void setAlmacenId(Long almacenId) {
+        this.almacenId = almacenId;
     }
 
     public LocalDateTime getFechaMovimiento() {

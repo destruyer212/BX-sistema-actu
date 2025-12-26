@@ -376,14 +376,11 @@ public class NotaPedidoService {
         logDetallesNotaPedido(nota);
         logTotalesNotaPedido(nota, "BORRADOR");
         for (NotaPedidoDetalle det : nota.getDetalles()) {
-            if (det.getPrecioUnitario() == null || det.getPrecioUnitario().compareTo(BigDecimal.ZERO) <= 0) {
+            if (det.getPrecioUnitario() == null) {
                 throw new IllegalArgumentException("Precio unitario inválido para el producto " + det.getProducto().getNombre());
             }
             if (det.getPrecioTipo() == null) {
                 throw new IllegalArgumentException("Tipo de precio no definido para el producto " + det.getProducto().getNombre());
-            }
-            if (det.getPrecioBase() == null) {
-                throw new IllegalArgumentException("Precio base no definido para el producto " + det.getProducto().getNombre());
             }
             ComprobanteVentaDetalle detalle = new ComprobanteVentaDetalle();
             detalle.setComprobanteVenta(borrador);
@@ -794,42 +791,15 @@ public class NotaPedidoService {
     }
 
     private BigDecimal obtenerPrecioBaseProducto(Producto producto) {
-        BigDecimal base = producto.getPrecioUnitario();
-        if (base == null) {
-            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio unitario configurado");
-        }
-        return base;
+        return producto != null ? producto.getPrecioUnitario() : null;
     }
 
     private void validarPrecioDisponible(Producto producto, TipoPrecioProducto tipo) {
-        if (tipo == null || tipo == TipoPrecioProducto.UNITARIO) {
-            if (producto.getPrecioUnitario() == null) {
-                throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio unitario configurado");
-            }
-            return;
-        }
-        if (tipo == TipoPrecioProducto.MAYOR && producto.getPrecioMayor() == null) {
-            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio mayorista configurado");
-        }
-        if (tipo == TipoPrecioProducto.PREFERENCIAL && producto.getPrecioPreferencial() == null) {
-            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio preferencial configurado");
-        }
-        if (tipo == TipoPrecioProducto.OFERTA && producto.getPrecioOferta() == null) {
-            throw new IllegalArgumentException("El producto " + producto.getId() + " no tiene precio oferta configurado");
-        }
-        if (tipo != TipoPrecioProducto.PREFERENCIAL && tipo != TipoPrecioProducto.OFERTA) {
-            throw new IllegalArgumentException("Tipo de precio no soportado");
-        }
+        return;
     }
 
     private void validarPrecioOferta(Cliente cliente, TipoPrecioProducto tipo) {
-        if (tipo != TipoPrecioProducto.OFERTA) {
-            return;
-        }
-        Long tipoClienteId = cliente.getTipoCliente() != null ? cliente.getTipoCliente().getId() : null;
-        if (tipoClienteId == null || tipoClienteId != 2L) {
-            throw new IllegalArgumentException("Solo los clientes especiales pueden usar el precio oferta");
-        }
+        return;
     }
 
     private void validarParametrosFacturacion(NotaPedidoFacturarRequest request) {

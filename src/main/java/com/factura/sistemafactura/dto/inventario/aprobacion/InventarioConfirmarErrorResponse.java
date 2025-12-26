@@ -1,8 +1,9 @@
-package com.factura.sistemafactura.dto.inventario.jobs;
+package com.factura.sistemafactura.dto.inventario.aprobacion;
 
-public class InventarioJobErrorResponse {
+public class InventarioConfirmarErrorResponse {
     private Long movimientoStockId;
     private Long productoId;
+    private Long almacenId;
     private String producto;
     private String mensaje;
 
@@ -20,6 +21,14 @@ public class InventarioJobErrorResponse {
 
     public void setProductoId(Long productoId) {
         this.productoId = productoId;
+    }
+
+    public Long getAlmacenId() {
+        return almacenId;
+    }
+
+    public void setAlmacenId(Long almacenId) {
+        this.almacenId = almacenId;
     }
 
     public String getProducto() {

@@ -5,7 +5,14 @@ import com.factura.sistemafactura.dto.inventario.pendientes.InventarioAlmacenIte
 import com.factura.sistemafactura.dto.inventario.aprobacion.InventarioAprobacionRechazoItemResponse;
 import com.factura.sistemafactura.dto.inventario.aprobacion.InventarioAprobacionResultado;
 import com.factura.sistemafactura.dto.inventario.aprobacion.InventarioAprobadoItemResponse;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizAlmacenResponse;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizCeldaResponse;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizItemRequest;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizItemResponse;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizMetadataResponse;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizResponse;
 import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteGuardarResponse;
+import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteGuardarErrorResponse;
 import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteGuardadoItemResponse;
 import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteItemRequest;
 import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteMetadataResponse;
@@ -23,6 +30,7 @@ import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.almacen.StockAlmacen;
 import com.factura.sistemafactura.entity.catalogos.TipoMovimiento;
 import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
@@ -41,10 +49,14 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -133,6 +145,227 @@ public class InventarioV3Service {
         return response;
     }
 
+    @Transactional(readOnly = true)
+    public InventarioMatrizResponse listarMatrizStock(String search) {
+        List<Almacen> almacenes = almacenRepository.findByEstadoIgnoreCase("ACTIVO");
+        List<Producto> productos = productoRepository.findAll();
+        String filtro = search != null ? search.trim().toLowerCase(Locale.ROOT) : "";
+        if (!filtro.isBlank()) {
+            productos = productos.stream()
+                    .filter(p -> {
+                        String codigo = p.getCodigoInventario() != null ? p.getCodigoInventario().toLowerCase(Locale.ROOT) : "";
+                        String nombre = p.getNombre() != null ? p.getNombre().toLowerCase(Locale.ROOT) : "";
+                        return codigo.contains(filtro) || nombre.contains(filtro);
+                    })
+                    .collect(Collectors.toList());
+        }
+
+        List<Long> almacenIds = almacenes.stream().map(Almacen::getId).collect(Collectors.toList());
+        Set<Long> productosConPendiente = new HashSet<>();
+        if (!almacenIds.isEmpty()) {
+            List<Long> conPendiente = movimientoStockRepository
+                    .findProductoIdsByTipoMovimientoIdAndEstadoAndAlmacenIdIn(
+                            TIPO_MOVIMIENTO_INVENTARIADO, EstadoMovimiento.PENDIENTE, almacenIds);
+            productosConPendiente.addAll(conPendiente);
+        }
+
+        List<Producto> visibles = productos.stream()
+                .filter(p -> !productosConPendiente.contains(p.getId()))
+                .collect(Collectors.toList());
+
+        int hiddenCount = productos.size() - visibles.size();
+        List<Long> hiddenProductos = productos.stream()
+                .filter(p -> productosConPendiente.contains(p.getId()))
+                .map(Producto::getId)
+                .collect(Collectors.toList());
+
+        List<Long> productoIds = visibles.stream().map(Producto::getId).collect(Collectors.toList());
+
+        Map<String, Integer> stockMap = new HashMap<>();
+        if (!productoIds.isEmpty() && !almacenIds.isEmpty()) {
+            List<StockAlmacen> stocks = stockAlmacenRepository.findByProductoIdInAndAlmacenIdIn(productoIds, almacenIds);
+            for (StockAlmacen stock : stocks) {
+                Long productoId = stock.getProducto() != null ? stock.getProducto().getId() : null;
+                Long almId = stock.getAlmacen() != null ? stock.getAlmacen().getId() : null;
+                if (productoId == null || almId == null) {
+                    continue;
+                }
+                int valor = stock.getStock() == null ? 0 : stock.getStock();
+                stockMap.put(buildKey(productoId, almId), valor);
+            }
+        }
+
+        Map<String, MovimientoStock> pendientesMap = new HashMap<>();
+        if (!productoIds.isEmpty() && !almacenIds.isEmpty()) {
+            List<MovimientoStock> pendientes = movimientoStockRepository
+                    .findByTipoMovimientoIdAndEstadoAndProductoIdInAndAlmacenIdIn(
+                            TIPO_MOVIMIENTO_INVENTARIADO, EstadoMovimiento.PENDIENTE, productoIds, almacenIds);
+            pendientes.sort(Comparator.comparing(MovimientoStock::getFechaMovimiento,
+                    Comparator.nullsLast(Comparator.naturalOrder())).reversed());
+            for (MovimientoStock mov : pendientes) {
+                Long prodId = mov.getProducto() != null ? mov.getProducto().getId() : null;
+                Long almId = mov.getAlmacen() != null ? mov.getAlmacen().getId() : null;
+                if (prodId == null || almId == null) {
+                    continue;
+                }
+                String key = buildKey(prodId, almId);
+                pendientesMap.putIfAbsent(key, mov);
+            }
+        }
+
+        int pendientesFueraVentana = contarPendientesFueraVentana(LocalDate.now());
+        List<InventarioMatrizItemResponse> items = new ArrayList<>();
+        LocalDateTime referencia = LocalDate.now().atTime(23, 59, 59);
+        for (Producto producto : visibles) {
+            InventarioMatrizItemResponse item = new InventarioMatrizItemResponse();
+            item.setProductoId(producto.getId());
+            item.setCodigo(producto.getCodigoInventario());
+            item.setNombre(producto.getNombre());
+            List<InventarioMatrizCeldaResponse> celdas = new ArrayList<>();
+            for (Almacen almacen : almacenes) {
+                InventarioMatrizCeldaResponse celda = new InventarioMatrizCeldaResponse();
+                celda.setAlmacenId(almacen.getId());
+                int stock = stockMap.getOrDefault(buildKey(producto.getId(), almacen.getId()), 0);
+                celda.setStock(stock);
+
+                MovimientoStock mov = pendientesMap.get(buildKey(producto.getId(), almacen.getId()));
+                if (mov != null) {
+                    celda.setEstado(mov.getEstado() != null ? mov.getEstado().name() : null);
+                    celda.setNuevoStock(mov.getStockAcumulado());
+                    boolean fueraVentana = esFueraVentana(mov, referencia);
+                    celda.setFueraVentana(fueraVentana);
+                }
+                celdas.add(celda);
+            }
+            item.setCeldas(celdas);
+            items.add(item);
+        }
+
+        InventarioMatrizMetadataResponse metadata = new InventarioMatrizMetadataResponse();
+        metadata.setFechaServidor(LocalDateTime.now());
+        metadata.setDiasHabilesVentana(diasHabilesVentana);
+        metadata.setPendientesFueraVentana(pendientesFueraVentana);
+
+        InventarioMatrizResponse response = new InventarioMatrizResponse();
+        response.setAlmacenes(almacenes.stream()
+                .map(a -> new InventarioMatrizAlmacenResponse(a.getId(), a.getNombre()))
+                .collect(Collectors.toList()));
+        response.setItems(items);
+        response.setMetadata(metadata);
+        response.setHiddenCount(hiddenCount);
+        response.setHiddenProductos(hiddenProductos);
+        return response;
+    }
+
+    @Transactional
+    public InventarioPendienteGuardarResponse guardarPendientesMatriz(List<InventarioMatrizItemRequest> items) {
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("No hay items para registrar");
+        }
+        List<InventarioPendienteItemRequest> pendientes = new ArrayList<>();
+        for (InventarioMatrizItemRequest item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (Boolean.FALSE.equals(item.getConfirmar())) {
+                continue;
+            }
+            InventarioPendienteItemRequest req = new InventarioPendienteItemRequest();
+            req.setProductoId(item.getProductoId());
+            req.setAlmacenId(item.getAlmacenId());
+            req.setNuevoStock(item.getNuevoStock());
+            pendientes.add(req);
+        }
+        if (pendientes.isEmpty()) {
+            throw new IllegalArgumentException("No hay items confirmados para registrar");
+        }
+        InventarioPendienteRequest request = new InventarioPendienteRequest();
+        request.setItems(pendientes);
+        return guardarPendiente(request);
+    }
+
+    @Transactional
+    public InventarioAprobacionResultado aprobarPendientesMatriz(List<InventarioMatrizItemRequest> items, LocalDate fechaReferencia) {
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("No hay items para aprobar");
+        }
+        Set<String> keys = new HashSet<>();
+        for (InventarioMatrizItemRequest item : items) {
+            if (item == null || !Boolean.TRUE.equals(item.getConfirmar())) {
+                continue;
+            }
+            if (item.getProductoId() == null || item.getAlmacenId() == null) {
+                continue;
+            }
+            keys.add(buildKey(item.getProductoId(), item.getAlmacenId()));
+        }
+        if (keys.isEmpty()) {
+            throw new IllegalArgumentException("No hay items confirmados para aprobar");
+        }
+
+        List<Long> productoIds = items.stream()
+                .map(InventarioMatrizItemRequest::getProductoId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        List<Long> almacenIds = items.stream()
+                .map(InventarioMatrizItemRequest::getAlmacenId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+
+        List<MovimientoStock> pendientes = movimientoStockRepository
+                .findByTipoMovimientoIdAndEstadoAndProductoIdInAndAlmacenIdIn(
+                        TIPO_MOVIMIENTO_INVENTARIADO, EstadoMovimiento.PENDIENTE, productoIds, almacenIds)
+                .stream()
+                .filter(mov -> {
+                    Long prodId = mov.getProducto() != null ? mov.getProducto().getId() : null;
+                    Long almId = mov.getAlmacen() != null ? mov.getAlmacen().getId() : null;
+                    return prodId != null && almId != null && keys.contains(buildKey(prodId, almId));
+                })
+                .collect(Collectors.toList());
+
+        LocalDate fecha = fechaReferencia != null ? fechaReferencia : LocalDate.now();
+        LocalDateTime referencia = fecha.atTime(23, 59, 59);
+        List<InventarioAprobacionRechazoItemResponse> rechazados = new ArrayList<>();
+        for (MovimientoStock mov : pendientes) {
+            if (esFueraVentana(mov, referencia)) {
+                InventarioAprobacionRechazoItemResponse rechazado = new InventarioAprobacionRechazoItemResponse();
+                rechazado.setMovimientoId(mov.getId());
+                rechazado.setProductoId(mov.getProducto() != null ? mov.getProducto().getId() : null);
+                rechazado.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
+                rechazado.setFechaMovimiento(mov.getFechaMovimiento());
+                rechazado.setFechaLimite(calcularFechaLimite(mov.getFechaMovimiento()));
+                rechazado.setMotivo("Inventario fuera de ventana");
+                rechazados.add(rechazado);
+            }
+        }
+
+        InventarioAprobacionResultado resultado = new InventarioAprobacionResultado();
+        if (!rechazados.isEmpty()) {
+            resultado.setAprobados(List.of());
+            resultado.setRechazados(rechazados);
+            return resultado;
+        }
+
+        List<InventarioAprobadoItemResponse> aprobados = new ArrayList<>();
+        for (MovimientoStock mov : pendientes) {
+            KardexMovimientoResponse aprobado = movimientoStockService.aprobarMovimiento(mov.getId(),
+                    "Aprobacion inventario lote");
+            InventarioAprobadoItemResponse item = new InventarioAprobadoItemResponse();
+            item.setMovimientoId(aprobado.getId());
+            item.setProductoId(aprobado.getProductoId());
+            item.setAlmacenId(aprobado.getAlmacenId());
+            item.setStockAnterior(aprobado.getStockAnterior());
+            item.setStockFinal(aprobado.getStockResultante());
+            aprobados.add(item);
+        }
+
+        resultado.setAprobados(aprobados);
+        resultado.setRechazados(List.of());
+        return resultado;
+    }
+
     @Transactional
     public InventarioPendienteGuardarResponse guardarPendiente(InventarioPendienteRequest request) {
         if (request == null || request.getItems() == null || request.getItems().isEmpty()) {
@@ -146,24 +379,119 @@ public class InventarioV3Service {
                 .orElseThrow(() -> new IllegalStateException("Tipo movimiento INVENTARIADO (id=4) no encontrado"));
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDate hoy = now.toLocalDate();
-        LocalDateTime inicio = hoy.atStartOfDay();
-        LocalDateTime fin = hoy.atTime(23, 59, 59);
-
-        List<InventarioPendienteGuardadoItemResponse> guardados = new ArrayList<>();
-        for (InventarioPendienteItemRequest item : request.getItems()) {
+        List<InventarioPendienteItemRequest> items = request.getItems();
+        Set<Long> productoIds = new HashSet<>();
+        Set<Long> almacenIds = new HashSet<>();
+        for (InventarioPendienteItemRequest item : items) {
             if (item == null) {
                 continue;
             }
-            Producto producto = productoRepository.findById(item.getProductoId())
-                    .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
-            Almacen almacen = almacenRepository.findById(item.getAlmacenId())
-                    .orElseThrow(() -> new IllegalArgumentException("Almacen no encontrado"));
-
-            int nuevoStock = item.getNuevoStock() != null ? item.getNuevoStock() : 0;
-            if (nuevoStock < 0) {
-                throw new IllegalArgumentException("Stock invalido");
+            if (item.getProductoId() != null) {
+                productoIds.add(item.getProductoId());
             }
+            if (item.getAlmacenId() != null) {
+                almacenIds.add(item.getAlmacenId());
+            }
+        }
+
+        List<Long> almacenIdsActivos = almacenRepository.findByEstadoIgnoreCase("ACTIVO")
+                .stream()
+                .map(Almacen::getId)
+                .collect(Collectors.toList());
+        Set<Long> productosConPendiente = new HashSet<>();
+        if (!almacenIdsActivos.isEmpty()) {
+            productosConPendiente.addAll(movimientoStockRepository
+                    .findProductoIdsByTipoMovimientoIdAndEstadoAndAlmacenIdIn(
+                            TIPO_MOVIMIENTO_INVENTARIADO, EstadoMovimiento.PENDIENTE, almacenIdsActivos));
+        }
+
+        List<InventarioPendienteGuardarErrorResponse> errores = new ArrayList<>();
+        Map<Long, Producto> productos = productoIds.isEmpty()
+                ? new HashMap<>()
+                : productoRepository.findAllById(productoIds).stream()
+                        .collect(Collectors.toMap(Producto::getId, p -> p));
+        Map<Long, Almacen> almacenes = almacenIds.isEmpty()
+                ? new HashMap<>()
+                : almacenRepository.findAllById(almacenIds).stream()
+                        .collect(Collectors.toMap(Almacen::getId, a -> a));
+
+        for (InventarioPendienteItemRequest item : items) {
+            if (item == null) {
+                InventarioPendienteGuardarErrorResponse error = new InventarioPendienteGuardarErrorResponse();
+                error.setMensaje("Item invalido");
+                errores.add(error);
+                continue;
+            }
+            if (item.getNuevoStock() == null) {
+                item.setNuevoStock(0);
+            }
+            if (item.getProductoId() == null || item.getAlmacenId() == null) {
+                InventarioPendienteGuardarErrorResponse error = new InventarioPendienteGuardarErrorResponse();
+                error.setProductoId(item.getProductoId());
+                error.setAlmacenId(item.getAlmacenId());
+                error.setMensaje("Producto o almacen invalido");
+                errores.add(error);
+                continue;
+            }
+            if (item.getNuevoStock() < 0) {
+                InventarioPendienteGuardarErrorResponse error = new InventarioPendienteGuardarErrorResponse();
+                error.setProductoId(item.getProductoId());
+                error.setAlmacenId(item.getAlmacenId());
+                error.setMensaje("Stock invalido");
+                errores.add(error);
+                continue;
+            }
+            Producto producto = productos.get(item.getProductoId());
+            Almacen almacen = almacenes.get(item.getAlmacenId());
+            if (producto == null || almacen == null) {
+                InventarioPendienteGuardarErrorResponse error = new InventarioPendienteGuardarErrorResponse();
+                error.setProductoId(item.getProductoId());
+                error.setAlmacenId(item.getAlmacenId());
+                error.setMensaje("Producto o almacen no encontrado");
+                errores.add(error);
+                continue;
+            }
+            if (producto.getEstado() != null && producto.getEstado() != EstadoRegistro.ACTIVO) {
+                InventarioPendienteGuardarErrorResponse error = new InventarioPendienteGuardarErrorResponse();
+                error.setProductoId(producto.getId());
+                error.setAlmacenId(almacen.getId());
+                error.setMensaje("Producto inactivo");
+                errores.add(error);
+                continue;
+            }
+            if (!almacen.isActivo()) {
+                InventarioPendienteGuardarErrorResponse error = new InventarioPendienteGuardarErrorResponse();
+                error.setProductoId(producto.getId());
+                error.setAlmacenId(almacen.getId());
+                error.setMensaje("Almacen inactivo");
+                errores.add(error);
+                continue;
+            }
+            if (productosConPendiente.contains(producto.getId())) {
+                InventarioPendienteGuardarErrorResponse error = new InventarioPendienteGuardarErrorResponse();
+                error.setProductoId(producto.getId());
+                error.setAlmacenId(almacen.getId());
+                error.setMensaje("Producto ya tiene inventario pendiente");
+                errores.add(error);
+            }
+        }
+
+        if (!errores.isEmpty()) {
+            InventarioPendienteGuardarResponse response = new InventarioPendienteGuardarResponse();
+            response.setItems(List.of());
+            response.setTotal(0);
+            response.setTotalSinCambio(0);
+            response.setErrores(errores);
+            response.setTotalErrores(errores.size());
+            return response;
+        }
+
+        List<InventarioPendienteGuardadoItemResponse> guardados = new ArrayList<>();
+        int totalSinCambio = 0;
+        for (InventarioPendienteItemRequest item : items) {
+            Producto producto = productos.get(item.getProductoId());
+            Almacen almacen = almacenes.get(item.getAlmacenId());
+            int nuevoStock = item.getNuevoStock() != null ? item.getNuevoStock() : 0;
 
             int stockActual = stockAlmacenRepository.findByProductoIdAndAlmacenId(producto.getId(), almacen.getId())
                     .map(sa -> sa.getStock() == null ? 0 : sa.getStock())
@@ -171,41 +499,26 @@ public class InventarioV3Service {
 
             int delta = nuevoStock - stockActual;
 
-            List<MovimientoStock> pendientes = movimientoStockRepository.findPendientesInventarioDelDia(
-                    TIPO_MOVIMIENTO_INVENTARIADO, EstadoMovimiento.PENDIENTE,
-                    producto.getId(), almacen.getId(), inicio, fin);
-            MovimientoStock movimiento = pendientes.isEmpty() ? null : pendientes.get(0);
-            if (pendientes.size() > 1) {
-                log.warn("Multiples inventarios pendientes encontrados prodId={} almacenId={} count={}",
-                        producto.getId(), almacen.getId(), pendientes.size());
-            }
-
             InventarioPendienteGuardadoItemResponse guardado = new InventarioPendienteGuardadoItemResponse();
             guardado.setProductoId(producto.getId());
             guardado.setAlmacenId(almacen.getId());
             guardado.setNuevoStock(nuevoStock);
 
             if (delta == 0) {
-                if (movimiento != null) {
-                    cancelarMovimientoInventario(movimiento, usuario, now);
-                    movimientoStockRepository.save(movimiento);
-                    guardado.setMovimientoId(movimiento.getId());
-                    guardado.setEstado(movimiento.getEstado().name());
-                } else {
-                    guardado.setEstado("SIN_CAMBIO");
-                }
+                guardado.setEstado("SIN_CAMBIO");
                 guardados.add(guardado);
+                totalSinCambio++;
                 continue;
             }
 
-            if (movimiento == null) {
-                movimiento = new MovimientoStock();
-                movimiento.setProducto(producto);
-                movimiento.setAlmacen(almacen);
-                movimiento.setTipoMovimiento(tipoMovimiento);
-                movimiento.setFechaMovimiento(now);
-                movimiento.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
-            }
+            MovimientoStock movimiento = new MovimientoStock();
+            movimiento.setProducto(producto);
+            movimiento.setAlmacen(almacen);
+            movimiento.setTipoMovimiento(tipoMovimiento);
+            movimiento.setFechaMovimiento(now);
+            movimiento.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
+            log.info("[INV4_GUARDAR] prodId={} almacenId={} stockActual={} nuevoStock={}",
+                    producto.getId(), almacen.getId(), stockActual, nuevoStock);
 
             movimiento.setCantidad(Math.abs(delta));
             movimiento.setDireccion(delta >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
@@ -224,6 +537,9 @@ public class InventarioV3Service {
         InventarioPendienteGuardarResponse response = new InventarioPendienteGuardarResponse();
         response.setItems(guardados);
         response.setTotal(guardados.size());
+        response.setTotalSinCambio(totalSinCambio);
+        response.setErrores(errores);
+        response.setTotalErrores(errores.size());
         return response;
     }
 
@@ -240,6 +556,8 @@ public class InventarioV3Service {
             if (fechaMov == null) {
                 InventarioAprobacionRechazoItemResponse rechazado = new InventarioAprobacionRechazoItemResponse();
                 rechazado.setMovimientoId(mov.getId());
+                rechazado.setProductoId(mov.getProducto() != null ? mov.getProducto().getId() : null);
+                rechazado.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
                 rechazado.setMotivo("Inventario sin fecha de creacion");
                 rechazados.add(rechazado);
                 continue;
@@ -248,6 +566,8 @@ public class InventarioV3Service {
             if (referencia.isAfter(limite)) {
                 InventarioAprobacionRechazoItemResponse rechazado = new InventarioAprobacionRechazoItemResponse();
                 rechazado.setMovimientoId(mov.getId());
+                rechazado.setProductoId(mov.getProducto() != null ? mov.getProducto().getId() : null);
+                rechazado.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
                 rechazado.setFechaMovimiento(fechaMov);
                 rechazado.setFechaLimite(limite);
                 rechazado.setMotivo("Inventario fuera de ventana");
@@ -338,15 +658,6 @@ public class InventarioV3Service {
         return count;
     }
 
-    private void cancelarMovimientoInventario(MovimientoStock movimiento, Usuario usuario, LocalDateTime now) {
-        movimiento.setEstado(EstadoMovimiento.CANCELADO);
-        movimiento.setFechaCancelacion(now);
-        movimiento.setMotivoCancelacion("Inventario sin cambio");
-        if (usuario != null && usuario.getId() != null) {
-            movimiento.setCanceladoPor(crearReferenciaUsuario(usuario.getId()));
-        }
-    }
-
     private InventarioPendienteMovimientoResponse mapearPendienteMovimiento(MovimientoStock movimiento) {
         InventarioPendienteMovimientoResponse dto = new InventarioPendienteMovimientoResponse();
         dto.setMovimientoId(movimiento.getId());
@@ -361,6 +672,29 @@ public class InventarioV3Service {
         dto.setFechaMovimiento(movimiento.getFechaMovimiento());
         dto.setCreadoPor(movimiento.getCreadoPor() != null ? movimiento.getCreadoPor().getUsuario() : null);
         return dto;
+    }
+
+    private String buildKey(Long productoId, Long almacenId) {
+        return String.valueOf(productoId) + ":" + String.valueOf(almacenId);
+    }
+
+    private boolean esFueraVentana(MovimientoStock mov, LocalDateTime referencia) {
+        if (mov == null) {
+            return false;
+        }
+        LocalDateTime fechaMov = mov.getFechaMovimiento();
+        if (fechaMov == null || referencia == null) {
+            return true;
+        }
+        LocalDateTime limite = calcularFechaLimite(fechaMov);
+        return limite != null && referencia.isAfter(limite);
+    }
+
+    private LocalDateTime calcularFechaLimite(LocalDateTime fechaMovimiento) {
+        if (fechaMovimiento == null) {
+            return null;
+        }
+        return addBusinessDays(fechaMovimiento.toLocalDate(), diasHabilesVentana).atTime(23, 59, 59);
     }
 
     private LocalDate addBusinessDays(LocalDate start, int days) {

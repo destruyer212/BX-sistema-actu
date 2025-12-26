@@ -224,6 +224,10 @@
                                     onclick="verFoto()">VER</button>
                                 <span class="text-muted small">Se enviará al guardar.</span>
                             </div>
+                            <div class="mt-2 d-flex align-items-center gap-2">
+                                <img id="productoFotoPreview" class="img-thumbnail producto-foto-preview d-none" alt="Foto del producto">
+                                <span id="productoFotoPreviewEmpty" class="text-muted small">Sin foto cargada.</span>
+                            </div>
                         </div>
 
                         <div class="col-12">
@@ -254,30 +258,6 @@
                             </div>
                         </div>
 
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Tipo IGV *</label>
-                            <select class="form-select form-select-sm" id="productoTipoIgvSelect">
-                                <option value="GRAVADO">GRAVADO (IGV 18%) — Se cobrará IGV en ventas</option>
-                                <option value="EXONERADO">EXONERADO (IGV 0%) — No se cobra IGV</option>
-                                <option value="INAFECTO">INAFECTO (IGV 0%) — No se cobra IGV</option>
-                            </select>
-                            <div class="form-text small text-muted" id="productoTipoIgvHelp"></div>
-                            <div class="form-text small text-muted d-none" id="productoTipoIgvAdminHint">Solo Administrador puede modificar Tipo IGV.</div>
-                            <div class="form-text small text-danger d-none" id="productoTipoIgvUsoHint">Este producto ya fue usado en ventas/notas. No se permite cambiar Tipo IGV.</div>
-                            <div class="form-text small text-warning d-none" id="productoTipoIgvLegalWarn">Selecciona EXONERADO/INAFECTO solo si aplica legalmente.</div>
-                        </div>
-                        <div class="col-md-6 d-none" id="productoTipoIgvConfirmGroup">
-                            <div class="border rounded p-2 bg-warning bg-opacity-10">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" id="productoTipoIgvConfirmCheck">
-                                    <label class="form-check-label small fw-semibold" for="productoTipoIgvConfirmCheck">
-                                        Confirmo que este producto NO lleva IGV
-                                    </label>
-                                </div>
-                                <div class="small text-danger mt-1" id="productoTipoIgvConfirmError"></div>
-                            </div>
-                        </div>
-
                         <div class="col-12" id="productoCompraInicialGroup">
                             <div class="border rounded p-3 bg-light">
                                 <div class="d-flex align-items-center justify-content-between mb-2">
@@ -299,7 +279,7 @@
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label small fw-semibold">Costo unitario (S/.)</label>
-                                        <input type="number" class="form-control form-control-sm" id="productoCompraCostoInput" min="0.01" step="0.01">
+                                        <input type="number" class="form-control form-control-sm" id="productoCompraCostoInput">
                                     </div>
                                     <div class="col-md-8">
                                         <label class="form-label small fw-semibold">Comprobantes foto (opcional)</label>
@@ -318,34 +298,23 @@
 
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Compra</label>
-                            <input type="number" class="form-control form-control-sm" id="precioCompraInput" min="0.01"
-                                step="0.01">
+                            <input type="number" class="form-control form-control-sm" id="precioCompraInput">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Oferta</label>
-                            <input type="number" class="form-control form-control-sm" id="precioOfertaInput" min="0.01"
-                                step="0.01">
+                            <input type="number" class="form-control form-control-sm" id="precioOfertaInput">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Preferencial</label>
-                            <input type="number" class="form-control form-control-sm" id="precioPreferencialInput"
-                                min="0.01" step="0.01">
+                            <input type="number" class="form-control form-control-sm" id="precioPreferencialInput">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Mayor</label>
-                            <input type="number" class="form-control form-control-sm" id="precioMayorInput" min="0.01"
-                                step="0.01">
+                            <input type="number" class="form-control form-control-sm" id="precioMayorInput">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Precio Unitario *</label>
-                            <input type="number" class="form-control form-control-sm" id="precioUnitarioInput" min="0.01"
-                                step="0.01" required>
-                        </div>
-                        <div class="col-12">
-                            <div class="text-muted small">
-                                Ingrese los precios del mas bajo al mas alto: Compra &lt; Oferta &lt; Preferencial &lt; Mayor &lt; Unitario
-                            </div>
-                            <div id="precioOrdenError" class="text-danger small"></div>
+                            <input type="number" class="form-control form-control-sm" id="precioUnitarioInput" required>
                         </div>
 
                     </form>
@@ -496,8 +465,14 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Comprobantes (factura)</label>
-                            <input type="file" class="form-control form-control-sm" id="ingresoComprobantesInput" accept="image/*" multiple>
-                            <div class="form-text">Adjunta las imágenes de la factura para este ingreso.</div>
+                            <div class="d-flex flex-column gap-2">
+                                <input type="file" class="form-control form-control-sm d-none" id="ingresoComprobantesInput" accept="image/*" multiple>
+                                <button type="button" class="btn btn-outline-secondary btn-sm align-self-start" id="ingresoComprobantesAddBtn">
+                                    + Foto
+                                </button>
+                                <div id="ingresoComprobantesList" class="d-flex flex-column gap-2"></div>
+                                <div class="form-text">Adjunta las imágenes de la factura para este ingreso.</div>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Precio Compra Unitario (S/.)</label>
