@@ -22,6 +22,12 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     Page<ComprobanteVenta> findByEstado(EstadoComprobanteVenta estado, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
+    List<ComprobanteVenta> findByEstadoIn(List<EstadoComprobanteVenta> estados, Sort sort);
+
+    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
+    Page<ComprobanteVenta> findByEstadoIn(List<EstadoComprobanteVenta> estados, Pageable pageable);
+
     @EntityGraph(attributePaths = {"cliente", "detalles", "detalles.producto"})
     Optional<ComprobanteVenta> findWithDetallesById(Long id);
 

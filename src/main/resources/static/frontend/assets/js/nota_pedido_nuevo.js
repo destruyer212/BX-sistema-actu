@@ -436,7 +436,9 @@ async function cargarNotaExistente(id, loadToken) {
     recalcularTotales();
     renderTotales();
     const comprobanteEstado = (nota.comprobanteEstado || "").toUpperCase();
-    const cerrada = comprobanteEstado === "EMITIDA" || comprobanteEstado === "ANULADA";
+    const cerrada = comprobanteEstado === "EMITIDA"
+      || comprobanteEstado === "ANULADO_POR_BAJA"
+      || comprobanteEstado === "ANULADO_POR_NC";
     const esEditable = nota.estado === "PENDIENTE" && !cerrada;
     toggleEmitirButtons(nota.estado === "CONFIRMADA" && !cerrada);
     aplicarModoLectura(!esEditable);

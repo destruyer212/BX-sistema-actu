@@ -303,6 +303,46 @@ class NotaCreditoServiceAnulacion01Test {
     }
 
     @Test
+    void nc07AceptadaNoCambiaEstadoComprobante() {
+        ComprobanteVenta comp = buildComprobante(21L);
+        NotaCredito nota = buildNotaCreditoAceptada(210L, comp);
+        nota.setMotivoCodigo("07");
+        nota.setSunatEstado(SunatEstado.PENDIENTE);
+
+        when(notaCreditoRepository.findById(210L)).thenReturn(Optional.of(nota));
+        when(comprobanteVentaRepository.findWithDetallesByIdForUpdate(21L)).thenReturn(Optional.of(comp));
+        NotaSunatService.SunatNotaResultado resultado = mock(NotaSunatService.SunatNotaResultado.class);
+        when(resultado.getSunatEstado()).thenReturn(SunatEstado.ACEPTADA);
+        when(notaSunatService.enviarNotaCredito(nota)).thenReturn(resultado);
+        when(notaCreditoRepository.save(any(NotaCredito.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.enviarSunat(210L);
+
+        verify(comprobanteVentaRepository, never()).save(any(ComprobanteVenta.class));
+        assertEquals(EstadoComprobanteVenta.EMITIDA, comp.getEstado());
+    }
+
+    @Test
+    void nc01PendienteNoCambiaEstadoComprobante() {
+        ComprobanteVenta comp = buildComprobante(22L);
+        NotaCredito nota = buildNotaCreditoAceptada(220L, comp);
+        nota.setMotivoCodigo("01");
+        nota.setSunatEstado(SunatEstado.PENDIENTE);
+
+        when(notaCreditoRepository.findById(220L)).thenReturn(Optional.of(nota));
+        when(comprobanteVentaRepository.findWithDetallesByIdForUpdate(22L)).thenReturn(Optional.of(comp));
+        NotaSunatService.SunatNotaResultado resultado = mock(NotaSunatService.SunatNotaResultado.class);
+        when(resultado.getSunatEstado()).thenReturn(SunatEstado.PENDIENTE);
+        when(notaSunatService.enviarNotaCredito(nota)).thenReturn(resultado);
+        when(notaCreditoRepository.save(any(NotaCredito.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.enviarSunat(220L);
+
+        verify(comprobanteVentaRepository, never()).save(any(ComprobanteVenta.class));
+        assertEquals(EstadoComprobanteVenta.EMITIDA, comp.getEstado());
+    }
+
+    @Test
     void idempotenciaMovimientoStockAlAceptarNc01() {
         ComprobanteVenta comp1 = buildComprobante(30L);
         ComprobanteVenta comp2 = buildComprobante(30L);

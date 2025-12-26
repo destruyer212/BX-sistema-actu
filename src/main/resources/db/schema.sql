@@ -318,7 +318,7 @@ CREATE TABLE `comprobante_venta` (
   `receptor_num_doc` varchar(15) DEFAULT NULL,
   `receptor_nombre` varchar(255) DEFAULT NULL,
   `almacen_id` int NOT NULL,
-  `estado` enum('BORRADOR','EMITIDA','ANULADA') NOT NULL DEFAULT 'BORRADOR',
+  `estado` enum('BORRADOR','EMITIDA','ANULADO_POR_BAJA','ANULADO_POR_NC') NOT NULL DEFAULT 'BORRADOR',
   `sunat_estado` enum('PENDIENTE','ACEPTADA','RECHAZADA') NOT NULL DEFAULT 'PENDIENTE',
   `sunat_ticket` varchar(50) DEFAULT NULL,
   `sunat_hash` text DEFAULT NULL,
@@ -379,6 +379,9 @@ CREATE TABLE `comprobante_venta` (
   CONSTRAINT `chk_cv_freq_pos` CHECK (((`frecuencia_dias` is null) or (`frecuencia_dias` >= 1)))
 ) ENGINE=InnoDB AUTO_INCREMENT=44 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+-- Migration: mapear estados legacy ANULADA (si existieran) a ANULADO_POR_NC
+UPDATE comprobante_venta SET estado='ANULADO_POR_NC' WHERE estado='ANULADA';
 
 --
 -- Table structure for table `comprobante_venta_detalle`

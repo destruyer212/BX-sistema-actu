@@ -2,14 +2,17 @@ package com.factura.sistemafactura.service;
 
 import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.dto.almacen.kardex.KardexMovimientoResponse;
+import com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaDetalleRequest;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaRequest;
 import com.factura.sistemafactura.dto.common.NumeroDocumento;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
 import com.factura.sistemafactura.entity.almacen.Producto;
+import com.factura.sistemafactura.entity.catalogos.TipoMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.enums.ModoNota;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
@@ -42,7 +45,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -251,6 +256,62 @@ class NotaCreditoServiceAnulacion02Test {
         verify(movimientoStockService, times(1)).registrarMovimiento(any());
     }
 
+    @Test
+    void aplicaStockRealUnaSolaVezAlAceptarNc02() {
+        Map<Long, MovimientoStock> movimientos = new HashMap<>();
+        FakeMovimientoStockService fakeStockService = new FakeMovimientoStockService(movimientos);
+        MovimientoStockRepository movRepo = mock(MovimientoStockRepository.class);
+        when(movRepo.existsByNotaCreditoIdAndTipoMovimientoId(anyLong(), eq(6L))).thenReturn(false);
+        when(movRepo.existsByComprobanteVentaIdAndTipoMovimientoId(anyLong(), eq(6L))).thenReturn(false);
+        when(movRepo.findByComprobanteVentaId(anyLong())).thenReturn(List.of());
+        when(movRepo.findById(anyLong())).thenAnswer(inv -> Optional.ofNullable(movimientos.get(inv.getArgument(0))));
+        when(movRepo.save(any(MovimientoStock.class))).thenAnswer(invocation -> {
+            MovimientoStock mov = invocation.getArgument(0);
+            movimientos.put(mov.getId(), mov);
+            return mov;
+        });
+
+        NotaCreditoService localService = new NotaCreditoService(
+                notaCreditoRepository,
+                comprobanteVentaRepository,
+                productoRepository,
+                seriesService,
+                fakeStockService,
+                movRepo,
+                notaCreditoDetalleRepository,
+                usuarioRepository,
+                almacenRepository,
+                notaSunatService);
+
+        ComprobanteVenta comp1 = buildComprobante(40L);
+        ComprobanteVenta comp2 = buildComprobante(40L);
+        NotaCredito nota1 = buildNotaCreditoAceptada(400L, comp1, "02");
+        NotaCredito nota2 = buildNotaCreditoAceptada(400L, comp2, "02");
+        nota1.setSunatEstado(SunatEstado.PENDIENTE);
+        nota2.setSunatEstado(SunatEstado.ACEPTADA);
+
+        when(notaCreditoRepository.findById(400L)).thenReturn(Optional.of(nota1), Optional.of(nota2));
+        when(comprobanteVentaRepository.findWithDetallesByIdForUpdate(40L)).thenReturn(Optional.of(comp1), Optional.of(comp2));
+        NotaSunatService.SunatNotaResultado resultado = mock(NotaSunatService.SunatNotaResultado.class);
+        when(resultado.getSunatEstado()).thenReturn(SunatEstado.ACEPTADA);
+        when(notaSunatService.enviarNotaCredito(any(NotaCredito.class))).thenReturn(resultado);
+        when(notaCreditoRepository.save(any(NotaCredito.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(comprobanteVentaRepository.save(any(ComprobanteVenta.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Long productoId = comp1.getDetalles().get(0).getProducto().getId();
+        Long almacenId = comp1.getAlmacen().getId();
+        fakeStockService.setStock(productoId, almacenId, 10);
+        int stockInicial = fakeStockService.getStock(productoId, almacenId);
+
+        localService.enviarSunat(400L);
+        int stockDespues = fakeStockService.getStock(productoId, almacenId);
+        assertEquals(stockInicial + comp1.getDetalles().get(0).getCantidad(), stockDespues);
+
+        localService.enviarSunat(400L);
+        assertEquals(stockDespues, fakeStockService.getStock(productoId, almacenId));
+        assertEquals(1, movimientos.size());
+    }
+
     private NotaRequest buildRequest(Long comprobanteId, String motivoCodigo) {
         NotaDetalleRequest det = new NotaDetalleRequest();
         det.setDescripcion("Anulacion");
@@ -320,5 +381,94 @@ class NotaCreditoServiceAnulacion02Test {
         nota.setTotal(new BigDecimal("118.00"));
         nota.setDetalles(List.of(det));
         return nota;
+    }
+
+    private static final class FakeMovimientoStockService implements MovimientoStockService {
+        private final Map<Long, MovimientoStock> movimientos;
+        private final Map<String, Integer> stock = new HashMap<>();
+        private long seq = 1L;
+
+        private FakeMovimientoStockService(Map<Long, MovimientoStock> movimientos) {
+            this.movimientos = movimientos;
+        }
+
+        void setStock(Long productoId, Long almacenId, int value) {
+            stock.put(key(productoId, almacenId), value);
+        }
+
+        int getStock(Long productoId, Long almacenId) {
+            return stock.getOrDefault(key(productoId, almacenId), 0);
+        }
+
+        @Override
+        public KardexMovimientoResponse registrarMovimiento(MovimientoRequest request) {
+            long id = seq++;
+            MovimientoStock mov = new MovimientoStock();
+            mov.setId(id);
+            Producto producto = new Producto();
+            producto.setId(request.getProductoId());
+            mov.setProducto(producto);
+            Almacen almacen = new Almacen();
+            almacen.setId(request.getAlmacenId());
+            mov.setAlmacen(almacen);
+            mov.setCantidad(request.getCantidad());
+            TipoMovimiento tipo = new TipoMovimiento();
+            tipo.setId(request.getTipoMovimientoId());
+            mov.setTipoMovimiento(tipo);
+            mov.setEstado(EstadoMovimiento.PENDIENTE);
+            movimientos.put(id, mov);
+
+            KardexMovimientoResponse resp = new KardexMovimientoResponse();
+            resp.setId(id);
+            resp.setProductoId(request.getProductoId());
+            resp.setAlmacenId(request.getAlmacenId());
+            resp.setCantidad(request.getCantidad());
+            resp.setEstado("PENDIENTE");
+            resp.setStockAnterior(getStock(request.getProductoId(), request.getAlmacenId()));
+            resp.setStockResultante(getStock(request.getProductoId(), request.getAlmacenId()));
+            return resp;
+        }
+
+        @Override
+        public KardexMovimientoResponse aprobarMovimiento(Long movimientoId, String motivoAprobacion) {
+            MovimientoStock mov = movimientos.get(movimientoId);
+            String key = key(mov.getProducto().getId(), mov.getAlmacen().getId());
+            int stockAnterior = stock.getOrDefault(key, 0);
+            int stockNuevo = stockAnterior + (mov.getCantidad() != null ? mov.getCantidad() : 0);
+            stock.put(key, stockNuevo);
+            mov.setStockAnterior(stockAnterior);
+            mov.setStockAcumulado(stockNuevo);
+            mov.setEstado(EstadoMovimiento.APROBADO);
+
+            KardexMovimientoResponse resp = new KardexMovimientoResponse();
+            resp.setId(movimientoId);
+            resp.setProductoId(mov.getProducto().getId());
+            resp.setAlmacenId(mov.getAlmacen().getId());
+            resp.setCantidad(mov.getCantidad());
+            resp.setEstado("APROBADO");
+            resp.setStockAnterior(stockAnterior);
+            resp.setStockResultante(stockNuevo);
+            return resp;
+        }
+
+        @Override
+        public KardexMovimientoResponse cancelarMovimiento(Long movimientoId, String motivoCancelacion) {
+            throw new UnsupportedOperationException("No requerido");
+        }
+
+        @Override
+        public List<KardexMovimientoResponse> listar(String texto, Long almacenId, java.time.LocalDate fechaInicio,
+                java.time.LocalDate fechaFin, EstadoMovimiento estado) {
+            throw new UnsupportedOperationException("No requerido");
+        }
+
+        @Override
+        public List<String> listarComprobantes(Long movimientoId) {
+            return List.of();
+        }
+
+        private String key(Long productoId, Long almacenId) {
+            return productoId + ":" + almacenId;
+        }
     }
 }

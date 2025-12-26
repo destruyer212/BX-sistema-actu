@@ -161,8 +161,9 @@ function renderAccionSunat(item) {
   const tipoDocumento = item.tipoDocumento || item.tipo;
   const esNota = tipoDocumento === "NOTA_CREDITO" || tipoDocumento === "NOTA_DEBITO";
   const estadoDoc = String(item.estado || "").toUpperCase();
+  const esAnulado = estadoDoc.startsWith("ANULAD");
   if (estadoDoc && estadoDoc !== SUNAT_LISTA_ESTADO) {
-    const msg = estadoDoc === "ANULADA" ? "Documento anulado" : "Primero emite";
+    const msg = esAnulado ? "Documento anulado" : "Primero emite";
     return `<span class="text-muted" title="${msg}">-</span>`;
   }
   if (!estadoDoc && estadoDoc !== "") {

@@ -489,9 +489,9 @@ function actualizarAnulacionAlert(motivoCodigo) {
   }
   const codigo = String(motivoCodigo || "").trim();
   if (codigo === "02") {
-    alert.textContent = "Motivo 02: anulación total por RUC errado. Los detalles se generan automáticamente desde el comprobante y no son editables. El stock se revertirá al aceptar SUNAT.";
+    alert.textContent = "Motivo 02: Anulación total por error en RUC. No editable. El stock se revertirá al aceptar SUNAT.";
   } else {
-    alert.textContent = "Motivo 01: anulación total. Los detalles se generan automáticamente desde el comprobante y no son editables. El stock se revertirá al aceptar SUNAT.";
+    alert.textContent = "Motivo 01: Anulación total. No editable. El stock se revertirá al aceptar SUNAT.";
   }
   alert.classList.remove("d-none");
 }

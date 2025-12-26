@@ -139,7 +139,9 @@ function renderListado(lista) {
     const tieneEmitido = Boolean(n.tieneComprobante);
     const tieneBorrador = Boolean(n.comprobanteBorradorId);
     const comprobanteEstado = (n.comprobanteEstado || "").toUpperCase();
-    const cerrada = comprobanteEstado === "EMITIDA" || comprobanteEstado === "ANULADA";
+    const cerrada = comprobanteEstado === "EMITIDA"
+      || comprobanteEstado === "ANULADO_POR_BAJA"
+      || comprobanteEstado === "ANULADO_POR_NC";
     const guiaId = n.guiaRemisionId || n.guiaId || null;
     const guiaNumero = n.guiaRemisionNumero || n.guiaNumero || "";
     const acciones = [];
@@ -160,7 +162,8 @@ function renderListado(lista) {
     }
     if (esConfirmada && cerrada) {
       const numero = n.comprobanteNumero ? ` ${esc(n.comprobanteNumero)}` : "";
-      const badgeClass = comprobanteEstado === "ANULADA" ? "text-bg-secondary" : "text-bg-success";
+      const esAnulado = comprobanteEstado === "ANULADO_POR_BAJA" || comprobanteEstado === "ANULADO_POR_NC";
+      const badgeClass = esAnulado ? "text-bg-secondary" : "text-bg-success";
       acciones.push(`<span class="badge ${badgeClass}">Cerrada (${comprobanteEstado || "EMITIDA"})${numero}</span>`);
     }
     if (esConfirmada && guiaId) {

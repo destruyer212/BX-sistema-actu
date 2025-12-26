@@ -34,13 +34,16 @@ public class ComprobanteBorradorController {
     @GetMapping
     public ResponseEntity<?> listarPorEstado(
             @RequestParam(value = "estado", required = false) String estado) {
+        if (isCancelados(estado)) {
+            return ResponseEntity.ok(comprobanteVentaService.listarCancelados());
+        }
         EstadoComprobanteVenta estadoEnum = parseEstado(estado);
         if (estadoEnum == null) {
             if (estado == null || estado.isBlank()) {
                 return ResponseEntity.ok(comprobanteVentaService.listarTodos());
             }
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADA o ANULADO_POR_NC."));
+                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADO_POR_BAJA o ANULADO_POR_NC."));
         }
         return ResponseEntity.ok(comprobanteVentaService.listarPorEstado(estadoEnum));
     }
@@ -50,10 +53,17 @@ public class ComprobanteBorradorController {
             @RequestParam("estado") String estado,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
+        if (isCancelados(estado)) {
+            int safePage = page == null || page < 0 ? 0 : page;
+            int safeSize = size == null || size < 1 ? 50 : size;
+            Pageable pageable = PageRequest.of(safePage, safeSize);
+            Page<ComprobanteBorradorListadoResponse> resp = comprobanteVentaService.listarCancelados(pageable);
+            return ResponseEntity.ok(resp);
+        }
         EstadoComprobanteVenta estadoEnum = parseEstado(estado);
         if (estadoEnum == null) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADA o ANULADO_POR_NC."));
+                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADO_POR_BAJA o ANULADO_POR_NC."));
         }
         int safePage = page == null || page < 0 ? 0 : page;
         int safeSize = size == null || size < 1 ? 50 : size;
@@ -71,5 +81,13 @@ public class ComprobanteBorradorController {
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    private boolean isCancelados(String estado) {
+        if (estado == null || estado.isBlank()) {
+            return false;
+        }
+        String normalized = estado.trim().toUpperCase(Locale.ROOT);
+        return "ANULADOS".equals(normalized) || "CANCELADOS".equals(normalized);
     }
 }

@@ -70,6 +70,8 @@ public class ComprobanteVentaService {
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
     private static final BigDecimal TRACE_UNIT_100 = new BigDecimal("100.00");
+    private static final List<EstadoComprobanteVenta> ESTADOS_CANCELADOS = List.of(
+            EstadoComprobanteVenta.ANULADO_POR_BAJA, EstadoComprobanteVenta.ANULADO_POR_NC);
 
     private final ComprobanteVentaRepository comprobanteVentaRepository;
     private final ClienteRepository clienteRepository;
@@ -145,6 +147,19 @@ public class ComprobanteVentaService {
     }
 
     @Transactional(readOnly = true)
+    public List<ComprobanteBorradorListadoResponse> listarCancelados() {
+        Sort sort = Sort.by(Sort.Order.desc("fechaAnulacion"), Sort.Order.desc("id"));
+        List<ComprobanteVenta> comps = comprobanteVentaRepository.findByEstadoIn(ESTADOS_CANCELADOS, sort);
+        List<ComprobanteBorradorListadoResponse> resp = comps.stream()
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+        long baja = comps.stream().filter(comp -> comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA).count();
+        long nc = comps.stream().filter(comp -> comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_NC).count();
+        log.info("[CV_CANCELADOS] total={} baja={} nc={}", resp.size(), baja, nc);
+        return resp;
+    }
+
+    @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<ComprobanteBorradorListadoResponse> listarPorEstado(
             EstadoComprobanteVenta estado,
             org.springframework.data.domain.Pageable pageable) {
@@ -166,6 +181,28 @@ public class ComprobanteVentaService {
         log.info("[SUNAT_PERF] step=map_ms={}", mapMs);
         log.info("[SUNAT_PERF] rows={}", content.size());
         log.info("[SUNAT_PERF] total_ms={}", totalMs);
+        return new org.springframework.data.domain.PageImpl<>(content, effective, page.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<ComprobanteBorradorListadoResponse> listarCancelados(
+            org.springframework.data.domain.Pageable pageable) {
+        Sort sort = Sort.by(Sort.Order.desc("fechaAnulacion"), Sort.Order.desc("id"));
+        org.springframework.data.domain.Pageable effective = pageable == null
+                ? org.springframework.data.domain.PageRequest.of(0, 50, sort)
+                : org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+        org.springframework.data.domain.Page<ComprobanteVenta> page = comprobanteVentaRepository
+                .findByEstadoIn(ESTADOS_CANCELADOS, effective);
+        List<ComprobanteBorradorListadoResponse> content = page.getContent().stream()
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+        long baja = page.getContent().stream()
+                .filter(comp -> comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA)
+                .count();
+        long nc = page.getContent().stream()
+                .filter(comp -> comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_NC)
+                .count();
+        log.info("[CV_CANCELADOS] page_total={} baja={} nc={}", content.size(), baja, nc);
         return new org.springframework.data.domain.PageImpl<>(content, effective, page.getTotalElements());
     }
 
@@ -426,7 +463,7 @@ public class ComprobanteVentaService {
             throw new ConflictException("No se puede anular: el comprobante ya fue anulado por NC 02 aceptada.");
         }
         if (comp.getEstado() != EstadoComprobanteVenta.EMITIDA) {
-            String mensaje = comp.getEstado() == EstadoComprobanteVenta.ANULADA
+            String mensaje = comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA
                     ? "El comprobante ya está anulado"
                     : "Solo se pueden anular comprobantes emitidos";
             throw new IllegalArgumentException(mensaje);
@@ -439,7 +476,7 @@ public class ComprobanteVentaService {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado");
         }
 
-        comp.setEstado(EstadoComprobanteVenta.ANULADA);
+        comp.setEstado(EstadoComprobanteVenta.ANULADO_POR_BAJA);
         comp.setFechaAnulacion(LocalDateTime.now(ZONA_LIMA));
         comp.setAnuladoPor(crearReferenciaUsuario(usuario.getId()));
 
@@ -613,7 +650,7 @@ public class ComprobanteVentaService {
         if (estado == EstadoComprobanteVenta.EMITIDA) {
             return Sort.by(Sort.Order.desc("fechaEmisionReal"), Sort.Order.desc("fechaEmision"), Sort.Order.desc("id"));
         }
-        if (estado == EstadoComprobanteVenta.ANULADA || estado == EstadoComprobanteVenta.ANULADO_POR_NC) {
+        if (estado == EstadoComprobanteVenta.ANULADO_POR_BAJA || estado == EstadoComprobanteVenta.ANULADO_POR_NC) {
             return Sort.by(Sort.Order.desc("fechaAnulacion"), Sort.Order.desc("id"));
         }
         return Sort.by(Sort.Order.desc("fechaBorrador"), Sort.Order.desc("id"));

@@ -1,3 +1,4 @@
+const ESTADOS_ANULADOS = new Set(["ANULADO_POR_BAJA", "ANULADO_POR_NC"]);
 const cvListState = {
   estado: "BORRADOR",
   cache: {}
@@ -212,14 +213,15 @@ function obtenerNumeroDisplay(item) {
 function estadoTexto(estado) {
   if (estado === "BORRADOR") return "pendientes";
   if (estado === "EMITIDA") return "aprobados";
-  if (estado === "ANULADA") return "cancelados";
+  if (estado === "ANULADOS") return "cancelados";
+  if (ESTADOS_ANULADOS.has(estado)) return "cancelados";
   return "pendientes";
 }
 
 function estadoLabel(estado) {
   if (estado === "BORRADOR") return "Pendiente";
   if (estado === "EMITIDA") return "Aprobado";
-  if (estado === "ANULADA") return "Cancelado";
+  if (ESTADOS_ANULADOS.has(estado)) return "Cancelado";
   return estado || "-";
 }
 
