@@ -238,10 +238,6 @@ const BX_LAYOUT_CACHE_VERSION = "2";
 })(window);
 
 (function initDateUtils(global) {
-  function pad(num) {
-    return String(num).padStart(2, "0");
-  }
-
   function parseToDate(value) {
     if (!value) return null;
 
@@ -250,12 +246,13 @@ const BX_LAYOUT_CACHE_VERSION = "2";
     const s = String(value).trim();
     if (!s) return null;
 
-    if (s.includes("T")) {
+    const hasZone = /[zZ]|[+-]\d{2}:\d{2}$|[+-]\d{2}\d{2}$/.test(s);
+    if (hasZone) {
       const d = new Date(s);
       return Number.isNaN(d.getTime()) ? null : d;
     }
 
-    const m1 = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+    const m1 = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?)?$/);
     if (m1) {
       const Y = Number(m1[1]);
       const M = Number(m1[2]) - 1;
@@ -269,7 +266,7 @@ const BX_LAYOUT_CACHE_VERSION = "2";
       return new Date(utcMs);
     }
 
-    const m2 = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+    const m2 = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?)?$/);
     if (m2) {
       const D = Number(m2[1]);
       const M = Number(m2[2]) - 1;
@@ -310,11 +307,14 @@ const BX_LAYOUT_CACHE_VERSION = "2";
     if (typeof value === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(value.trim())) {
       return value.trim().substring(0, 10);
     }
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      return String(value);
-    }
-    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+    const date = parseToDate(value);
+    if (!date) return String(value);
+    return new Intl.DateTimeFormat("es-PE", {
+      timeZone: "America/Lima",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
   }
 
   global.DateUtils = global.DateUtils || {};

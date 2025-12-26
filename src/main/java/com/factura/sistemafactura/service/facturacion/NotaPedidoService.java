@@ -85,7 +85,6 @@ public class NotaPedidoService {
     private static final int LISTAR_THRESHOLD = 2000;
     private static final int LISTAR_DEFAULT_SIZE = 200;
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
 
     private final NotaPedidoRepository notaPedidoRepository;
     private final ClienteRepository clienteRepository;
@@ -2451,10 +2450,10 @@ public class NotaPedidoService {
             String nombreVend = buildNombreCompleto(nota.getVendedor().getApellidoPaterno(), nota.getVendedor().getApellidoMaterno(), nota.getVendedor().getNombres());
             resp.setFuncionarioNombre(nombreVend);
         }
-        resp.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
-        resp.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
-        resp.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
-        resp.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
+        resp.setFechaEmision(comp.getFechaEmision());
+        resp.setFechaBorrador(comp.getFechaBorrador());
+        resp.setFechaEmisionReal(comp.getFechaEmisionReal());
+        resp.setFechaAnulacion(comp.getFechaAnulacion());
         resp.setMovimientoStockIds(movimientoIds);
         resp.setUsuarioNombre(comp.getUsuario() != null ? comp.getUsuario().getPersona() : null);
         resp.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
@@ -2510,10 +2509,4 @@ public class NotaPedidoService {
         return d;
     }
 
-    private LocalDateTime convertirUtcALima(LocalDateTime fechaUtc) {
-        if (fechaUtc == null) {
-            return null;
-        }
-        return fechaUtc.atZone(ZONA_UTC).withZoneSameInstant(ZONA_LIMA).toLocalDateTime();
-    }
 }

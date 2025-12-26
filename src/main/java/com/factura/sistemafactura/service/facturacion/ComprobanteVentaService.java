@@ -67,7 +67,6 @@ public class ComprobanteVentaService {
     private static final Logger log = LoggerFactory.getLogger(ComprobanteVentaService.class);
 
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
     private static final BigDecimal TRACE_UNIT_100 = new BigDecimal("100.00");
     private static final List<EstadoComprobanteVenta> ESTADOS_CANCELADOS = List.of(
             EstadoComprobanteVenta.ANULADO_POR_BAJA, EstadoComprobanteVenta.ANULADO_POR_NC);
@@ -231,10 +230,10 @@ public class ComprobanteVentaService {
             numero = comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo());
         }
         resp.setComprobanteNumero(numero);
-        resp.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
-        resp.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
+        resp.setFechaEmision(comp.getFechaEmision());
+        resp.setFechaEmisionReal(comp.getFechaEmisionReal());
         resp.setSunatEstado(comp.getSunatEstado() != null ? comp.getSunatEstado().name() : null);
-        resp.setFechaRespuestaSunat(convertirUtcALima(comp.getFechaRespuestaSunat()));
+        resp.setFechaRespuestaSunat(comp.getFechaRespuestaSunat());
         resp.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
         resp.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
         resp.setClienteDireccion(comp.getDireccion());
@@ -457,8 +456,8 @@ public class ComprobanteVentaService {
         resp.setSunatBajaEstado(comp.getSunatBajaEstado());
         resp.setSunatBajaTicket(comp.getSunatBajaTicket());
         resp.setSunatBajaMensaje(comp.getSunatBajaMensaje());
-        resp.setFechaEnvioBaja(convertirUtcALima(comp.getFechaEnvioBaja()));
-        resp.setFechaRespuestaBaja(convertirUtcALima(comp.getFechaRespuestaBaja()));
+        resp.setFechaEnvioBaja(comp.getFechaEnvioBaja());
+        resp.setFechaRespuestaBaja(comp.getFechaRespuestaBaja());
         resp.setSubtotal(comp.getSubtotal());
         resp.setIgv(comp.getIgv());
         resp.setTotal(comp.getTotal());
@@ -470,10 +469,10 @@ public class ComprobanteVentaService {
         resp.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
         resp.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
         resp.setUsuarioNombre(obtenerUsuarioNombre(comp.getUsuario()));
-        resp.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
-        resp.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
-        resp.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
-        resp.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
+        resp.setFechaEmision(comp.getFechaEmision());
+        resp.setFechaBorrador(comp.getFechaBorrador());
+        resp.setFechaEmisionReal(comp.getFechaEmisionReal());
+        resp.setFechaAnulacion(comp.getFechaAnulacion());
         resp.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
         resp.setTipoPago(TipoPagoComprobante.normalizarNombre(comp.getTipoPago()));
         resp.setFechaVencimiento(comp.getFechaVencimiento());
@@ -546,19 +545,19 @@ public class ComprobanteVentaService {
         dto.setClienteDocNro(obtenerDocumentoCliente(comp.getCliente()));
         Funcionario funcionario = resolverFuncionario(comp);
         dto.setFuncionarioNombre(funcionario != null ? buildNombreFuncionario(funcionario) : null);
-        dto.setFechaEmision(convertirUtcALima(comp.getFechaEmision()));
-        dto.setFechaBorrador(convertirUtcALima(comp.getFechaBorrador()));
-        dto.setFechaEmisionReal(convertirUtcALima(comp.getFechaEmisionReal()));
-        dto.setFechaAnulacion(convertirUtcALima(comp.getFechaAnulacion()));
+        dto.setFechaEmision(comp.getFechaEmision());
+        dto.setFechaBorrador(comp.getFechaBorrador());
+        dto.setFechaEmisionReal(comp.getFechaEmisionReal());
+        dto.setFechaAnulacion(comp.getFechaAnulacion());
         dto.setSunatEstado(comp.getSunatEstado() != null ? comp.getSunatEstado().name() : null);
         dto.setSunatMensaje(comp.getSunatMensaje());
-        dto.setFechaEnvioSunat(convertirUtcALima(comp.getFechaEnvioSunat()));
-        dto.setFechaRespuestaSunat(convertirUtcALima(comp.getFechaRespuestaSunat()));
+        dto.setFechaEnvioSunat(comp.getFechaEnvioSunat());
+        dto.setFechaRespuestaSunat(comp.getFechaRespuestaSunat());
         dto.setSunatBajaEstado(comp.getSunatBajaEstado() != null ? comp.getSunatBajaEstado().name() : null);
         dto.setSunatBajaTicket(comp.getSunatBajaTicket());
         dto.setSunatBajaMensaje(comp.getSunatBajaMensaje());
-        dto.setFechaEnvioBaja(convertirUtcALima(comp.getFechaEnvioBaja()));
-        dto.setFechaRespuestaBaja(convertirUtcALima(comp.getFechaRespuestaBaja()));
+        dto.setFechaEnvioBaja(comp.getFechaEnvioBaja());
+        dto.setFechaRespuestaBaja(comp.getFechaRespuestaBaja());
         dto.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
         dto.setTipoPago(TipoPagoComprobante.normalizarNombre(comp.getTipoPago()));
         dto.setFechaVencimiento(comp.getFechaVencimiento());
@@ -1178,10 +1177,4 @@ public class ComprobanteVentaService {
         comp.setFuncionario(funcionario);
     }
 
-    private LocalDateTime convertirUtcALima(LocalDateTime fechaUtc) {
-        if (fechaUtc == null) {
-            return null;
-        }
-        return fechaUtc.atZone(ZONA_UTC).withZoneSameInstant(ZONA_LIMA).toLocalDateTime();
-    }
 }
