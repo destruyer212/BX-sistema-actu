@@ -18,7 +18,7 @@ import java.time.LocalDate;
 
 public class UblVoidedDocumentsXmlBuilder {
 
-    private static final String NS_VOIDED = "urn:oasis:names:specification:ubl:schema:xsd:VoidedDocuments-2";
+    private static final String NS_VOIDED = "urn:sunat:names:specification:ubl:peru:schema:xsd:VoidedDocuments-1";
     private static final String NS_CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
     private static final String NS_CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
     private static final String NS_EXT = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
@@ -92,20 +92,24 @@ public class UblVoidedDocumentsXmlBuilder {
     private void appendSupplier(Document doc, Element root, EmisorProperties emisor) {
         Element supplier = doc.createElementNS(NS_CAC, "cac:AccountingSupplierParty");
         root.appendChild(supplier);
+        String ruc = emisor != null ? emisor.getRuc() : null;
+        String razonSocial = emisor != null ? emisor.getRazonSocial() : null;
+        String razonLimpia = limpiarTexto(razonSocial);
+        if (ruc == null || ruc.isBlank()) {
+            throw new IllegalStateException("Falta RUC del emisor para VoidedDocuments");
+        }
+        if (razonLimpia == null || razonLimpia.isBlank()) {
+            throw new IllegalStateException("Falta razón social del emisor para VoidedDocuments");
+        }
+
+        appendText(doc, supplier, NS_CBC, "CustomerAssignedAccountID", ruc);
+        appendText(doc, supplier, NS_CBC, "AdditionalAccountID", "6");
+
         Element party = doc.createElementNS(NS_CAC, "cac:Party");
         supplier.appendChild(party);
-        Element partyId = doc.createElementNS(NS_CAC, "cac:PartyIdentification");
-        party.appendChild(partyId);
-        Element id = appendText(doc, partyId, NS_CBC, "ID", safe(emisor != null ? emisor.getRuc() : null));
-        id.setAttribute("schemeID", "6");
-
-        Element partyName = doc.createElementNS(NS_CAC, "cac:PartyName");
-        party.appendChild(partyName);
-        appendText(doc, partyName, NS_CBC, "Name", safe(emisor != null ? emisor.getRazonSocial() : null, "EMISOR"));
-
         Element legal = doc.createElementNS(NS_CAC, "cac:PartyLegalEntity");
         party.appendChild(legal);
-        appendText(doc, legal, NS_CBC, "RegistrationName", safe(emisor != null ? emisor.getRazonSocial() : null, "EMISOR"));
+        appendText(doc, legal, NS_CBC, "RegistrationName", razonLimpia);
     }
 
     private void appendVoidedLine(Document doc, Element root, ComprobanteVenta comprobante, String motivo) {
@@ -161,6 +165,14 @@ public class UblVoidedDocumentsXmlBuilder {
             }
         }
         return "";
+    }
+
+    private String limpiarTexto(String value) {
+        if (value == null) {
+            return null;
+        }
+        String cleaned = value.trim().replaceAll("[^\\x20-\\x7E]", "");
+        return cleaned.isBlank() ? null : cleaned;
     }
 
     private String serialize(Document doc) throws Exception {

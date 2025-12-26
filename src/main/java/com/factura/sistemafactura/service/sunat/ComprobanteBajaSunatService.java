@@ -22,9 +22,11 @@ import com.factura.sistemafactura.sunat.util.XmlSigner;
 import com.factura.sistemafactura.sunat.util.ZipUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.factura.sistemafactura.sunat.client.SunatSoapFaultException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -32,6 +34,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class ComprobanteBajaSunatService {
@@ -72,75 +75,121 @@ public class ComprobanteBajaSunatService {
         this.soapClient = new SunatSoapClient();
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = SunatBajaException.class)
     public ComprobanteBajaSunatResponse enviarBaja(Long id, String motivo, String codigo) {
+        String traceId = UUID.randomUUID().toString();
+        String paso = "validacion";
         String motivoBaja = normalizarMotivo(motivo);
-        validarMotivo(motivoBaja);
-        ComprobanteVenta comp = comprobanteVentaRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        validarComprobanteParaBaja(comp);
-        if (comp.getSunatBajaEstado() == SunatEstado.PENDIENTE) {
-            throw new IllegalStateException("La baja ya fue enviada a SUNAT.");
-        }
-        if (comp.getSunatBajaEstado() == SunatEstado.ACEPTADA) {
-            throw new IllegalStateException("La baja ya fue aceptada por SUNAT.");
-        }
-        String razon = motivoBaja;
-        if (codigo != null && !codigo.isBlank()) {
-            razon = codigo.trim() + " - " + motivoBaja;
-        }
+        ComprobanteVenta comp = null;
+        try {
+            validarMotivo(motivoBaja);
+            paso = "lock";
+            comp = comprobanteVentaRepository.findByIdForUpdate(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+            validarComprobanteParaBaja(comp);
+            if (comp.getSunatBajaTicket() != null && !comp.getSunatBajaTicket().isBlank()) {
+                if (comp.getSunatBajaEstado() == SunatEstado.PENDIENTE || comp.getSunatBajaEstado() == SunatEstado.ACEPTADA) {
+                    log.info("[BAJA_SUNAT_SKIP] traceId={} compId={} motivo=ya_enviada estado={}",
+                            traceId, comp.getId(), comp.getSunatBajaEstado());
+                    return mapearRespuesta(comp);
+                }
+            }
+            String razon = motivoBaja;
+            if (codigo != null && !codigo.isBlank()) {
+                razon = codigo.trim() + " - " + motivoBaja;
+            }
 
-        String voidedId = buildBajaId(comp);
-        LocalDate issueDate = LocalDate.now(ZONA_LIMA);
-        LocalDate referenceDate = resolveReferenceDate(comp, issueDate);
-        String xml = voidedBuilder.buildVoidedDocumentsXml(comp, voidedId, referenceDate, issueDate, razon);
-        String baseName = buildBaseName(voidedId);
+            String voidedId = buildBajaId(comp);
+            LocalDate issueDate = LocalDate.now(ZONA_LIMA);
+            LocalDate referenceDate = resolveReferenceDate(comp, issueDate);
+            paso = "xml";
+            validarEmisor();
+            String xml = voidedBuilder.buildVoidedDocumentsXml(comp, voidedId, referenceDate, issueDate, razon);
+            String baseName = buildBaseName(voidedId);
+            String endpoint = sunatProperties.getUrl();
+            log.info("[BAJA_SUNAT_EMISOR] traceId={} ruc={} razon={}",
+                    traceId,
+                    emisorProperties.getRuc(),
+                    limpiarTexto(emisorProperties.getRazonSocial()));
+            validarXmlBasico(xml, voidedId, referenceDate, issueDate, comp);
+            persistirXmlDebug(xml, baseName, traceId);
 
-        log.info("[BAJA_SUNAT_ENVIAR] compId={} numero={} motivo={}", comp.getId(), comp.getNumero(), motivoBaja);
-        if (sunatProperties.isMock()) {
-            String ticket = "MOCK-" + voidedId;
+            log.info("[BAJA_SUNAT_ENVIAR] traceId={} compId={} numero={} serie={} correlativo={} tipo={} motivo={} endpoint={} mock={}",
+                    traceId,
+                    comp.getId(),
+                    comp.getNumero(),
+                    comp.getSerie(),
+                    comp.getCorrelativo(),
+                    comp.getTipo(),
+                    motivoBaja,
+                    endpoint,
+                    sunatProperties.isMock());
+            if (sunatProperties.isMock()) {
+                String ticket = "MOCK-" + voidedId;
+                comp.setSunatBajaTicket(ticket);
+                comp.setSunatBajaEstado(SunatEstado.PENDIENTE);
+                comp.setSunatBajaMensaje("Simulado");
+                comp.setFechaEnvioBaja(LocalDateTime.now(ZONA_LIMA));
+                comp.setMotivoBaja(motivoBaja);
+                comprobanteVentaRepository.save(comp);
+                log.info("[BAJA_SUNAT_TICKET] traceId={} compId={} ticket={}", traceId, comp.getId(), ticket);
+                return mapearRespuesta(comp);
+            }
+
+            paso = "firma";
+            String certPathResolved = resolveCertPathOrThrow(sunatProperties.getCertPath());
+            XmlSigner.SignedXmlResult signed = xmlSigner.signXml(xml, certPathResolved, sunatProperties.getCertPassword());
+            paso = "zip";
+            log.info("[BAJA_SUNAT_ZIP] traceId={} zipName={} entryName={}", traceId, baseName + ".zip", baseName + ".xml");
+            byte[] zipBytes = zipUtil.zip(baseName + ".xml",
+                    signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+            paso = "sendSummary";
+            String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
+            SunatSoapClient.SoapTicketResult soapResult = soapClient.sendSummaryWithTrace(
+                    traceId,
+                    sunatProperties.getUrl(),
+                    username,
+                    sunatProperties.getClave(),
+                    baseName + ".zip",
+                    zipBytes);
+
+            paso = "ticket";
+            String ticket = soapResult.getTicket();
+            if (ticket == null || ticket.isBlank()) {
+                throw new IllegalStateException("SUNAT no devolvió ticket de baja");
+            }
+
             comp.setSunatBajaTicket(ticket);
             comp.setSunatBajaEstado(SunatEstado.PENDIENTE);
-            comp.setSunatBajaMensaje("Simulado");
+            comp.setSunatBajaMensaje("Enviado");
             comp.setFechaEnvioBaja(LocalDateTime.now(ZONA_LIMA));
             comp.setMotivoBaja(motivoBaja);
             comprobanteVentaRepository.save(comp);
-            log.info("[BAJA_SUNAT_TICKET] compId={} ticket={}", comp.getId(), ticket);
+            log.info("[BAJA_SUNAT_TICKET] traceId={} compId={} ticket={}", traceId, comp.getId(), ticket);
             return mapearRespuesta(comp);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            log.warn("[BAJA_SUNAT_VALIDATION] traceId={} paso={} msg={}", traceId, paso, ex.getMessage());
+            throw ex;
+        } catch (SunatSoapFaultException ex) {
+            String detalle = construirDetalleError(ex);
+            log.error("[BAJA_SUNAT_ERROR] traceId={} paso={} detalle={}", traceId, paso, detalle, ex);
+            registrarErrorBaja(comp, detalle);
+            throw new SunatBajaException(traceId, paso, detalle, ex);
+        } catch (Exception ex) {
+            String detalle = construirDetalleError(ex);
+            log.error("[BAJA_SUNAT_ERROR] traceId={} paso={} detalle={}", traceId, paso, detalle, ex);
+            registrarErrorBaja(comp, detalle);
+            throw new SunatBajaException(traceId, paso, detalle, ex);
         }
-
-        String certPathResolved = resolveCertPathOrThrow(sunatProperties.getCertPath());
-        XmlSigner.SignedXmlResult signed = xmlSigner.signXml(xml, certPathResolved, sunatProperties.getCertPassword());
-        byte[] zipBytes = zipUtil.zip(baseName + ".xml",
-                signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
-        String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
-        SunatSoapClient.SoapTicketResult soapResult = soapClient.sendSummaryWithTrace(
-                sunatProperties.getUrl(),
-                username,
-                sunatProperties.getClave(),
-                baseName + ".zip",
-                zipBytes);
-
-        String ticket = soapResult.getTicket();
-        if (ticket == null || ticket.isBlank()) {
-            throw new IllegalStateException("SUNAT no devolvió ticket de baja");
-        }
-
-        comp.setSunatBajaTicket(ticket);
-        comp.setSunatBajaEstado(SunatEstado.PENDIENTE);
-        comp.setSunatBajaMensaje("Enviado");
-        comp.setFechaEnvioBaja(LocalDateTime.now(ZONA_LIMA));
-        comp.setMotivoBaja(motivoBaja);
-        comprobanteVentaRepository.save(comp);
-        log.info("[BAJA_SUNAT_TICKET] compId={} ticket={}", comp.getId(), ticket);
-        return mapearRespuesta(comp);
     }
 
     @Transactional
     public ComprobanteBajaSunatResponse consultarBaja(Long id) {
+        String traceId = UUID.randomUUID().toString();
         ComprobanteVenta comp = comprobanteVentaRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        log.info("[BAJA_SUNAT_CONSULTAR] traceId={} compId={} ticket={}", traceId, comp.getId(), comp.getSunatBajaTicket());
         if (comp.getSunatBajaTicket() == null || comp.getSunatBajaTicket().isBlank()) {
             throw new IllegalStateException("No existe ticket de baja");
         }
@@ -150,7 +199,7 @@ public class ComprobanteBajaSunatService {
             return mapearRespuesta(comp);
         }
 
-        SunatSoapClient.SoapStatusResult statusResult = consultarEstadoSunat(comp.getSunatBajaTicket());
+        SunatSoapClient.SoapStatusResult statusResult = consultarEstadoSunat(traceId, comp.getSunatBajaTicket());
 
         String statusCode = statusResult.getStatusCode();
         String statusMessage = statusResult.getStatusMessage();
@@ -163,7 +212,8 @@ public class ComprobanteBajaSunatService {
             comp.setSunatBajaMensaje(acortar(statusMessage));
             comp.setFechaRespuestaBaja(now);
             comprobanteVentaRepository.save(comp);
-            log.info("[BAJA_SUNAT_RESULT] compId={} estado=PENDIENTE msg={}", comp.getId(), acortar(statusMessage));
+            log.info("[BAJA_SUNAT_RESULT] traceId={} compId={} estado=PENDIENTE msg={}",
+                    traceId, comp.getId(), acortar(statusMessage));
             return mapearRespuesta(comp);
         }
 
@@ -188,7 +238,7 @@ public class ComprobanteBajaSunatService {
                 registrarMovimientosBaja(comp, usuario, comp.getMotivoBaja());
             }
             comprobanteVentaRepository.save(comp);
-            log.info("[BAJA_SUNAT_RESULT] compId={} estado=ACEPTADA", comp.getId());
+            log.info("[BAJA_SUNAT_RESULT] traceId={} compId={} estado=ACEPTADA", traceId, comp.getId());
             return mapearRespuesta(comp);
         }
 
@@ -196,7 +246,8 @@ public class ComprobanteBajaSunatService {
         comp.setSunatBajaMensaje(acortar(statusMessage));
         comp.setFechaRespuestaBaja(now);
         comprobanteVentaRepository.save(comp);
-        log.info("[BAJA_SUNAT_RESULT] compId={} estado=RECHAZADA msg={}", comp.getId(), acortar(statusMessage));
+        log.info("[BAJA_SUNAT_RESULT] traceId={} compId={} estado=RECHAZADA msg={}",
+                traceId, comp.getId(), acortar(statusMessage));
         return mapearRespuesta(comp);
     }
 
@@ -317,12 +368,13 @@ public class ComprobanteBajaSunatService {
         return trimmed.substring(0, 255);
     }
 
-    protected SunatSoapClient.SoapStatusResult consultarEstadoSunat(String ticket) {
+    protected SunatSoapClient.SoapStatusResult consultarEstadoSunat(String traceId, String ticket) {
         if (sunatProperties.isMock()) {
             return new SunatSoapClient.SoapStatusResult("0", "Simulado", null, null, null);
         }
         String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
         return soapClient.getStatusWithTrace(
+                traceId,
                 sunatProperties.getUrl(),
                 username,
                 sunatProperties.getClave(),
@@ -386,6 +438,124 @@ public class ComprobanteBajaSunatService {
         }
         if (elegibles == 0) {
             throw new IllegalStateException("No se encontraron movimientos aprobados para revertir");
+        }
+    }
+
+    private void registrarErrorBaja(ComprobanteVenta comp, String detalle) {
+        if (comp == null || comp.getId() == null) {
+            return;
+        }
+        String resumen = acortar(detalle);
+        comp.setSunatBajaMensaje(resumen);
+        try {
+            comprobanteVentaRepository.save(comp);
+        } catch (Exception ex) {
+            log.warn("[BAJA_SUNAT_ERROR_SAVE] compId={} msg={}", comp.getId(), ex.getMessage());
+        }
+    }
+
+    private String construirDetalleError(Exception ex) {
+        if (ex instanceof SunatSoapFaultException) {
+            return acortar(ex.getMessage());
+        }
+        Throwable root = ex;
+        while (root.getCause() != null) {
+            root = root.getCause();
+        }
+        String message = root.getMessage();
+        if (message == null || message.isBlank()) {
+            return acortar(root.getClass().getSimpleName());
+        }
+        return acortar(message);
+    }
+
+    private void validarXmlBasico(String xml, String voidedId, LocalDate referenceDate, LocalDate issueDate,
+            ComprobanteVenta comp) {
+        if (xml == null || xml.isBlank()) {
+            throw new IllegalStateException("XML de baja vacío");
+        }
+        if (!xml.contains("urn:sunat:names:specification:ubl:peru:schema:xsd:VoidedDocuments-1")) {
+            throw new IllegalStateException("Namespace VoidedDocuments inválido");
+        }
+        if (!xml.contains("<cbc:CustomizationID>1.0</cbc:CustomizationID>")) {
+            throw new IllegalStateException("CustomizationID inválido");
+        }
+        if (!xml.contains("<cbc:UBLVersionID>2.0</cbc:UBLVersionID>")) {
+            throw new IllegalStateException("UBLVersionID inválido");
+        }
+        if (voidedId != null && !xml.contains("<cbc:ID>" + voidedId + "</cbc:ID>")) {
+            throw new IllegalStateException("ID de baja inválido");
+        }
+        if (referenceDate != null
+                && !xml.contains("<cbc:ReferenceDate>" + referenceDate + "</cbc:ReferenceDate>")) {
+            throw new IllegalStateException("ReferenceDate inválido");
+        }
+        if (issueDate != null && !xml.contains("<cbc:IssueDate>" + issueDate + "</cbc:IssueDate>")) {
+            throw new IllegalStateException("IssueDate inválido");
+        }
+        if (!xml.contains("sac:VoidedDocumentsLine")) {
+            throw new IllegalStateException("VoidedDocumentsLine inválido");
+        }
+        String expectedTipo = comp != null && comp.getTipo() == com.factura.sistemafactura.entity.enums.TipoComprobanteVenta.FACTURA
+                ? "01"
+                : "03";
+        String expectedSerie = comp != null && comp.getSerie() != null ? comp.getSerie() : null;
+        String expectedNumero = comp != null && comp.getCorrelativo() != null ? String.valueOf(comp.getCorrelativo()) : null;
+
+        if (!xml.contains("<cbc:DocumentTypeCode>" + expectedTipo + "</cbc:DocumentTypeCode>")) {
+            throw new IllegalStateException("DocumentTypeCode inválido");
+        }
+        String ruc = emisorProperties.getRuc();
+        if (ruc != null && !xml.contains("<cbc:CustomerAssignedAccountID>" + ruc + "</cbc:CustomerAssignedAccountID>")) {
+            throw new IllegalStateException("CustomerAssignedAccountID inválido");
+        }
+        if (!xml.contains("<cbc:AdditionalAccountID>6</cbc:AdditionalAccountID>")) {
+            throw new IllegalStateException("AdditionalAccountID inválido");
+        }
+        if (expectedSerie != null
+                && !xml.contains("<sac:DocumentSerialID>" + expectedSerie + "</sac:DocumentSerialID>")) {
+            throw new IllegalStateException("DocumentSerialID inválido");
+        }
+        if (expectedNumero != null
+                && !xml.contains("<sac:DocumentNumberID>" + expectedNumero + "</sac:DocumentNumberID>")) {
+            throw new IllegalStateException("DocumentNumberID inválido");
+        }
+        if (!xml.contains("<sac:VoidReasonDescription>")) {
+            throw new IllegalStateException("VoidReasonDescription inválido");
+        }
+    }
+
+    private void validarEmisor() {
+        String ruc = emisorProperties != null ? emisorProperties.getRuc() : null;
+        String razon = emisorProperties != null ? emisorProperties.getRazonSocial() : null;
+        if (ruc == null || ruc.isBlank()) {
+            throw new IllegalStateException("Falta RUC del emisor");
+        }
+        if (limpiarTexto(razon) == null) {
+            throw new IllegalStateException("Falta razón social del emisor");
+        }
+    }
+
+    private String limpiarTexto(String value) {
+        if (value == null) {
+            return null;
+        }
+        String cleaned = value.trim().replaceAll("[^\\x20-\\x7E]", "");
+        return cleaned.isBlank() ? null : cleaned;
+    }
+
+    private void persistirXmlDebug(String xml, String baseName, String traceId) {
+        if (xml == null || xml.isBlank()) {
+            return;
+        }
+        String safeBase = baseName != null && !baseName.isBlank() ? baseName : "baja";
+        String fileName = safeBase + "-" + traceId + ".xml";
+        Path path = Path.of("/tmp", fileName);
+        try {
+            Files.writeString(path, xml, StandardCharsets.UTF_8);
+            log.info("[BAJA_SUNAT_XML] traceId={} path={}", traceId, path);
+        } catch (Exception ex) {
+            log.warn("[BAJA_SUNAT_XML] traceId={} error={}", traceId, ex.getMessage());
         }
     }
 
