@@ -4,6 +4,7 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoListadoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAlmacenResponse;
 import com.factura.sistemafactura.dto.common.PageResponse;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.service.almacen.ProductoService;
@@ -20,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.util.Locale;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/productos")
@@ -73,6 +75,12 @@ public class ProductoController {
         return ResponseEntity.ok(productoService.obtener(id));
     }
 
+    @GetMapping("/{id}/stock-por-almacen")
+    @PreAuthorize("hasAuthority('PRODUCTO_VER')")
+    public ResponseEntity<List<ProductoStockAlmacenResponse>> stockPorAlmacen(@PathVariable Long id) {
+        return ResponseEntity.ok(productoService.obtenerStockPorAlmacen(id));
+    }
+
     @PostMapping
     @PreAuthorize("hasAuthority('PRODUCTO_CREAR')")
     public ResponseEntity<ProductoResponse> crear(@Validated @RequestBody ProductoRequest request) {
@@ -102,11 +110,7 @@ public class ProductoController {
     @GetMapping("/{id}/foto")
     @PreAuthorize("hasAuthority('PRODUCTO_VER')")
     public ResponseEntity<ProductoFotoResponse> obtenerFoto(@PathVariable Long id) {
-        String url = productoService.obtenerFotoUrl(id);
-        if (url == null || url.isBlank()) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(new ProductoFotoResponse(url, true));
+        return ResponseEntity.ok(productoService.obtenerFoto(id));
     }
 
     private EstadoRegistro parseEstado(String raw) {

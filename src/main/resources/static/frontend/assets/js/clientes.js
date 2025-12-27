@@ -37,6 +37,8 @@ const camposObligatorios = [
     "cliTipoPersona",
     "cliNumeroDocumento",
     "cliRuc",
+    "cliRepresentanteDni",
+    "cliRepresentanteNombres",
     "cliRazonSocial",
     "cliApellidoPaterno",
     "cliApellidoMaterno",
@@ -104,6 +106,7 @@ document.addEventListener("DOMContentLoaded", () => {
         actualizarEstadoGuardar();
     });
     aplicarSoloNumeros(document.getElementById("cliRuc"), DIGITOS_RUC);
+    aplicarSoloNumeros(document.getElementById("cliRepresentanteDni"), DIGITOS_DNI);
     aplicarSoloNumeros(document.getElementById("cliTelefono"));
     aplicarSoloNumeros(document.getElementById("cliCelular"), 9);
 
@@ -116,6 +119,9 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             actualizarEstadoGuardar();
         });
+    });
+    document.getElementById("cliRepresentanteNombres")?.addEventListener("input", () => {
+        actualizarEstadoGuardar();
     });
 
     ["cliNacimientoDay", "cliNacimientoMonth", "cliNacimientoYear"].forEach(id => {
@@ -354,6 +360,7 @@ async function openClienteModal(cliente = null) {
         reiniciarSelectNacimiento();
         limpiarUbigeos();
         setDireccionBlockEnabled(true);
+        aplicarReglasTipoPersona();
     }
     actualizarSugerenciaNombres();
     actualizarEstadoGuardar();
@@ -419,6 +426,8 @@ async function llenarCamposCliente(cliente) {
     document.getElementById("cliTipoDocumento").value = cliente.tipoDocumentoId || "";
     document.getElementById("cliNumeroDocumento").value = cliente.numeroDocumento || "";
     document.getElementById("cliRuc").value = cliente.ruc || "";
+    document.getElementById("cliRepresentanteDni").value = cliente.representanteDni || "";
+    document.getElementById("cliRepresentanteNombres").value = cliente.representanteNombres || "";
     document.getElementById("cliRazonSocial").value = cliente.razonSocial || "";
     document.getElementById("cliApellidoPaterno").value = cliente.apellidoPaterno || "";
     document.getElementById("cliApellidoMaterno").value = cliente.apellidoMaterno || "";
@@ -506,17 +515,18 @@ function construirPayload() {
     const personaCodigo = obtenerTipoPersonaCodigo();
     const razonSocialValor = (document.getElementById("cliRazonSocial")?.value || "").trim();
     const rucValor = (document.getElementById("cliRuc")?.value || "").trim();
+    const representanteDniValor = (document.getElementById("cliRepresentanteDni")?.value || "").trim();
+    const representanteNombresValor = (document.getElementById("cliRepresentanteNombres")?.value || "").trim();
     const nombresValor = (document.getElementById("cliNombres")?.value || "").trim();
     const apellidoPaternoValor = (document.getElementById("cliApellidoPaterno")?.value || "").trim();
     const apellidoMaternoValor = (document.getElementById("cliApellidoMaterno")?.value || "").trim();
     const sexoValor = (document.getElementById("cliSexo")?.value || "").trim();
     const fechaNacimientoValor = document.getElementById("cliNacimiento")?.value || null;
-    return {
+    const payload = {
         tipoClienteId: Number(document.getElementById("cliTipoCliente")?.value) || null,
         tipoPersonaId: Number(document.getElementById("cliTipoPersona")?.value) || null,
         tipoDocumentoId: Number(document.getElementById("cliTipoDocumento")?.value) || null,
         numeroDocumento: (document.getElementById("cliNumeroDocumento")?.value || "").trim(),
-        ruc: personaCodigo === "JURIDICA" ? null : (rucValor || null),
         razonSocial: razonSocialValor || null,
         apellidoPaterno: personaCodigo === "JURIDICA" ? null : (apellidoPaternoValor || null),
         apellidoMaterno: personaCodigo === "JURIDICA" ? null : (apellidoMaternoValor || null),
@@ -531,6 +541,16 @@ function construirPayload() {
         celular: (document.getElementById("cliCelular")?.value || "").trim(),
         email: (document.getElementById("cliEmail")?.value || "").trim()
     };
+    if (personaCodigo === "JURIDICA") {
+        payload.ruc = rucValor || null;
+        payload.representanteDni = representanteDniValor || null;
+        payload.representanteNombres = representanteNombresValor || null;
+    } else {
+        payload.ruc = null;
+        payload.representanteDni = null;
+        payload.representanteNombres = null;
+    }
+    return payload;
 }
 
 function aplicarRestriccionesDocumento(tipoId) {
@@ -543,9 +563,9 @@ function aplicarRestriccionesDocumento(tipoId) {
         input.maxLength = DIGITOS_DNI;
         input.inputMode = "numeric";
         if (label) {
-            label.textContent = "N° documento del representante *";
+            label.textContent = "DNI *";
         }
-        input.placeholder = "DNI del representante (8 dígitos)";
+        input.placeholder = "DNI (8 dígitos)";
     } else if (codigo === "RUC") {
         input.dataset.maxlength = DIGITOS_RUC;
         input.maxLength = DIGITOS_RUC;
@@ -559,9 +579,9 @@ function aplicarRestriccionesDocumento(tipoId) {
         input.maxLength = DOC_EXTRANJERO_MAX;
         input.inputMode = "text";
         if (label) {
-            label.textContent = "N° documento del representante *";
+            label.textContent = "N° documento *";
         }
-        input.placeholder = "Documento del representante";
+        input.placeholder = "Documento";
     }
     normalizarNumeroDocumento();
 }
@@ -863,7 +883,7 @@ function validarFormulario() {
     if (!validarDocumento()) {
         valido = false;
     }
-    if (!validarRuc()) {
+    if (!validarRepresentante()) {
         valido = false;
     }
     if (!validarDireccion()) {
@@ -932,7 +952,7 @@ function validarDocumento() {
         }
     } else if (codigo === "DNI") {
         if (!/^\d{8}$/.test(valor)) {
-            mostrarMensajeCampo("cliNumeroDocumento", "El DNI del representante debe tener 8 dígitos");
+            mostrarMensajeCampo("cliNumeroDocumento", "El DNI debe tener 8 dígitos");
             return false;
         }
     } else if (codigo === "RUC" && personaCodigo === "NATURAL") {
@@ -940,7 +960,7 @@ function validarDocumento() {
         return false;
     } else {
         if (!/^[A-Za-z0-9]{6,20}$/.test(valor)) {
-            mostrarMensajeCampo("cliNumeroDocumento", "El documento del representante debe tener 6 a 20 caracteres");
+            mostrarMensajeCampo("cliNumeroDocumento", "El documento debe tener 6 a 20 caracteres");
             return false;
         }
     }
@@ -948,25 +968,40 @@ function validarDocumento() {
     return true;
 }
 
-function validarRuc() {
-    const input = document.getElementById("cliRuc");
-    if (!input) return true;
+function validarRepresentante() {
     const personaCodigo = obtenerTipoPersonaCodigo();
-    const valor = (input.value || "").trim();
-    if (personaCodigo === "JURIDICA") {
+    const rucInput = document.getElementById("cliRuc");
+    const dniInput = document.getElementById("cliRepresentanteDni");
+    const nombresInput = document.getElementById("cliRepresentanteNombres");
+    if (personaCodigo !== "JURIDICA") {
         limpiarMensajeCampo("cliRuc");
+        limpiarMensajeCampo("cliRepresentanteDni");
+        limpiarMensajeCampo("cliRepresentanteNombres");
         return true;
     }
-    if (!valor) {
+    let valido = true;
+    const rucValor = (rucInput?.value || "").trim();
+    if (rucValor && !/^\d{11}$/.test(rucValor)) {
+        mostrarMensajeCampo("cliRuc", "El RUC del representante debe tener 11 dígitos");
+        valido = false;
+    } else {
         limpiarMensajeCampo("cliRuc");
-        return true;
     }
-    if (!/^\d{11}$/.test(valor)) {
-        mostrarMensajeCampo("cliRuc", "El RUC debe tener 11 dígitos");
-        return false;
+    const dniValor = (dniInput?.value || "").trim();
+    if (dniValor && !/^\d{8}$/.test(dniValor)) {
+        mostrarMensajeCampo("cliRepresentanteDni", "El DNI del representante debe tener 8 dígitos");
+        valido = false;
+    } else {
+        limpiarMensajeCampo("cliRepresentanteDni");
     }
-    limpiarMensajeCampo("cliRuc");
-    return true;
+    const nombresValor = (nombresInput?.value || "").trim();
+    if (nombresValor.length > 120) {
+        mostrarMensajeCampo("cliRepresentanteNombres", "Los nombres del representante deben tener máximo 120 caracteres");
+        valido = false;
+    } else {
+        limpiarMensajeCampo("cliRepresentanteNombres");
+    }
+    return valido;
 }
 
 function validarDireccion() {
@@ -1065,6 +1100,8 @@ function cancelarErrores() {
     camposObligatorios.forEach(id => limpiarMensajeCampo(id));
     limpiarMensajeCampo("cliNumeroDocumento");
     limpiarMensajeCampo("cliRuc");
+    limpiarMensajeCampo("cliRepresentanteDni");
+    limpiarMensajeCampo("cliRepresentanteNombres");
     limpiarMensajeCampo("cliRazonSocial");
     limpiarMensajeCampo("cliSexo");
     limpiarMensajeCampo("cliDireccion");
@@ -1301,16 +1338,19 @@ function aplicarReglasTipoPersona() {
     const personaCodigo = obtenerTipoPersonaCodigo();
     const tipoDocumentoSelect = document.getElementById("cliTipoDocumento");
     const rucInput = document.getElementById("cliRuc");
-    const rucLabel = document.getElementById("cliRucLabel");
+    const representanteDniInput = document.getElementById("cliRepresentanteDni");
+    const representanteNombresInput = document.getElementById("cliRepresentanteNombres");
     const razonLabel = document.getElementById("cliRazonSocialLabel");
     const bloqueEmpresa = document.getElementById("bloqueEmpresa");
     const bloquePersona = document.getElementById("bloquePersona");
+    const bloqueRepresentante = document.getElementById("bloqueRepresentante");
     const razonInput = document.getElementById("cliRazonSocial");
     if (!tipoDocumentoSelect) return;
 
     if (personaCodigo === "JURIDICA") {
         if (bloqueEmpresa) bloqueEmpresa.classList.remove("d-none");
         if (bloquePersona) bloquePersona.classList.add("d-none");
+        if (bloqueRepresentante) bloqueRepresentante.classList.remove("d-none");
         if (tipoDocumentoRucId) {
             tipoDocumentoSelect.value = tipoDocumentoRucId;
         }
@@ -1321,12 +1361,10 @@ function aplicarReglasTipoPersona() {
             numeroInput.value = "";
         }
         if (rucInput) {
-            rucInput.value = "";
-            rucInput.disabled = true;
+            rucInput.disabled = false;
         }
-        if (rucLabel) {
-            rucLabel.textContent = "RUC (no aplica)";
-        }
+        if (representanteDniInput) representanteDniInput.disabled = false;
+        if (representanteNombresInput) representanteNombresInput.disabled = false;
         if (razonLabel) {
             razonLabel.textContent = "Razón social *";
         }
@@ -1341,6 +1379,7 @@ function aplicarReglasTipoPersona() {
     } else if (personaCodigo === "NATURAL") {
         if (bloqueEmpresa) bloqueEmpresa.classList.add("d-none");
         if (bloquePersona) bloquePersona.classList.remove("d-none");
+        if (bloqueRepresentante) bloqueRepresentante.classList.add("d-none");
         tipoDocumentoSelect.disabled = false;
         habilitarCamposPersonaNatural();
         if (ultimoTipoPersonaCodigo === "JURIDICA") {
@@ -1363,11 +1402,20 @@ function aplicarReglasTipoPersona() {
             mostrarMensajeCampo("cliTipoDocumento", "El tipo de documento no puede ser RUC para persona natural");
         }
         if (rucInput) {
-            rucInput.disabled = false;
+            rucInput.value = "";
+            rucInput.disabled = true;
         }
-        if (rucLabel) {
-            rucLabel.textContent = "RUC (opcional)";
+        if (representanteDniInput) {
+            representanteDniInput.value = "";
+            representanteDniInput.disabled = true;
         }
+        if (representanteNombresInput) {
+            representanteNombresInput.value = "";
+            representanteNombresInput.disabled = true;
+        }
+        limpiarMensajeCampo("cliRuc");
+        limpiarMensajeCampo("cliRepresentanteDni");
+        limpiarMensajeCampo("cliRepresentanteNombres");
         if (razonLabel) {
             razonLabel.textContent = "Nombre completo";
         }
@@ -1377,15 +1425,25 @@ function aplicarReglasTipoPersona() {
     } else {
         if (bloqueEmpresa) bloqueEmpresa.classList.add("d-none");
         if (bloquePersona) bloquePersona.classList.add("d-none");
+        if (bloqueRepresentante) bloqueRepresentante.classList.add("d-none");
         tipoDocumentoSelect.disabled = false;
         habilitarCamposPersonaNatural();
         restaurarTipoDocumentoCompleto();
         if (rucInput) {
-            rucInput.disabled = false;
+            rucInput.value = "";
+            rucInput.disabled = true;
         }
-        if (rucLabel) {
-            rucLabel.textContent = "RUC";
+        if (representanteDniInput) {
+            representanteDniInput.value = "";
+            representanteDniInput.disabled = true;
         }
+        if (representanteNombresInput) {
+            representanteNombresInput.value = "";
+            representanteNombresInput.disabled = true;
+        }
+        limpiarMensajeCampo("cliRuc");
+        limpiarMensajeCampo("cliRepresentanteDni");
+        limpiarMensajeCampo("cliRepresentanteNombres");
         if (razonLabel) {
             razonLabel.textContent = "Razón social / nombre";
         }
@@ -1633,6 +1691,8 @@ function renderBackendErrors(error) {
         tipoDocumentoId: "cliTipoDocumento",
         numeroDocumento: "cliNumeroDocumento",
         ruc: "cliRuc",
+        representanteDni: "cliRepresentanteDni",
+        representanteNombres: "cliRepresentanteNombres",
         razonSocial: "cliRazonSocial",
         apellidoPaterno: "cliApellidoPaterno",
         apellidoMaterno: "cliApellidoMaterno",

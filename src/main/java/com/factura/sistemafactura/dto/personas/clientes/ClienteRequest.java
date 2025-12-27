@@ -23,6 +23,10 @@ public class ClienteRequest {
 
     private String ruc;
 
+    private String representanteDni;
+
+    private String representanteNombres;
+
     private String razonSocial;
 
     private String apellidoPaterno;
@@ -93,6 +97,22 @@ public class ClienteRequest {
 
     public void setRuc(String ruc) {
         this.ruc = ruc;
+    }
+
+    public String getRepresentanteDni() {
+        return representanteDni;
+    }
+
+    public void setRepresentanteDni(String representanteDni) {
+        this.representanteDni = representanteDni;
+    }
+
+    public String getRepresentanteNombres() {
+        return representanteNombres;
+    }
+
+    public void setRepresentanteNombres(String representanteNombres) {
+        this.representanteNombres = representanteNombres;
     }
 
     public String getRazonSocial() {

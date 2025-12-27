@@ -13,11 +13,15 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetUrlRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import javax.annotation.PreDestroy;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +35,7 @@ public class S3StorageServiceImpl implements StorageService {
     private final String bucket;
     private final String publicBaseUrl;
     private final S3Client s3Client;
+    private final S3Presigner presigner;
 
     public S3StorageServiceImpl(
             @Value("${aws.region:}") String region,
@@ -44,14 +49,19 @@ public class S3StorageServiceImpl implements StorageService {
         if (!StringUtils.hasText(bucket)) {
             throw new IllegalStateException("Bucket S3 no configurado (aws.s3.bucket)");
         }
+        if (!StringUtils.hasText(accessKey) || !StringUtils.hasText(secretKey)) {
+            throw new IllegalStateException("Credenciales AWS no configuradas (aws.accessKey/aws.secretKey)");
+        }
         this.bucket = bucket.trim();
         this.publicBaseUrl = publicBaseUrl != null ? publicBaseUrl.trim() : "";
         S3ClientBuilder builder = S3Client.builder().region(Region.of(region.trim()));
-        if (StringUtils.hasText(accessKey) && StringUtils.hasText(secretKey)) {
-            AwsBasicCredentials creds = AwsBasicCredentials.create(accessKey.trim(), secretKey.trim());
-            builder.credentialsProvider(StaticCredentialsProvider.create(creds));
-        }
+        AwsBasicCredentials creds = AwsBasicCredentials.create(accessKey.trim(), secretKey.trim());
+        builder.credentialsProvider(StaticCredentialsProvider.create(creds));
         this.s3Client = builder.build();
+        this.presigner = S3Presigner.builder()
+                .region(Region.of(region.trim()))
+                .credentialsProvider(StaticCredentialsProvider.create(creds))
+                .build();
     }
 
     @Override
@@ -77,6 +87,28 @@ public class S3StorageServiceImpl implements StorageService {
             throw new RuntimeException("Error al subir archivo a S3", ex);
         }
         return buildPublicUrl(key);
+    }
+
+    @Override
+    public String presignGetUrl(String key, int durationMinutes) {
+        if (!StringUtils.hasText(key)) {
+            throw new IllegalArgumentException("Key inválida para presign");
+        }
+        int safeMinutes = Math.max(1, durationMinutes);
+        try {
+            GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(key)
+                    .build();
+            GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+                    .getObjectRequest(getObjectRequest)
+                    .signatureDuration(Duration.ofMinutes(safeMinutes))
+                    .build();
+            return presigner.presignGetObject(presignRequest).url().toString();
+        } catch (Exception ex) {
+            log.error("[S3_PRESIGN] Error generando URL firmada key={}", key, ex);
+            throw new RuntimeException("No se pudo generar URL firmada para la imagen", ex);
+        }
     }
 
     private String buildKey(String folder, MultipartFile file) {
@@ -154,6 +186,9 @@ public class S3StorageServiceImpl implements StorageService {
     public void close() {
         if (s3Client != null) {
             s3Client.close();
+        }
+        if (presigner != null) {
+            presigner.close();
         }
     }
 }

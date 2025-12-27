@@ -25,6 +25,7 @@ import com.factura.sistemafactura.repository.ubigeo.DistritoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.personas.ClienteService;
 import com.factura.sistemafactura.exception.business.ValidationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -128,7 +129,11 @@ public class ClienteServiceImpl implements ClienteService {
         if (cliente.getEstado() == null) {
             cliente.setEstado(EstadoRegistro.ACTIVO);
         }
-        return ClienteMapper.toResponse(clienteRepository.save(cliente));
+        try {
+            return ClienteMapper.toResponse(clienteRepository.save(cliente));
+        } catch (DataIntegrityViolationException ex) {
+            throw mapDataIntegrityException(ex);
+        }
     }
 
     @Override
@@ -151,7 +156,11 @@ public class ClienteServiceImpl implements ClienteService {
         if (actual != null) {
             cliente.setEditadoPor(actual);
         }
-        return ClienteMapper.toResponse(clienteRepository.save(cliente));
+        try {
+            return ClienteMapper.toResponse(clienteRepository.save(cliente));
+        } catch (DataIntegrityViolationException ex) {
+            throw mapDataIntegrityException(ex);
+        }
     }
 
     @Override
@@ -204,7 +213,7 @@ public class ClienteServiceImpl implements ClienteService {
         }
         String numeroDocumento = request.getNumeroDocumento() == null ? "" : request.getNumeroDocumento().trim();
         if (numeroDocumento.isEmpty()) {
-            errors.put("numeroDocumento", "El documento del representante es obligatorio");
+            errors.put("numeroDocumento", "El documento es obligatorio");
         } else if ("JURIDICA".equals(codigoPersona)) {
             if (!"RUC".equals(codigoDocumento)) {
                 errors.put("tipoDocumentoId", "El tipo de documento debe ser RUC para persona jurídica");
@@ -226,10 +235,20 @@ public class ClienteServiceImpl implements ClienteService {
             errors.put("numeroDocumento", "El documento debe tener 6 a 20 caracteres");
         }
         String ruc = request.getRuc() == null ? "" : request.getRuc().trim();
-        if ("NATURAL".equals(codigoPersona)) {
+        String representanteDni = request.getRepresentanteDni() == null ? "" : request.getRepresentanteDni().trim();
+        String representanteNombres = request.getRepresentanteNombres() == null ? "" : request.getRepresentanteNombres().trim();
+        if ("JURIDICA".equals(codigoPersona)) {
             if (!ruc.isEmpty() && !ruc.matches("\\d{11}")) {
-                errors.put("ruc", "El RUC debe tener 11 dígitos");
+                errors.put("ruc", "El RUC del representante debe tener 11 dígitos");
             }
+            if (!representanteDni.isEmpty() && !representanteDni.matches("\\d{8}")) {
+                errors.put("representanteDni", "El DNI del representante debe tener 8 dígitos");
+            }
+            if (!representanteNombres.isEmpty() && representanteNombres.length() > 120) {
+                errors.put("representanteNombres", "Los nombres del representante deben tener máximo 120 caracteres");
+            }
+        } else if (!ruc.isEmpty() && !ruc.matches("\\d{11}")) {
+            errors.put("ruc", "El RUC debe tener 11 dígitos");
         }
         if ("JURIDICA".equals(codigoPersona)) {
             if (request.getRazonSocial() == null || request.getRazonSocial().trim().isEmpty()) {
@@ -273,10 +292,10 @@ public class ClienteServiceImpl implements ClienteService {
                     .filter(c -> excluirId == null || !c.getId().equals(excluirId))
                     .ifPresent(c -> errors.put("numeroDocumento", "Ya existe un cliente registrado con ese documento"));
         }
-        if (!ruc.isEmpty() && "NATURAL".equals(codigoPersona)) {
-            clienteRepository.findByRuc(ruc)
+        if ("JURIDICA".equals(codigoPersona) && !representanteDni.isEmpty()) {
+            clienteRepository.findByRepresentanteDni(representanteDni)
                     .filter(c -> excluirId == null || !c.getId().equals(excluirId))
-                    .ifPresent(c -> errors.put("ruc", "Ya existe un cliente registrado con ese RUC"));
+                    .ifPresent(c -> errors.put("representanteDni", "El DNI del representante ya está registrado."));
         }
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
@@ -287,13 +306,20 @@ public class ClienteServiceImpl implements ClienteService {
         if (request == null || tipoPersona == null || tipoPersona.getCodigo() == null) {
             return;
         }
-        if ("JURIDICA".equalsIgnoreCase(tipoPersona.getCodigo().trim())) {
-            request.setRuc(null);
+        String codigo = tipoPersona.getCodigo().trim();
+        if ("JURIDICA".equalsIgnoreCase(codigo)) {
             request.setApellidoPaterno(null);
             request.setApellidoMaterno(null);
             request.setNombres(null);
             request.setSexo("O");
             request.setFechaNacimiento(null);
+            request.setRuc(normalizarOpcional(request.getRuc()));
+            request.setRepresentanteDni(normalizarOpcional(request.getRepresentanteDni()));
+            request.setRepresentanteNombres(normalizarOpcional(request.getRepresentanteNombres()));
+        } else {
+            request.setRuc(normalizarOpcional(request.getRuc()));
+            request.setRepresentanteDni(null);
+            request.setRepresentanteNombres(null);
         }
     }
 
@@ -392,5 +418,22 @@ public class ClienteServiceImpl implements ClienteService {
             return usuario;
         }
         return null;
+    }
+
+    private RuntimeException mapDataIntegrityException(DataIntegrityViolationException ex) {
+        String message = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+        String normalized = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        if (normalized.contains("uk_cliente_rep_dni")) {
+            return new ValidationException(Map.of("representanteDni", "El DNI del representante ya está registrado."));
+        }
+        return ex;
+    }
+
+    private String normalizarOpcional(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

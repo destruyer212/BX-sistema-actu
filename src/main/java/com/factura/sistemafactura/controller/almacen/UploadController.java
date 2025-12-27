@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,8 +52,10 @@ public class UploadController {
         String carpeta = StringUtils.hasText(folder) ? folder : "productos/imagenes";
         try {
             String url = storageService.upload(file, carpeta);
+            String key = extractKeyFromUrl(url);
             Map<String, Object> resp = new HashMap<>();
             resp.put("url", url);
+            resp.put("key", key);
             return ResponseEntity.ok(resp);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -76,8 +81,10 @@ public class UploadController {
         String carpeta = StringUtils.hasText(folder) ? folder : "deudas/evidencias";
         try {
             String url = storageService.upload(file, carpeta);
+            String key = extractKeyFromUrl(url);
             Map<String, Object> resp = new HashMap<>();
             resp.put("url", url);
+            resp.put("key", key);
             return ResponseEntity.ok(resp);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -94,5 +101,26 @@ public class UploadController {
                 .map(value -> value.trim().toLowerCase(Locale.ROOT))
                 .filter(StringUtils::hasText)
                 .collect(Collectors.toSet());
+    }
+
+    private String extractKeyFromUrl(String url) {
+        if (!StringUtils.hasText(url)) {
+            return null;
+        }
+        String trimmed = url.trim();
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://") && !trimmed.startsWith("s3://")) {
+            return trimmed.startsWith("/") ? trimmed.substring(1) : trimmed;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            String path = uri.getPath();
+            if (!StringUtils.hasText(path)) {
+                return trimmed;
+            }
+            String decoded = URLDecoder.decode(path, StandardCharsets.UTF_8);
+            return decoded.startsWith("/") ? decoded.substring(1) : decoded;
+        } catch (Exception ex) {
+            return trimmed;
+        }
     }
 }

@@ -55,6 +55,8 @@ public class ComprobanteBajaSunatService {
     private final XmlSigner xmlSigner;
     private final ZipUtil zipUtil;
     private final SunatSoapClient soapClient;
+    private final SunatEvidenceWriter evidenceWriter;
+    private final SunatEvidenceKeyResolver evidenceKeyResolver;
 
     public ComprobanteBajaSunatService(ComprobanteVentaRepository comprobanteVentaRepository,
             NotaCreditoRepository notaCreditoRepository,
@@ -62,7 +64,9 @@ public class ComprobanteBajaSunatService {
             MovimientoStockService movimientoStockService,
             UsuarioRepository usuarioRepository,
             SunatProperties sunatProperties,
-            EmisorProperties emisorProperties) {
+            EmisorProperties emisorProperties,
+            SunatEvidenceWriter evidenceWriter,
+            SunatEvidenceKeyResolver evidenceKeyResolver) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.notaCreditoRepository = notaCreditoRepository;
         this.movimientoStockRepository = movimientoStockRepository;
@@ -74,6 +78,8 @@ public class ComprobanteBajaSunatService {
         this.xmlSigner = new XmlSigner();
         this.zipUtil = new ZipUtil();
         this.soapClient = new SunatSoapClient();
+        this.evidenceWriter = evidenceWriter;
+        this.evidenceKeyResolver = evidenceKeyResolver;
     }
 
     @Transactional(noRollbackFor = SunatBajaException.class)
@@ -95,10 +101,10 @@ public class ComprobanteBajaSunatService {
                     return mapearRespuesta(comp);
                 }
             }
-            String razon = motivoBaja;
-            if (codigo != null && !codigo.isBlank()) {
-                razon = codigo.trim() + " - " + motivoBaja;
-            }
+            String codigoMotivo = normalizarCodigo(codigo);
+            String razon = buildMotivoConCodigo(motivoBaja, codigoMotivo);
+            comp.setMotivoBaja(motivoBaja);
+            comp.setSunatBajaMotivoCodigo(codigoMotivo);
 
             LocalDate issueDate = resolveIssueDate(comp);
             asegurarBajaSerieCorrelativo(comp, issueDate);
@@ -145,7 +151,6 @@ public class ComprobanteBajaSunatService {
             log.info("[BAJA_SUNAT_ZIP] traceId={} zipName={} entryName={}", traceId, baseName + ".zip", baseName + ".xml");
             byte[] zipBytes = zipUtil.zip(baseName + ".xml",
                     signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            guardarEvidenciaBaja(comp, baseName, xml, signed.getXmlFirmado(), zipBytes);
 
             paso = "sendSummary";
             String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
@@ -167,7 +172,6 @@ public class ComprobanteBajaSunatService {
             comp.setSunatBajaEstado(SunatEstado.PENDIENTE);
             comp.setSunatBajaMensaje("Enviado");
             comp.setFechaEnvioBaja(LocalDateTime.now(ZONA_LIMA));
-            comp.setMotivoBaja(motivoBaja);
             comprobanteVentaRepository.save(comp);
             log.info("[BAJA_SUNAT_TICKET] traceId={} compId={} ticket={}", traceId, comp.getId(), ticket);
             return mapearRespuesta(comp);
@@ -224,7 +228,7 @@ public class ComprobanteBajaSunatService {
             comp.setSunatBajaEstado(SunatEstado.ACEPTADA);
             comp.setSunatBajaMensaje(acortar(statusMessage));
             comp.setFechaRespuestaBaja(now);
-            guardarCdrBaja(comp, statusResult.getContent());
+            guardarEvidenciaBajaAceptada(comp, statusResult.getContent(), traceId);
 
             if (comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_NC) {
                 comprobanteVentaRepository.save(comp);
@@ -301,6 +305,28 @@ public class ComprobanteBajaSunatService {
             return trimmed.substring(0, 255);
         }
         return trimmed;
+    }
+
+    private String normalizarCodigo(String codigo) {
+        if (codigo == null) {
+            return null;
+        }
+        String trimmed = codigo.trim();
+        if (trimmed.isBlank()) {
+            return null;
+        }
+        if (trimmed.length() > 4) {
+            return trimmed.substring(0, 4);
+        }
+        return trimmed;
+    }
+
+    private String buildMotivoConCodigo(String motivo, String codigo) {
+        String motivoSafe = motivo != null ? motivo.trim() : "";
+        if (codigo == null || codigo.isBlank()) {
+            return motivoSafe;
+        }
+        return codigo.trim() + " - " + motivoSafe;
     }
 
     private String buildBajaId(ComprobanteVenta comp) {
@@ -392,6 +418,20 @@ public class ComprobanteBajaSunatService {
 
     private String buildBaseNameBaja(ComprobanteVenta comp) {
         return buildBaseName(buildBajaId(comp));
+    }
+
+    private XmlSigner.SignedXmlResult buildSignedXml(String xml, String certPathResolved) {
+        if (!sunatProperties.isMock()) {
+            return xmlSigner.signXml(xml, certPathResolved, sunatProperties.getCertPassword());
+        }
+        if (certPathResolved != null) {
+            try {
+                return xmlSigner.signXml(xml, certPathResolved, sunatProperties.getCertPassword());
+            } catch (IllegalStateException ex) {
+                log.warn("[BAJA_SUNAT] Mock: no se pudo firmar XML, se usara XML sin firma");
+            }
+        }
+        return new XmlSigner.SignedXmlResult(xml, "MOCK");
     }
 
     private String resolveCertPathOrThrow(String certPath) {
@@ -509,38 +549,33 @@ public class ComprobanteBajaSunatService {
         }
     }
 
-    private void guardarCdrBaja(ComprobanteVenta comp, byte[] content) {
-        if (comp == null || content == null || content.length == 0) {
-            log.info("[BAJA_SUNAT_CDR] compId={} content=empty", comp != null ? comp.getId() : null);
+    private void guardarEvidenciaBajaAceptada(ComprobanteVenta comp, byte[] cdrZip, String traceId) {
+        if (comp == null) {
             return;
         }
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path dir = resolveEvidenceDir(comp, evidence);
-        if (dir == null) {
-            log.info("[BAJA_SUNAT_CDR] compId={} dir=none", comp.getId());
+        String raid = buildBajaId(comp);
+        if (raid == null || raid.isBlank()) {
+            log.warn("[BAJA_SUNAT_EVIDENCIA] traceId={} compId={} msg=raid_vacio", traceId, comp.getId());
             return;
         }
-        String baseName = buildBaseNameBaja(comp);
-        String fileName = "R-" + baseName + ".zip";
-        saveEvidenceBytes(dir, fileName, content);
-        log.info("[BAJA_SUNAT_CDR] compId={} file={}", comp.getId(), dir.resolve(fileName));
-    }
-
-    private void guardarEvidenciaBaja(ComprobanteVenta comp, String baseName, String xmlUnsigned,
-            String xmlSigned, byte[] zipBytes) {
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path dir = resolveEvidenceDir(comp, evidence);
-        if (dir == null || baseName == null || baseName.isBlank()) {
-            return;
-        }
-        if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveUnsigned()) && xmlUnsigned != null) {
-            saveEvidenceText(dir, baseName + "-unsigned.xml", xmlUnsigned);
-        }
-        if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveSigned()) && xmlSigned != null) {
-            saveEvidenceText(dir, baseName + ".xml", xmlSigned);
-        }
-        if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveZip()) && zipBytes != null) {
-            saveEvidenceBytes(dir, baseName + ".zip", zipBytes);
+        try {
+            String motivo = buildMotivoConCodigo(comp.getMotivoBaja(), comp.getSunatBajaMotivoCodigo());
+            LocalDate issueDate = resolveIssueDate(comp);
+            LocalDate referenceDate = resolveReferenceDate(comp, issueDate);
+            String xml = voidedBuilder.buildVoidedDocumentsXml(comp, raid, referenceDate, issueDate, motivo);
+            String certPathResolved = null;
+            if (!sunatProperties.isMock()) {
+                certPathResolved = resolveCertPathOrThrow(sunatProperties.getCertPath());
+            }
+            XmlSigner.SignedXmlResult signed = buildSignedXml(xml, certPathResolved);
+            String baseName = buildBaseName(raid);
+            byte[] zipBytes = zipUtil.zip(baseName + ".xml",
+                    signed.getXmlFirmado().getBytes(StandardCharsets.UTF_8));
+            evidenceWriter.saveIfAccepted(traceId, "baja", raid, true,
+                    signed.getXmlFirmado(), zipBytes, cdrZip, sunatProperties.getEvidence());
+        } catch (Exception ex) {
+            log.warn("[BAJA_SUNAT_EVIDENCIA] traceId={} compId={} error={}",
+                    traceId, comp.getId(), ex.getMessage());
         }
     }
 
@@ -662,43 +697,31 @@ public class ComprobanteBajaSunatService {
         }
     }
 
-    public Path obtenerRutaCdrBaja(Long id) {
+    public SunatEvidencePayload obtenerCdrBaja(Long id, String traceId) {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
         if (comp.getSunatBajaEstado() != SunatEstado.ACEPTADA) {
             throw new IllegalStateException("La baja aun no fue aceptada por SUNAT");
         }
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path dir = resolveEvidenceDir(comp, evidence);
-        if (dir == null) {
-            return null;
-        }
-        String baseName = buildBaseNameBaja(comp);
-        return resolveEvidencePath(dir, "R-" + baseName + ".zip");
+        String raid = buildBajaId(comp);
+        String key = evidenceKeyResolver.buildCdrZipKey("baja", raid);
+        return evidenceWriter.fetchByKey(traceId, "baja", key);
     }
 
-    public Path obtenerRutaXmlBaja(Long id) {
+    public SunatEvidencePayload obtenerXmlBaja(Long id, String traceId) {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path dir = resolveEvidenceDir(comp, evidence);
-        if (dir == null) {
-            return null;
-        }
-        String baseName = buildBaseNameBaja(comp);
-        return resolveEvidencePath(dir, baseName + ".xml");
+        String raid = buildBajaId(comp);
+        String key = evidenceKeyResolver.buildSentXmlKey("baja", raid);
+        return evidenceWriter.fetchByKey(traceId, "baja", key);
     }
 
-    public Path obtenerRutaZipBaja(Long id) {
+    public SunatEvidencePayload obtenerZipBaja(Long id, String traceId) {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path dir = resolveEvidenceDir(comp, evidence);
-        if (dir == null) {
-            return null;
-        }
-        String baseName = buildBaseNameBaja(comp);
-        return resolveEvidencePath(dir, baseName + ".zip");
+        String raid = buildBajaId(comp);
+        String key = evidenceKeyResolver.buildSentZipKey("baja", raid);
+        return evidenceWriter.fetchByKey(traceId, "baja", key);
     }
 
     private ComprobanteBajaSunatResponse mapearRespuesta(ComprobanteVenta comp) {

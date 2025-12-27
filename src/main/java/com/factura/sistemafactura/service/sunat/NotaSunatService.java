@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class NotaSunatService {
@@ -68,13 +69,17 @@ public class NotaSunatService {
     private final CdrParser cdrParser;
     private final UblCreditNoteXmlBuilder creditBuilder;
     private final UblDebitNoteXmlBuilder debitBuilder;
+    private final SunatEvidenceWriter evidenceWriter;
+    private final SunatEvidenceKeyResolver evidenceKeyResolver;
 
     public NotaSunatService(SunatProperties sunatProperties,
             EmisorProperties emisorProperties,
             UbigeoResolverService ubigeoResolverService,
             NotaCreditoRepository notaCreditoRepository,
             NotaDebitoRepository notaDebitoRepository,
-            Environment environment) {
+            Environment environment,
+            SunatEvidenceWriter evidenceWriter,
+            SunatEvidenceKeyResolver evidenceKeyResolver) {
         this.sunatProperties = sunatProperties;
         this.emisorProperties = emisorProperties;
         this.ubigeoResolverService = ubigeoResolverService;
@@ -87,6 +92,8 @@ public class NotaSunatService {
         this.cdrParser = new CdrParser();
         this.creditBuilder = new UblCreditNoteXmlBuilder(emisorProperties);
         this.debitBuilder = new UblDebitNoteXmlBuilder(emisorProperties);
+        this.evidenceWriter = evidenceWriter;
+        this.evidenceKeyResolver = evidenceKeyResolver;
     }
 
     @Transactional
@@ -120,6 +127,7 @@ public class NotaSunatService {
         if (comprobante == null) {
             throw new IllegalArgumentException("Comprobante de referencia inválido");
         }
+        String traceId = UUID.randomUUID().toString();
         logSunatConfigSnapshot(tipoLog, notaId);
         validarDatosSunat(comprobante);
         if (numero == null || numero.isBlank()) {
@@ -130,8 +138,9 @@ public class NotaSunatService {
         }
 
         String baseName = sunatProperties.getRuc() + "-" + tipoDoc + "-" + numero;
+        String docId = tipoDoc + "-" + numero;
+        String flow = "07".equals(tipoDoc) ? "nota-credito" : "nota-debito";
         SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path evidenceDir = resolveEvidenceDir(numero, evidence);
         if (estadoActual == SunatEstado.RECHAZADA) {
             log.warn("[SUNAT_NOTA_RETRY] tipo={} notaId={} motivo={}", tipoLog, notaId, acortar(resolveSunatMensajeActual(tipoLog, notaId)));
         }
@@ -144,21 +153,11 @@ public class NotaSunatService {
             certPathResolved = resolveCertPathOrThrow(sunatProperties.getCertPath());
         }
 
-        String suffix = buildRetrySuffix(estadoActual);
-        if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveUnsigned())) {
-            saveEvidenceText(evidenceDir, baseName + suffix + ".xml", xml);
-        }
         XmlSigner.SignedXmlResult signed = buildSignedXml(xml, certPathResolved);
         String hashValue = resolveHash(signed);
-        if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveSigned())) {
-            saveEvidenceText(evidenceDir, baseName + suffix + "-signed.xml", signed.getXmlFirmado());
-        }
         if (sunatProperties.isMock()) {
-            if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveZip())) {
-                byte[] zipBytes = zipUtil.zip(baseName + ".xml",
-                        signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                saveEvidenceBytes(evidenceDir, baseName + suffix + ".zip", zipBytes);
-            }
+            byte[] zipBytes = zipUtil.zip(baseName + ".xml",
+                    signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             SunatNotaResultado result = new SunatNotaResultado();
             result.sunatEstado = SunatEstado.ACEPTADA;
             result.sunatMensaje = "Simulado";
@@ -167,14 +166,13 @@ public class NotaSunatService {
             result.fechaRespuesta = result.fechaEnvio;
             log.info("[SUNAT][{}][RESPUESTA] status=MOCK code=0 message=Simulado cdr=none", tipoLog);
             logResultadoNota(tipoLog, result);
+            evidenceWriter.saveIfAccepted(traceId, flow, docId, true,
+                    signed.getXmlFirmado(), zipBytes, null, evidence);
             return result;
         }
 
         try {
             byte[] zipBytes = zipUtil.zip(baseName + ".xml", signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveZip())) {
-                saveEvidenceBytes(evidenceDir, baseName + suffix + ".zip", zipBytes);
-            }
             String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
             SunatSoapClient.SoapResult soapResult = soapClient.sendBillWithTrace(
                     sunatProperties.getUrl(),
@@ -182,34 +180,21 @@ public class NotaSunatService {
                     sunatProperties.getClave(),
                     baseName + ".zip",
                     zipBytes);
-            if (shouldSaveSoapEvidence(evidence)) {
-                saveSoapEvidence(evidenceDir, baseName + suffix, soapResult.getRequestXml(),
-                        soapResult.getResponseXml(), null);
-            }
             byte[] cdrZip = soapResult.getCdrZip();
 
             String responseCode = null;
             String description = null;
             if (cdrZip != null && cdrZip.length > 0) {
-                String cdrBase = "R-" + baseName + suffix;
-                boolean saveCdr = shouldSaveEvidence(evidence, evidence != null && evidence.isSaveCdr());
+                String cdrBase = "R-" + baseName;
                 if (!isZipMagic(cdrZip)) {
-                    if (saveCdr) {
-                        saveEvidenceBytes(evidenceDir, cdrBase + ".bin", cdrZip);
-                    }
                     String hex = hexSnippet(cdrZip, 200);
                     String text = textSnippet(cdrZip, 200);
                     description = "CDR no es ZIP";
                     log.warn("[SUNAT][{}][CDR] zip.size={} magic=NO hex={} text={}", tipoLog, cdrZip.length, hex, text);
-                    String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".bin").toString() : "none";
-                    log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
+                    log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={}",
                             tipoLog,
-                            acortar(description),
-                            cdrPath);
+                            acortar(description));
                 } else {
-                    if (saveCdr) {
-                        saveEvidenceBytes(evidenceDir, cdrBase + ".zip", cdrZip);
-                    }
                     CdrParser.ZipExtraction extraction = cdrParser.extractXmlFromZip(cdrZip);
                     List<String> entries = extraction.getEntries();
                     String entriesJoined = joinEntries(entries);
@@ -218,15 +203,10 @@ public class NotaSunatService {
                         description = "CDR XML vacio";
                         log.warn("[SUNAT][{}][CDR] zip.size={} entries={} xml.size=0",
                                 tipoLog, cdrZip.length, entriesJoined);
-                        String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
-                        log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
+                        log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={}",
                                 tipoLog,
-                                acortar(description),
-                                cdrPath);
+                                acortar(description));
                     } else {
-                        if (saveCdr) {
-                            saveEvidenceBytes(evidenceDir, cdrBase + ".xml", cdrXml);
-                        }
                         try {
                             CdrParser.CdrResponse cdr = cdrParser.parse(cdrXml);
                             responseCode = cdr.getResponseCode();
@@ -237,13 +217,11 @@ public class NotaSunatService {
                                     entriesJoined,
                                     cdrXml.length,
                                     extraction.getXmlEntryName());
-                            String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
-                            log.info("[SUNAT][{}][RESPUESTA] status={} code={} message={} cdr={}",
+                            log.info("[SUNAT][{}][RESPUESTA] status={} code={} message={}",
                                     tipoLog,
                                     esAceptado(responseCode) ? "ACEPTADA" : "RECHAZADA",
                                     responseCode,
-                                    acortar(description),
-                                    cdrPath);
+                                    acortar(description));
                         } catch (IllegalStateException ex) {
                             description = "No se pudo parsear CDR";
                             log.warn("[SUNAT][{}][CDR] Parse error xml.size={} entries={} snippet={}",
@@ -251,11 +229,9 @@ public class NotaSunatService {
                                     cdrXml.length,
                                     entriesJoined,
                                     textSnippet(cdrXml, 200));
-                            String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
-                            log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
+                            log.info("[SUNAT][{}][RESPUESTA] status=ERROR code=CDR message={}",
                                     tipoLog,
-                                    acortar(description),
-                                    cdrPath);
+                                    acortar(description));
                         }
                     }
                 }
@@ -274,12 +250,10 @@ public class NotaSunatService {
             result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
             result.fechaRespuesta = result.fechaEnvio;
             logResultadoNota(tipoLog, result);
+            evidenceWriter.saveIfAccepted(traceId, flow, docId, esAceptado(responseCode),
+                    signed.getXmlFirmado(), zipBytes, cdrZip, evidence);
             return result;
         } catch (SunatSoapFaultException ex) {
-            if (shouldSaveSoapEvidence(evidence)) {
-                saveSoapEvidence(evidenceDir, baseName + suffix, ex.getRequestXml(),
-                        ex.getResponseXml(), ex.getResponseXml());
-            }
             String fault = acortar(ex.getMessage());
             log.warn("[SUNAT][{}][RESPUESTA] status=FAULT code=SOAPFault message={} cdr=none",
                     tipoLog, fault);
@@ -307,33 +281,25 @@ public class NotaSunatService {
     }
 
     @Transactional(readOnly = true)
-    public Path resolveNotaCreditoEvidenceFile(Long id, EvidenceFile type) {
+    public SunatEvidencePayload fetchNotaCreditoEvidence(Long id, EvidenceFile type, String traceId) {
         NotaCredito nota = notaCreditoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de crédito no encontrada"));
-        String numero = buildNumero(nota.getSerie(), nota.getCorrelativo());
-        String baseName = buildNotaBaseName("07", numero);
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path evidenceDir = buildEvidenceDirPath(numero, evidence);
-        if (baseName == null || evidenceDir == null) {
+        String docId = evidenceKeyResolver.buildDocId("07", nota.getSerie(), nota.getCorrelativo());
+        String key = resolveNotaEvidenceKey(type, docId);
+        return evidenceWriter.fetchByKey(traceId, "nota-credito", key);
+    }
+
+    private String resolveNotaEvidenceKey(EvidenceFile type, String docId) {
+        if (type == null) {
             return null;
         }
         switch (type) {
             case SIGNED_XML:
-                return resolveEvidencePathWithFallback(evidenceDir,
-                        baseName + "-signed.xml",
-                        baseName,
-                        "-signed.xml");
+                return evidenceKeyResolver.buildSentXmlKey("nota-credito", docId);
             case ZIP:
-                return resolveEvidencePathWithFallback(evidenceDir,
-                        baseName + ".zip",
-                        baseName,
-                        ".zip");
+                return evidenceKeyResolver.buildSentZipKey("nota-credito", docId);
             case CDR_ZIP:
-                String cdrBase = "R-" + baseName;
-                return resolveEvidencePathWithFallback(evidenceDir,
-                        cdrBase + ".zip",
-                        cdrBase,
-                        ".zip");
+                return evidenceKeyResolver.buildCdrZipKey("nota-credito", docId);
             default:
                 return null;
         }

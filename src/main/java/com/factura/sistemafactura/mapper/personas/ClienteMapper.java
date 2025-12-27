@@ -39,6 +39,8 @@ public final class ClienteMapper {
         });
         response.setNumeroDocumento(cliente.getNumeroDocumento());
         response.setRuc(cliente.getRuc());
+        response.setRepresentanteDni(cliente.getRepresentanteDni());
+        response.setRepresentanteNombres(cliente.getRepresentanteNombres());
         response.setRazonSocial(cliente.getRazonSocial());
         response.setApellidoPaterno(cliente.getApellidoPaterno());
         response.setApellidoMaterno(cliente.getApellidoMaterno());
@@ -86,6 +88,8 @@ public final class ClienteMapper {
         entity.setDistrito(distrito);
         entity.setNumeroDocumento(request.getNumeroDocumento());
         entity.setRuc(request.getRuc());
+        entity.setRepresentanteDni(request.getRepresentanteDni());
+        entity.setRepresentanteNombres(request.getRepresentanteNombres());
         entity.setRazonSocial(request.getRazonSocial());
         entity.setApellidoPaterno(request.getApellidoPaterno());
         entity.setApellidoMaterno(request.getApellidoMaterno());

@@ -57,6 +57,12 @@ public class Cliente {
     @Column(length = 30)
     private String ruc;
 
+    @Column(name = "representante_dni", length = 8)
+    private String representanteDni;
+
+    @Column(name = "representante_nombres", length = 120)
+    private String representanteNombres;
+
     @Column(name = "razon_social", length = 255)
     private String razonSocial;
 
@@ -181,6 +187,22 @@ public class Cliente {
 
     public void setRuc(String ruc) {
         this.ruc = ruc;
+    }
+
+    public String getRepresentanteDni() {
+        return representanteDni;
+    }
+
+    public void setRepresentanteDni(String representanteDni) {
+        this.representanteDni = representanteDni;
+    }
+
+    public String getRepresentanteNombres() {
+        return representanteNombres;
+    }
+
+    public void setRepresentanteNombres(String representanteNombres) {
+        this.representanteNombres = representanteNombres;
     }
 
     public String getRazonSocial() {

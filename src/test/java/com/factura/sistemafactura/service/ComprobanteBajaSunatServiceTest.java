@@ -21,6 +21,8 @@ import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.service.sunat.ComprobanteBajaSunatService;
+import com.factura.sistemafactura.service.sunat.SunatEvidenceKeyResolver;
+import com.factura.sistemafactura.service.sunat.SunatEvidenceWriter;
 import com.factura.sistemafactura.sunat.client.SunatSoapClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +50,8 @@ class ComprobanteBajaSunatServiceTest {
     private MovimientoStockService movimientoStockService;
     private UsuarioRepository usuarioRepository;
     private SunatProperties sunatProperties;
+    private SunatEvidenceWriter evidenceWriter;
+    private SunatEvidenceKeyResolver evidenceKeyResolver;
     private ComprobanteBajaSunatService service;
 
     @BeforeEach
@@ -58,6 +62,8 @@ class ComprobanteBajaSunatServiceTest {
         movimientoStockService = mock(MovimientoStockService.class);
         usuarioRepository = mock(UsuarioRepository.class);
         sunatProperties = mock(SunatProperties.class);
+        evidenceWriter = mock(SunatEvidenceWriter.class);
+        evidenceKeyResolver = mock(SunatEvidenceKeyResolver.class);
 
         EmisorProperties emisorProperties = new EmisorProperties();
         emisorProperties.setRuc("20600099999");
@@ -70,7 +76,9 @@ class ComprobanteBajaSunatServiceTest {
                 movimientoStockService,
                 usuarioRepository,
                 sunatProperties,
-                emisorProperties);
+                emisorProperties,
+                evidenceWriter,
+                evidenceKeyResolver);
 
         Usuario usuario = new Usuario();
         usuario.setId(1L);
@@ -196,7 +204,9 @@ class ComprobanteBajaSunatServiceTest {
                 movimientoStockService,
                 usuarioRepository,
                 sunatProperties,
-                new EmisorProperties()) {
+                new EmisorProperties(),
+                evidenceWriter,
+                evidenceKeyResolver) {
             @Override
             protected SunatSoapClient.SoapStatusResult consultarEstadoSunat(String traceId, String ticket) {
                 return new SunatSoapClient.SoapStatusResult("99", "Rechazado", null, null, null);
@@ -224,5 +234,62 @@ class ComprobanteBajaSunatServiceTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> service.enviarBaja(20L, "Motivo válido", null));
         assertEquals("No se puede dar de baja: el comprobante ya fue anulado por NC 01 aceptada.", ex.getMessage());
+    }
+
+    @Test
+    void enviarBajaNoGuardaEvidencia() {
+        ComprobanteVenta comp = new ComprobanteVenta();
+        comp.setId(30L);
+        comp.setEstado(EstadoComprobanteVenta.EMITIDA);
+        comp.setSunatEstado(SunatEstado.ACEPTADA);
+        comp.setSerie("F001");
+        comp.setCorrelativo(30);
+        comp.setTipo(TipoComprobanteVenta.FACTURA);
+
+        when(comprobanteVentaRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(comp));
+        when(comprobanteVentaRepository.save(any(ComprobanteVenta.class))).thenReturn(comp);
+
+        assertDoesNotThrow(() -> service.enviarBaja(30L, "Motivo valido", "01"));
+        verifyNoInteractions(evidenceWriter);
+    }
+
+    @Test
+    void consultarBajaAceptadaGuardaEvidencia() {
+        ComprobanteVenta comp = new ComprobanteVenta();
+        comp.setId(40L);
+        comp.setEstado(EstadoComprobanteVenta.EMITIDA);
+        comp.setSunatEstado(SunatEstado.ACEPTADA);
+        comp.setSunatBajaEstado(SunatEstado.PENDIENTE);
+        comp.setSunatBajaTicket("TCK-40");
+        comp.setMotivoBaja("Motivo de baja");
+        comp.setSunatBajaMotivoCodigo("01");
+        comp.setSerie("F001");
+        comp.setCorrelativo(40);
+        comp.setTipo(TipoComprobanteVenta.FACTURA);
+
+        when(comprobanteVentaRepository.findByIdForUpdate(40L)).thenReturn(Optional.of(comp));
+        when(comprobanteVentaRepository.save(any(ComprobanteVenta.class))).thenReturn(comp);
+
+        EmisorProperties emisor = new EmisorProperties();
+        emisor.setRuc("20600099999");
+        emisor.setRazonSocial("EMISOR TEST");
+        ComprobanteBajaSunatService aceptaService = new ComprobanteBajaSunatService(
+                comprobanteVentaRepository,
+                notaCreditoRepository,
+                movimientoStockRepository,
+                movimientoStockService,
+                usuarioRepository,
+                sunatProperties,
+                emisor,
+                evidenceWriter,
+                evidenceKeyResolver) {
+            @Override
+            protected SunatSoapClient.SoapStatusResult consultarEstadoSunat(String traceId, String ticket) {
+                return new SunatSoapClient.SoapStatusResult("0", "Aceptado", new byte[] {1, 2, 3}, null, null);
+            }
+        };
+
+        assertDoesNotThrow(() -> aceptaService.consultarBaja(40L));
+        verify(evidenceWriter, times(1)).saveIfAccepted(any(), eq("baja"), any(), eq(true), any(), any(), any(), any());
     }
 }

@@ -29,6 +29,8 @@ import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.config.properties.EmisorProperties;
 import com.factura.sistemafactura.config.properties.SunatProperties;
 import com.factura.sistemafactura.service.sunat.ComprobanteBajaSunatService;
+import com.factura.sistemafactura.service.sunat.SunatEvidenceKeyResolver;
+import com.factura.sistemafactura.service.sunat.SunatEvidenceWriter;
 import com.factura.sistemafactura.service.facturacion.NotaCreditoService;
 import com.factura.sistemafactura.service.facturacion.SeriesService;
 import com.factura.sistemafactura.dto.common.NumeroDocumento;
@@ -288,6 +290,8 @@ class NotaCreditoServiceAnulacion01Test {
         EmisorProperties emisorProperties = new EmisorProperties();
         emisorProperties.setRuc("20600099999");
         emisorProperties.setRazonSocial("EMISOR TEST");
+        SunatEvidenceWriter evidenceWriter = mock(SunatEvidenceWriter.class);
+        SunatEvidenceKeyResolver evidenceKeyResolver = mock(SunatEvidenceKeyResolver.class);
         ComprobanteBajaSunatService bajaService = new ComprobanteBajaSunatService(
                 comprobanteVentaRepository,
                 notaCreditoRepository,
@@ -295,7 +299,9 @@ class NotaCreditoServiceAnulacion01Test {
                 mock(MovimientoStockService.class),
                 usuarioRepository,
                 sunatProperties,
-                emisorProperties);
+                emisorProperties,
+                evidenceWriter,
+                evidenceKeyResolver);
 
         when(comprobanteVentaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(comp));
 

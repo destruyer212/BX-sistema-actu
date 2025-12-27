@@ -5,11 +5,13 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoListadoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAlmacenResponse;
 import com.factura.sistemafactura.entity.catalogos.Categoria;
 import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.entity.catalogos.Marca;
 import com.factura.sistemafactura.entity.catalogos.Modelo;
+import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.almacen.StockAlmacen;
 import com.factura.sistemafactura.entity.personas.Usuario;
@@ -41,9 +43,13 @@ import javax.persistence.criteria.Join;
 import javax.persistence.criteria.JoinType;
 import javax.persistence.criteria.Root;
 import javax.persistence.criteria.Subquery;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -51,6 +57,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductoServiceImpl implements ProductoService {
@@ -58,6 +65,7 @@ public class ProductoServiceImpl implements ProductoService {
     private static final Logger log = LoggerFactory.getLogger(ProductoServiceImpl.class);
     private static final List<Long> ALMACENES_DEFECTO = List.of(1L, 2L, 3L);
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
+    private static final int FOTO_PRESIGN_MINUTES = 10;
 
     private final ProductoRepository productoRepository;
     private final CategoriaRepository categoriaRepository;
@@ -77,6 +85,9 @@ public class ProductoServiceImpl implements ProductoService {
 
     @Value("${aws.s3.prefix.productos:productos/imagenes}")
     private String fotoPrefix;
+
+    @Value("${aws.s3.bucket:}")
+    private String s3Bucket;
 
     public ProductoServiceImpl(ProductoRepository productoRepository,
                                CategoriaRepository categoriaRepository,
@@ -218,7 +229,7 @@ public class ProductoServiceImpl implements ProductoService {
         p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial()));
         p.setPrecioOferta(request.getPrecioOferta() != null ? BigDecimal.valueOf(request.getPrecioOferta()) : null);
         p.setEstado(EstadoRegistro.ACTIVO);
-        p.setFoto(request.getFoto());
+        p.setFoto(normalizeFotoKey(request.getFoto()));
         TipoIgv tipoIgv = esNuevo
                 ? TipoIgv.GRAVADO
                 : (p.getTipoIgv() != null ? p.getTipoIgv() : TipoIgv.GRAVADO);
@@ -289,17 +300,67 @@ public class ProductoServiceImpl implements ProductoService {
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
         String folder = buildProductoFolder(id);
         String url = storageService.upload(file, folder);
-        p.setFoto(url);
+        String key = normalizeFotoKey(url);
+        p.setFoto(key);
         productoRepository.save(p);
-        return new ProductoFotoResponse(url, true);
+        String presigned = key != null ? storageService.presignGetUrl(key, FOTO_PRESIGN_MINUTES) : null;
+        log.info("[PROD_FOTO_SUBIR] traceId={} productoId={} key={}", traceId, id, key);
+        return new ProductoFotoResponse(presigned, key, key != null);
+    }
+
+    @Override
+    @Transactional
+    public ProductoFotoResponse obtenerFoto(Long id) {
+        Producto p = productoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        String raw = p.getFoto();
+        String key = normalizeFotoKey(raw);
+        if (!StringUtils.hasText(key)) {
+            return new ProductoFotoResponse(null, null, false);
+        }
+        if (raw == null || !raw.equals(key)) {
+            p.setFoto(key);
+            productoRepository.save(p);
+        }
+        String presigned = storageService.presignGetUrl(key, FOTO_PRESIGN_MINUTES);
+        log.info("[PROD_FOTO_PRESIGN] productoId={} key={}", id, key);
+        return new ProductoFotoResponse(presigned, key, true);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public String obtenerFotoUrl(Long id) {
-        Producto p = productoRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
-        return p.getFoto();
+    public List<ProductoStockAlmacenResponse> obtenerStockPorAlmacen(Long productoId) {
+        if (productoId == null || !productoRepository.existsById(productoId)) {
+            throw new IllegalArgumentException("Producto no encontrado");
+        }
+        List<Almacen> almacenes = almacenRepository.findByEstadoIgnoreCase("ACTIVO");
+        if (almacenes == null || almacenes.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<StockAlmacen> stocks = stockAlmacenRepository.findByProductoId(productoId);
+        Map<Long, Integer> stockMap = new HashMap<>();
+        for (StockAlmacen stock : stocks) {
+            if (stock.getAlmacen() == null || stock.getAlmacen().getId() == null) {
+                continue;
+            }
+            Integer valor = stock.getStock() != null ? stock.getStock() : 0;
+            stockMap.put(stock.getAlmacen().getId(), valor);
+        }
+        almacenes.sort(Comparator.comparing(Almacen::getNumero, Comparator.nullsLast(Integer::compareTo)));
+        return almacenes.stream()
+                .map(almacen -> {
+                    String nombre = almacen.getNombre();
+                    if (nombre == null && almacen.getNumero() != null) {
+                        nombre = "Almacén " + almacen.getNumero();
+                    }
+                    return new ProductoStockAlmacenResponse(
+                            almacen.getId(),
+                            nombre,
+                            stockMap.getOrDefault(almacen.getId(), 0),
+                            almacen.getEstado()
+                    );
+                })
+                .collect(Collectors.toList());
     }
 
     private Modelo obtenerModeloValido(Long modeloId) {
@@ -459,5 +520,40 @@ public class ProductoServiceImpl implements ProductoService {
             return prefix;
         }
         return prefix.endsWith("/") ? prefix + productoId : prefix + "/" + productoId;
+    }
+
+    private String normalizeFotoKey(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("s3://")) {
+            return extractKeyFromUrl(trimmed);
+        }
+        if (trimmed.startsWith("/")) {
+            return trimmed.substring(1);
+        }
+        return trimmed;
+    }
+
+    private String extractKeyFromUrl(String url) {
+        try {
+            URI uri = URI.create(url);
+            String path = uri.getPath();
+            if (!StringUtils.hasText(path)) {
+                return url;
+            }
+            String decoded = URLDecoder.decode(path, StandardCharsets.UTF_8);
+            String key = decoded.startsWith("/") ? decoded.substring(1) : decoded;
+            if (StringUtils.hasText(s3Bucket)) {
+                String bucketPrefix = s3Bucket.trim() + "/";
+                if (key.startsWith(bucketPrefix)) {
+                    key = key.substring(bucketPrefix.length());
+                }
+            }
+            return key;
+        } catch (Exception ex) {
+            return url;
+        }
     }
 }

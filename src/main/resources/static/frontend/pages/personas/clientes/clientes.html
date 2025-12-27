@@ -141,7 +141,7 @@
                     <small class="form-text" id="cliTipoClienteInfo"></small>
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label small fw-semibold">Tipo de documento del representante *</label>
+                    <label class="form-label small fw-semibold">Tipo de documento *</label>
                     <select class="form-select form-select-sm" id="cliTipoDocumento" required>
                       <option value="">Cargando...</option>
                     </select>
@@ -149,9 +149,9 @@
                   </div>
 
                   <div class="col-md-4">
-                    <label class="form-label small fw-semibold" id="cliNumeroDocumentoLabel">N° documento del representante *</label>
+                    <label class="form-label small fw-semibold" id="cliNumeroDocumentoLabel">N° documento *</label>
                     <input type="text" class="form-control form-control-sm" id="cliNumeroDocumento" required inputmode="numeric"
-                      placeholder="DNI del representante (8 dígitos)">
+                      placeholder="Documento">
                     <div class="field-error text-danger small mt-1" data-field="cliNumeroDocumento"></div>
                   </div>
 
@@ -162,6 +162,30 @@
                         <label class="form-label small fw-semibold" id="cliRazonSocialLabel">Razón social / nombre</label>
                         <input type="text" class="form-control form-control-sm" id="cliRazonSocial">
                         <div class="field-error text-danger small mt-1" data-field="cliRazonSocial"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="col-12 d-none" id="bloqueRepresentante">
+                    <div class="fw-semibold text-uppercase small text-muted mb-2">DATOS DEL REPRESENTANTE</div>
+                    <div class="row g-3">
+                      <div class="col-md-4">
+                        <label class="form-label small fw-semibold">RUC representante (opcional)</label>
+                        <input type="text" class="form-control form-control-sm" id="cliRuc" inputmode="numeric"
+                          placeholder="RUC (11 dígitos)">
+                        <div class="field-error text-danger small mt-1" data-field="cliRuc"></div>
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small fw-semibold">DNI representante (opcional)</label>
+                        <input type="text" class="form-control form-control-sm" id="cliRepresentanteDni" inputmode="numeric"
+                          placeholder="DNI (8 dígitos)">
+                        <div class="field-error text-danger small mt-1" data-field="cliRepresentanteDni"></div>
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Nombres representante (opcional)</label>
+                        <input type="text" class="form-control form-control-sm" id="cliRepresentanteNombres" maxlength="120"
+                          placeholder="Nombres del representante">
+                        <div class="field-error text-danger small mt-1" data-field="cliRepresentanteNombres"></div>
                       </div>
                     </div>
                   </div>
@@ -211,12 +235,6 @@
                         </div>
                         <input type="hidden" id="cliNacimiento">
                         <div class="field-error text-danger small mt-1" data-field="cliNacimiento"></div>
-                      </div>
-                      <div class="col-md-4" id="cliRucGroup">
-                        <label class="form-label small fw-semibold" id="cliRucLabel">RUC</label>
-                        <input type="text" class="form-control form-control-sm" id="cliRuc" inputmode="numeric"
-                          placeholder="RUC (11 dígitos)">
-                        <div class="field-error text-danger small mt-1" data-field="cliRuc"></div>
                       </div>
                     </div>
                   </div>

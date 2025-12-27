@@ -5,6 +5,9 @@ const INVENTARIO_EDITS_STORAGE_KEY = "inventarioV3Edits";
 const SEARCH_DEBOUNCE_MS = 200;
 const FOTO_MAX_BYTES = 5 * 1024 * 1024;
 const FOTO_ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const FOTO_PRESIGN_TTL_MS = 9 * 60 * 1000;
+const fotoPresignCache = new Map();
+const fotoPresignPromises = new Map();
 let searchTimer;
 let permisosUsuario = new Set();
 
@@ -682,13 +685,26 @@ function obtenerFotoParaPreview(productoId) {
   return producto?.foto || "";
 }
 
-function verFotoProducto(productoId) {
+async function verFotoProducto(productoId) {
   const url = obtenerFotoParaPreview(productoId);
   if (!url) {
     showToast("No hay foto para mostrar", "warning");
     return;
   }
-  mostrarFotoEnModal(url);
+  if (isLocalUrl(url)) {
+    mostrarFotoEnModal(url);
+    return;
+  }
+  if (isAbsoluteUrl(url) && !productoId) {
+    mostrarFotoEnModal(url);
+    return;
+  }
+  try {
+    const presigned = await fetchProductoFotoUrl(productoId);
+    mostrarFotoEnModal(presigned);
+  } catch (error) {
+    showToast(error?.message || "No se pudo cargar imagen (S3 permisos)", "danger");
+  }
 }
 
 function mostrarFotoEnModal(url) {
@@ -702,7 +718,7 @@ function mostrarFotoEnModal(url) {
   imgEl.onerror = () => {
     imgEl.src = "";
     imgEl.classList.add("d-none");
-    emptyEl.textContent = "No se pudo cargar la imagen.";
+    emptyEl.textContent = "No se pudo cargar imagen (S3 permisos)";
     emptyEl.classList.remove("d-none");
   };
   imgEl.src = url;
@@ -747,12 +763,13 @@ async function subirFotoProducto(productoId) {
       throw new Error(detail?.message || "No se pudo subir la foto");
     }
     const data = await resp.json();
-    const url = data?.url || "";
+    const key = data?.key || extractKeyFromUrl(data?.url || "");
     const producto = inventarioState.productos.find((p) => Number(p.productoId) === Number(productoId));
     if (producto) {
-      producto.foto = url;
-      producto.tieneFoto = true;
+      producto.foto = key;
+      producto.tieneFoto = !!key;
     }
+    fotoPresignCache.delete(productoId);
     limpiarFotoPendiente(productoId);
     const nombreProducto = producto?.nombre || "";
     const mensaje = nombreProducto ? `Foto guardada para ${nombreProducto}` : "Foto guardada";
@@ -779,6 +796,67 @@ function cssEscape(value) {
     return window.CSS.escape(String(value));
   }
   return String(value).replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+}
+
+function isAbsoluteUrl(value) {
+  return /^https?:\/\//i.test(value || "");
+}
+
+function isLocalUrl(value) {
+  return /^blob:|^data:/i.test(value || "");
+}
+
+function extractKeyFromUrl(value) {
+  const raw = (value || "").trim();
+  if (!raw) return "";
+  if (!isAbsoluteUrl(raw) && !raw.startsWith("s3://")) {
+    return raw.startsWith("/") ? raw.slice(1) : raw;
+  }
+  try {
+    const url = new URL(raw);
+    let path = decodeURIComponent(url.pathname || "");
+    if (path.startsWith("/")) path = path.slice(1);
+    return path;
+  } catch (_) {
+    return raw;
+  }
+}
+
+async function fetchProductoFotoUrl(productoId) {
+  if (!productoId) {
+    throw new Error("No hay foto para mostrar");
+  }
+  const cached = fotoPresignCache.get(productoId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.url;
+  }
+  if (fotoPresignPromises.has(productoId)) {
+    return fotoPresignPromises.get(productoId);
+  }
+  const request = (async () => {
+    const resp = await authFetch(`${PRODUCTO_FOTO_ENDPOINT}/${productoId}/foto`, {
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      credentials: "include",
+    });
+    if (!resp.ok) {
+      throw new Error("No se pudo cargar imagen (S3 permisos)");
+    }
+    const data = await resp.json().catch(() => ({}));
+    if (!data?.tieneFoto || !data?.url) {
+      throw new Error("No hay foto para mostrar");
+    }
+    fotoPresignCache.set(productoId, {
+      url: data.url,
+      expiresAt: Date.now() + FOTO_PRESIGN_TTL_MS,
+    });
+    return data.url;
+  })();
+  fotoPresignPromises.set(productoId, request);
+  try {
+    return await request;
+  } finally {
+    fotoPresignPromises.delete(productoId);
+  }
 }
 
 function renderAccionesFoto(producto) {

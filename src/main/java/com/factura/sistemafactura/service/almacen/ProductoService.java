@@ -4,12 +4,14 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoListadoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAlmacenResponse;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public interface ProductoService {
     Page<ProductoListadoResponse> listar(String texto,
@@ -27,5 +29,6 @@ public interface ProductoService {
     ProductoResponse actualizar(Long id, ProductoRequest request);
     ProductoResponse toggleEstado(Long id);
     ProductoFotoResponse actualizarFoto(Long id, MultipartFile file);
-    String obtenerFotoUrl(Long id);
+    ProductoFotoResponse obtenerFoto(Long id);
+    List<ProductoStockAlmacenResponse> obtenerStockPorAlmacen(Long productoId);
 }

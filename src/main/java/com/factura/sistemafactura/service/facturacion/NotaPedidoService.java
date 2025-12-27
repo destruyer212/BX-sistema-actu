@@ -337,7 +337,6 @@ public class NotaPedidoService {
             borrador.setCliente(nota.getCliente());
             Funcionario funcionarioNota = validarFuncionarioRequerido(nota.getVendedor());
             borrador.setFuncionario(funcionarioNota);
-            receptorSnapshotService.aplicarSnapshot(borrador, nota.getCliente(), nota);
             Usuario usuario = obtenerUsuarioActual();
             if (usuario == null || usuario.getId() == null) {
                 throw new IllegalStateException("No se pudo resolver el usuario autenticado");
@@ -351,6 +350,7 @@ public class NotaPedidoService {
             asignarFuncionario(borrador, funcionarioNota);
         }
         borrador.setTipo(request.getTipo());
+        receptorSnapshotService.aplicarSnapshot(borrador, nota.getCliente(), nota);
         borrador.setEstado(EstadoComprobanteVenta.BORRADOR);
         borrador.setSerie(null);
         borrador.setCorrelativo(null);
@@ -594,11 +594,7 @@ public class NotaPedidoService {
             resp.setClienteTipoPersonaCodigo(nota.getCliente().getTipoPersona() != null
                     ? nota.getCliente().getTipoPersona().getCodigo()
                     : null);
-            String doc = nota.getCliente().getRuc();
-            if (doc == null || doc.isBlank()) {
-                doc = nota.getCliente().getNumeroDocumento();
-            }
-            resp.setClienteDocumento(doc);
+            resp.setClienteDocumento(nota.getCliente().getNumeroDocumento());
             String rucCliente = nota.getCliente().getTipoPersona() != null
                     && "JURIDICA".equalsIgnoreCase(nota.getCliente().getTipoPersona().getCodigo())
                     ? nota.getCliente().getNumeroDocumento()
@@ -831,28 +827,7 @@ public class NotaPedidoService {
     }
 
     private void validarTipoComprobanteCliente(Cliente cliente, TipoComprobanteVenta tipo) {
-        if (cliente == null) {
-            throw new IllegalArgumentException("Cliente no encontrado");
-        }
-        String tipoPersona = cliente.getTipoPersona() != null ? cliente.getTipoPersona().getCodigo() : null;
-        if (tipoPersona == null || tipoPersona.isBlank()) {
-            throw new IllegalArgumentException("Tipo de persona del cliente inválido");
-        }
-        if ("JURIDICA".equalsIgnoreCase(tipoPersona)) {
-            if (tipo != TipoComprobanteVenta.FACTURA) {
-                throw new IllegalArgumentException("Clientes jurídicos solo pueden emitir FACTURA");
-            }
-            if (cliente.getNumeroDocumento() == null || !cliente.getNumeroDocumento().matches("\\d{11}")) {
-                throw new IllegalArgumentException("El RUC del cliente jurídico es inválido");
-            }
-        } else {
-            if (tipo == TipoComprobanteVenta.FACTURA) {
-                String ruc = cliente.getRuc();
-                if (ruc == null || !ruc.matches("\\d{11}")) {
-                    throw new IllegalArgumentException("Para emitir FACTURA el cliente debe tener RUC válido");
-                }
-            }
-        }
+        ClienteReceptorMapper.map(cliente, tipo);
     }
 
     private Usuario obtenerUsuarioActual() {

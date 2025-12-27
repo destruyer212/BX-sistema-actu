@@ -413,28 +413,7 @@ public class ComprobanteVentaService {
 
 
     private void validarTipoComprobanteCliente(Cliente cliente, TipoComprobanteVenta tipo) {
-        if (cliente == null) {
-            throw new IllegalArgumentException("Cliente no encontrado");
-        }
-        String tipoPersona = cliente.getTipoPersona() != null ? cliente.getTipoPersona().getCodigo() : null;
-        if (tipoPersona == null || tipoPersona.isBlank()) {
-            throw new IllegalArgumentException("Tipo de persona del cliente inválido");
-        }
-        if ("JURIDICA".equalsIgnoreCase(tipoPersona)) {
-            if (tipo != TipoComprobanteVenta.FACTURA) {
-                throw new IllegalArgumentException("Clientes jurídicos solo pueden emitir FACTURA");
-            }
-            if (cliente.getNumeroDocumento() == null || !cliente.getNumeroDocumento().matches("\\d{11}")) {
-                throw new IllegalArgumentException("El RUC del cliente jurídico es inválido");
-            }
-        } else {
-            if (tipo == TipoComprobanteVenta.FACTURA) {
-                String ruc = cliente.getRuc();
-                if (ruc == null || !ruc.matches("\\d{11}")) {
-                    throw new IllegalArgumentException("Para emitir FACTURA el cliente debe tener RUC válido");
-                }
-            }
-        }
+        ClienteReceptorMapper.map(cliente, tipo);
     }
 
     private ComprobanteVentaResponse mapearRespuesta(ComprobanteVenta comp) {

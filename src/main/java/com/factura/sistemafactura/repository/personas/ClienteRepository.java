@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface ClienteRepository extends JpaRepository<Cliente, Long> {
     Optional<Cliente> findByTipoDocumentoIdAndNumeroDocumento(Long tipoDocumentoId, String numeroDocumento);
     Optional<Cliente> findByRuc(String ruc);
+    Optional<Cliente> findByRepresentanteDni(String representanteDni);
 }

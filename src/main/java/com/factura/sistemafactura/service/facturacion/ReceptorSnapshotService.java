@@ -9,61 +9,15 @@ import org.springframework.stereotype.Service;
 public class ReceptorSnapshotService {
 
     public void aplicarSnapshot(ComprobanteVenta comp, Cliente cliente, NotaPedido notaPedido) {
-        if (comp.getReceptorTipoDoc() == null || comp.getReceptorTipoDoc().isBlank()) {
-            String ruc = cliente.getRuc();
-            String numDoc = cliente.getNumeroDocumento();
-            if (ruc != null && ruc.trim().length() == 11) {
-                comp.setReceptorTipoDoc("6");
-            } else if (numDoc != null && numDoc.trim().length() == 11) {
-                comp.setReceptorTipoDoc("6");
-            } else if (numDoc != null && numDoc.trim().length() == 8) {
-                comp.setReceptorTipoDoc("1");
-            } else {
-                throw new IllegalStateException("Documento receptor inválido");
-            }
+        ClienteReceptorMapper.ReceptorSnapshot receptor = ClienteReceptorMapper.map(cliente, comp.getTipo());
+        if (comp.getReceptorTipoDoc() == null || !comp.getReceptorTipoDoc().equals(receptor.getTipoDoc())) {
+            comp.setReceptorTipoDoc(receptor.getTipoDoc());
         }
-
-        if (comp.getReceptorNumDoc() == null || comp.getReceptorNumDoc().isBlank()) {
-            String tipoDoc = comp.getReceptorTipoDoc();
-            String ruc = cliente.getRuc();
-            String numDoc = cliente.getNumeroDocumento();
-            if ("6".equals(tipoDoc)) {
-                if (ruc != null && ruc.trim().length() == 11) {
-                    comp.setReceptorNumDoc(ruc.trim());
-                } else if (numDoc != null && numDoc.trim().length() == 11) {
-                    comp.setReceptorNumDoc(numDoc.trim());
-                } else {
-                    throw new IllegalStateException("Documento receptor inválido");
-                }
-            } else {
-                if (numDoc != null && numDoc.trim().length() == 8) {
-                    comp.setReceptorNumDoc(numDoc.trim());
-                } else {
-                    throw new IllegalStateException("Documento receptor inválido");
-                }
-            }
+        if (comp.getReceptorNumDoc() == null || !comp.getReceptorNumDoc().equals(receptor.getNumDoc())) {
+            comp.setReceptorNumDoc(receptor.getNumDoc());
         }
-
-        if (comp.getReceptorNombre() == null || comp.getReceptorNombre().isBlank()) {
-            if ("6".equals(comp.getReceptorTipoDoc())) {
-                String razon = cliente.getRazonSocial();
-                if (razon == null || razon.isBlank()) {
-                    throw new IllegalStateException("Razón social requerida");
-                }
-                comp.setReceptorNombre(razon);
-            } else {
-                String nombres = cliente.getNombres();
-                String apP = cliente.getApellidoPaterno();
-                String apM = cliente.getApellidoMaterno();
-                String nombre = String.join(" ",
-                        nombres == null ? "" : nombres.trim(),
-                        apP == null ? "" : apP.trim(),
-                        apM == null ? "" : apM.trim()).trim();
-                if (nombre.isBlank()) {
-                    throw new IllegalStateException("Nombre receptor requerido");
-                }
-                comp.setReceptorNombre(nombre);
-            }
+        if (comp.getReceptorNombre() == null || !comp.getReceptorNombre().equals(receptor.getNombre())) {
+            comp.setReceptorNombre(receptor.getNombre());
         }
 
         if (comp.getDireccion() == null || comp.getDireccion().isBlank()) {

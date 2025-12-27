@@ -50,6 +50,7 @@ import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Objects;
+import java.util.UUID;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
@@ -78,11 +79,15 @@ public class ComprobanteSunatService {
     private final SunatSoapClient soapClient;
     private final CdrParser cdrParser;
     private final ObjectMapper objectMapper;
+    private final SunatEvidenceWriter evidenceWriter;
+    private final SunatEvidenceKeyResolver evidenceKeyResolver;
     public ComprobanteSunatService(ComprobanteVentaRepository comprobanteVentaRepository,
                                    SunatProperties sunatProperties,
                                    EmisorProperties emisorProperties,
                                    UbigeoResolverService ubigeoResolverService,
-                                   ObjectMapper objectMapper) {
+                                   ObjectMapper objectMapper,
+                                   SunatEvidenceWriter evidenceWriter,
+                                   SunatEvidenceKeyResolver evidenceKeyResolver) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.sunatProperties = sunatProperties;
         this.emisorProperties = emisorProperties;
@@ -94,12 +99,15 @@ public class ComprobanteSunatService {
         this.soapClient = new SunatSoapClient();
         this.cdrParser = new CdrParser();
         this.objectMapper = objectMapper;
+        this.evidenceWriter = evidenceWriter;
+        this.evidenceKeyResolver = evidenceKeyResolver;
     }
 
     @Transactional
     public ComprobanteSunatResponse enviarSunat(Long id) {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        String traceId = UUID.randomUUID().toString();
         if (comp.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             throw new IllegalStateException("El comprobante debe estar EMITIDA");
         }
@@ -123,11 +131,11 @@ public class ComprobanteSunatService {
         validarCreditoSunatOrThrow(comp);
 
         logEnvioSunat(comp);
-        log.info("[SUNAT_EMITIR] compId={} numero={} endpoint={}", comp.getId(), comp.getNumero(), sunatProperties.getUrl());
+        log.info("[SUNAT_EMITIR] traceId={} compId={} numero={} endpoint={}",
+                traceId, comp.getId(), comp.getNumero(), sunatProperties.getUrl());
         String baseName = buildBaseName(comp);
         logSunatPayload(comp, baseName, null, false);
         SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path evidenceDir = resolveEvidenceDir(comp, evidence);
         String certPathResolved = null;
         if (!sunatProperties.isMock()) {
             certPathResolved = resolveCertPathOrThrow(sunatProperties.getCertPath());
@@ -136,25 +144,17 @@ public class ComprobanteSunatService {
         comprobanteVentaRepository.save(comp);
 
         String baseNameResolved = baseName != null ? baseName : buildBaseName(comp);
+        String docId = evidenceKeyResolver.buildDocId(resolveTipoDoc(comp), comp.getSerie(), comp.getCorrelativo());
         try {
             validarTotalesPersistidosSunat(comp);
             logLineasAudit(comp);
             String xml = xmlBuilder.buildInvoiceXml(comp, receptorAddress);
             logXmlDebug("XML sin firmar", xml);
-            if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveUnsigned())) {
-                saveEvidenceText(evidenceDir, baseName + ".xml", xml);
-            }
             XmlSigner.SignedXmlResult signed = buildSignedXml(xml, certPathResolved);
             logXmlDebug("XML firmado", signed.getXmlFirmado());
-            if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveSigned())) {
-                saveEvidenceText(evidenceDir, baseName + "-signed.xml", signed.getXmlFirmado());
-            }
 
             logSunatPayload(comp, baseNameResolved, signed.getSignatureValue(), true);
             byte[] zipBytes = zipUtil.zip(baseNameResolved + ".xml", signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            if (shouldSaveEvidence(evidence, evidence != null && evidence.isSaveZip())) {
-                saveEvidenceBytes(evidenceDir, baseNameResolved + ".zip", zipBytes);
-            }
             if (sunatProperties.isMock()) {
                 comp.setFechaRespuestaSunat(LocalDateTime.now(ZONA_LIMA));
                 comp.setSunatHash(signed.getSignatureValue() != null ? signed.getSignatureValue() : "MOCK");
@@ -162,6 +162,8 @@ public class ComprobanteSunatService {
                 comp.setSunatMensaje("Simulado");
                 comp.setSunatEstado(SunatEstado.ACEPTADA);
                 log.info("[SUNAT][RESPUESTA] status=MOCK code=0 message=Simulado cdr=none");
+                evidenceWriter.saveIfAccepted(traceId, "emision", docId, true,
+                        signed.getXmlFirmado(), zipBytes, null, evidence);
                 ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
                 return mapearRespuesta(guardado);
             }
@@ -173,10 +175,6 @@ public class ComprobanteSunatService {
                     sunatProperties.getClave(),
                     baseNameResolved + ".zip",
                     zipBytes);
-            if (shouldSaveSoapEvidence(evidence)) {
-                saveSoapEvidence(evidenceDir, baseNameResolved, soapResult.getRequestXml(),
-                        soapResult.getResponseXml(), null);
-            }
             String ticket = extraerTicketDesdeSoap(soapResult.getResponseXml());
             byte[] cdrZip = soapResult.getCdrZip();
 
@@ -184,23 +182,13 @@ public class ComprobanteSunatService {
             String description = null;
             if (cdrZip != null && cdrZip.length > 0) {
                 String cdrBase = "R-" + baseNameResolved;
-                boolean saveCdr = shouldSaveEvidence(evidence, evidence != null && evidence.isSaveCdr());
                 if (!isZipMagic(cdrZip)) {
-                    if (saveCdr) {
-                        saveEvidenceBytes(evidenceDir, cdrBase + ".bin", cdrZip);
-                    }
                     String hex = hexSnippet(cdrZip, 200);
                     String text = textSnippet(cdrZip, 200);
                     description = "CDR no es ZIP";
                     log.warn("[SUNAT][CDR] zip.size={} magic=NO hex={} text={}", cdrZip.length, hex, text);
-                    String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".bin").toString() : "none";
-                    log.info("[SUNAT][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
-                            acortar(description),
-                            cdrPath);
+                    log.info("[SUNAT][RESPUESTA] status=ERROR code=CDR message={}", acortar(description));
                 } else {
-                    if (saveCdr) {
-                        saveEvidenceBytes(evidenceDir, cdrBase + ".zip", cdrZip);
-                    }
                     CdrParser.ZipExtraction extraction = cdrParser.extractXmlFromZip(cdrZip);
                     List<String> entries = extraction.getEntries();
                     String entriesJoined = joinEntries(entries);
@@ -208,14 +196,8 @@ public class ComprobanteSunatService {
                     if (cdrXml == null || cdrXml.length == 0) {
                         description = "CDR XML vacio";
                         log.warn("[SUNAT][CDR] zip.size={} entries={} xml.size=0", cdrZip.length, entriesJoined);
-                        String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
-                        log.info("[SUNAT][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
-                                acortar(description),
-                                cdrPath);
+                        log.info("[SUNAT][RESPUESTA] status=ERROR code=CDR message={}", acortar(description));
                     } else {
-                        if (saveCdr) {
-                            saveEvidenceBytes(evidenceDir, cdrBase + ".xml", cdrXml);
-                        }
                         try {
                             CdrParser.CdrResponse cdr = cdrParser.parse(cdrXml);
                             responseCode = cdr.getResponseCode();
@@ -225,22 +207,17 @@ public class ComprobanteSunatService {
                                     entriesJoined,
                                     cdrXml.length,
                                     extraction.getXmlEntryName());
-                            String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
-                            log.info("[SUNAT][RESPUESTA] status={} code={} message={} cdr={}",
+                            log.info("[SUNAT][RESPUESTA] status={} code={} message={}",
                                     esAceptado(responseCode) ? "ACEPTADA" : "RECHAZADA",
                                     responseCode,
-                                    acortar(description),
-                                    cdrPath);
+                                    acortar(description));
                         } catch (IllegalStateException ex) {
                             description = "No se pudo parsear CDR";
                             log.warn("[SUNAT][CDR] Parse error xml.size={} entries={} snippet={}",
                                     cdrXml.length,
                                     entriesJoined,
                                     textSnippet(cdrXml, 200));
-                            String cdrPath = evidenceDir != null ? evidenceDir.resolve(cdrBase + ".zip").toString() : "none";
-                            log.info("[SUNAT][RESPUESTA] status=ERROR code=CDR message={} cdr={}",
-                                    acortar(description),
-                                    cdrPath);
+                            log.info("[SUNAT][RESPUESTA] status=ERROR code=CDR message={}", acortar(description));
                         }
                     }
                 }
@@ -261,12 +238,10 @@ public class ComprobanteSunatService {
                     comp.getSunatTicket(),
                     comp.getSunatHash(),
                     acortar(description));
+            evidenceWriter.saveIfAccepted(traceId, "emision", docId, esAceptado(responseCode),
+                    signed.getXmlFirmado(), zipBytes, cdrZip, evidence);
         } catch (SunatSoapFaultException ex) {
             String fault = acortar(ex.getMessage());
-            if (shouldSaveSoapEvidence(evidence)) {
-                saveSoapEvidence(evidenceDir, baseNameResolved, ex.getRequestXml(),
-                        ex.getResponseXml(), ex.getResponseXml());
-            }
             log.warn("SUNAT SOAPFault: {}", fault);
             log.info("[SUNAT][RESPUESTA] status=FAULT code=SOAPFault message={} cdr=none", fault);
             registrarErrorSunat(comp, "SOAPFault SUNAT: " + fault);
@@ -329,34 +304,24 @@ public class ComprobanteSunatService {
     public SunatDebugResponse obtenerSunatDebug(Long id) {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        String baseName = buildBaseName(comp);
+        String traceId = UUID.randomUUID().toString();
+        String docId = evidenceKeyResolver.buildDocId(resolveTipoDoc(comp), comp.getSerie(), comp.getCorrelativo());
         SunatDebugResponse response = new SunatDebugResponse();
-        Path evidenceDir = buildEvidenceDirPath(comp, evidence);
 
-        Path signedXmlPath = baseName != null ? resolveEvidencePath(evidenceDir, baseName + "-signed.xml") : null;
         String ublSource = null;
-        if (signedXmlPath != null) {
-            String signedXml = readFileSafe(signedXmlPath);
+        String signedKey = evidenceKeyResolver.buildSentXmlKey("emision", docId);
+        SunatEvidencePayload signedPayload = evidenceWriter.fetchByKey(traceId, "emision", signedKey);
+        if (signedPayload != null) {
+            String signedXml = new String(signedPayload.getData(), java.nio.charset.StandardCharsets.UTF_8);
             response.setUbl(ublParser.parse(signedXml));
             ublSource = "SIGNED_XML";
         }
 
-        if (evidence != null && evidence.isEnabled() && evidence.isSaveUnsigned()) {
-            Path unsignedXmlPath = baseName != null ? resolveEvidencePath(evidenceDir, baseName + ".xml") : null;
-            if (unsignedXmlPath != null) {
-                String unsignedXml = readFileSafe(unsignedXmlPath);
-                if (response.getUbl() == null) {
-                    response.setUbl(ublParser.parse(unsignedXml));
-                    ublSource = "UNSIGNED_XML";
-                }
-            }
-        }
-
         if (response.getUbl() == null) {
-            Path zipPath = baseName != null ? resolveEvidencePath(evidenceDir, baseName + ".zip") : null;
-            if (zipPath != null) {
-                String xml = readXmlFromZip(zipPath);
+            String zipKey = evidenceKeyResolver.buildSentZipKey("emision", docId);
+            SunatEvidencePayload zipPayload = evidenceWriter.fetchByKey(traceId, "emision", zipKey);
+            if (zipPayload != null) {
+                String xml = readXmlFromZipBytes(zipPayload.getData());
                 response.setUbl(ublParser.parse(xml));
                 if (response.getUbl() != null) {
                     ublSource = "ZIP_XML";
@@ -373,40 +338,39 @@ public class ComprobanteSunatService {
         return response;
     }
 
-    private String readXmlFromZip(Path zipPath) {
-        if (zipPath == null) {
+    private String readXmlFromZipBytes(byte[] zipBytes) {
+        if (zipBytes == null || zipBytes.length == 0) {
             return null;
         }
         try {
-            byte[] zipBytes = Files.readAllBytes(zipPath);
             byte[] xmlBytes = zipUtil.unzipFirst(zipBytes);
             return xmlBytes != null ? new String(xmlBytes, java.nio.charset.StandardCharsets.UTF_8) : null;
-        } catch (IOException ex) {
-            log.warn("[SUNAT] No se pudo leer XML desde ZIP {}: {}", zipPath, acortar(ex.getMessage()));
-            return null;
         } catch (Exception ex) {
-            log.warn("[SUNAT] No se pudo extraer XML desde ZIP {}: {}", zipPath, acortar(ex.getMessage()));
+            log.warn("[SUNAT] No se pudo extraer XML desde ZIP: {}", acortar(ex.getMessage()));
             return null;
         }
     }
 
     @Transactional(readOnly = true)
-    public Path resolveEvidenceFile(Long id, EvidenceFile type) {
+    public SunatEvidencePayload fetchEvidence(Long id, EvidenceFile type, String traceId) {
         ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
-        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
-        Path evidenceDir = buildEvidenceDirPath(comp, evidence);
-        String baseName = buildBaseName(comp);
-        if (baseName == null || evidenceDir == null) {
+        String docId = evidenceKeyResolver.buildDocId(resolveTipoDoc(comp), comp.getSerie(), comp.getCorrelativo());
+        String key = resolveEvidenceKey(type, docId);
+        return evidenceWriter.fetchByKey(traceId, "emision", key);
+    }
+
+    private String resolveEvidenceKey(EvidenceFile type, String docId) {
+        if (type == null) {
             return null;
         }
         switch (type) {
             case SIGNED_XML:
-                return resolveEvidencePath(evidenceDir, baseName + "-signed.xml");
+                return evidenceKeyResolver.buildSentXmlKey("emision", docId);
             case ZIP:
-                return resolveEvidencePath(evidenceDir, baseName + ".zip");
+                return evidenceKeyResolver.buildSentZipKey("emision", docId);
             case CDR_ZIP:
-                return resolveEvidencePath(evidenceDir, "R-" + baseName + ".zip");
+                return evidenceKeyResolver.buildCdrZipKey("emision", docId);
             default:
                 return null;
         }
