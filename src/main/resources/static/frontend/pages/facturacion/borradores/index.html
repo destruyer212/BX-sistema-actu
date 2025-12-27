@@ -35,18 +35,68 @@
 
       <section class="card border-0 shadow-sm">
         <div class="card-body">
-          <ul class="nav nav-tabs mb-3" id="cvTabs">
-            <li class="nav-item">
-              <button class="nav-link active" type="button" data-estado-tab="BORRADOR">Pendientes</button>
-            </li>
-            <li class="nav-item">
-              <button class="nav-link" type="button" data-estado-tab="EMITIDA">Aprobados</button>
-            </li>
-            <li class="nav-item">
-              <button class="nav-link" type="button" data-estado-tab="ANULADOS">Cancelados</button>
-            </li>
-          </ul>
-          <div id="cvBorradoresEstado" class="text-muted small mb-2">Cargando pendientes...</div>
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Buscar…</label>
+              <input type="text" class="form-control form-control-sm" id="cvBuscarInput"
+                     placeholder="Serie-correlativo, documento, cliente, nota pedido">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Estado</label>
+              <select class="form-select form-select-sm" id="cvEstadoSelect">
+                <option value="BORRADOR" selected>Borrador</option>
+                <option value="TODOS">Todos</option>
+                <option value="EMITIDA">Emitida</option>
+                <option value="ANULADO_POR_BAJA">Anulado por baja</option>
+                <option value="ANULADO_POR_NC">Anulado por NC</option>
+              </select>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold">Tipo de comprobante</label>
+              <div class="btn-group btn-group-sm" role="group" id="cvTipoButtons">
+                <button type="button" class="btn btn-outline-secondary active" data-tipo="TODOS">Todos</button>
+                <button type="button" class="btn btn-outline-secondary" data-tipo="FACTURA">Factura</button>
+                <button type="button" class="btn btn-outline-secondary" data-tipo="BOLETA">Boleta</button>
+              </div>
+            </div>
+            <div class="col-md-3 d-none" id="cvFormaPagoGroup">
+              <label class="form-label small fw-semibold">Forma de pago</label>
+              <select class="form-select form-select-sm" id="cvFormaPagoSelect">
+                <option value="TODOS" selected>Todos</option>
+                <option value="CONTADO">Contado</option>
+                <option value="CREDITO">Crédito</option>
+              </select>
+            </div>
+            <div class="col-md-3 d-none" id="cvTipoPagoGroup">
+              <label class="form-label small fw-semibold">Tipo de pago</label>
+              <select class="form-select form-select-sm" id="cvTipoPagoSelect">
+                <option value="TODOS" selected>Todos</option>
+                <option value="EFECTIVO">Efectivo</option>
+                <option value="YAPE">Yape</option>
+                <option value="PLIN">Plin</option>
+                <option value="TRANSFERENCIA">Transferencia</option>
+                <option value="DEPOSITO">Depósito</option>
+                <option value="ABONOS">Abonos</option>
+                <option value="LETRAS">Letras</option>
+                <option value="CUOTAS">Cuotas</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Tamaño</label>
+              <select class="form-select form-select-sm" id="cvSizeSelect">
+                <option value="30" selected>30</option>
+                <option value="50">50</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">&nbsp;</label>
+              <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="cvLimpiarBtn">🧹 Limpiar</button>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div id="cvBorradoresEstado" class="text-muted small">Cargando...</div>
+            <div id="cvBorradoresResumen" class="text-muted small"></div>
+          </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle">
               <thead class="table-light">
@@ -72,6 +122,9 @@
               </tbody>
             </table>
           </div>
+          <nav aria-label="Paginación comprobantes" class="mt-2">
+            <ul class="pagination pagination-sm mb-0" id="cvBorradoresPagination"></ul>
+          </nav>
         </div>
       </section>
     </main>

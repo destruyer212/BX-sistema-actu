@@ -1,51 +1,211 @@
 const ESTADOS_ANULADOS = new Set(["ANULADO_POR_BAJA", "ANULADO_POR_NC"]);
+const DEFAULT_PAGE_SIZE = 30;
 const cvListState = {
+  texto: "",
   estado: "BORRADOR",
-  cache: {}
+  tipo: "TODOS",
+  formaPago: "TODOS",
+  tipoPago: "TODOS",
+  page: 0,
+  size: DEFAULT_PAGE_SIZE,
+  totalPages: 0,
+  totalElements: 0,
+  requestId: 0,
+  abortController: null,
+  debounceTimer: null
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-  configurarTabs();
-  activarTab("BORRADOR");
+  inicializarFiltros();
+  cargarComprobantes();
 });
 
-function configurarTabs() {
-  document.querySelectorAll("[data-estado-tab]").forEach(btn => {
-    btn.addEventListener("click", () => activarTab(btn.dataset.estadoTab));
+function inicializarFiltros() {
+  const buscarInput = document.getElementById("cvBuscarInput");
+  const estadoSelect = document.getElementById("cvEstadoSelect");
+  const formaPagoSelect = document.getElementById("cvFormaPagoSelect");
+  const tipoPagoSelect = document.getElementById("cvTipoPagoSelect");
+  const sizeSelect = document.getElementById("cvSizeSelect");
+  const limpiarBtn = document.getElementById("cvLimpiarBtn");
+
+  buscarInput?.addEventListener("input", () => {
+    if (cvListState.debounceTimer) clearTimeout(cvListState.debounceTimer);
+    cvListState.debounceTimer = setTimeout(() => {
+      cvListState.texto = (buscarInput.value || "").trim();
+      cvListState.page = 0;
+      cargarComprobantes();
+    }, 400);
   });
+
+  estadoSelect?.addEventListener("change", () => {
+    cvListState.estado = estadoSelect.value || "TODOS";
+    cvListState.page = 0;
+    cargarComprobantes();
+  });
+
+  formaPagoSelect?.addEventListener("change", () => {
+    cvListState.formaPago = formaPagoSelect.value || "TODOS";
+    cvListState.page = 0;
+    cargarComprobantes();
+  });
+
+  tipoPagoSelect?.addEventListener("change", () => {
+    cvListState.tipoPago = tipoPagoSelect.value || "TODOS";
+    cvListState.page = 0;
+    cargarComprobantes();
+  });
+
+  sizeSelect?.addEventListener("change", () => {
+    const size = Number(sizeSelect.value || DEFAULT_PAGE_SIZE);
+    cvListState.size = Number.isFinite(size) && size > 0 ? size : DEFAULT_PAGE_SIZE;
+    cvListState.page = 0;
+    cargarComprobantes();
+  });
+
+  document.querySelectorAll("#cvTipoButtons button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const tipo = btn.dataset.tipo || "TODOS";
+      actualizarTipoComprobante(tipo);
+    });
+  });
+
+  limpiarBtn?.addEventListener("click", () => limpiarFiltros());
+
+  actualizarTipoComprobante(cvListState.tipo, true);
 }
 
-function activarTab(estado) {
-  cvListState.estado = estado;
-  document.querySelectorAll("[data-estado-tab]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.estadoTab === estado);
+function actualizarTipoComprobante(tipo, skipLoad = false) {
+  cvListState.tipo = tipo || "TODOS";
+  document.querySelectorAll("#cvTipoButtons button").forEach(btn => {
+    btn.classList.toggle("active", (btn.dataset.tipo || "TODOS") === cvListState.tipo);
   });
-  cargarComprobantes(estado);
+  const formaGroup = document.getElementById("cvFormaPagoGroup");
+  const tipoGroup = document.getElementById("cvTipoPagoGroup");
+  if (cvListState.tipo === "FACTURA") {
+    if (formaGroup) formaGroup.classList.remove("d-none");
+    if (tipoGroup) tipoGroup.classList.add("d-none");
+    cvListState.tipoPago = "TODOS";
+    const tipoPagoSelect = document.getElementById("cvTipoPagoSelect");
+    if (tipoPagoSelect) tipoPagoSelect.value = "TODOS";
+  } else if (cvListState.tipo === "BOLETA") {
+    if (formaGroup) formaGroup.classList.add("d-none");
+    if (tipoGroup) tipoGroup.classList.remove("d-none");
+    cvListState.formaPago = "TODOS";
+    const formaSelect = document.getElementById("cvFormaPagoSelect");
+    if (formaSelect) formaSelect.value = "TODOS";
+  } else {
+    if (formaGroup) formaGroup.classList.add("d-none");
+    if (tipoGroup) tipoGroup.classList.add("d-none");
+    cvListState.formaPago = "TODOS";
+    cvListState.tipoPago = "TODOS";
+    const formaSelect = document.getElementById("cvFormaPagoSelect");
+    const tipoPagoSelect = document.getElementById("cvTipoPagoSelect");
+    if (formaSelect) formaSelect.value = "TODOS";
+    if (tipoPagoSelect) tipoPagoSelect.value = "TODOS";
+  }
+  cvListState.page = 0;
+  if (!skipLoad) cargarComprobantes();
 }
 
-async function cargarComprobantes(estado) {
+function limpiarFiltros() {
+  const buscarInput = document.getElementById("cvBuscarInput");
+  const estadoSelect = document.getElementById("cvEstadoSelect");
+  const sizeSelect = document.getElementById("cvSizeSelect");
+  if (buscarInput) buscarInput.value = "";
+  if (estadoSelect) estadoSelect.value = "BORRADOR";
+  if (sizeSelect) sizeSelect.value = String(DEFAULT_PAGE_SIZE);
+  cvListState.texto = "";
+  cvListState.estado = "BORRADOR";
+  cvListState.tipo = "TODOS";
+  cvListState.formaPago = "TODOS";
+  cvListState.tipoPago = "TODOS";
+  cvListState.page = 0;
+  cvListState.size = DEFAULT_PAGE_SIZE;
+  actualizarTipoComprobante("TODOS", true);
+  cargarComprobantes();
+}
+
+async function cargarComprobantes() {
   const estadoEl = document.getElementById("cvBorradoresEstado");
   const tbody = document.getElementById("cvBorradoresBody");
   if (!tbody) return;
-  estadoEl.textContent = `Cargando ${estadoTexto(estado)}...`;
+  if (cvListState.abortController) {
+    cvListState.abortController.abort();
+  }
+  const controller = new AbortController();
+  cvListState.abortController = controller;
+  const requestId = ++cvListState.requestId;
+  if (estadoEl) {
+    estadoEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Cargando...';
+  }
+  tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Cargando...</td></tr>';
   try {
-    const resp = await window.http.get(`/api/comprobantes?estado=${estado}`);
-    const datos = Array.isArray(resp.data) ? resp.data : [];
-    cvListState.cache[estado] = datos;
-    renderBorradores(datos, estado);
-    estadoEl.textContent = datos.length ? "" : `Sin comprobantes ${estadoTexto(estado)}.`;
+    const params = construirParamsListado();
+    const resp = await window.http.get("/api/comprobantes/borradores", {
+      params,
+      signal: controller.signal
+    });
+    if (requestId !== cvListState.requestId) return;
+    const payload = resp?.data || {};
+    const datos = Array.isArray(payload.content) ? payload.content : [];
+    cvListState.page = Number.isFinite(payload.page) ? payload.page : cvListState.page;
+    cvListState.size = Number.isFinite(payload.size) ? payload.size : cvListState.size;
+    cvListState.totalElements = Number.isFinite(payload.totalElements) ? payload.totalElements : 0;
+    cvListState.totalPages = Number.isFinite(payload.totalPages) ? payload.totalPages : 0;
+    renderBorradores(datos);
+    actualizarResumen();
+    if (estadoEl) {
+      estadoEl.textContent = datos.length ? "" : "Sin comprobantes para los filtros.";
+    }
   } catch (e) {
+    if (e?.code === "ERR_CANCELED") {
+      return;
+    }
     console.error("Error cargando comprobantes", e?.response || e);
-    estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los comprobantes";
+    if (estadoEl) {
+      estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los comprobantes";
+    }
     tbody.innerHTML = '<tr><td colspan="12" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    cvListState.totalElements = 0;
+    cvListState.totalPages = 0;
+    actualizarResumen();
+    renderPaginacion();
+  } finally {
+    if (cvListState.abortController === controller) {
+      cvListState.abortController = null;
+    }
   }
 }
 
-function renderBorradores(lista, estadoActual) {
+function construirParamsListado() {
+  const params = {
+    page: cvListState.page || 0,
+    size: cvListState.size || DEFAULT_PAGE_SIZE
+  };
+  if (cvListState.texto) {
+    params.texto = cvListState.texto;
+  }
+  if (cvListState.estado && cvListState.estado !== "TODOS") {
+    params.estado = cvListState.estado;
+  }
+  if (cvListState.tipo && cvListState.tipo !== "TODOS") {
+    params.tipo = cvListState.tipo;
+  }
+  if (cvListState.tipo === "FACTURA" && cvListState.formaPago && cvListState.formaPago !== "TODOS") {
+    params.formaPago = cvListState.formaPago;
+  }
+  if (cvListState.tipo === "BOLETA" && cvListState.tipoPago && cvListState.tipoPago !== "TODOS") {
+    params.tipoPago = cvListState.tipoPago;
+  }
+  return params;
+}
+
+function renderBorradores(lista) {
   const tbody = document.getElementById("cvBorradoresBody");
   if (!tbody) return;
   if (!lista.length) {
     tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    renderPaginacion();
     return;
   }
   tbody.innerHTML = lista.map(item => {
@@ -53,7 +213,7 @@ function renderBorradores(lista, estadoActual) {
     const venc = formatearFecha(item.fechaVencimiento);
     const numero = obtenerNumeroDisplay(item);
     const formaTipo = `${item.formaPago || "-"} / ${item.tipoPago || "-"}`;
-    const acciones = construirAcciones(item, estadoActual, numero);
+    const acciones = construirAcciones(item, numero);
     return `
       <tr data-id="${item.id}">
         <td>${esc(item.tipo) || "-"}</td>
@@ -71,10 +231,66 @@ function renderBorradores(lista, estadoActual) {
       </tr>
     `;
   }).join("");
+  renderPaginacion();
 }
 
-function construirAcciones(item, estadoActual, numero) {
-  if (estadoActual === "BORRADOR") {
+function actualizarResumen() {
+  const resumenEl = document.getElementById("cvBorradoresResumen");
+  if (!resumenEl) return;
+  const total = Number(cvListState.totalElements || 0);
+  if (total <= 0) {
+    resumenEl.textContent = "Mostrando 0 de 0";
+    return;
+  }
+  const start = cvListState.page * cvListState.size + 1;
+  const end = Math.min(total, (cvListState.page + 1) * cvListState.size);
+  resumenEl.textContent = `Mostrando ${start}-${end} de ${total}`;
+}
+
+function renderPaginacion() {
+  const pagination = document.getElementById("cvBorradoresPagination");
+  if (!pagination) return;
+  const totalPages = cvListState.totalPages || 0;
+  const current = cvListState.page || 0;
+  if (totalPages <= 1) {
+    pagination.innerHTML = "";
+    return;
+  }
+  const items = [];
+  const prevDisabled = current <= 0 ? "disabled" : "";
+  items.push(`<li class="page-item ${prevDisabled}">
+      <button class="page-link" type="button" data-page="${current - 1}" ${prevDisabled}>Anterior</button>
+    </li>`);
+
+  const start = Math.max(0, current - 2);
+  const end = Math.min(totalPages - 1, current + 2);
+  for (let i = start; i <= end; i++) {
+    const active = i === current ? "active" : "";
+    items.push(`<li class="page-item ${active}">
+        <button class="page-link" type="button" data-page="${i}">${i + 1}</button>
+      </li>`);
+  }
+
+  const nextDisabled = current >= totalPages - 1 ? "disabled" : "";
+  items.push(`<li class="page-item ${nextDisabled}">
+      <button class="page-link" type="button" data-page="${current + 1}" ${nextDisabled}>Siguiente</button>
+    </li>`);
+
+  pagination.innerHTML = items.join("");
+  pagination.querySelectorAll("button[data-page]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const page = Number(btn.dataset.page);
+      if (Number.isNaN(page) || page === cvListState.page) return;
+      if (page < 0 || page >= totalPages) return;
+      cvListState.page = page;
+      cargarComprobantes();
+    });
+  });
+}
+
+function construirAcciones(item, numero) {
+  const estado = String(item.estado || "").toUpperCase();
+  if (estado === "BORRADOR") {
     return `
       <button class="btn btn-sm btn-outline-primary me-1" onclick="cvEditar(${item.id})" title="Editar">
         <i class="bi bi-pencil"></i>
@@ -84,7 +300,7 @@ function construirAcciones(item, estadoActual, numero) {
       </button>
     `;
   }
-  if (estadoActual === "EMITIDA") {
+  if (estado === "EMITIDA") {
     const sunatEstado = String(item.sunatEstado || "").toUpperCase();
     const bajaEstado = String(item.sunatBajaEstado || "").toUpperCase();
     const bajaPendiente = bajaEstado === "PENDIENTE";
@@ -159,7 +375,7 @@ async function cvEmitir(id) {
     const resp = await window.http.post(`/api/comprobante-venta/${id}/emitir`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
     toastSuccess(`Comprobante emitido: ${numero}`);
-    activarTab("BORRADOR");
+    cargarComprobantes();
   } catch (e) {
     console.error("Error emitiendo borrador", e?.response || e);
     toastError(e?.response?.data?.message || "No se pudo emitir el comprobante");
@@ -551,10 +767,10 @@ async function consultarBajaDesdeModal() {
     if (estado === "ACEPTADA") {
       toastSuccess("SUNAT ACEPTÓ la baja");
       bajaModalInstance?.hide();
-      activarTab("ANULADOS");
+      cargarComprobantes();
     } else if (estado === "RECHAZADA") {
       toastError(`SUNAT rechazó la baja: ${bajaContext.mensaje || "Sin detalle"}`);
-      activarTab("EMITIDA");
+      cargarComprobantes();
     } else {
       toastSuccess("SUNAT aún en proceso (PENDIENTE)");
     }
@@ -674,7 +890,7 @@ async function enviarGuiaDesdeModal() {
     const numero = resp.data?.numero || `${serie}-${String(correlativo).padStart(8, "0")}`;
     toastSuccess(`Guía creada correctamente: ${numero}`);
     guiaModalInstance?.hide();
-    activarTab("EMITIDA");
+    cargarComprobantes();
   } catch (e) {
     const msg = e?.response?.data?.message || "No se pudo crear la guía";
     toastError(`No se pudo crear guía: ${msg}`);

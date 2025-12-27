@@ -1181,22 +1181,19 @@ function renderProductoStockAjuste(lista) {
                 <div class="fw-semibold small mb-1">${esc(nombre)}</div>
                 <div class="mb-2">
                     <label class="form-label small mb-0">Stock actual</label>
-                    <input type="text" class="form-control form-control-sm" value="${fmt(stockActual)}" disabled>
+                    <input type="text" class="form-control form-control-sm" value="${fmt(stockActual)}" readonly disabled>
                 </div>
                 <div>
-                    <label class="form-label small mb-0">Cantidad a modificar</label>
-                    <input type="number" class="form-control form-control-sm" step="1" placeholder="0"
-                        data-almacen-ajuste="${escAttr(almacenId)}">
+                    <label class="form-label small mb-0">Stock final</label>
+                    <input type="number" class="form-control form-control-sm" step="1" min="0"
+                        placeholder="Nuevo stock" data-almacen-ajuste="${escAttr(almacenId)}"
+                        data-stock-actual="${escAttr(stockActual)}">
                 </div>
             </div>
         </div>`;
     }).join("");
     contenedor.querySelectorAll("input[data-almacen-ajuste]").forEach(input => {
-        input.addEventListener("input", () => {
-            input.classList.remove("is-invalid");
-            const err = getFieldErrorElement(input);
-            if (err) err.textContent = "";
-        });
+        input.addEventListener("input", () => validarAjusteStockInput(input));
     });
 }
 
@@ -1228,21 +1225,13 @@ function obtenerAjustesStockProducto() {
             if (err) err.textContent = "";
             return;
         }
-        const cantidad = parseEnteroConSigno(raw);
-        if (cantidad == null) {
+        if (!validarAjusteStockInput(input)) {
             invalido = true;
-            input.classList.add("is-invalid");
-            const err = getFieldErrorElement(input);
-            if (err) err.textContent = "Cantidad inválida";
             return;
         }
-        if (cantidad === 0) {
-            input.classList.remove("is-invalid");
-            const err = getFieldErrorElement(input);
-            if (err) err.textContent = "";
-            return;
-        }
+        const stockFinal = Number(raw);
         const almacenId = Number(input.dataset.almacenAjuste);
+        const stockActual = Number(input.dataset.stockActual ?? 0);
         if (!almacenId) {
             invalido = true;
             input.classList.add("is-invalid");
@@ -1250,7 +1239,7 @@ function obtenerAjustesStockProducto() {
             if (err) err.textContent = "Almacén inválido";
             return;
         }
-        ajustes.push({ almacenId, cantidad });
+        ajustes.push({ almacenId, stockFinal, stockActual });
     });
     return { ajustes, invalido };
 }
@@ -2292,19 +2281,16 @@ function actualizarValidacionIngreso() {
     if (!productoIngresoSeleccionado) {
         disabled = true;
     } else {
-        const proveedor = proveedorSelect?.value || "";
-        if (!proveedor) {
-            setFieldError("ingresoProveedorSelect", "Selecciona un proveedor");
-            disabled = true;
-        } else {
-            setFieldError("ingresoProveedorSelect", "");
-        }
-
+        setFieldError("ingresoProveedorSelect", "");
         const costoRaw = costoInput?.value ?? "";
-        const costoNum = Number(costoRaw);
-        if (costoRaw === "" || !Number.isFinite(costoNum)) {
-            setFieldError("ingresoCostoUnitario", "Ingresa el precio de compra");
-            disabled = true;
+        if (costoRaw !== "") {
+            const costoNum = Number(costoRaw);
+            if (!Number.isFinite(costoNum) || costoNum < 0) {
+                setFieldError("ingresoCostoUnitario", "Precio inválido");
+                disabled = true;
+            } else {
+                setFieldError("ingresoCostoUnitario", "");
+            }
         } else {
             setFieldError("ingresoCostoUnitario", "");
         }
@@ -2619,7 +2605,8 @@ function ingresarStock() {
     const proveedorId = proveedorSelect?.value ? Number(proveedorSelect.value) : null;
     ultimoProveedorSeleccionado = proveedorSelect?.value || "";
     const costoInput = document.getElementById("ingresoCostoUnitario");
-    const costo = Number(costoInput?.value);
+    const costoRaw = costoInput?.value ?? "";
+    const costo = costoRaw === "" ? null : Number(costoRaw);
 
     const movimientos = [];
     const inputs = contenedor ? contenedor.querySelectorAll("input[data-almacen-ingreso]") : [];
@@ -2704,8 +2691,10 @@ function guardarProducto() {
             return;
         }
     }
-    const proveedorId = esNuevo ? Number(document.getElementById("productoProveedorSelect")?.value || 0) : null;
-    const compraCosto = esNuevo ? Number(document.getElementById("productoCompraCostoInput")?.value) : null;
+    const proveedorRaw = esNuevo ? (document.getElementById("productoProveedorSelect")?.value || "") : "";
+    const proveedorId = esNuevo && proveedorRaw ? Number(proveedorRaw) : null;
+    const compraCostoRaw = esNuevo ? (document.getElementById("productoCompraCostoInput")?.value || "") : "";
+    const compraCosto = esNuevo && compraCostoRaw !== "" ? Number(compraCostoRaw) : null;
 
     const modeloSeleccionado = document.getElementById("modeloInput")?.value || "";
     const tipoIgvSelect = document.getElementById("productoTipoIgvSelect");
@@ -2732,8 +2721,20 @@ function guardarProducto() {
         foto: ""
     };
 
-    if (!payload.codigoInventario || !payload.nombre || !payload.categoriaId || payload.precioUnitario == null || isNaN(payload.precioUnitario)) {
+    if (!payload.codigoInventario || !payload.nombre || !payload.categoriaId) {
         mostrarError("Completa los campos obligatorios", error);
+        resetBtn();
+        return;
+    }
+    const preciosInvalidos = [
+        payload.precioUnitario,
+        payload.precioCompra,
+        payload.precioMayor,
+        payload.precioPreferencial,
+        payload.precioOferta
+    ].some(valor => valor != null && Number.isNaN(valor));
+    if (preciosInvalidos) {
+        mostrarError("Revisa los precios ingresados", error);
         resetBtn();
         return;
     }
@@ -2804,29 +2805,31 @@ function guardarProducto() {
         })
         .then(({ productoResp, movResp }) => {
             if (!esNuevo && ajustesStock.length) {
-                const motivoAjuste = opcionesDetalleMovimiento.ajuste?.[0] || "Ajuste por conteo físico";
-                const promesas = ajustesStock.map(item => {
-                    const cantidad = Math.abs(item.cantidad);
-                    return registrarMovimientoStock({
-                        productoId: productoResp.id || id,
+                const items = ajustesStock
+                    .filter(item => Number.isFinite(item.stockFinal)
+                        && Number.isFinite(item.stockActual)
+                        && item.stockFinal !== item.stockActual)
+                    .map(item => ({
                         almacenId: item.almacenId,
-                        cantidad,
-                        tipoMovimientoId: MOVIMIENTO_IDS.ajuste,
-                        motivo: motivoAjuste,
-                        detalle: "Ajuste desde edición de producto",
-                        salida: item.cantidad < 0
+                        stockFinal: item.stockFinal
+                    }));
+                if (!items.length) {
+                    return { productoResp, movResp };
+                }
+                const prodId = productoResp.id || id;
+                if (!prodId) {
+                    throw new Error("No se pudo resolver el producto para ajustar stock.");
+                }
+                console.info(`[STOCK_EDIT] productoId=${prodId} items=${items.length} ok=pendiente`);
+                return http.post(`/api/productos/${prodId}/ajustar-stock`, { items })
+                    .then(() => {
+                        console.info(`[STOCK_EDIT] productoId=${prodId} items=${items.length} ok=true`);
+                        return { productoResp, movResp };
+                    })
+                    .catch((err) => {
+                        console.info(`[STOCK_EDIT] productoId=${prodId} items=${items.length} ok=false`);
+                        throw err;
                     });
-                });
-                return Promise.allSettled(promesas).then((resultados) => {
-                    const exitos = resultados
-                        .filter(r => r.status === "fulfilled")
-                        .map(r => r.value);
-                    const fallidos = resultados.filter(r => r.status === "rejected");
-                    if (fallidos.length) {
-                        notificarWarning("Producto actualizado, pero no se pudo ajustar todo el stock.");
-                    }
-                    return { productoResp, movResp: exitos.length ? exitos : movResp };
-                });
             }
             return { productoResp, movResp };
         })
@@ -4018,13 +4021,6 @@ function parseEntero(valor, permitirCero) {
     return n > 0 ? n : null;
 }
 
-function parseEnteroConSigno(valor) {
-    if (valor === null || valor === undefined || valor === "") return 0;
-    const n = Number(valor);
-    if (!Number.isInteger(n)) return null;
-    return n;
-}
-
 function sanitizeEnteroInput(element, permitirCero) {
     if (!element) return;
     element.addEventListener("input", () => {
@@ -4037,6 +4033,34 @@ function sanitizeEnteroInput(element, permitirCero) {
             element.value = digits;
         }
     });
+}
+
+function validarAjusteStockInput(input) {
+    if (!input) return true;
+    const raw = (input.value || "").trim();
+    if (!raw) {
+        input.classList.remove("is-invalid");
+        const err = getFieldErrorElement(input);
+        if (err) err.textContent = "";
+        return true;
+    }
+    if (!/^\d+$/.test(raw)) {
+        input.classList.add("is-invalid");
+        const err = getFieldErrorElement(input);
+        if (err) err.textContent = "Ingresa un entero >= 0";
+        return false;
+    }
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0) {
+        input.classList.add("is-invalid");
+        const err = getFieldErrorElement(input);
+        if (err) err.textContent = "Ingresa un entero >= 0";
+        return false;
+    }
+    input.classList.remove("is-invalid");
+    const err = getFieldErrorElement(input);
+    if (err) err.textContent = "";
+    return true;
 }
 
 function procesarEventoStock(raw) {
@@ -4224,10 +4248,6 @@ function validarFormularioProducto(fromSubmit = false) {
     if (!categoriaId) valido = false;
 
     if (!document.getElementById("productoId")?.value) {
-        const proveedorId = document.getElementById("productoProveedorSelect")?.value;
-        setFieldError("productoProveedorSelect", proveedorId ? "" : "Selecciona un proveedor");
-        if (!proveedorId) valido = false;
-
         const compras = obtenerCompraInicialValores();
         let total = 0;
         compras.forEach(item => {
@@ -4257,13 +4277,18 @@ function validarFormularioProducto(fromSubmit = false) {
         }
 
         const costoRaw = document.getElementById("productoCompraCostoInput")?.value;
-        const costo = Number(costoRaw);
-        if (costoRaw === "" || !Number.isFinite(costo)) {
-            setFieldError("productoCompraCostoInput", "Costo inválido");
-            valido = false;
+        if (costoRaw != null && costoRaw !== "") {
+            const costo = Number(costoRaw);
+            if (!Number.isFinite(costo) || costo < 0) {
+                setFieldError("productoCompraCostoInput", "Costo inválido");
+                valido = false;
+            } else {
+                setFieldError("productoCompraCostoInput", "");
+            }
         } else {
             setFieldError("productoCompraCostoInput", "");
         }
+        setFieldError("productoProveedorSelect", "");
     } else {
         setFieldError("productoProveedorSelect", "");
         setGroupError("productoCompraAlmacenesContainer", "");
@@ -4280,13 +4305,12 @@ function validarFormularioProducto(fromSubmit = false) {
     ].forEach(({ id, key }) => {
         const raw = document.getElementById(id)?.value;
         if (raw === "" || raw == null) {
-            setFieldError(id, "Requerido");
-            valido = false;
+            setFieldError(id, "");
             precios[key] = null;
             return;
         }
         const num = Number(raw);
-        if (!Number.isFinite(num)) {
+        if (!Number.isFinite(num) || num < 0) {
             setFieldError(id, "Formato inválido");
             valido = false;
             precios[key] = null;

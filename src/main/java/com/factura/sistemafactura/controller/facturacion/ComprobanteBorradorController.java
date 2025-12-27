@@ -1,18 +1,23 @@
 package com.factura.sistemafactura.controller.facturacion;
 
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteBorradorListadoResponse;
+import com.factura.sistemafactura.dto.common.PageResponse;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.service.facturacion.ComprobanteVentaService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Map;
 
@@ -27,8 +32,52 @@ public class ComprobanteBorradorController {
     }
 
     @GetMapping("/borradores")
-    public ResponseEntity<List<ComprobanteBorradorListadoResponse>> listarBorradores() {
-        return ResponseEntity.ok(comprobanteVentaService.listarPorEstado(EstadoComprobanteVenta.BORRADOR));
+    public ResponseEntity<?> listarBorradores(
+            @RequestParam(required = false) String texto,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) String tipo,
+            @RequestParam(required = false) String formaPago,
+            @RequestParam(required = false) String tipoPago,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        EstadoComprobanteVenta estadoEnum = parseEstadoFiltro(estado);
+        if (estado != null && estadoEnum == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADO_POR_BAJA, ANULADO_POR_NC o TODOS."));
+        }
+        TipoComprobanteVenta tipoEnum = parseTipoFiltro(tipo);
+        if (tipo != null && tipoEnum == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Tipo inválido. Use FACTURA, BOLETA o TODOS."));
+        }
+        FormaPagoComprobante formaEnum = parseFormaPagoFiltro(formaPago);
+        if (formaPago != null && formaEnum == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Forma de pago inválida. Use CONTADO, CREDITO o TODOS."));
+        }
+        TipoPagoComprobante tipoPagoEnum = parseTipoPagoFiltro(tipoPago);
+        if (tipoPago != null && tipoPagoEnum == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Tipo de pago inválido."));
+        }
+
+        int safePage = page == null || page < 0 ? 0 : page;
+        int safeSize = size == null || size < 1 ? 30 : Math.min(size, 100);
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+
+        Page<ComprobanteBorradorListadoResponse> resp = comprobanteVentaService.listarBorradoresFiltrados(
+                texto,
+                estadoEnum,
+                tipoEnum,
+                formaEnum,
+                tipoPagoEnum,
+                fechaInicio,
+                fechaFin,
+                pageable
+        );
+        return ResponseEntity.ok(PageResponse.from(resp));
     }
 
     @GetMapping
@@ -89,5 +138,65 @@ public class ComprobanteBorradorController {
         }
         String normalized = estado.trim().toUpperCase(Locale.ROOT);
         return "ANULADOS".equals(normalized) || "CANCELADOS".equals(normalized);
+    }
+
+    private EstadoComprobanteVenta parseEstadoFiltro(String estado) {
+        if (estado == null || estado.isBlank()) {
+            return null;
+        }
+        String normalized = estado.trim().toUpperCase(Locale.ROOT);
+        if ("TODOS".equals(normalized)) {
+            return null;
+        }
+        try {
+            return EstadoComprobanteVenta.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private TipoComprobanteVenta parseTipoFiltro(String tipo) {
+        if (tipo == null || tipo.isBlank()) {
+            return null;
+        }
+        String normalized = tipo.trim().toUpperCase(Locale.ROOT);
+        if ("TODOS".equals(normalized)) {
+            return null;
+        }
+        try {
+            return TipoComprobanteVenta.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private FormaPagoComprobante parseFormaPagoFiltro(String formaPago) {
+        if (formaPago == null || formaPago.isBlank()) {
+            return null;
+        }
+        String normalized = formaPago.trim().toUpperCase(Locale.ROOT);
+        if ("TODOS".equals(normalized)) {
+            return null;
+        }
+        try {
+            return FormaPagoComprobante.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private TipoPagoComprobante parseTipoPagoFiltro(String tipoPago) {
+        if (tipoPago == null || tipoPago.isBlank()) {
+            return null;
+        }
+        String normalized = tipoPago.trim().toUpperCase(Locale.ROOT);
+        if ("TODOS".equals(normalized)) {
+            return null;
+        }
+        try {
+            return TipoPagoComprobante.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }

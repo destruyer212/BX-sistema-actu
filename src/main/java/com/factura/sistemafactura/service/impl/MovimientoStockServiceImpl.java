@@ -487,17 +487,19 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
     }
 
     private void registrarCompra(MovimientoStock movimiento, MovimientoRequest request, Usuario usuario) {
-        if (request.getProveedorId() == null || request.getCostoUnitario() == null) {
-            throw new IllegalArgumentException("Proveedor y costo unitario son obligatorios para compras");
+        Proveedor proveedor = null;
+        if (request.getProveedorId() != null) {
+            proveedor = proveedorRepository.findById(request.getProveedorId())
+                    .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado"));
         }
-        Proveedor proveedor = proveedorRepository.findById(request.getProveedorId())
-                .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado"));
-        MovimientoCompra compra = new MovimientoCompra();
-        compra.setMovimientoStock(movimiento);
-        compra.setProveedor(proveedor);
-        compra.setCostoUnitario(request.getCostoUnitario());
-        compra.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
-        movimientoCompraRepository.save(compra);
+        if (proveedor != null && request.getCostoUnitario() != null) {
+            MovimientoCompra compra = new MovimientoCompra();
+            compra.setMovimientoStock(movimiento);
+            compra.setProveedor(proveedor);
+            compra.setCostoUnitario(request.getCostoUnitario());
+            compra.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
+            movimientoCompraRepository.save(compra);
+        }
 
         Producto producto = movimiento.getProducto();
         BigDecimal nuevoCosto = request.getCostoUnitario();
@@ -508,19 +510,20 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         if (cambioPrecio) {
             producto.setPrecioCompra(nuevoCosto);
             productoRepository.save(producto);
-
-            MovimientoCompraPrecio precio = new MovimientoCompraPrecio();
-            precio.setMovimientoStock(movimiento);
-            precio.setProducto(producto);
-            precio.setProveedor(proveedor);
-            precio.setPrecio(nuevoCosto);
-            precio.setRegistradoPor(crearReferenciaUsuario(usuario.getId()));
-            String observacion = request.getDetalle();
-            if (observacion == null || observacion.isBlank()) {
-                observacion = "Actualizado por ingreso de stock";
+            if (proveedor != null) {
+                MovimientoCompraPrecio precio = new MovimientoCompraPrecio();
+                precio.setMovimientoStock(movimiento);
+                precio.setProducto(producto);
+                precio.setProveedor(proveedor);
+                precio.setPrecio(nuevoCosto);
+                precio.setRegistradoPor(crearReferenciaUsuario(usuario.getId()));
+                String observacion = request.getDetalle();
+                if (observacion == null || observacion.isBlank()) {
+                    observacion = "Actualizado por ingreso de stock";
+                }
+                precio.setObservacion(observacion);
+                movimientoCompraPrecioRepository.save(precio);
             }
-            precio.setObservacion(observacion);
-            movimientoCompraPrecioRepository.save(precio);
         }
 
         List<String> comprobantes = request.getComprobantes();

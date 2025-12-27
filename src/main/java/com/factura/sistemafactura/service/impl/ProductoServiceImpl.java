@@ -6,25 +6,37 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAlmacenResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteItemRequest;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteItemResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteRequest;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteResponse;
+import com.factura.sistemafactura.dto.almacen.stock.StockEvent;
 import com.factura.sistemafactura.entity.catalogos.Categoria;
 import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
+import com.factura.sistemafactura.entity.enums.DireccionMovimiento;
+import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.catalogos.Marca;
 import com.factura.sistemafactura.entity.catalogos.Modelo;
 import com.factura.sistemafactura.entity.almacen.Almacen;
+import com.factura.sistemafactura.entity.almacen.MovimientoStock;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.almacen.StockAlmacen;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
+import com.factura.sistemafactura.entity.catalogos.TipoMovimiento;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaDetalleRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaPedidoDetalleRepository;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
+import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.catalogos.CategoriaRepository;
 import com.factura.sistemafactura.repository.catalogos.ModeloRepository;
+import com.factura.sistemafactura.repository.catalogos.TipoMovimientoRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.almacen.ProductoService;
+import com.factura.sistemafactura.service.almacen.StockEventPublisher;
 import com.factura.sistemafactura.service.storage.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +48,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -51,13 +65,15 @@ import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.Collections;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.UUID;
 
 @Service
 public class ProductoServiceImpl implements ProductoService {
@@ -66,16 +82,20 @@ public class ProductoServiceImpl implements ProductoService {
     private static final List<Long> ALMACENES_DEFECTO = List.of(1L, 2L, 3L);
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
     private static final int FOTO_PRESIGN_MINUTES = 10;
+    private static final Long TIPO_MOVIMIENTO_AJUSTE = 2L;
 
     private final ProductoRepository productoRepository;
     private final CategoriaRepository categoriaRepository;
     private final StockAlmacenRepository stockAlmacenRepository;
     private final AlmacenRepository almacenRepository;
+    private final MovimientoStockRepository movimientoStockRepository;
+    private final TipoMovimientoRepository tipoMovimientoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ModeloRepository modeloRepository;
     private final ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository;
     private final NotaPedidoDetalleRepository notaPedidoDetalleRepository;
     private final StorageService storageService;
+    private final StockEventPublisher stockEventPublisher;
 
     @Value("${upload.maxFileSizeBytes:5242880}")
     private long maxFotoBytes;
@@ -93,20 +113,26 @@ public class ProductoServiceImpl implements ProductoService {
                                CategoriaRepository categoriaRepository,
                                StockAlmacenRepository stockAlmacenRepository,
                                AlmacenRepository almacenRepository,
+                               MovimientoStockRepository movimientoStockRepository,
+                               TipoMovimientoRepository tipoMovimientoRepository,
                                UsuarioRepository usuarioRepository,
                                ModeloRepository modeloRepository,
                                ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository,
                                NotaPedidoDetalleRepository notaPedidoDetalleRepository,
-                               StorageService storageService) {
+                               StorageService storageService,
+                               StockEventPublisher stockEventPublisher) {
         this.productoRepository = productoRepository;
         this.categoriaRepository = categoriaRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
         this.almacenRepository = almacenRepository;
+        this.movimientoStockRepository = movimientoStockRepository;
+        this.tipoMovimientoRepository = tipoMovimientoRepository;
         this.usuarioRepository = usuarioRepository;
         this.modeloRepository = modeloRepository;
         this.comprobanteVentaDetalleRepository = comprobanteVentaDetalleRepository;
         this.notaPedidoDetalleRepository = notaPedidoDetalleRepository;
         this.storageService = storageService;
+        this.stockEventPublisher = stockEventPublisher;
     }
 
     @Override
@@ -223,10 +249,10 @@ public class ProductoServiceImpl implements ProductoService {
         p.setDetalle(request.getDetalle());
         p.setCategoria(categoria);
         p.setModelo(modelo);
-        p.setPrecioUnitario(BigDecimal.valueOf(request.getPrecioUnitario()));
-        p.setPrecioCompra(BigDecimal.valueOf(request.getPrecioCompra()));
-        p.setPrecioMayor(BigDecimal.valueOf(request.getPrecioMayor()));
-        p.setPrecioPreferencial(BigDecimal.valueOf(request.getPrecioPreferencial()));
+        p.setPrecioUnitario(resolvePrecio(request.getPrecioUnitario()));
+        p.setPrecioCompra(resolvePrecio(request.getPrecioCompra()));
+        p.setPrecioMayor(resolvePrecio(request.getPrecioMayor()));
+        p.setPrecioPreferencial(resolvePrecio(request.getPrecioPreferencial()));
         p.setPrecioOferta(request.getPrecioOferta() != null ? BigDecimal.valueOf(request.getPrecioOferta()) : null);
         p.setEstado(EstadoRegistro.ACTIVO);
         p.setFoto(normalizeFotoKey(request.getFoto()));
@@ -243,6 +269,13 @@ public class ProductoServiceImpl implements ProductoService {
         } else if (p.getUsuario() == null) {
             throw new IllegalStateException("No se pudo resolver el usuario autenticado para registrar el producto");
         }
+    }
+
+    private BigDecimal resolvePrecio(Double value) {
+        if (value == null || value.isNaN() || value.isInfinite()) {
+            return BigDecimal.ZERO;
+        }
+        return BigDecimal.valueOf(value);
     }
 
     private boolean esAdministrador(Usuario usuario) {
@@ -361,6 +394,122 @@ public class ProductoServiceImpl implements ProductoService {
                     );
                 })
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public ProductoStockAjusteResponse ajustarStock(Long productoId, ProductoStockAjusteRequest request) {
+        List<ProductoStockAjusteItemRequest> items = request != null ? request.getItems() : null;
+        if (items == null || items.isEmpty()) {
+            ProductoStockAjusteResponse empty = new ProductoStockAjusteResponse();
+            empty.setTotalItems(0);
+            empty.setAjustados(0);
+            empty.setItems(Collections.emptyList());
+            return empty;
+        }
+        Producto producto = productoRepository.findById(productoId)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+
+        TipoMovimiento tipoAjuste = tipoMovimientoRepository.findById(TIPO_MOVIMIENTO_AJUSTE)
+                .orElseThrow(() -> new IllegalStateException("Tipo de movimiento AJUSTE (id=2) no encontrado"));
+
+        HashSet<Long> seen = new HashSet<>();
+        List<Long> almacenIds = new ArrayList<>();
+        for (ProductoStockAjusteItemRequest item : items) {
+            if (item == null || item.getAlmacenId() == null) {
+                throw new IllegalArgumentException("Almacén inválido en ajuste de stock");
+            }
+            if (!seen.add(item.getAlmacenId())) {
+                throw new IllegalArgumentException("Almacén duplicado en ajuste de stock");
+            }
+            if (item.getStockFinal() == null || item.getStockFinal() < 0) {
+                throw new IllegalArgumentException("Stock final inválido");
+            }
+            almacenIds.add(item.getAlmacenId());
+        }
+
+        Map<Long, Almacen> almacenes = almacenRepository.findAllById(almacenIds)
+                .stream()
+                .collect(Collectors.toMap(Almacen::getId, almacen -> almacen));
+        for (Long almacenId : almacenIds) {
+            Almacen almacen = almacenes.get(almacenId);
+            if (almacen == null) {
+                throw new IllegalArgumentException("Almacén no encontrado");
+            }
+            if (!almacen.isActivo()) {
+                throw new IllegalArgumentException("El almacén está inactivo");
+            }
+        }
+
+        items.sort(Comparator.comparing(ProductoStockAjusteItemRequest::getAlmacenId));
+        List<ProductoStockAjusteItemResponse> resultados = new ArrayList<>();
+        List<StockEvent> eventos = new ArrayList<>();
+        Usuario usuarioRef = crearReferenciaUsuario(usuario.getId());
+
+        for (ProductoStockAjusteItemRequest item : items) {
+            Long almacenId = item.getAlmacenId();
+            int stockFinal = item.getStockFinal();
+            Almacen almacen = almacenes.get(almacenId);
+            StockAlmacen stockEntity = stockAlmacenRepository
+                    .findByProductoIdAndAlmacenIdForUpdate(productoId, almacenId)
+                    .orElse(null);
+            int stockActual = stockEntity != null && stockEntity.getStock() != null
+                    ? stockEntity.getStock()
+                    : 0;
+            int delta = stockFinal - stockActual;
+            if (delta == 0) {
+                continue;
+            }
+            MovimientoStock mov = new MovimientoStock();
+            mov.setProducto(producto);
+            mov.setAlmacen(almacen);
+            mov.setTipoMovimiento(tipoAjuste);
+            mov.setCantidad(Math.abs(delta));
+            mov.setMotivo("Ajuste por conteo físico");
+            mov.setDetalle("Ajuste desde edición de producto");
+            mov.setDireccion(delta >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
+            mov.setEstado(EstadoMovimiento.APROBADO);
+            mov.setStockAnterior(stockActual);
+            mov.setStockAcumulado(stockFinal);
+            mov.setFechaMovimiento(LocalDateTime.now());
+            mov.setFechaAprobacion(LocalDateTime.now());
+            mov.setMotivoAprobacion("Aprobado automáticamente");
+            mov.setCreadoPor(usuarioRef);
+            mov.setAprobadoPor(usuarioRef);
+            MovimientoStock guardado = movimientoStockRepository.save(mov);
+
+            if (stockEntity == null) {
+                stockEntity = new StockAlmacen();
+                stockEntity.setProducto(producto);
+                stockEntity.setAlmacen(almacen);
+            }
+            stockEntity.setStock(stockFinal);
+            stockAlmacenRepository.save(stockEntity);
+
+            ProductoStockAjusteItemResponse respItem = new ProductoStockAjusteItemResponse();
+            respItem.setAlmacenId(almacenId);
+            respItem.setStockActual(stockActual);
+            respItem.setStockFinal(stockFinal);
+            respItem.setMovimientoId(guardado.getId());
+            resultados.add(respItem);
+
+            eventos.add(new StockEvent("stock-updated",
+                    List.of(productoId),
+                    List.of(almacenId),
+                    guardado.getId()));
+        }
+
+        publicarEventosDespuesCommit(eventos);
+
+        ProductoStockAjusteResponse response = new ProductoStockAjusteResponse();
+        response.setTotalItems(items.size());
+        response.setAjustados(resultados.size());
+        response.setItems(resultados);
+        return response;
     }
 
     private Modelo obtenerModeloValido(Long modeloId) {
@@ -483,6 +632,29 @@ public class ProductoServiceImpl implements ProductoService {
             return usuario;
         }
         return null;
+    }
+
+    private Usuario crearReferenciaUsuario(Long id) {
+        if (id == null) return null;
+        Usuario u = new Usuario();
+        u.setId(id);
+        return u;
+    }
+
+    private void publicarEventosDespuesCommit(List<StockEvent> eventos) {
+        if (eventos == null || eventos.isEmpty() || stockEventPublisher == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    eventos.forEach(stockEventPublisher::publish);
+                }
+            });
+            return;
+        }
+        eventos.forEach(stockEventPublisher::publish);
     }
 
     private void actualizarStockInicial(Long productoId, Integer valor, Long almacenId) {

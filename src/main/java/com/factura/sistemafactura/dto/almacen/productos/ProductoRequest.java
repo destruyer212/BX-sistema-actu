@@ -15,13 +15,9 @@ public class ProductoRequest {
     @NotNull
     private Long categoriaId;
     private Long modeloId;
-    @NotNull
     private Double precioUnitario;
-    @NotNull
     private Double precioCompra;
-    @NotNull
     private Double precioMayor;
-    @NotNull
     private Double precioPreferencial;
     private Double precioOferta;
     @PositiveOrZero

@@ -5,6 +5,8 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAlmacenResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteRequest;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteResponse;
 import com.factura.sistemafactura.dto.common.PageResponse;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.service.almacen.ProductoService;
@@ -79,6 +81,13 @@ public class ProductoController {
     @PreAuthorize("hasAuthority('PRODUCTO_VER')")
     public ResponseEntity<List<ProductoStockAlmacenResponse>> stockPorAlmacen(@PathVariable Long id) {
         return ResponseEntity.ok(productoService.obtenerStockPorAlmacen(id));
+    }
+
+    @PostMapping("/{id}/ajustar-stock")
+    @PreAuthorize("hasAuthority('MOVIMIENTO_CREAR')")
+    public ResponseEntity<ProductoStockAjusteResponse> ajustarStock(@PathVariable Long id,
+                                                                    @RequestBody ProductoStockAjusteRequest request) {
+        return ResponseEntity.ok(productoService.ajustarStock(id, request));
     }
 
     @PostMapping

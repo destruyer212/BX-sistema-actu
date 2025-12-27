@@ -662,8 +662,9 @@ function seleccionarCliente(btn) {
   if (idInput) idInput.value = id ? String(id) : "";
   document.getElementById("npnClienteDocumento").value = npnState.cliente.doc;
   document.getElementById("npnClienteNombre").value = npnState.cliente.nombre;
-  if (!document.getElementById("npnDireccion").value) {
-    document.getElementById("npnDireccion").value = npnState.cliente.direccion;
+  const dirInput = document.getElementById("npnDireccion");
+  if (dirInput) {
+    dirInput.value = npnState.cliente.direccion || "";
   }
   markDirty();
   if (clienteHideTimer) clearTimeout(clienteHideTimer);

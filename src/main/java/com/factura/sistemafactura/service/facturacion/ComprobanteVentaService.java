@@ -43,13 +43,23 @@ import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.util.IgvCalculator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Expression;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.JoinType;
+import javax.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -202,6 +212,114 @@ public class ComprobanteVentaService {
                 .count();
         log.info("[CV_CANCELADOS] page_total={} baja={} nc={}", content.size(), baja, nc);
         return new org.springframework.data.domain.PageImpl<>(content, effective, page.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ComprobanteBorradorListadoResponse> listarBorradoresFiltrados(
+            String texto,
+            EstadoComprobanteVenta estado,
+            TipoComprobanteVenta tipo,
+            FormaPagoComprobante formaPago,
+            TipoPagoComprobante tipoPago,
+            LocalDate fechaInicio,
+            LocalDate fechaFin,
+            Pageable pageable) {
+        boolean hasTexto = texto != null && !texto.isBlank();
+        boolean hasFiltros = hasTexto
+                || tipo != null
+                || formaPago != null
+                || tipoPago != null
+                || fechaInicio != null
+                || fechaFin != null;
+        if (fechaInicio == null && fechaFin == null && !hasFiltros) {
+            fechaInicio = LocalDate.now().minusDays(30);
+        }
+
+        Sort sort = resolverOrdenListado(estado);
+        Pageable effective = pageable == null
+                ? PageRequest.of(0, 50, sort)
+                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+
+        String term = hasTexto ? texto.trim().toLowerCase(Locale.ROOT) : null;
+        LocalDateTime desde = fechaInicio != null ? fechaInicio.atStartOfDay() : null;
+        LocalDateTime hasta = fechaFin != null ? fechaFin.atTime(23, 59, 59) : null;
+
+        Specification<ComprobanteVenta> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (estado != null) {
+                predicates.add(cb.equal(root.get("estado"), estado));
+            }
+            if (tipo != null) {
+                predicates.add(cb.equal(root.get("tipo"), tipo));
+            }
+            if (formaPago != null) {
+                predicates.add(cb.equal(root.get("formaPago"), formaPago));
+            }
+            if (tipoPago != null) {
+                predicates.add(cb.equal(root.get("tipoPago"), tipoPago));
+            }
+            if (desde != null || hasta != null) {
+                Expression<LocalDateTime> fechaRef = resolveFechaReferencia(cb, root, estado);
+                if (desde != null) {
+                    predicates.add(cb.greaterThanOrEqualTo(fechaRef, desde));
+                }
+                if (hasta != null) {
+                    predicates.add(cb.lessThanOrEqualTo(fechaRef, hasta));
+                }
+            }
+            if (term != null && !term.isBlank()) {
+                String like = "%" + term + "%";
+                Join<ComprobanteVenta, Cliente> cliente = root.join("cliente", JoinType.LEFT);
+                Join<ComprobanteVenta, NotaPedido> notaPedido = root.join("notaPedido", JoinType.LEFT);
+                List<Predicate> orPredicates = new ArrayList<>();
+                orPredicates.add(cb.like(cb.lower(root.get("numero")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("serie")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("receptorNumDoc")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("receptorNombre")), like));
+                orPredicates.add(cb.like(cb.lower(cliente.get("razonSocial")), like));
+                orPredicates.add(cb.like(cb.lower(cliente.get("nombres")), like));
+                orPredicates.add(cb.like(cb.lower(cliente.get("apellidoPaterno")), like));
+                orPredicates.add(cb.like(cb.lower(cliente.get("apellidoMaterno")), like));
+                orPredicates.add(cb.like(cb.lower(cliente.get("numeroDocumento")), like));
+                orPredicates.add(cb.like(cb.lower(cliente.get("ruc")), like));
+                orPredicates.add(cb.like(cb.lower(notaPedido.get("numero")), like));
+
+                if (term.matches("\\d+")) {
+                    try {
+                        Long notaId = Long.parseLong(term);
+                        orPredicates.add(cb.equal(notaPedido.get("id"), notaId));
+                    } catch (NumberFormatException ignored) {
+                        // ignore
+                    }
+                }
+
+                String[] parts = term.split("-");
+                if (parts.length == 2) {
+                    String serie = parts[0].trim().toUpperCase(Locale.ROOT);
+                    String correlativoRaw = parts[1].trim().replaceFirst("^0+", "");
+                    if (correlativoRaw.isBlank()) {
+                        correlativoRaw = "0";
+                    }
+                    try {
+                        Integer correlativo = Integer.valueOf(correlativoRaw);
+                        orPredicates.add(cb.and(
+                                cb.equal(cb.upper(root.get("serie")), serie),
+                                cb.equal(root.get("correlativo"), correlativo)
+                        ));
+                    } catch (NumberFormatException ignored) {
+                        // ignore
+                    }
+                }
+                predicates.add(cb.or(orPredicates.toArray(new Predicate[0])));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<ComprobanteVenta> page = comprobanteVentaRepository.findAll(spec, effective);
+        List<ComprobanteBorradorListadoResponse> content = page.getContent().stream()
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+        return new PageImpl<>(content, effective, page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -559,6 +677,36 @@ public class ComprobanteVentaService {
             return Sort.by(Sort.Order.desc("fechaAnulacion"), Sort.Order.desc("id"));
         }
         return Sort.by(Sort.Order.desc("fechaBorrador"), Sort.Order.desc("id"));
+    }
+
+    private Sort resolverOrdenListado(EstadoComprobanteVenta estado) {
+        if (estado == null) {
+            return Sort.by(
+                    Sort.Order.desc("fechaEmisionReal"),
+                    Sort.Order.desc("fechaEmision"),
+                    Sort.Order.desc("fechaBorrador"),
+                    Sort.Order.desc("fechaAnulacion"),
+                    Sort.Order.desc("id")
+            );
+        }
+        return resolverOrdenEstado(estado);
+    }
+
+    private Expression<LocalDateTime> resolveFechaReferencia(CriteriaBuilder cb,
+            javax.persistence.criteria.Root<ComprobanteVenta> root,
+            EstadoComprobanteVenta estado) {
+        if (estado == EstadoComprobanteVenta.EMITIDA) {
+            return cb.coalesce(root.get("fechaEmisionReal"), root.get("fechaEmision"));
+        }
+        if (estado == EstadoComprobanteVenta.ANULADO_POR_BAJA || estado == EstadoComprobanteVenta.ANULADO_POR_NC) {
+            return root.get("fechaAnulacion");
+        }
+        if (estado == EstadoComprobanteVenta.BORRADOR) {
+            return root.get("fechaBorrador");
+        }
+        Expression<LocalDateTime> coalesce = cb.coalesce(root.get("fechaEmisionReal"), root.get("fechaEmision"));
+        coalesce = cb.coalesce(coalesce, root.get("fechaBorrador"));
+        return cb.coalesce(coalesce, root.get("fechaAnulacion"));
     }
 
     private NumeroDocumento obtenerNumeroEmision(TipoComprobanteVenta tipo) {
