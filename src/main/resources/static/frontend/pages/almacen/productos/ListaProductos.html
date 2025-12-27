@@ -117,10 +117,21 @@
                         </div>
                     </div>
                     <div class="productos-pagination-wrapper mb-2">
-                        <nav aria-label="Paginación productos" class="productos-pagination-nav">
-                            <ul class="pagination pagination-sm mb-0 productos-pagination" id="productosPagination">
-                            </ul>
-                        </nav>
+                        <div class="productos-pagination-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="small text-muted" id="productosRangeInfo">Mostrando 0–0 de 0</div>
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <label class="small text-muted mb-0" for="productosPageSize">Filas:</label>
+                                <select class="form-select form-select-sm productos-page-size" id="productosPageSize">
+                                    <option value="20">20</option>
+                                    <option value="50">50</option>
+                                    <option value="100">100</option>
+                                </select>
+                                <nav aria-label="Paginación productos" class="productos-pagination-nav">
+                                    <ul class="pagination pagination-sm mb-0 productos-pagination" id="productosPagination">
+                                    </ul>
+                                </nav>
+                            </div>
+                        </div>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-striped table-hover table-sm align-middle style-productos">
@@ -129,8 +140,6 @@
                                     <th style="width: 140px;">CÓDIGO</th>
                                     <th>PRODUCTO</th>
                                     <th>DETALLE</th>
-                                    <th>MARCA</th>
-                                    <th>MODELO</th>
                                     <th class="numeric-col" style="width: 110px;">P. UNIT</th>
                                     <th class="numeric-col" style="width: 110px;">P. COMPRA</th>
                                     <th class="numeric-col" style="width: 110px;">P. MAYOR</th>
@@ -142,7 +151,7 @@
                             </thead>
                             <tbody id="productosBody">
                                 <tr>
-                                    <td colspan="15" class="text-center text-muted">Cargando productos...</td>
+                                    <td colspan="10" class="text-center text-muted">Cargando productos...</td>
                                 </tr>
                             </tbody>
                         </table>

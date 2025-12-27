@@ -10,4 +10,5 @@ public interface CategoriaService {
     CategoriaResponse crear(CategoriaRequest request);
     CategoriaResponse actualizar(Long id, CategoriaRequest request);
     CategoriaResponse toggleEstado(Long id);
+    boolean existeNombre(String nombre, Long excludeId);
 }

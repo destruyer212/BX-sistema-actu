@@ -1,6 +1,7 @@
 package com.factura.sistemafactura.service.impl;
 
 import com.factura.sistemafactura.dto.almacen.productos.MotivoBloqueoTipoIgv;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoListadoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
@@ -26,9 +27,8 @@ import com.factura.sistemafactura.service.almacen.ProductoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -36,8 +36,18 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.JoinType;
+import javax.persistence.criteria.Root;
+import javax.persistence.criteria.Subquery;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -52,6 +62,7 @@ public class ProductoServiceImpl implements ProductoService {
             "image/png",
             "image/webp"
     );
+    private static final List<Long> ALMACENES_DEFECTO = List.of(1L, 2L, 3L);
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
     private static final String FOTO_FOLDER = "productos/imagenes";
 
@@ -87,24 +98,41 @@ public class ProductoServiceImpl implements ProductoService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<ProductoResponse> listar(Pageable pageable) {
-        Usuario usuario = obtenerUsuarioActual();
-        boolean esAdmin = esAdministrador(usuario);
-        Pageable orden = PageRequest.of(
-                pageable.getPageNumber(),
-                pageable.getPageSize(),
-                Sort.by(Sort.Direction.DESC, "fechaCreacion")
-                        .and(Sort.by(Sort.Direction.DESC, "id"))
-        );
-        return productoRepository.findAll(orden)
-                .map(p -> {
-                    int stock1 = obtenerStock(p.getId(), 1L);
-                    int stock2 = obtenerStock(p.getId(), 2L);
-                    int stock3 = obtenerStock(p.getId(), 3L);
-                    ProductoResponse dto = ProductoResponse.from(p, stock1, stock2, stock3);
-                    aplicarBloqueoTipoIgv(dto, p.getId(), esAdmin);
-                    return dto;
-                });
+    public Page<ProductoListadoResponse> listar(String texto,
+                                                Long categoriaId,
+                                                Long marcaId,
+                                                Long modeloId,
+                                                EstadoRegistro estado,
+                                                LocalDate fechaInicio,
+                                                LocalDate fechaFin,
+                                                String stockOperador,
+                                                Integer stockValor,
+                                                Pageable pageable) {
+        Specification<Producto> spec = buildSpecification(texto, categoriaId, marcaId, modeloId, estado,
+                fechaInicio, fechaFin, stockOperador, stockValor);
+        Page<Producto> page = productoRepository.findAll(spec, pageable);
+        List<Long> productoIds = page.getContent().stream().map(Producto::getId).toList();
+        Map<Long, Map<Long, Integer>> stocks = obtenerStocksPorProducto(productoIds);
+        return page.map(producto -> {
+            Map<Long, Integer> stockProducto = stocks.getOrDefault(producto.getId(), Collections.emptyMap());
+            int stock1 = stockProducto.getOrDefault(1L, 0);
+            int stock2 = stockProducto.getOrDefault(2L, 0);
+            int stock3 = stockProducto.getOrDefault(3L, 0);
+            return ProductoListadoResponse.from(producto, stock1, stock2, stock3);
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProductoResponse obtener(Long id) {
+        Producto producto = productoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        int stock1 = obtenerStock(producto.getId(), 1L);
+        int stock2 = obtenerStock(producto.getId(), 2L);
+        int stock3 = obtenerStock(producto.getId(), 3L);
+        ProductoResponse dto = ProductoResponse.from(producto, stock1, stock2, stock3);
+        aplicarBloqueoTipoIgv(dto, producto.getId(), esAdministrador(obtenerUsuarioActual()));
+        return dto;
     }
 
     @Override
@@ -289,6 +317,94 @@ public class ProductoServiceImpl implements ProductoService {
         return stockAlmacenRepository.findByProductoIdAndAlmacenId(productoId, almacenId)
                 .map(StockAlmacen::getStock)
                 .orElse(0);
+    }
+
+    private Map<Long, Map<Long, Integer>> obtenerStocksPorProducto(List<Long> productoIds) {
+        if (productoIds == null || productoIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<StockAlmacen> stocks = stockAlmacenRepository.findByProductoIdInAndAlmacenIdIn(
+                productoIds,
+                ALMACENES_DEFECTO
+        );
+        Map<Long, Map<Long, Integer>> resultado = new HashMap<>();
+        for (StockAlmacen stock : stocks) {
+            if (stock.getProducto() == null || stock.getAlmacen() == null) {
+                continue;
+            }
+            Long productoId = stock.getProducto().getId();
+            Long almacenId = stock.getAlmacen().getId();
+            if (productoId == null || almacenId == null) {
+                continue;
+            }
+            resultado.computeIfAbsent(productoId, key -> new HashMap<>())
+                    .put(almacenId, stock.getStock());
+        }
+        return resultado;
+    }
+
+    private Specification<Producto> buildSpecification(String texto,
+                                                       Long categoriaId,
+                                                       Long marcaId,
+                                                       Long modeloId,
+                                                       EstadoRegistro estado,
+                                                       LocalDate fechaInicio,
+                                                       LocalDate fechaFin,
+                                                       String stockOperador,
+                                                       Integer stockValor) {
+        Specification<Producto> spec = Specification.where(null);
+
+        if (texto != null && !texto.isBlank()) {
+            String query = texto.trim().toLowerCase(Locale.ROOT);
+            spec = spec.and((root, cq, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("nombre")), "%" + query + "%"),
+                    cb.like(cb.lower(root.get("codigoInventario")), "%" + query + "%")
+            ));
+        }
+        if (categoriaId != null && categoriaId > 0) {
+            spec = spec.and((root, cq, cb) -> cb.equal(root.get("categoria").get("id"), categoriaId));
+        }
+        if (modeloId != null && modeloId > 0) {
+            spec = spec.and((root, cq, cb) -> cb.equal(root.get("modelo").get("id"), modeloId));
+        }
+        if (marcaId != null && marcaId > 0) {
+            spec = spec.and((root, cq, cb) -> {
+                Join<Object, Object> modeloJoin = root.join("modelo", JoinType.LEFT);
+                Join<Object, Object> marcaJoin = modeloJoin.join("marca", JoinType.LEFT);
+                return cb.equal(marcaJoin.get("id"), marcaId);
+            });
+        }
+        if (estado != null) {
+            spec = spec.and((root, cq, cb) -> cb.equal(root.get("estado"), estado));
+        }
+        if (fechaInicio != null) {
+            LocalDateTime desde = fechaInicio.atStartOfDay();
+            spec = spec.and((root, cq, cb) -> cb.greaterThanOrEqualTo(root.get("fechaCreacion"), desde));
+        }
+        if (fechaFin != null) {
+            LocalDateTime hasta = fechaFin.plusDays(1).atStartOfDay();
+            spec = spec.and((root, cq, cb) -> cb.lessThan(root.get("fechaCreacion"), hasta));
+        }
+        if (stockOperador != null && !stockOperador.isBlank() && stockValor != null && stockValor >= 0) {
+            String oper = stockOperador.trim().toLowerCase(Locale.ROOT);
+            spec = spec.and((root, cq, cb) -> {
+                Subquery<Long> subquery = cq.subquery(Long.class);
+                Root<StockAlmacen> stockRoot = subquery.from(StockAlmacen.class);
+                subquery.select(cb.coalesce(cb.sum(stockRoot.get("stock")), 0L));
+                subquery.where(
+                        cb.equal(stockRoot.get("producto").get("id"), root.get("id")),
+                        stockRoot.get("almacen").get("id").in(ALMACENES_DEFECTO)
+                );
+                if ("menor".equals(oper)) {
+                    return cb.lt(subquery, stockValor.longValue());
+                }
+                if ("mayor".equals(oper)) {
+                    return cb.gt(subquery, stockValor.longValue());
+                }
+                return cb.conjunction();
+            });
+        }
+        return spec;
     }
 
     private Usuario obtenerUsuarioActual() {

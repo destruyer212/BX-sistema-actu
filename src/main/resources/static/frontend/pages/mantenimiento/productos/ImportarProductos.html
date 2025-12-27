@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Importar Productos - IMPORTACIONES BX</title>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <link rel="stylesheet" href="/frontend/assets/css/main.css">
+    <link rel="stylesheet" href="/frontend/assets/css/ImportarProductos.css">
+</head>
+
+<body class="bg-light">
+
+    <div class="d-flex bx-wrapper">
+        <div th:replace="fragments/header :: header"></div>
+        <div th:replace="fragments/sidebar :: sidebar"></div>
+
+        <main class="bx-content flex-grow-1 p-3 p-md-4">
+
+            <div class="card shadow-lg border-0">
+
+                <div class="card-header-productos d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h5 class="mb-1 fw-bold">Importar Productos (CSV)</h5>
+                        <div class="text-muted small">Se importan filas válidas y se reportan las inválidas.</div>
+                    </div>
+                </div>
+
+                <div class="card-body p-4">
+                    <form id="importForm" class="row g-3 align-items-end" novalidate>
+                        <div class="col-12 col-lg-6">
+                            <label for="csvFile" class="form-label small fw-semibold">Archivo CSV *</label>
+                            <input type="file" class="form-control form-control-sm" id="csvFile" accept=".csv,text/csv">
+                            <div class="invalid-feedback" id="csvFileError"></div>
+                            <div class="form-text small text-muted">Máximo 5MB. Separador <strong>;</strong>. UTF-8 (con o sin BOM). Headers opcionales.</div>
+                        </div>
+                        <div class="col-12 col-lg-3">
+                            <div class="form-check mt-4">
+                                <input class="form-check-input" type="checkbox" id="dryRun">
+                                <label class="form-check-label small fw-semibold" for="dryRun">Simular (dry run)</label>
+                                <div class="form-text small text-muted">No se insertará nada, solo se validará.</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-3">
+                            <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold" id="btnImportarCsv">
+                                <span class="spinner-border spinner-border-sm me-2 d-none" id="importSpinner" role="status"
+                                      aria-hidden="true"></span>
+                                <span id="importBtnText">Importar CSV</span>
+                            </button>
+                        </div>
+                    </form>
+
+                    <div class="import-help mt-4">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-info-circle"></i>
+                            <h6 class="mb-0 fw-bold">Formato esperado</h6>
+                        </div>
+                        <p class="small text-muted mb-2">
+                            Se usan únicamente: <strong>descripcion</strong>, <strong>desccategoria</strong>,
+                            <strong>codInventario</strong>, <strong>precioUnitario</strong>,
+                            <strong>precioCompra</strong>, <strong>precioMayor</strong>, <strong>estado</strong>.
+                            El resto se ignora.
+                        </p>
+                        <pre class="import-sample mb-2">id;desccategoria;descripcion;codInventario;precioUnitario;precioCompra;precioMayor;stock;descarea;estado;createdAt;ALMACEN 1;ALMACEN 2;ALMACEN 3
+1618;FILTRO DE CABINA;FILTRO DE CABINA KIA HYUNDAI H1 GyG;97617-4H000;0.00;0.00;0.00;ALM2: 21.00;;ACTIVO;26/12/2025;;21.00;
+1617;FILTRO DE PETROLEO;FILTRO DE PETROLEO HINO GyG;23304-EV390;0.00;0.00;0.00;ALM2: 11.00;;ACTIVO;26/12/2025;;11.00;</pre>
+                        <div class="small text-muted">
+                            Valores vacíos: números se toman como 0 y textos como null. El estado acepta ACTIVO o INACTIVO.
+                        </div>
+                    </div>
+
+                    <section id="resultadoSection" class="mt-4 d-none">
+                        <div id="resultadoMensaje" class="alert mb-3" role="alert"></div>
+                        <div id="duplicadosAlert" class="alert alert-warning d-none" role="alert"></div>
+
+                        <div class="row g-3 import-stats">
+                            <div class="col-12 col-md-3">
+                                <div class="import-stat">
+                                    <div class="stat-label">Total filas</div>
+                                    <div class="stat-value" id="statTotal">0</div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-3">
+                                <div class="import-stat">
+                                    <div class="stat-label">Insertados</div>
+                                    <div class="stat-value text-success" id="statInsertados">0</div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-3">
+                                <div class="import-stat">
+                                    <div class="stat-label">Rechazados</div>
+                                    <div class="stat-value text-danger" id="statRechazados">0</div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-3">
+                                <div class="import-stat">
+                                    <div class="stat-label">Dry Run</div>
+                                    <div class="stat-value" id="statDryRun">false</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 d-none" id="erroresSection">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <h6 class="mb-0 fw-bold">Errores por fila</h6>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="text-muted small" id="erroresLimitNote"></span>
+                                    <span class="badge text-bg-danger" id="erroresCount">0 errores</span>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped table-hover import-errors">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 70px;">Fila</th>
+                                            <th style="width: 140px;">Código</th>
+                                            <th style="width: 160px;">Categoría</th>
+                                            <th style="width: 140px;">Campo</th>
+                                            <th>Mensaje</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="erroresBody">
+                                        <tr>
+                                            <td colspan="5" class="text-center text-muted">No hay errores</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.6.8/dist/axios.min.js" crossorigin="anonymous"></script>
+    <script src="/frontend/assets/js/http.js"></script>
+    <script src="/frontend/assets/js/layout.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/frontend/assets/js/ImportarProductos.js"></script>
+</body>
+
+</html>

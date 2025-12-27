@@ -3,6 +3,7 @@ package com.factura.sistemafactura.service.impl;
 import com.factura.sistemafactura.dto.catalogos.CategoriaRequest;
 import com.factura.sistemafactura.dto.catalogos.CategoriaResponse;
 import com.factura.sistemafactura.entity.catalogos.Categoria;
+import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.mapper.catalogos.CategoriaMapper;
 import com.factura.sistemafactura.repository.catalogos.CategoriaRepository;
 import com.factura.sistemafactura.service.catalogos.CategoriaService;
@@ -47,6 +48,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     @Override
     @Transactional
     public CategoriaResponse crear(CategoriaRequest request) {
+        validarNombreUnico(request.getNombre(), null);
         Categoria categoria = new Categoria();
         CategoriaMapper.updateEntityFromRequest(request, categoria);
         if (!esActivo(request.getEstado())) {
@@ -60,6 +62,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     public CategoriaResponse actualizar(Long id, CategoriaRequest request) {
         Categoria categoria = categoriaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Categoría no encontrada"));
+        validarNombreUnico(request.getNombre(), id);
         CategoriaMapper.updateEntityFromRequest(request, categoria);
         if (esActivo(request.getEstado())) {
             categoria.setFechaBaja(null);
@@ -77,6 +80,28 @@ public class CategoriaServiceImpl implements CategoriaService {
         boolean activar = categoria.getFechaBaja() != null;
         categoria.setFechaBaja(activar ? null : LocalDateTime.now());
         return CategoriaMapper.toResponse(categoriaRepository.save(categoria));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existeNombre(String nombre, Long excludeId) {
+        if (nombre == null || nombre.isBlank()) {
+            return false;
+        }
+        if (excludeId == null) {
+            return categoriaRepository.existsByNombreNormalizado(nombre);
+        }
+        return categoriaRepository.existsByNombreNormalizadoAndIdNot(nombre, excludeId);
+    }
+
+    private void validarNombreUnico(String nombre, Long excludeId) {
+        if (nombre == null || nombre.isBlank()) {
+            return;
+        }
+        boolean existe = existeNombre(nombre, excludeId);
+        if (existe) {
+            throw new ConflictException("Ya existe una categoría con ese nombre");
+        }
     }
 
     private boolean esActivo(String estado) {

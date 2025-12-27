@@ -47,6 +47,11 @@ public class PageRoutingController {
         return "forward:/frontend/pages/mantenimiento/modelos/ListaModelos.html";
     }
 
+    @GetMapping("/mantenimiento/productos/importar")
+    public String importarProductos() {
+        return "forward:/frontend/pages/mantenimiento/productos/ImportarProductos.html";
+    }
+
     @GetMapping("/personas/funcionarios")
     public String funcionarios() {
         return "forward:/frontend/pages/personas/funcionarios/funcionarios.html";

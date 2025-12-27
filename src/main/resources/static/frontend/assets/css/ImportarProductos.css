@@ -1,0 +1,62 @@
+.card-header-productos {
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #dee2e6;
+  padding: 1rem 1.5rem;
+}
+
+.import-help {
+  background: #f8f9fa;
+  border: 1px dashed #ced4da;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+}
+
+.import-help .import-sample {
+  background: #fff;
+  border: 1px solid #e3e6f0;
+  border-radius: 10px;
+  padding: 0.75rem;
+  font-size: 0.85rem;
+  color: #212529;
+  white-space: pre-wrap;
+}
+
+.import-stat {
+  border: 1px solid #e3e6f0;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  min-height: 78px;
+}
+
+.import-stat .stat-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #6c757d;
+  margin-bottom: 0.1rem;
+}
+
+.import-stat .stat-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+
+.import-errors th,
+.import-errors td {
+  font-size: 0.86rem;
+  vertical-align: top;
+}
+
+.import-errors td:last-child {
+  white-space: normal;
+  min-width: 240px;
+}
+
+#erroresLimitNote {
+  font-size: 0.78rem;
+}
+
+#btnImportarCsv {
+  min-height: 38px;
+}

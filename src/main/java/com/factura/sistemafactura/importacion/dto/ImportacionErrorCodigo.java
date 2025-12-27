@@ -1,0 +1,15 @@
+package com.factura.sistemafactura.importacion.dto;
+
+public enum ImportacionErrorCodigo {
+    CSV_INVALIDO,
+    COLUMNA_FALTANTE,
+    NOMBRE_OBLIGATORIO,
+    CODIGO_OBLIGATORIO,
+    PRECIO_INVALIDO,
+    PRECIO_NEGATIVO,
+    CATEGORIA_OBLIGATORIA,
+    CATEGORIA_NO_EXISTE,
+    DUPLICADO_EN_ARCHIVO,
+    DUPLICADO_EN_BD,
+    ERROR_INSERCION
+}

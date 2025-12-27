@@ -17,7 +17,9 @@ public final class CategoriaMapper {
 
     public static void updateEntityFromRequest(CategoriaRequest request, Categoria entity) {
         if (request == null || entity == null) return;
-        entity.setNombre(request.getNombre());
-        entity.setDetalle(request.getDetalle());
+        String nombre = request.getNombre();
+        entity.setNombre(nombre != null ? nombre.trim() : null);
+        String detalle = request.getDetalle();
+        entity.setDetalle(detalle != null ? detalle.trim() : null);
     }
 }

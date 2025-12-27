@@ -1,11 +1,20 @@
 let categorias = [];
 let categoriaModal;
 const filtros = { nombre: "", estado: "" };
+const VALIDATE_DEBOUNCE_MS = 300;
+let validarNombreTimer;
+let validarNombreSeq = 0;
+let nombreValidando = false;
+let nombreDuplicado = false;
+let guardandoCategoria = false;
+let ultimoNombreValidado = "";
+let ultimoExcludeId = "";
 
 document.addEventListener("DOMContentLoaded", () => {
     categoriaModal = new bootstrap.Modal(document.getElementById("categoriaModal"));
     cargarCategorias();
     inicializarFiltros();
+    inicializarValidacionNombre();
 });
 
 function inicializarFiltros() {
@@ -92,6 +101,8 @@ function openCategoriaModal(categoria) {
     document.getElementById("detalleInput").value = categoria?.detalle || "";
     document.getElementById("estadoInput").value = categoria?.estado || "Activo";
     document.getElementById("categoriaModalTitle").textContent = categoria ? "Editar Categoría" : "Crear Categoría";
+    resetNombreValidacion();
+    programarValidacionNombre(true);
     categoriaModal.show();
 }
 
@@ -104,19 +115,32 @@ function editarCategoria(id) {
 function guardarCategoria() {
     const error = document.getElementById("categoriaModalError");
     error.textContent = "";
-    const btnGuardar = document.querySelector("#categoriaModal .btn-warning");
-    btnGuardar.disabled = true;
-    btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    const nombre = getNombreCategoria();
+    if (!nombre) {
+        error.textContent = "Completa los campos obligatorios";
+        actualizarEstadoBotonGuardar();
+        return;
+    }
+    if (nombreValidando) {
+        actualizarEstadoBotonGuardar();
+        return;
+    }
+    if (nombreDuplicado) {
+        mostrarErrorNombre(true);
+        actualizarEstadoBotonGuardar();
+        return;
+    }
+    setGuardandoCategoria(true);
 
     const payload = {
-        nombre: document.getElementById("nombreInput").value.trim(),
-        detalle: document.getElementById("detalleInput").value.trim(),
+        nombre,
+        detalle: (document.getElementById("detalleInput").value || "").trim(),
         estado: document.getElementById("estadoInput").value
     };
 
     if (!payload.nombre || !payload.estado) {
         error.textContent = "Completa los campos obligatorios";
-        resetBtn();
+        setGuardandoCategoria(false);
         return;
     }
 
@@ -128,15 +152,17 @@ function guardarCategoria() {
             categoriaModal.hide();
             cargarCategorias();
         })
-        .catch(() => {
+        .catch((err) => {
+            const message = err?.response?.data?.message || "";
+            if (message === "Ya existe una categoría con ese nombre") {
+                nombreDuplicado = true;
+                mostrarErrorNombre(true);
+                actualizarEstadoBotonGuardar();
+                return;
+            }
             error.textContent = "Error al guardar la categoría";
         })
-        .finally(resetBtn);
-
-    function resetBtn() {
-        btnGuardar.disabled = false;
-        btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
-    }
+        .finally(() => setGuardandoCategoria(false));
 }
 
 function toggleCategoria(id, estadoActual) {
@@ -224,6 +250,120 @@ function mostrarConfirmacionCategoria(mensaje, onConfirm) {
 
 function normalize(value) {
     return (value || "").toString().trim().toLowerCase();
+}
+
+function inicializarValidacionNombre() {
+    const nombreInput = document.getElementById("nombreInput");
+    if (!nombreInput) return;
+    nombreInput.addEventListener("input", () => {
+        programarValidacionNombre();
+    });
+}
+
+function programarValidacionNombre(immediate) {
+    if (validarNombreTimer) {
+        clearTimeout(validarNombreTimer);
+    }
+    if (immediate) {
+        validarNombreCategoria();
+        return;
+    }
+    validarNombreTimer = setTimeout(validarNombreCategoria, VALIDATE_DEBOUNCE_MS);
+}
+
+function validarNombreCategoria() {
+    const nombre = getNombreCategoria();
+    if (!nombre) {
+        nombreValidando = false;
+        nombreDuplicado = false;
+        mostrarErrorNombre(false);
+        actualizarEstadoBotonGuardar();
+        return;
+    }
+    const normalized = normalize(nombre);
+    const excludeId = getCategoriaId();
+    const excludeKey = excludeId ? String(excludeId) : "";
+    if (normalized === ultimoNombreValidado && excludeKey === ultimoExcludeId) {
+        actualizarEstadoBotonGuardar();
+        return;
+    }
+    ultimoNombreValidado = normalized;
+    ultimoExcludeId = excludeKey;
+    nombreValidando = true;
+    nombreDuplicado = false;
+    mostrarErrorNombre(false);
+    actualizarEstadoBotonGuardar();
+    const seq = ++validarNombreSeq;
+    const params = { nombre };
+    if (excludeId) {
+        params.excludeId = excludeId;
+    }
+    http.get("/api/categorias/exists", { params })
+        .then((resp) => {
+            if (seq !== validarNombreSeq) return;
+            nombreDuplicado = !!resp?.data?.exists;
+            mostrarErrorNombre(nombreDuplicado);
+        })
+        .catch(() => {
+            if (seq !== validarNombreSeq) return;
+            nombreDuplicado = false;
+            mostrarErrorNombre(false);
+        })
+        .finally(() => {
+            if (seq !== validarNombreSeq) return;
+            nombreValidando = false;
+            actualizarEstadoBotonGuardar();
+        });
+}
+
+function resetNombreValidacion() {
+    nombreValidando = false;
+    nombreDuplicado = false;
+    ultimoNombreValidado = "";
+    ultimoExcludeId = "";
+    mostrarErrorNombre(false);
+    actualizarEstadoBotonGuardar();
+}
+
+function getNombreCategoria() {
+    return (document.getElementById("nombreInput")?.value || "").trim();
+}
+
+function getCategoriaId() {
+    const raw = document.getElementById("categoriaId")?.value;
+    return raw ? Number(raw) : null;
+}
+
+function mostrarErrorNombre(mostrar) {
+    const el = document.getElementById("categoriaNombreError");
+    if (!el) return;
+    if (mostrar) {
+        el.textContent = "Ya existe una categoría con ese nombre";
+        el.classList.remove("d-none");
+    } else {
+        el.textContent = "";
+        el.classList.add("d-none");
+    }
+}
+
+function actualizarEstadoBotonGuardar() {
+    const btnGuardar = document.querySelector("#categoriaModal .btn-warning");
+    if (!btnGuardar) return;
+    const nombre = getNombreCategoria();
+    const disabled = guardandoCategoria || nombreValidando || !nombre || nombreDuplicado;
+    btnGuardar.disabled = disabled;
+}
+
+function setGuardandoCategoria(loading) {
+    guardandoCategoria = loading;
+    const btnGuardar = document.querySelector("#categoriaModal .btn-warning");
+    if (!btnGuardar) return;
+    if (loading) {
+        btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    } else {
+        btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
+    }
+    actualizarEstadoBotonGuardar();
 }
 
 function exportarPDF() {

@@ -47,9 +47,23 @@ let comprobantePreviewIndex = 0;
 let comprobantePreviewUrl = null;
 const filtros = { texto: "", categoria: "", marca: "", modelo: "" };
 const filtrosAvanzados = { fechaInicio: null, fechaFin: null, stockOperador: null, stockValor: null };
-let paginaProductos = 1;
 let estadoTabActual = "activo";
-const pageSizeProductos = 13;
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZE_OPTIONS = [20, 50, 100];
+const DEFAULT_SORT_PRODUCTOS = "fechaCreacion,desc";
+const MAX_PAGE_LINKS_PRODUCTOS = 7;
+const CATALOGO_CACHE_TTL_MS = 15000;
+const catalogoCache = new Map();
+let paginacionProductos = { page: 0, size: DEFAULT_PAGE_SIZE, totalPages: 0, totalElements: 0 };
+let productosLoading = false;
+let productosLoadToken = 0;
+let filtroProductosTimer = null;
+let busquedaIngresoTimer = null;
+let busquedaTrasladoTimer = null;
+let catalogoIngresoToken = 0;
+let catalogoTrasladoToken = 0;
+let catalogoResultadosIngreso = [];
+let catalogoResultadosTraslado = [];
 let fotoSeleccionada = null; // URL existente o última subida
 let fotoSeleccionadaFile = null;
 let fotoPreviewUrl = null;
@@ -145,6 +159,9 @@ function hasPermiso(codigo) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+    if (window.httpReady) {
+        await window.httpReady;
+    }
     productoModal = new bootstrap.Modal(document.getElementById("productoModal"));
     ingresoStockModal = new bootstrap.Modal(document.getElementById("ingresoStockModal"));
     trasladoModal = new bootstrap.Modal(document.getElementById("trasladoModal"));
@@ -153,6 +170,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     modeloRapidaModal = new bootstrap.Modal(document.getElementById("modeloRapidaModal"));
     errorModal = new bootstrap.Modal(document.getElementById("errorModal"));
     errorModalMessage = document.getElementById("errorModalMessage");
+    document.getElementById("productosPagination")?.addEventListener("click", handleProductosPaginationClick);
+    document.getElementById("productosPageSize")?.addEventListener("change", () => {
+        if (productosLoading) return;
+        const select = document.getElementById("productosPageSize");
+        const value = select ? Number(select.value) : DEFAULT_PAGE_SIZE;
+        if (!Number.isFinite(value) || value <= 0 || !PAGE_SIZE_OPTIONS.includes(value)) return;
+        if (paginacionProductos.size === value) return;
+        paginacionProductos.size = value;
+        resetPaginaProductos();
+        cargarProductos();
+    });
     const comprobanteModalEl = document.getElementById("comprobantePreviewModal");
     if (comprobanteModalEl) {
         comprobantePreviewModal = new bootstrap.Modal(comprobanteModalEl);
@@ -201,6 +229,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     renderAlmacenesSelects();
     await cargarAlmacenesDisponibles();
+    await asegurarCategoriasProductos().catch(() => {});
     await cargarProductos();
     inicializarFiltros();
     inicializarIngresoStockModal();
@@ -375,12 +404,13 @@ function inicializarFiltros() {
     const filtroStockValor = document.getElementById("filtroStockValor");
 
     inputTexto?.addEventListener("input", () => {
-        filtros.texto = (inputTexto.value || "").trim().toLowerCase();
-        renderTabla();
+        filtros.texto = (inputTexto.value || "").trim();
+        programarRecargaProductos();
     });
     selectCategoria?.addEventListener("change", () => {
-        filtros.categoria = (selectCategoria.value || "").toLowerCase();
-        renderTabla();
+        filtros.categoria = selectCategoria.value || "";
+        resetPaginaProductos();
+        cargarProductos();
     });
     selectMarca?.addEventListener("focus", () => asegurarMarcas().catch(() => {}));
     selectMarca?.addEventListener("change", () => {
@@ -390,11 +420,13 @@ function inicializarFiltros() {
             selectModelo.value = "";
         }
         renderFiltroModeloOptions(selectMarca.value || "");
-        renderTabla();
+        resetPaginaProductos();
+        cargarProductos();
     });
     selectModelo?.addEventListener("change", () => {
         filtros.modelo = selectModelo.value || "";
-        renderTabla();
+        resetPaginaProductos();
+        cargarProductos();
     });
     btnLimpiar?.addEventListener("click", limpiarFiltros);
     btnPdf?.addEventListener("click", exportarPDF);
@@ -431,7 +463,7 @@ function inicializarFiltros() {
         }
         validarFormularioProducto();
     });
-    busquedaIngresoInput?.addEventListener("input", () => renderResultadosBusqueda(busquedaIngresoInput.value));
+    busquedaIngresoInput?.addEventListener("input", () => programarBusquedaCatalogoIngreso(busquedaIngresoInput.value));
     busquedaIngresoInput?.addEventListener("focus", () => renderResultadosBusqueda(busquedaIngresoInput.value));
     busquedaIngresoInput?.addEventListener("blur", () => {
         ocultarResultadosTimeout = setTimeout(() => toggleResultadosBusqueda(true), 150);
@@ -449,7 +481,7 @@ function inicializarFiltros() {
     detalleIngresoInput?.addEventListener("input", actualizarValidacionIngreso);
     detallePresetSelect?.addEventListener("change", handleDetalleProductoPresetChange);
     detalleNumeroInput?.addEventListener("input", handleDetalleProductoNumeroChange);
-    busquedaTrasladoInput?.addEventListener("input", () => renderResultadosTraslado(busquedaTrasladoInput.value));
+    busquedaTrasladoInput?.addEventListener("input", () => programarBusquedaCatalogoTraslado(busquedaTrasladoInput.value));
     busquedaTrasladoInput?.addEventListener("focus", () => renderResultadosTraslado(busquedaTrasladoInput.value));
     busquedaTrasladoInput?.addEventListener("blur", () => {
         ocultarResultadosTrasladoTimeout = setTimeout(() => toggleResultadosTraslado(true), 150);
@@ -469,22 +501,25 @@ function inicializarFiltros() {
     cantidadTrasladoInput?.addEventListener("input", actualizarResumenTraslado);
     filtroFechaInicio?.addEventListener("change", () => {
         filtrosAvanzados.fechaInicio = filtroFechaInicio.value || null;
-        renderTabla();
+        resetPaginaProductos();
+        cargarProductos();
     });
     filtroFechaFin?.addEventListener("change", () => {
         filtrosAvanzados.fechaFin = filtroFechaFin.value || null;
         validarRangoFechas();
-        renderTabla();
+        resetPaginaProductos();
+        cargarProductos();
     });
     filtroFechaHoy?.addEventListener("click", () => setRangoRapidoFecha("hoy"));
     filtroFecha30?.addEventListener("click", () => setRangoRapidoFecha("30"));
     filtroStockOperador?.addEventListener("change", () => {
         filtrosAvanzados.stockOperador = filtroStockOperador.value || null;
-        renderTabla();
+        resetPaginaProductos();
+        cargarProductos();
     });
     filtroStockValor?.addEventListener("input", () => {
         filtrosAvanzados.stockValor = filtroStockValor.value ? Number(filtroStockValor.value) : null;
-        renderTabla();
+        programarRecargaProductos();
     });
     sanitizeEnteroInput(stockNuevoInput, true);
     sanitizeEnteroInput(cantidadIngresoInput, false);
@@ -518,18 +553,24 @@ function inicializarEstadoTabs() {
 }
 
 function setTabEstado(estado, options = {}) {
-    const { render = true } = options;
+    const { render = true, resetPage = true } = options;
     const target = normalize(estado) || "activo";
     if (target === estadoTabActual) {
         if (render) {
-            renderTabla();
+            if (resetPage) {
+                resetPaginaProductos();
+            }
+            cargarProductos();
         }
         return;
     }
     estadoTabActual = target;
     renderEstadoTabs();
     if (render) {
-        renderTabla();
+        if (resetPage) {
+            resetPaginaProductos();
+        }
+        cargarProductos();
     }
 }
 
@@ -556,7 +597,7 @@ function asegurarCategoriasProductos(force = false) {
     if (!force && categoriasPromise) {
         return categoriasPromise;
     }
-    categoriasPromise = http.get("/api/categorias")
+    categoriasPromise = http.get("/api/categorias", { params: { size: 500 } })
         .then(r => {
             const data = r?.data || {};
             categoriasCache = data.content || [];
@@ -576,19 +617,8 @@ function asegurarCategoriasProductos(force = false) {
 }
 
 function actualizarCategoriasFiltro() {
-    const set = new Map();
-    const incluir = (valor) => {
-        const nombre = (valor || "").toString().trim();
-        if (!nombre) return;
-        const clave = normalize(nombre);
-        if (!set.has(clave)) {
-            set.set(clave, nombre);
-        }
-    };
-    productos.forEach(producto => incluir(producto.categoriaNombre || producto.categoria));
-    (categoriasCache || []).forEach(cat => incluir(cat.nombre));
-    categoriasFiltro = Array.from(set.entries())
-        .map(([value, label]) => ({ value, label }))
+    categoriasFiltro = (categoriasCache || [])
+        .map(cat => ({ value: String(cat.id), label: cat.nombre }))
         .sort((a, b) => a.label.localeCompare(b.label));
     renderCategoriasFiltro();
 }
@@ -1119,8 +1149,6 @@ function renderTablaHeader() {
         '<th style="width: 140px;">CÓDIGO</th>',
         '<th>PRODUCTO</th>',
         '<th>DETALLE</th>',
-        '<th>MARCA</th>',
-        '<th>MODELO</th>',
         '<th class="numeric-col" style="width: 110px;">P. UNIT</th>',
         '<th class="numeric-col" style="width: 110px;">P. COMPRA</th>',
         '<th class="numeric-col" style="width: 110px;">P. MAYOR</th>',
@@ -1258,40 +1286,142 @@ function invalidateProductoModalCache(options = {}) {
     }
 }
 
-function cargarProductos() {
-    return http.get("/api/productos")
-        .then(r => {
-            const data = r.data || {};
-            productos = data.content || [];
-            actualizarCategoriasFiltro();
-            renderTabla();
-        })
-        .catch(() => renderError("No se pudieron cargar los productos"));
+function resetPaginaProductos() {
+    paginacionProductos.page = 0;
+}
+
+function programarRecargaProductos() {
+    if (filtroProductosTimer) {
+        clearTimeout(filtroProductosTimer);
+    }
+    resetPaginaProductos();
+    filtroProductosTimer = setTimeout(() => cargarProductos(), 350);
+}
+
+function buildProductosParams() {
+    const params = {
+        page: paginacionProductos.page || 0,
+        size: paginacionProductos.size || DEFAULT_PAGE_SIZE,
+        sort: DEFAULT_SORT_PRODUCTOS
+    };
+    const texto = (filtros.texto || "").trim();
+    if (texto) {
+        params.texto = texto;
+    }
+    const categoriaId = filtros.categoria ? Number(filtros.categoria) : null;
+    if (Number.isFinite(categoriaId) && categoriaId > 0) {
+        params.categoriaId = categoriaId;
+    }
+    const marcaId = filtros.marca ? Number(filtros.marca) : null;
+    if (Number.isFinite(marcaId) && marcaId > 0) {
+        params.marcaId = marcaId;
+    }
+    const modeloId = filtros.modelo ? Number(filtros.modelo) : null;
+    if (Number.isFinite(modeloId) && modeloId > 0) {
+        params.modeloId = modeloId;
+    }
+    if (estadoTabActual) {
+        params.estado = estadoTabActual;
+    }
+    if (filtrosAvanzados.fechaInicio) {
+        params.fechaInicio = filtrosAvanzados.fechaInicio;
+    }
+    if (filtrosAvanzados.fechaFin) {
+        params.fechaFin = filtrosAvanzados.fechaFin;
+    }
+    if (filtrosAvanzados.stockOperador && filtrosAvanzados.stockValor != null) {
+        params.stockOperador = filtrosAvanzados.stockOperador;
+        params.stockValor = filtrosAvanzados.stockValor;
+    }
+    return params;
+}
+
+function actualizarPaginacionProductos(payload, fallbackCount = 0) {
+    const page = Number(payload.page ?? payload.number);
+    const size = Number(payload.size ?? payload.pageable?.pageSize);
+    const totalElements = Number(payload.totalElements);
+    const totalPages = Number(payload.totalPages);
+    if (!Number.isNaN(page)) paginacionProductos.page = page;
+    if (!Number.isNaN(size) && size > 0) paginacionProductos.size = size;
+    if (!Number.isNaN(totalElements)) {
+        paginacionProductos.totalElements = totalElements;
+    } else {
+        paginacionProductos.totalElements = fallbackCount || 0;
+    }
+    if (!Number.isNaN(totalPages)) {
+        paginacionProductos.totalPages = totalPages;
+    } else {
+        paginacionProductos.totalPages = paginacionProductos.size > 0
+            ? Math.ceil((fallbackCount || 0) / paginacionProductos.size)
+            : 0;
+    }
+    syncPageSizeSelect();
+}
+
+function setProductosLoading(loading) {
+    productosLoading = loading;
+    const select = document.getElementById("productosPageSize");
+    if (select) {
+        select.disabled = loading;
+    }
+}
+
+async function cargarProductos() {
+    const loadToken = ++productosLoadToken;
+    setProductosLoading(true);
+    renderTablaLoading();
+    try {
+        const params = buildProductosParams();
+        const resp = await http.get("/api/productos", { params });
+        if (loadToken !== productosLoadToken) return;
+        const data = resp?.data || {};
+        productos = Array.isArray(data.content) ? data.content : [];
+        actualizarPaginacionProductos(data, productos.length);
+        renderTabla();
+    } catch (_) {
+        if (loadToken !== productosLoadToken) return;
+        productos = [];
+        actualizarPaginacionProductos({}, 0);
+        renderError("No se pudieron cargar los productos");
+    } finally {
+        if (loadToken === productosLoadToken) {
+            setProductosLoading(false);
+        }
+    }
+}
+
+function renderTablaLoading() {
+    const tbody = document.getElementById("productosBody");
+    if (!tbody) return;
+    const colspan = getProductosColspan();
+    tbody.innerHTML = `
+        <tr>
+            <td colspan="${colspan}" class="text-center text-muted">
+                <span class="spinner-border spinner-border-sm me-2"></span>Cargando productos...
+            </td>
+        </tr>`;
+    renderPaginacionProductos();
+    renderProductosResumen(true);
 }
 
 function renderTabla() {
     const tbody = document.getElementById("productosBody");
     if (!tbody) return;
     const enCooldownTabla = Date.now() < verTablaCooldownUntil;
-    const lista = getProductosFiltrados();
+    const lista = productos || [];
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted">No hay productos</td></tr>';
-        renderPaginacionProductos(0);
+        const colspan = getProductosColspan();
+        tbody.innerHTML = `<tr><td colspan="${colspan}" class="text-center text-muted">No hay productos</td></tr>`;
+        renderPaginacionProductos();
+        renderProductosResumen();
         return;
     }
 
-    const totalPaginas = Math.max(1, Math.ceil(lista.length / pageSizeProductos));
-    if (paginaProductos > totalPaginas) paginaProductos = totalPaginas;
-    const start = (paginaProductos - 1) * pageSizeProductos;
-    const pageData = lista.slice(start, start + pageSizeProductos);
-
-    tbody.innerHTML = pageData.map(p => `
+    tbody.innerHTML = lista.map(p => `
         <tr>
             <td data-label="Código">${esc(p.codigoInventario || p.codInventario || "-")}</td>
             <td data-label="Producto">${esc(p.nombre || "-")}</td>
             <td data-label="Detalle">${esc(p.detalle || "-")}</td>
-            <td data-label="Marca">${esc(p.marcaNombre || "-")}</td>
-            <td data-label="Modelo">${esc(p.modeloNombre || "-")}</td>
             <td data-label="P. Unit" class="numeric-col">${fmtPrecio(p.precioUnitario)}</td>
             <td data-label="P. Compra" class="numeric-col">${fmtPrecio(p.precioCompra)}</td>
             <td data-label="P. Mayor" class="numeric-col">${fmtPrecio(p.precioMayor)}</td>
@@ -1316,7 +1446,8 @@ function renderTabla() {
         </tr>
     `).join("");
 
-    renderPaginacionProductos(totalPaginas);
+    renderPaginacionProductos();
+    renderProductosResumen();
 }
 
 function renderStockColumns(producto) {
@@ -1330,65 +1461,88 @@ function renderStockColumns(producto) {
 }
 
 function getProductosFiltrados() {
-    return productos.filter((p) => {
-        const texto = filtros.texto;
-        const matchTexto = !texto
-            || (p.nombre || "").toLowerCase().includes(texto)
-            || (p.codigoInventario || p.codInventario || "").toLowerCase().includes(texto);
-        const matchCategoria = !filtros.categoria || normalize(p.categoriaNombre || p.categoria) === filtros.categoria;
-        const matchMarca = !filtros.marca || String(p.marcaId || "") === filtros.marca;
-        const matchModelo = !filtros.modelo || String(p.modeloId || "") === filtros.modelo;
-        const matchEstado = normalize(p.estado) === estadoTabActual;
-        const fechaCreacion = p.fechaCreacion ? new Date(p.fechaCreacion) : null;
-        const desde = filtrosAvanzados.fechaInicio ? new Date(filtrosAvanzados.fechaInicio) : null;
-        const hasta = filtrosAvanzados.fechaFin ? new Date(filtrosAvanzados.fechaFin) : null;
-        const matchFecha = (!desde || (fechaCreacion && fechaCreacion >= desde))
-            && (!hasta || (fechaCreacion && fechaCreacion <= ajustarFinDia(hasta)));
-        const stockTotal = Number(p.stockTotal ?? 0);
-        const stockVal = filtrosAvanzados.stockValor;
-        const op = filtrosAvanzados.stockOperador;
-        const matchStock = !stockVal || (op === "menor" ? stockTotal < stockVal : op === "mayor" ? stockTotal > stockVal : true);
-        return matchTexto && matchCategoria && matchMarca && matchModelo && matchEstado && matchFecha && matchStock;
-    });
+    return productos || [];
 }
 
-function renderPaginacionProductos(totalPaginas) {
+function renderProductosResumen(loading = false) {
+    const el = document.getElementById("productosRangeInfo");
+    if (!el) return;
+    if (loading) {
+        el.textContent = "Cargando...";
+        return;
+    }
+    const total = Number(paginacionProductos.totalElements || 0);
+    if (!total) {
+        el.textContent = "Mostrando 0–0 de 0";
+        return;
+    }
+    const start = paginacionProductos.page * paginacionProductos.size + 1;
+    const end = Math.min(total, (paginacionProductos.page + 1) * paginacionProductos.size);
+    el.textContent = `Mostrando ${start}–${end} de ${total}`;
+}
+
+function renderPaginacionProductos() {
     const pag = document.getElementById("productosPagination");
     if (!pag) return;
+    const totalPaginas = paginacionProductos.totalPages || 0;
     if (totalPaginas <= 1) {
         pag.innerHTML = "";
         return;
     }
-
-    const prevDisabled = paginaProductos === 1 ? "disabled" : "";
-    const nextDisabled = paginaProductos === totalPaginas ? "disabled" : "";
-
-    const pageItems = [];
-    for (let i = 1; i <= totalPaginas; i++) {
-        pageItems.push(`
-            <li class="page-item ${i === paginaProductos ? "active" : ""}">
-                <a class="page-link" href="#" data-page="${i}">${i}</a>
-            </li>
-        `);
+    const current = paginacionProductos.page || 0;
+    let start = Math.max(0, current - Math.floor(MAX_PAGE_LINKS_PRODUCTOS / 2));
+    let end = Math.min(totalPaginas - 1, start + MAX_PAGE_LINKS_PRODUCTOS - 1);
+    if (end - start < MAX_PAGE_LINKS_PRODUCTOS - 1) {
+        start = Math.max(0, end - (MAX_PAGE_LINKS_PRODUCTOS - 1));
     }
 
-    pag.innerHTML = `
-        <li class="page-item ${prevDisabled}"><a class="page-link" href="#" data-page="${paginaProductos - 1}">&laquo;</a></li>
-        ${pageItems.join("")}
-        <li class="page-item ${nextDisabled}"><a class="page-link" href="#" data-page="${paginaProductos + 1}">&raquo;</a></li>
-    `;
+    const items = [];
+    const prevDisabled = current <= 0;
+    items.push(buildProductoPageItem("«", current - 1, prevDisabled, false));
+    for (let i = start; i <= end; i += 1) {
+        items.push(buildProductoPageItem(String(i + 1), i, false, i === current));
+    }
+    const nextDisabled = current >= totalPaginas - 1;
+    items.push(buildProductoPageItem("»", current + 1, nextDisabled, false));
+    pag.innerHTML = items.join("");
+}
 
-    pag.querySelectorAll("a[data-page]").forEach(a => {
-        a.addEventListener("click", (e) => {
-            e.preventDefault();
-            const target = Number(a.dataset.page);
-            if (isNaN(target)) return;
-            const total = totalPaginas;
-            if (target < 1 || target > total || target === paginaProductos) return;
-            paginaProductos = target;
-            renderTabla();
-        });
-    });
+function buildProductoPageItem(label, page, disabled, active) {
+    const classes = ["page-item"];
+    if (disabled) classes.push("disabled");
+    if (active) classes.push("active");
+    return `
+        <li class="${classes.join(" ")}">
+            <a class="page-link" href="#" data-page="${disabled ? "" : page}">${label}</a>
+        </li>
+    `;
+}
+
+function handleProductosPaginationClick(event) {
+    const link = event.target.closest("a[data-page]");
+    if (!link) return;
+    event.preventDefault();
+    if (productosLoading) return;
+    if (!link.dataset.page) return;
+    const page = Number(link.dataset.page);
+    if (Number.isNaN(page) || page === paginacionProductos.page) return;
+    if (page < 0 || page >= (paginacionProductos.totalPages || 0)) return;
+    paginacionProductos.page = page;
+    cargarProductos();
+}
+
+function syncPageSizeSelect() {
+    const select = document.getElementById("productosPageSize");
+    if (!select) return;
+    const size = String(paginacionProductos.size || DEFAULT_PAGE_SIZE);
+    if (select.value !== size) {
+        select.value = size;
+    }
+}
+
+function getProductosColspan() {
+    const stockCount = obtenerAlmacenesParaTabla().length;
+    return 10 + stockCount;
 }
 
 function limpiarFiltros() {
@@ -1423,7 +1577,8 @@ function limpiarFiltros() {
     filtrosAvanzados.fechaFin = null;
     filtrosAvanzados.stockOperador = null;
     filtrosAvanzados.stockValor = null;
-    renderTabla();
+    resetPaginaProductos();
+    cargarProductos();
 }
 
 async function openProductoModal(producto) {
@@ -1745,31 +1900,62 @@ function openTrasladoModal() {
     trasladoModal.show();
 }
 
+function programarBusquedaCatalogoIngreso(texto) {
+    if (busquedaIngresoTimer) {
+        clearTimeout(busquedaIngresoTimer);
+    }
+    busquedaIngresoTimer = setTimeout(() => renderResultadosBusqueda(texto), 250);
+}
+
+function programarBusquedaCatalogoTraslado(texto) {
+    if (busquedaTrasladoTimer) {
+        clearTimeout(busquedaTrasladoTimer);
+    }
+    busquedaTrasladoTimer = setTimeout(() => renderResultadosTraslado(texto), 250);
+}
+
+function buscarCatalogoProductos(query) {
+    const texto = (query || "").trim();
+    const key = texto.toLowerCase();
+    const cached = catalogoCache.get(key);
+    if (cached && Date.now() - cached.timestamp < CATALOGO_CACHE_TTL_MS) {
+        return Promise.resolve(cached.data);
+    }
+    return http.get("/api/catalogo/productos", { params: { query: texto } })
+        .then(r => {
+            const data = Array.isArray(r.data) ? r.data : (r.data?.content || []);
+            catalogoCache.set(key, { timestamp: Date.now(), data });
+            return data;
+        })
+        .catch(() => []);
+}
+
 function renderResultadosBusqueda(filtro) {
     clearTimeout(ocultarResultadosTimeout);
     const contenedor = document.getElementById("busquedaIngresoResultados");
     const input = document.getElementById("busquedaIngresoInput");
     if (!contenedor) return;
-    const texto = (filtro || "").toLowerCase().trim();
-    const lista = productos.filter(p => {
-        const nombre = (p.nombre || "").toLowerCase();
-        const codigo = (p.codigoInventario || p.codInventario || "").toLowerCase();
-        return !texto || nombre.includes(texto) || codigo.includes(texto);
-    }).slice(0, 20);
-    if (!lista.length) {
-        contenedor.innerHTML = '<div class="list-group-item text-muted small">Sin resultados</div>';
-    } else {
-        contenedor.innerHTML = lista.map(p => `
-            <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
-                <div class="fw-semibold">${esc(p.nombre || "")}</div>
-                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")} · ${esc(p.marcaNombre || "Sin marca")}${p.modeloNombre ? " · " + esc(p.modeloNombre) : ""}</div>
-            </button>
-        `).join("");
-    }
-    toggleResultadosBusqueda(false);
-    if (input) {
-        input.setAttribute("aria-expanded", "true");
-    }
+    const texto = (filtro || "").trim();
+    const token = ++catalogoIngresoToken;
+    contenedor.innerHTML = '<div class="list-group-item text-muted small">Buscando...</div>';
+    buscarCatalogoProductos(texto).then(lista => {
+        if (token !== catalogoIngresoToken) return;
+        catalogoResultadosIngreso = Array.isArray(lista) ? lista : [];
+        if (!catalogoResultadosIngreso.length) {
+            contenedor.innerHTML = '<div class="list-group-item text-muted small">Sin resultados</div>';
+        } else {
+            contenedor.innerHTML = catalogoResultadosIngreso.map(p => `
+                <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
+                    <div class="fw-semibold">${esc(p.nombre || "")}</div>
+                    <div class="small text-muted">${esc(p.codigoInventario || "-")}</div>
+                </button>
+            `).join("");
+        }
+        toggleResultadosBusqueda(false);
+        if (input) {
+            input.setAttribute("aria-expanded", "true");
+        }
+    });
 }
 
 function toggleResultadosBusqueda(ocultar) {
@@ -1781,7 +1967,8 @@ function toggleResultadosBusqueda(ocultar) {
 function seleccionarProductoIngreso(id) {
     const inputBusqueda = document.getElementById("busquedaIngresoInput");
     clearTimeout(ocultarResultadosTimeout);
-    const seleccionado = productos.find(p => p.id === id);
+    const seleccionado = catalogoResultadosIngreso.find(p => p.id === id)
+        || productos.find(p => p.id === id);
     if (!seleccionado) return;
     productoIngresoSeleccionado = seleccionado;
     if (inputBusqueda) {
@@ -1926,26 +2113,27 @@ function renderResultadosTraslado(filtro) {
     const contenedor = document.getElementById("busquedaTrasladoResultados");
     const input = document.getElementById("busquedaTrasladoInput");
     if (!contenedor) return;
-    const texto = (filtro || "").toLowerCase().trim();
-    const lista = productos.filter(p => {
-        const nombre = (p.nombre || "").toLowerCase();
-        const codigo = (p.codigoInventario || p.codInventario || "").toLowerCase();
-        return !texto || nombre.includes(texto) || codigo.includes(texto);
-    }).slice(0, 20);
-    if (!lista.length) {
-        contenedor.innerHTML = '<div class="list-group-item text-muted small">Sin resultados</div>';
-    } else {
-        contenedor.innerHTML = lista.map(p => `
-            <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
-                <div class="fw-semibold">${esc(p.nombre || "")}</div>
-                <div class="small text-muted">${esc(p.codigoInventario || p.codInventario || "-")} · ${esc(p.categoriaNombre || "Sin categoría")} · ${esc(p.marcaNombre || "Sin marca")}${p.modeloNombre ? " · " + esc(p.modeloNombre) : ""}</div>
-            </button>
-        `).join("");
-    }
-    toggleResultadosTraslado(false);
-    if (input) {
-        input.setAttribute("aria-expanded", "true");
-    }
+    const texto = (filtro || "").trim();
+    const token = ++catalogoTrasladoToken;
+    contenedor.innerHTML = '<div class="list-group-item text-muted small">Buscando...</div>';
+    buscarCatalogoProductos(texto).then(lista => {
+        if (token !== catalogoTrasladoToken) return;
+        catalogoResultadosTraslado = Array.isArray(lista) ? lista : [];
+        if (!catalogoResultadosTraslado.length) {
+            contenedor.innerHTML = '<div class="list-group-item text-muted small">Sin resultados</div>';
+        } else {
+            contenedor.innerHTML = catalogoResultadosTraslado.map(p => `
+                <button type="button" class="list-group-item list-group-item-action" data-id="${p.id}">
+                    <div class="fw-semibold">${esc(p.nombre || "")}</div>
+                    <div class="small text-muted">${esc(p.codigoInventario || "-")}</div>
+                </button>
+            `).join("");
+        }
+        toggleResultadosTraslado(false);
+        if (input) {
+            input.setAttribute("aria-expanded", "true");
+        }
+    });
 }
 
 function toggleResultadosTraslado(ocultar) {
@@ -1957,7 +2145,8 @@ function toggleResultadosTraslado(ocultar) {
 function seleccionarProductoTraslado(id) {
     const inputBusqueda = document.getElementById("busquedaTrasladoInput");
     clearTimeout(ocultarResultadosTrasladoTimeout);
-    const seleccionado = productos.find(p => p.id === id);
+    const seleccionado = catalogoResultadosTraslado.find(p => p.id === id)
+        || productos.find(p => p.id === id);
     if (!seleccionado) return;
     productoTrasladoSeleccionado = seleccionado;
     if (inputBusqueda) {
@@ -2229,14 +2418,19 @@ function ingresarStock() {
         });
 }
 
-function editarProducto(id) {
+async function editarProducto(id) {
     if (!hasPermiso("PRODUCTO_EDITAR")) {
         mostrarToast("No tienes permisos para editar productos.", "warning");
         return;
     }
-    const p = productos.find(x => x.id === id);
-    if (!p) return;
-    openProductoModal(p);
+    try {
+        const resp = await http.get(`/api/productos/${id}`);
+        const p = resp?.data;
+        if (!p) return;
+        openProductoModal(p);
+    } catch (_) {
+        mostrarToast("No se pudo cargar el producto.", "danger");
+    }
 }
 
 function guardarProducto() {
@@ -2465,7 +2659,25 @@ function obtenerStockProductoPorNumero(producto, numero) {
         return 0;
     }
     const clave = `stockAlmacen${numero}`;
-    return Number(producto?.[clave] ?? 0);
+    const directo = producto?.[clave];
+    if (directo != null) {
+        return Number(directo ?? 0);
+    }
+    const lista = producto?.stockPorAlmacen || producto?.stockPorAlmacenes;
+    if (Array.isArray(lista) && lista.length) {
+        const almacenId = resolveAlmacenIdDesdeNumero(numero);
+        const encontrado = lista.find(item => String(item?.almacenId) === String(almacenId));
+        if (encontrado) {
+            return Number(encontrado.stock ?? 0);
+        }
+    }
+    return 0;
+}
+
+function resolveAlmacenIdDesdeNumero(numero) {
+    const numeroStr = String(numero);
+    const encontrado = almacenesDisponibles.find(alm => String(alm.numero ?? alm.id) === numeroStr);
+    return encontrado?.id ?? Number(numero);
 }
 
 function obtenerStockPorAlmacen(producto, almacenSeleccionado) {
@@ -2872,9 +3084,9 @@ function toggleProducto(id, estadoActual) {
     const msg = activar ? "¿Activar este producto?" : "¿Inactivar este producto?";
     mostrarConfirmacionEstado(msg, () => {
         http.post(`/api/productos/${id}/toggle-estado`)
-            .then(() => cargarProductos().then(() => {
+            .then(() => {
                 setTabEstado(activar ? "activo" : "inactivo");
-            }))
+            })
             .catch(() => alert("Error al actualizar estado"));
     });
 }
@@ -2882,8 +3094,11 @@ function toggleProducto(id, estadoActual) {
 function renderError(msg) {
     const tbody = document.getElementById("productosBody");
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="13" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
+        const colspan = getProductosColspan();
+        tbody.innerHTML = `<tr><td colspan="${colspan}" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
     }
+    renderPaginacionProductos();
+    renderProductosResumen();
 }
 
 function fmt(value) {
@@ -3160,8 +3375,6 @@ function exportarPDF() {
             <td>${esc(p.codigoInventario || p.codInventario || "")}</td>
             <td>${esc(p.nombre || "")}</td>
             <td>${esc(p.detalle || "")}</td>
-            <td>${esc(p.marcaNombre || "")}</td>
-            <td>${esc(p.modeloNombre || "")}</td>
             <td>${fmtPrecio(p.precioUnitario)}</td>
             <td>${fmtPrecio(p.precioCompra)}</td>
             <td>${fmtPrecio(p.precioMayor)}</td>
@@ -3190,7 +3403,7 @@ function exportarPDF() {
             <table>
                 <thead>
                     <tr>
-                        <th>Código</th><th>Producto</th><th>Detalle</th><th>Marca</th><th>Modelo</th><th>P. Unit</th><th>P. Compra</th><th>P. Mayor</th><th>P. Preferencial</th><th>P. Oferta</th><th>Almacén 1</th><th>Almacén 2</th><th>Almacén 3</th><th>Total</th>
+                        <th>Código</th><th>Producto</th><th>Detalle</th><th>P. Unit</th><th>P. Compra</th><th>P. Mayor</th><th>P. Preferencial</th><th>P. Oferta</th><th>Almacén 1</th><th>Almacén 2</th><th>Almacén 3</th><th>Total</th>
                     </tr>
                 </thead>
                 <tbody>${filas}</tbody>
@@ -3215,13 +3428,11 @@ function exportarExcelWindows() {
         notificar("No hay datos para exportar");
         return;
     }
-    const headers = ["Código","Producto","Detalle","Marca","Modelo","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
+    const headers = ["Código","Producto","Detalle","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
         p.nombre || "",
         p.detalle || "",
-        p.marcaNombre || "",
-        p.modeloNombre || "",
         fmtPrecio(p.precioUnitario),
         fmtPrecio(p.precioCompra),
         fmtPrecio(p.precioMayor),
@@ -3644,7 +3855,8 @@ function setRangoRapidoFecha(rango) {
         if (filtroFechaFin) filtroFechaFin.value = "";
         if (filtroFechaHoy) filtroFechaHoy.classList.remove("active");
         if (filtroFecha30) filtroFecha30.classList.remove("active");
-        renderTabla();
+        resetPaginaProductos();
+        cargarProductos();
         return;
     }
 
@@ -3667,7 +3879,8 @@ function setRangoRapidoFecha(rango) {
     if (filtroFechaFin) filtroFechaFin.value = filtrosAvanzados.fechaFin || "";
     if (filtroFechaHoy) filtroFechaHoy.classList.toggle("active", rango === "hoy");
     if (filtroFecha30) filtroFecha30.classList.toggle("active", rango === "30");
-    renderTabla();
+    resetPaginaProductos();
+    cargarProductos();
 }
 
 function ajustarFinDia(date) {

@@ -10,6 +10,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/categorias")
 public class CategoriaController {
@@ -26,6 +28,14 @@ public class CategoriaController {
                                                           @RequestParam(value = "estado", required = false) String estado,
                                                           Pageable pageable) {
         return ResponseEntity.ok(categoriaService.listar(nombre, estado, pageable));
+    }
+
+    @GetMapping("/exists")
+    @PreAuthorize("hasAuthority('CATEGORIA_GESTIONAR')")
+    public ResponseEntity<Map<String, Boolean>> exists(@RequestParam("nombre") String nombre,
+                                                       @RequestParam(value = "excludeId", required = false) Long excludeId) {
+        boolean exists = categoriaService.existeNombre(nombre, excludeId);
+        return ResponseEntity.ok(Map.of("exists", exists));
     }
 
     @PostMapping
