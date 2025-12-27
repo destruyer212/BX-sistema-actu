@@ -1199,25 +1199,12 @@ async function registrarMovimientoTraslado() {
     document.getElementById("bxTrasladoDetalleSelect"),
     document.getElementById("bxTrasladoDetalleInput")
   );
-  const detalleSalida = `Traslado de almacén ${origen} a ${destino} - ${detalle}`;
-  const detalleEntrada = `Recepción traslado desde almacén ${origen} - ${detalle}`;
-  await bxRegistrarMovimientoStock({
+  await bxRegistrarTrasladoStock({
     productoId: productoMovimientoSeleccionado.id,
-    almacenId: origen,
+    almacenOrigenId: origen,
+    almacenDestinoId: destino,
     cantidad,
-    tipoMovimientoId: 3,
-    motivo: detalle,
-    detalle: detalleSalida,
-    salida: true,
-  });
-  await bxRegistrarMovimientoStock({
-    productoId: productoMovimientoSeleccionado.id,
-    almacenId: destino,
-    cantidad,
-    tipoMovimientoId: 3,
-    motivo: detalle,
-    detalle: detalleEntrada,
-    salida: false,
+    detalle,
   });
 }
 
@@ -1258,6 +1245,24 @@ function bxRegistrarMovimientoStock(payload) {
     body: JSON.stringify(payload),
   }).then((res) => {
     if (!res.ok) throw new Error("Error al guardar movimiento");
+    return res.json();
+  });
+}
+
+function bxRegistrarTrasladoStock(payload) {
+  if (window.http?.post) {
+    return window.http.post("/api/stock/traslados", payload);
+  }
+  return authFetch("/api/stock/traslados", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: JSON.stringify(payload),
+  }).then((res) => {
+    if (!res.ok) throw new Error("Error al registrar traslado");
     return res.json();
   });
 }

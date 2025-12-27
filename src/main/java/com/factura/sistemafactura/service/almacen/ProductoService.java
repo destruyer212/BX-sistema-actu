@@ -6,6 +6,8 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoRequest;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAlmacenResponse;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import org.springframework.data.domain.Page;
@@ -34,4 +36,6 @@ public interface ProductoService {
     ProductoFotoResponse obtenerFoto(Long id);
     List<ProductoStockAlmacenResponse> obtenerStockPorAlmacen(Long productoId);
     ProductoStockAjusteResponse ajustarStock(Long productoId, ProductoStockAjusteRequest request);
+
+    ProductoStockIngresoResponse ingresarStock(Long productoId, ProductoStockIngresoRequest request);
 }

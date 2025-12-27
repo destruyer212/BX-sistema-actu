@@ -18,6 +18,8 @@ public class ComprobanteVentaResponse {
     private Long clienteId;
     private String clienteNombre;
     private String clienteDocumento;
+    private String receptorNombre;
+    private String receptorNumDoc;
     private Long almacenId;
     private Long notaPedidoId;
     private String notaPedidoNumero;
@@ -117,6 +119,22 @@ public class ComprobanteVentaResponse {
 
     public void setClienteDocumento(String clienteDocumento) {
         this.clienteDocumento = clienteDocumento;
+    }
+
+    public String getReceptorNombre() {
+        return receptorNombre;
+    }
+
+    public void setReceptorNombre(String receptorNombre) {
+        this.receptorNombre = receptorNombre;
+    }
+
+    public String getReceptorNumDoc() {
+        return receptorNumDoc;
+    }
+
+    public void setReceptorNumDoc(String receptorNumDoc) {
+        this.receptorNumDoc = receptorNumDoc;
     }
 
     public Long getAlmacenId() {

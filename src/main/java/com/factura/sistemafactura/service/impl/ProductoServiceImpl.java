@@ -10,7 +10,13 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteItemR
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteItemResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoItemRequest;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoItemResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoRequest;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoResponse;
 import com.factura.sistemafactura.dto.almacen.stock.StockEvent;
+import com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest;
+import com.factura.sistemafactura.dto.almacen.kardex.KardexMovimientoResponse;
 import com.factura.sistemafactura.entity.catalogos.Categoria;
 import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
@@ -36,6 +42,7 @@ import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.almacen.ProductoService;
+import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.service.almacen.StockEventPublisher;
 import com.factura.sistemafactura.service.storage.StorageService;
 import org.slf4j.Logger;
@@ -83,12 +90,14 @@ public class ProductoServiceImpl implements ProductoService {
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
     private static final int FOTO_PRESIGN_MINUTES = 10;
     private static final Long TIPO_MOVIMIENTO_AJUSTE = 2L;
+    private static final Long TIPO_MOVIMIENTO_COMPRA = 1L;
 
     private final ProductoRepository productoRepository;
     private final CategoriaRepository categoriaRepository;
     private final StockAlmacenRepository stockAlmacenRepository;
     private final AlmacenRepository almacenRepository;
     private final MovimientoStockRepository movimientoStockRepository;
+    private final MovimientoStockService movimientoStockService;
     private final TipoMovimientoRepository tipoMovimientoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ModeloRepository modeloRepository;
@@ -114,6 +123,7 @@ public class ProductoServiceImpl implements ProductoService {
                                StockAlmacenRepository stockAlmacenRepository,
                                AlmacenRepository almacenRepository,
                                MovimientoStockRepository movimientoStockRepository,
+                               MovimientoStockService movimientoStockService,
                                TipoMovimientoRepository tipoMovimientoRepository,
                                UsuarioRepository usuarioRepository,
                                ModeloRepository modeloRepository,
@@ -126,6 +136,7 @@ public class ProductoServiceImpl implements ProductoService {
         this.stockAlmacenRepository = stockAlmacenRepository;
         this.almacenRepository = almacenRepository;
         this.movimientoStockRepository = movimientoStockRepository;
+        this.movimientoStockService = movimientoStockService;
         this.tipoMovimientoRepository = tipoMovimientoRepository;
         this.usuarioRepository = usuarioRepository;
         this.modeloRepository = modeloRepository;
@@ -509,6 +520,98 @@ public class ProductoServiceImpl implements ProductoService {
         response.setTotalItems(items.size());
         response.setAjustados(resultados.size());
         response.setItems(resultados);
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public ProductoStockIngresoResponse ingresarStock(Long productoId, ProductoStockIngresoRequest request) {
+        List<ProductoStockIngresoItemRequest> items = request != null ? request.getItems() : null;
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("No hay cantidades para registrar");
+        }
+        Producto producto = productoRepository.findById(productoId)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+        String detalleBase = request.getDetalle() != null ? request.getDetalle().trim() : "";
+        if (detalleBase.isEmpty()) {
+            throw new IllegalArgumentException("Detalle inválido");
+        }
+
+        Map<Long, Almacen> activosPorId = new HashMap<>();
+        Map<Long, Almacen> activosPorNumero = new HashMap<>();
+        for (Almacen almacen : almacenRepository.findByEstadoIgnoreCase("ACTIVO")) {
+            if (almacen.getId() != null) {
+                activosPorId.put(almacen.getId(), almacen);
+            }
+            if (almacen.getNumero() != null) {
+                activosPorNumero.put(Long.valueOf(almacen.getNumero()), almacen);
+            }
+        }
+
+        Set<Long> seen = new HashSet<>();
+        List<ProductoStockIngresoItemRequest> itemsValidos = new ArrayList<>();
+        for (ProductoStockIngresoItemRequest item : items) {
+            if (item == null || item.getAlmacenId() == null) {
+                throw new IllegalArgumentException("Almacén inválido en ingreso de stock");
+            }
+            Integer cantidad = item.getCantidad();
+            if (cantidad == null || cantidad == 0) {
+                continue;
+            }
+            if (cantidad < 0) {
+                throw new IllegalArgumentException("Cantidad inválida en ingreso de stock");
+            }
+            if (!seen.add(item.getAlmacenId())) {
+                throw new IllegalArgumentException("Almacén duplicado en ingreso de stock");
+            }
+            itemsValidos.add(item);
+        }
+        if (itemsValidos.isEmpty()) {
+            throw new IllegalArgumentException("No hay cantidades para registrar");
+        }
+
+        List<ProductoStockIngresoItemResponse> resultados = new ArrayList<>();
+        for (ProductoStockIngresoItemRequest item : itemsValidos) {
+            Long rawAlmacenId = item.getAlmacenId();
+            Almacen almacen = activosPorId.get(rawAlmacenId);
+            if (almacen == null) {
+                almacen = activosPorNumero.get(rawAlmacenId);
+            }
+            if (almacen == null || !almacen.isActivo()) {
+                throw new IllegalArgumentException("Almacén no encontrado/inactivo");
+            }
+
+            MovimientoRequest movReq = new MovimientoRequest();
+            movReq.setProductoId(producto.getId());
+            movReq.setAlmacenId(almacen.getId());
+            movReq.setTipoMovimientoId(TIPO_MOVIMIENTO_COMPRA);
+            movReq.setCantidad(item.getCantidad());
+            movReq.setMotivo(detalleBase);
+            String etiquetaAlmacen = almacen.getNumero() != null ? almacen.getNumero().toString() : "";
+            String detalleMov = etiquetaAlmacen.isEmpty()
+                    ? "Ingreso de stock - " + detalleBase
+                    : "Ingreso al almacén " + etiquetaAlmacen + " - " + detalleBase;
+            movReq.setDetalle(detalleMov);
+            movReq.setSalida(false);
+            movReq.setProveedorId(request.getProveedorId());
+            movReq.setCostoUnitario(request.getCostoUnitario());
+            movReq.setComprobantes(request.getComprobantes());
+
+            KardexMovimientoResponse movResp = movimientoStockService.registrarMovimiento(movReq);
+            ProductoStockIngresoItemResponse respItem = new ProductoStockIngresoItemResponse();
+            respItem.setAlmacenId(almacen.getId());
+            respItem.setCantidad(item.getCantidad());
+            respItem.setStockAnterior(movResp.getStockAnterior());
+            respItem.setStockFinal(movResp.getStockResultante());
+            respItem.setMovimientoId(movResp.getId());
+            resultados.add(respItem);
+        }
+
+        ProductoStockIngresoResponse response = new ProductoStockIngresoResponse();
+        response.setProductoId(producto.getId());
+        response.setTotalItems(items.size());
+        response.setProcesados(resultados.size());
+        response.setItemsProcesados(resultados);
         return response;
     }
 

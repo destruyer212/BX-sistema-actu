@@ -312,7 +312,7 @@ function handlePaginationClick(event) {
 async function cargarMovimientos(force) {
     const tbody = document.getElementById("movimientosTableBody");
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Cargando kardex...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Cargando kardex...</td></tr>';
     }
     const params = buildParams();
     if (filtros.texto) params.texto = filtros.texto;
@@ -349,7 +349,7 @@ async function cargarMovimientos(force) {
     } catch (error) {
         console.error("Error al cargar movimientos", error);
         if (tbody) {
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">No se pudieron cargar los movimientos.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">No se pudieron cargar los movimientos.</td></tr>';
         }
     }
 }
@@ -382,11 +382,11 @@ function renderTabla() {
     if (!tbody) return;
     const lista = ordenarMovimientos(getMovimientosFiltrados());
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin movimientos para los filtros seleccionados.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Sin movimientos para los filtros seleccionados.</td></tr>';
         return;
     }
 
-    tbody.innerHTML = lista.map(mov => crearFilaMovimiento(mov)).join("");
+    tbody.innerHTML = lista.map((mov) => crearFilaMovimiento(mov)).join("");
 }
 
 function renderPaginacion() {
@@ -442,26 +442,96 @@ function crearFilaMovimiento(mov) {
     const tipoSlug = obtenerSlugTipo(mov.tipoMovimiento);
     const detalles = renderMovimientoDetalle(mov);
     const estadoBadge = renderEstadoBadge(mov.estado);
-    const cantidad = mov.cantidad != null ? mov.cantidad.toLocaleString("es-PE") : "-";
+    const delta = calcularDeltaMovimiento(mov);
+    const cambio = renderCambio(delta);
+    const direccion = renderDireccion(delta, mov.direccion);
+    const stock = renderStockMovimiento(mov);
     const acciones = renderAcciones(mov);
+    const productoTexto = resolverTextoProductoColumna(mov) || "-";
+    const productoHtml = esc(productoTexto);
     const nombreProducto = `
-        <div class="fw-semibold">${esc(mov.producto || "-")}</div>
-        <div class="small text-muted">${esc(mov.codigoInventario || "-")}</div>
+        <div class="kardex-product">
+            <div class="kardex-product-title">${productoHtml}</div>
+        </div>
     `;
     const highlightClass = mov.id && mov.id === highlightMovimientoId ? "mov-highlight" : "";
     return `
         <tr class="${highlightClass}">
-            <td>${mov.id || "-"}</td>
-            <td>${nombreProducto}</td>
-            <td>${detalles}</td>
-            <td>${esc(mov.almacen || "-")}</td>
-            <td>${fmtFecha(mov.fechaMovimiento)}</td>
-            <td>${cantidad}</td>
-            <td><span class="mov-type-badge ${tipoSlug}">${iconoTipo(tipoSlug)}<span class="mov-type-text"><span class="mov-type-name">${esc(mov.tipoMovimiento || "-")}</span></span></span></td>
-            <td>${estadoBadge}</td>
-            <td>${acciones}</td>
+            <td class="kardex-col-producto">${nombreProducto}</td>
+            <td class="kardex-col-movimiento">${detalles}</td>
+            <td class="kardex-col-almacen">${esc(mov.almacen || "-")}</td>
+            <td class="kardex-col-fecha text-center">${renderFechaKardex(mov.fechaMovimiento)}</td>
+            <td class="kardex-col-direccion"><div class="kardex-cell-center">${direccion}</div></td>
+            <td class="kardex-col-cambio text-end">${cambio}</td>
+            <td class="kardex-col-stock text-end">${stock}</td>
+            <td class="kardex-col-tipo"><div class="kardex-cell-center"><span class="mov-type-badge ${tipoSlug}">${iconoTipo(tipoSlug)}<span class="mov-type-text"><span class="mov-type-name">${esc(mov.tipoMovimiento || "-")}</span></span></span></div></td>
+            <td class="kardex-col-estado"><div class="kardex-cell-center">${estadoBadge}</div></td>
+            <td class="kardex-col-acciones">${acciones}</td>
         </tr>
     `;
+}
+
+function parseNumeroKardex(valor) {
+    if (valor == null || valor === "") return null;
+    const num = Number(valor);
+    return Number.isNaN(num) ? null : num;
+}
+
+function calcularDeltaMovimiento(mov) {
+    const anterior = parseNumeroKardex(mov?.stockAnterior);
+    const resultante = parseNumeroKardex(
+        mov?.stockResultante ?? mov?.stockAcumulado ?? mov?.stockFinal
+    );
+    if (anterior == null || resultante == null) {
+        return null;
+    }
+    return resultante - anterior;
+}
+
+function renderCambio(delta) {
+    if (delta == null) return "-";
+    if (delta === 0) return "0";
+    const signo = delta > 0 ? "+" : "-";
+    return `${signo}${fmtNumero(Math.abs(delta))}`;
+}
+
+function renderStockMovimiento(mov) {
+    const anterior = parseNumeroKardex(mov?.stockAnterior);
+    const resultante = parseNumeroKardex(
+        mov?.stockResultante ?? mov?.stockAcumulado ?? mov?.stockFinal
+    );
+    if (anterior == null || resultante == null) {
+        return "-";
+    }
+    return `${fmtNumero(anterior)} → ${fmtNumero(resultante)}`;
+}
+
+function renderDireccion(delta, direccionRaw) {
+    const dir = (direccionRaw || "").toLowerCase();
+    let label = "Sin cambio";
+    let clase = "bg-secondary";
+    if (delta == null) {
+        if (dir === "entrada") {
+            label = "⬆ Entrada";
+            clase = "bg-success";
+        } else if (dir === "salida") {
+            label = "⬇ Salida";
+            clase = "bg-danger";
+        }
+    } else if (delta > 0) {
+        label = "⬆ Entrada";
+        clase = "bg-success";
+    } else if (delta < 0) {
+        label = "⬇ Salida";
+        clase = "bg-danger";
+    }
+    const inconsistente = delta != null
+        && ((dir === "entrada" && delta < 0) || (dir === "salida" && delta > 0));
+    const badge = `<span class="badge ${clase}">${label}</span>`;
+    if (!inconsistente) {
+        return badge;
+    }
+    return `${badge} <span class="badge bg-warning text-dark ms-1">INCONSISTENTE</span>`;
 }
 
 function renderAcciones(mov) {
@@ -477,17 +547,183 @@ function renderAcciones(mov) {
 }
 
 function renderMovimientoDetalle(mov) {
-    const detalle = mov.detalle || mov.motivo || "-";
     const esTraslado = obtenerSlugTipo(mov.tipoMovimiento).includes("transfer");
-    if (!esTraslado) {
-        return `<div>${esc(detalle)}</div>`;
-    }
-    const rol = (mov.direccion || "").toLowerCase() === "salida" ? "ORIGEN" : "DESTINO";
-    const rolClass = rol === "ORIGEN" ? "rol-traslado rol-origen" : "rol-traslado rol-destino";
+    const detalleBase = normalizarDetalleMovimiento(mov);
+    const partes = separarResumenDetalle(detalleBase);
+    const resumen = partes.resumen;
+    const detalleExtra = partes.detalle;
+    const responsables = construirLineasResponsables(mov, resumen);
+    const detalleLineas = separarDetalleLineas(detalleExtra);
+    const metaLinea = responsables.length ? responsables.join(" · ") : "";
+    const detalleCompacto = compactarDetalleLineas(detalleLineas, metaLinea);
+    const detalleHtml = detalleCompacto
+        .map(linea => `<div class="kardex-movimiento-detalle">${esc(linea)}</div>`)
+        .join("");
+    const resumenTexto = esc(resumen);
+    const resumenHtml = esTraslado
+        ? `<span class="${resolverRolTrasladoClase(mov)}">${resolverRolTrasladoTexto(mov)}</span><span class="kardex-movimiento-resumen-text">${resumenTexto}</span>`
+        : `<span class="kardex-movimiento-resumen-text">${resumenTexto}</span>`;
     return `
-        <div class="d-flex flex-column">
-            <span class="${rolClass}">${rol}</span>
-            <span>${esc(detalle)}</span>
+        <div class="kardex-movimiento">
+            <div class="kardex-movimiento-resumen">${resumenHtml}</div>
+            ${detalleHtml}
+        </div>
+    `;
+}
+
+function resolverCodigoInventario(mov) {
+    return mov?.codigoInventario || mov?.productoCodigoInventario || "";
+}
+
+function resolverNombreProducto(mov) {
+    return mov?.producto || mov?.productoNombre || "";
+}
+
+function construirEtiquetaCodigo(codigo) {
+    const code = (codigo || "").toString().trim();
+    const codeText = code ? code : "(sin código)";
+    return `código: ${codeText}`;
+}
+
+function normalizarDetalleMovimiento(mov) {
+    const codigo = resolverCodigoInventario(mov);
+    let detalle = mov?.detalle || mov?.motivo || mov?.tipoMovimiento || "-";
+    detalle = typeof detalle === "string" ? detalle.trim() : String(detalle ?? "-");
+    detalle = limpiarDetalleProducto(detalle, codigo);
+    detalle = reemplazarCodigoDetalle(detalle, codigo);
+    detalle = removerNombreDetalle(detalle);
+    const etiqueta = construirEtiquetaCodigo(codigo);
+    if (etiqueta && !/c[oó]digo/i.test(detalle)) {
+        detalle = detalle === "-" ? etiqueta : `${detalle}. ${etiqueta}`;
+    }
+    return detalle;
+}
+
+function limpiarDetalleProducto(detalle, codigo) {
+    if (!detalle) return "-";
+    const etiqueta = construirEtiquetaCodigo(codigo);
+    let limpio = detalle.replace(/producto[_\s]*id\s*[:#]?\s*\d+/gi, etiqueta);
+    limpio = limpio.replace(/producto\s*#?\s*\d+/gi, etiqueta);
+    return limpio;
+}
+
+function reemplazarCodigoDetalle(detalle, codigo) {
+    if (!detalle) return detalle;
+    const etiqueta = construirEtiquetaCodigo(codigo);
+    const regex = /(c[oó]digo)\s*[:\-]?\s*([^,.;]+)([,.;])/i;
+    if (regex.test(detalle)) {
+        return detalle.replace(regex, `${etiqueta}$3`);
+    }
+    if (/c[oó]digo/i.test(detalle)) {
+        return detalle.replace(/c[oó]digo\s*[:\-]?\s*([^\s,.;]+)/i, etiqueta);
+    }
+    return detalle;
+}
+
+function removerNombreDetalle(detalle) {
+    if (!detalle) return detalle;
+    let limpio = detalle.replace(/\s+—\s*nombre\s*:\s*[^.]+/gi, "");
+    limpio = limpio.replace(/,\s*nombre\s*:\s*[^.]+/gi, "");
+    return limpio;
+}
+
+function separarResumenDetalle(detalle) {
+    const base = (detalle || "-").toString().trim();
+    if (!base) return { resumen: "-", detalle: "" };
+    const match = base.match(/^(.+?[.!?])\s+(.*)$/);
+    if (!match) {
+        return { resumen: base, detalle: "" };
+    }
+    return { resumen: match[1].trim(), detalle: match[2].trim() };
+}
+
+function separarDetalleLineas(detalle) {
+    if (!detalle) return [];
+    const base = detalle.toString().trim();
+    if (!base) return [];
+    const partes = base.split(/\.\s+/).map(item => item.trim()).filter(Boolean);
+    return partes.map(item => (item.endsWith(".") ? item : `${item}.`));
+}
+
+function compactarDetalleLineas(lineas, metaLinea) {
+    const resultado = [];
+    const primerLinea = lineas.length ? lineas[0] : "";
+    if (primerLinea) {
+        resultado.push(primerLinea);
+    }
+    let resto = lineas.length > 1 ? lineas.slice(1).join(" ") : "";
+    if (metaLinea) {
+        resto = resto ? `${resto} ${metaLinea}` : metaLinea;
+    }
+    if (resto) {
+        resultado.push(resto);
+    }
+    return resultado;
+}
+
+function resolverRolTrasladoTexto(mov) {
+    return (mov.direccion || "").toLowerCase() === "salida" ? "ORIGEN" : "DESTINO";
+}
+
+function resolverRolTrasladoClase(mov) {
+    const rol = resolverRolTrasladoTexto(mov);
+    return rol === "ORIGEN" ? "rol-traslado rol-origen" : "rol-traslado rol-destino";
+}
+
+function resolverTextoProductoColumna(mov) {
+    const codigo = resolverCodigoInventario(mov);
+    if (codigo) return codigo;
+    return resolverNombreProducto(mov);
+}
+
+function esMovimientoVenta(mov) {
+    const doc = (mov?.documentoTipo || "").toUpperCase();
+    if (doc === "FACTURA" || doc === "BOLETA") return true;
+    const tipo = (mov?.tipoMovimiento || "").toUpperCase();
+    return tipo.includes("VENTA") || tipo.includes("FACTURA") || tipo.includes("BOLETA");
+}
+
+function construirLineasResponsables(mov, resumen) {
+    const resumenLower = (resumen || "").toLowerCase();
+    const creado = mov?.creadoPorNombre || mov?.creadoPor || "(no disponible)";
+    const lineas = [];
+    if (!resumenLower.includes("cread")) {
+        lineas.push(`creado por: ${creado}`);
+    }
+    if (esMovimientoVenta(mov)) {
+        return lineas;
+    }
+    const estado = (mov?.estado || "").toUpperCase();
+    if (estado === "PENDIENTE") {
+        lineas.push("aprobado por: — (pendiente)");
+        return lineas;
+    }
+    const aprobado = mov?.aprobadoPorNombre || mov?.aprobadoPor || "(no disponible)";
+    lineas.push(`aprobado por: ${aprobado}`);
+    return lineas;
+}
+
+function renderFechaKardex(valor) {
+    const date = window.DateUtils?._parseToDate ? window.DateUtils._parseToDate(valor) : null;
+    if (!date) {
+        return "<div class=\"kardex-fecha\">-</div>";
+    }
+    const fecha = new Intl.DateTimeFormat("es-PE", {
+        timeZone: "America/Lima",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(date);
+    const hora = new Intl.DateTimeFormat("es-PE", {
+        timeZone: "America/Lima",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+    }).format(date);
+    return `
+        <div class="kardex-fecha">
+            <div class="kardex-fecha-dia">${fecha}</div>
+            <div class="kardex-fecha-hora">${hora}</div>
         </div>
     `;
 }

@@ -67,6 +67,14 @@ public class UsuarioController {
         return ResponseEntity.ok(usuarioService.obtenerPermisosDeUsuario(authentication.getName()));
     }
 
+    @GetMapping("/existe")
+    @PreAuthorize("hasAuthority('USUARIO_GESTIONAR')")
+    public ResponseEntity<Map<String, Object>> existe(@RequestParam("username") String username,
+                                                      @RequestParam(value = "excluirId", required = false) Long excluirId) {
+        boolean existe = usuarioService.existeUsuario(username, excluirId);
+        return ResponseEntity.ok(Map.of("existe", existe));
+    }
+
     @PutMapping("/{id}/rol")
     @PreAuthorize("hasAuthority('ROL_GESTIONAR')")
     public ResponseEntity<UsuarioResponse> asignarRol(@PathVariable Long id,

@@ -120,22 +120,35 @@
                             <ul class="pagination pagination-sm mb-0 kardex-pagination" id="kardexPagination"></ul>
                         </nav>
                     </div>
-                    <table class="table table-striped table-hover align-middle bx-data-table">
+                    <table class="table table-striped table-hover bx-data-table kardex-table">
+                        <colgroup>
+                            <col class="kardex-col-producto">
+                            <col class="kardex-col-movimiento">
+                            <col class="kardex-col-almacen">
+                            <col class="kardex-col-fecha">
+                            <col class="kardex-col-direccion">
+                            <col class="kardex-col-cambio">
+                            <col class="kardex-col-stock">
+                            <col class="kardex-col-tipo">
+                            <col class="kardex-col-estado">
+                            <col class="kardex-col-acciones">
+                        </colgroup>
                         <thead class="table-dark">
                             <tr>
-                                <th style="width: 140px;">ID</th>
-                                <th style="width: 240px;">PRODUCTO</th>
-                                <th style="width: 220px;">MOVIMIENTO</th>
-                                <th style="width: 110px;">ALMACÉN</th>
-                                <th style="width: 110px;">FECHA</th>
-                                <th style="width: 110px;">CANTIDAD</th>
-                                <th style="width: 120px;">TIPO MOV.</th>
-                                <th style="width: 140px;">ESTADO</th>
-                                <th style="width: 200px;">ACCIONES</th>
+                                <th class="kardex-col-producto">PRODUCTO</th>
+                                <th class="kardex-col-movimiento">MOVIMIENTO</th>
+                                <th class="kardex-col-almacen">ALMACÉN</th>
+                                <th class="kardex-col-fecha">FECHA</th>
+                                <th class="kardex-col-direccion">DIRECCIÓN</th>
+                                <th class="kardex-col-cambio">CAMBIO</th>
+                                <th class="kardex-col-stock">STOCK</th>
+                                <th class="kardex-col-tipo">TIPO MOV.</th>
+                                <th class="kardex-col-estado">ESTADO</th>
+                                <th class="kardex-col-acciones">ACCIONES</th>
                             </tr>
                         </thead>
                         <tbody id="movimientosTableBody">
-                            <tr><td colspan="9" class="text-center text-muted py-4">Cargando kardex...</td></tr>
+                            <tr><td colspan="10" class="text-center text-muted py-4">Cargando kardex...</td></tr>
                         </tbody>
                     </table>
                 </div>

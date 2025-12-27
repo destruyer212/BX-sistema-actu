@@ -31,7 +31,7 @@ public class AlmacenServiceImpl implements AlmacenService {
     private final StockAlmacenRepository stockAlmacenRepository;
 
     public AlmacenServiceImpl(AlmacenRepository almacenRepository,
-                              StockAlmacenRepository stockAlmacenRepository) {
+            StockAlmacenRepository stockAlmacenRepository) {
         this.almacenRepository = almacenRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
     }

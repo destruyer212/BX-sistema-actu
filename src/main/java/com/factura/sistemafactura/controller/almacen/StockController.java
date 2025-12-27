@@ -39,8 +39,17 @@ public class StockController {
 
     @PostMapping("/traslado")
     public ResponseEntity<?> trasladar(@Validated @RequestBody StockTrasladoRequest request) {
+        return procesarTraslado(request, "/api/stock/traslado");
+    }
+
+    @PostMapping("/traslados")
+    public ResponseEntity<?> trasladarBatch(@Validated @RequestBody StockTrasladoRequest request) {
+        return procesarTraslado(request, "/api/stock/traslados");
+    }
+
+    private ResponseEntity<?> procesarTraslado(StockTrasladoRequest request, String endpoint) {
         try {
-            log.info("POST /api/stock/traslado payload: {}", request);
+            log.info("POST {} payload: {}", endpoint, request);
             Long usuarioId = stockTransferService.obtenerUsuarioActualId();
             if (usuarioId != null) {
                 log.info("Usuario traslado: {}", usuarioId);

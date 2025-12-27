@@ -564,6 +564,8 @@ public class ComprobanteVentaService {
         resp.setAjusteMonto(comp.getAjusteMonto());
         resp.setClienteNombre(comp.getCliente() != null ? buildNombreCliente(comp.getCliente()) : null);
         resp.setClienteDocumento(obtenerDocumentoCliente(comp.getCliente()));
+        resp.setReceptorNombre(comp.getReceptorNombre());
+        resp.setReceptorNumDoc(comp.getReceptorNumDoc());
         resp.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
         resp.setUsuarioNombre(obtenerUsuarioNombre(comp.getUsuario()));
         resp.setFechaEmision(comp.getFechaEmision());

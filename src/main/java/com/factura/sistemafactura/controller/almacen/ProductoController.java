@@ -7,6 +7,8 @@ import com.factura.sistemafactura.dto.almacen.productos.ProductoFotoResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAlmacenResponse;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteRequest;
 import com.factura.sistemafactura.dto.almacen.productos.ProductoStockAjusteResponse;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoRequest;
+import com.factura.sistemafactura.dto.almacen.productos.ProductoStockIngresoResponse;
 import com.factura.sistemafactura.dto.common.PageResponse;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.service.almacen.ProductoService;
@@ -88,6 +90,13 @@ public class ProductoController {
     public ResponseEntity<ProductoStockAjusteResponse> ajustarStock(@PathVariable Long id,
                                                                     @RequestBody ProductoStockAjusteRequest request) {
         return ResponseEntity.ok(productoService.ajustarStock(id, request));
+    }
+
+    @PostMapping("/{id}/ingresar-stock")
+    @PreAuthorize("hasAuthority('MOVIMIENTO_CREAR')")
+    public ResponseEntity<ProductoStockIngresoResponse> ingresarStock(@PathVariable Long id,
+                                                                      @RequestBody ProductoStockIngresoRequest request) {
+        return ResponseEntity.ok(productoService.ingresarStock(id, request));
     }
 
     @PostMapping

@@ -8,6 +8,7 @@ public class KardexMovimientoResponse {
     private Long id;
     private Long productoId;
     private String codigoInventario;
+    private String productoCodigoInventario;
     private String producto;
     private Long almacenId;
     private String almacen;
@@ -17,10 +18,13 @@ public class KardexMovimientoResponse {
     private String motivo;
     private String detalle;
     private String direccion;
+    private String documentoTipo;
     private LocalDateTime fechaMovimiento;
     private String estado;
     private String creadoPor;
+    private String creadoPorNombre;
     private String aprobadoPor;
+    private String aprobadoPorNombre;
     private String canceladoPor;
     private LocalDateTime fechaAprobacion;
     private LocalDateTime fechaCancelacion;
@@ -55,6 +59,14 @@ public class KardexMovimientoResponse {
 
     public void setCodigoInventario(String codigoInventario) {
         this.codigoInventario = codigoInventario;
+    }
+
+    public String getProductoCodigoInventario() {
+        return productoCodigoInventario;
+    }
+
+    public void setProductoCodigoInventario(String productoCodigoInventario) {
+        this.productoCodigoInventario = productoCodigoInventario;
     }
 
     public String getProducto() {
@@ -129,6 +141,15 @@ public class KardexMovimientoResponse {
         this.direccion = direccion;
     }
 
+    public String getDocumentoTipo() {
+        return documentoTipo;
+    }
+
+    public void setDocumentoTipo(String documentoTipo) {
+        this.documentoTipo = documentoTipo;
+    }
+
+
     public Integer getStockAnterior() {
         return stockAnterior;
     }
@@ -161,12 +182,28 @@ public class KardexMovimientoResponse {
         this.creadoPor = creadoPor;
     }
 
+    public String getCreadoPorNombre() {
+        return creadoPorNombre;
+    }
+
+    public void setCreadoPorNombre(String creadoPorNombre) {
+        this.creadoPorNombre = creadoPorNombre;
+    }
+
     public String getAprobadoPor() {
         return aprobadoPor;
     }
 
     public void setAprobadoPor(String aprobadoPor) {
         this.aprobadoPor = aprobadoPor;
+    }
+
+    public String getAprobadoPorNombre() {
+        return aprobadoPorNombre;
+    }
+
+    public void setAprobadoPorNombre(String aprobadoPorNombre) {
+        this.aprobadoPorNombre = aprobadoPorNombre;
     }
 
     public String getCanceladoPor() {

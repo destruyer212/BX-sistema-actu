@@ -7,12 +7,20 @@ let permisosModal;
 let usuarioActual = null;
 const filtros = { usuario: "", estado: "", rol: "" };
 const USUARIO_ACTUAL_CACHE_KEY = "bxUsuarioActualCache";
+let usuarioNombreOriginal = "";
+let usuarioNombreValido = true;
+let usuarioNombreValidando = false;
+let usuarioNombreTimer = null;
+let usuarioNombreToken = 0;
+let usuarioGuardando = false;
+const USUARIO_DEBOUNCE_MS = 400;
 
 document.addEventListener("DOMContentLoaded", () => {
     usuarioModal = new bootstrap.Modal(document.getElementById("usuarioModal"));
     rolModal = new bootstrap.Modal(document.getElementById("gestionRolModal"));
     permisosModal = new bootstrap.Modal(document.getElementById("gestionPermisosModal"));
     inicializarFiltros();
+    inicializarValidacionUsuario();
     Promise.all([cargarUsuarioActual(), cargarRoles(), cargarPermisos()])
         .catch(() => renderError("No se pudieron cargar datos iniciales"))
         .finally(() => cargarUsuarios());
@@ -212,6 +220,7 @@ function openUserModal(usuario) {
     document.getElementById("usuarioForm").reset();
     document.getElementById("usuarioId").value = usuario?.id || "";
     document.getElementById("usuarioInput").value = usuario?.usuario || "";
+    usuarioNombreOriginal = usuario?.usuario || "";
     document.getElementById("personaInput").value = usuario?.persona || "";
     document.getElementById("passwordInput").value = "";
     document.getElementById("passwordConfirmInput").value = "";
@@ -219,6 +228,7 @@ function openUserModal(usuario) {
     document.getElementById("rolInput").value = usuario?.rolId || document.getElementById("rolInput").value;
     document.getElementById("estadoInput").value = usuario?.estado || "Activo";
     document.getElementById("usuarioModalTitle").textContent = usuario ? "Editar Usuario" : "Crear Usuario";
+    resetValidacionUsuario();
     usuarioModal.show();
 }
 
@@ -232,6 +242,11 @@ function guardarUsuario() {
     const error = document.getElementById("usuarioModalError");
     error.textContent = "";
     const btnGuardar = document.querySelector("#usuarioModal .btn-warning");
+    if (!usuarioNombreValido || usuarioNombreValidando) {
+        error.textContent = "El nombre de usuario ya existe o no se pudo validar";
+        return;
+    }
+    usuarioGuardando = true;
     btnGuardar.disabled = true;
     btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
 
@@ -264,15 +279,116 @@ function guardarUsuario() {
             usuarioModal.hide();
             cargarUsuarios();
         })
-        .catch(() => {
-            error.textContent = "Error al guardar el usuario";
+        .catch((err) => {
+            const msg = err?.response?.data?.message || err?.response?.data || "Error al guardar el usuario";
+            error.textContent = typeof msg === "string" ? msg : "Error al guardar el usuario";
         })
         .finally(resetBtn);
 
     function resetBtn() {
+        usuarioGuardando = false;
         btnGuardar.disabled = false;
         btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
     }
+}
+
+function inicializarValidacionUsuario() {
+    const input = document.getElementById("usuarioInput");
+    if (!input) return;
+    input.addEventListener("input", () => validarUsuarioExistencia(false));
+    input.addEventListener("blur", () => validarUsuarioExistencia(true));
+}
+
+function resetValidacionUsuario() {
+    if (usuarioNombreTimer) {
+        clearTimeout(usuarioNombreTimer);
+        usuarioNombreTimer = null;
+    }
+    usuarioNombreToken++;
+    usuarioNombreValido = true;
+    usuarioNombreValidando = false;
+    const input = document.getElementById("usuarioInput");
+    if (input) {
+        input.classList.remove("is-invalid");
+    }
+    const errorEl = document.getElementById("usuarioInputError");
+    if (errorEl) {
+        errorEl.textContent = "";
+    }
+    actualizarEstadoGuardarUsuario();
+}
+
+function validarUsuarioExistencia(immediate) {
+    const input = document.getElementById("usuarioInput");
+    if (!input) return;
+    const valor = (input.value || "").trim();
+    if (!valor) {
+        usuarioNombreValido = true;
+        usuarioNombreValidando = false;
+        setUsuarioError("");
+        actualizarEstadoGuardarUsuario();
+        return;
+    }
+    if (usuarioNombreOriginal && valor.toLowerCase() === usuarioNombreOriginal.toLowerCase()) {
+        usuarioNombreValido = true;
+        usuarioNombreValidando = false;
+        setUsuarioError("");
+        actualizarEstadoGuardarUsuario();
+        return;
+    }
+    if (usuarioNombreTimer) {
+        clearTimeout(usuarioNombreTimer);
+    }
+    if (immediate) {
+        ejecutarValidacionUsuario(valor);
+        return;
+    }
+    usuarioNombreValidando = true;
+    actualizarEstadoGuardarUsuario();
+    usuarioNombreTimer = setTimeout(() => ejecutarValidacionUsuario(valor), USUARIO_DEBOUNCE_MS);
+}
+
+function ejecutarValidacionUsuario(valor) {
+    const input = document.getElementById("usuarioInput");
+    if (!input) return;
+    const token = ++usuarioNombreToken;
+    usuarioNombreValidando = true;
+    actualizarEstadoGuardarUsuario();
+    http.get(`/api/usuarios/existe?username=${encodeURIComponent(valor)}`)
+        .then(r => {
+            if (token !== usuarioNombreToken) return;
+            const existe = Boolean(r?.data?.existe);
+            usuarioNombreValido = !existe;
+            setUsuarioError(existe ? "El nombre de usuario ya existe" : "");
+        })
+        .catch(() => {
+            if (token !== usuarioNombreToken) return;
+            usuarioNombreValido = false;
+            setUsuarioError("No se pudo validar el nombre de usuario");
+        })
+        .finally(() => {
+            if (token !== usuarioNombreToken) return;
+            usuarioNombreValidando = false;
+            actualizarEstadoGuardarUsuario();
+        });
+}
+
+function setUsuarioError(mensaje) {
+    const input = document.getElementById("usuarioInput");
+    const errorEl = document.getElementById("usuarioInputError");
+    if (input) {
+        input.classList.toggle("is-invalid", Boolean(mensaje));
+    }
+    if (errorEl) {
+        errorEl.textContent = mensaje || "";
+    }
+}
+
+function actualizarEstadoGuardarUsuario() {
+    const btn = document.querySelector("#usuarioModal .btn-warning");
+    if (!btn) return;
+    if (usuarioGuardando) return;
+    btn.disabled = usuarioNombreValidando || !usuarioNombreValido;
 }
 
 function abrirGestionRol(usuarioId) {

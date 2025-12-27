@@ -40,6 +40,70 @@ const funcionarioState = {
     departamentosPromise: null
 };
 
+function normalizarCodigoCatalogo(valor) {
+    return String(valor || "")
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+}
+
+function esPersonaNatural(item) {
+    if (!item) return false;
+    const codigo = normalizarCodigoCatalogo(item.codigo);
+    const nombre = normalizarCodigoCatalogo(item.nombre);
+    return codigo.includes("natural") || nombre.includes("natural");
+}
+
+function esDocumentoDni(item) {
+    if (!item) return false;
+    const codigo = normalizarCodigoCatalogo(item.codigo);
+    const nombre = normalizarCodigoCatalogo(item.nombre);
+    return codigo === "dni" || nombre.includes("dni");
+}
+
+function obtenerTipoPersonaNaturalId() {
+    const natural = (catalogos.tiposPersona || []).find(esPersonaNatural);
+    return natural?.id ?? null;
+}
+
+function obtenerTipoDocumentoDniId() {
+    const dni = (catalogos.tiposDocumento || []).find(esDocumentoDni);
+    return dni?.id ?? null;
+}
+
+function forzarTipoPersonaNatural() {
+    const select = document.getElementById("funcTipoPersona");
+    if (!select) return;
+    setSelectByCodigo("funcTipoPersona", "NATURAL", catalogos.tiposPersona || []);
+    if (!select.value) {
+        const option = Array.from(select.options).find(opt => opt.value);
+        if (option) select.value = option.value;
+    }
+    select.disabled = true;
+}
+
+function forzarTipoDocumentoDni() {
+    const select = document.getElementById("funcTipoDocumento");
+    if (!select) return;
+    setSelectByCodigo("funcTipoDocumento", "DNI", catalogos.tiposDocumento || []);
+    if (!select.value) {
+        const option = Array.from(select.options).find(opt => opt.value);
+        if (option) select.value = option.value;
+    }
+    select.disabled = true;
+    if (select.value) {
+        aplicarRestriccionesDocumento(select.value);
+    }
+}
+
+function bloquearRucFuncionario() {
+    const input = document.getElementById("funcRuc");
+    if (!input) return;
+    input.value = "";
+    input.disabled = true;
+}
+
 function asegurarRecursosFormulario(force = false) {
     if (!force && recursosFormularioPromise) {
         return recursosFormularioPromise;
@@ -159,8 +223,11 @@ function cargarCatalogos(force = false) {
         .then(res => {
             catalogos = res?.data || {};
             poblarSelect("funcTipoFuncionario", catalogos.tiposFuncionario, "Selecciona tipo de funcionario");
-            poblarSelect("funcTipoPersona", catalogos.tiposPersona, "Selecciona tipo de persona");
-            poblarSelect("funcTipoDocumento", catalogos.tiposDocumento, "Selecciona un documento");
+            poblarSelect("funcTipoPersona", (catalogos.tiposPersona || []).filter(esPersonaNatural), "Persona natural");
+            poblarSelect("funcTipoDocumento", (catalogos.tiposDocumento || []).filter(esDocumentoDni), "DNI");
+            forzarTipoPersonaNatural();
+            forzarTipoDocumentoDni();
+            bloquearRucFuncionario();
             return catalogos;
         })
         .catch(() => {
@@ -303,6 +370,9 @@ function openFuncionarioModal(funcionario = null) {
         reiniciarSelectNacimiento();
         limpiarUbigeosFuncionarios();
     }
+    forzarTipoPersonaNatural();
+    forzarTipoDocumentoDni();
+    bloquearRucFuncionario();
     funcionarioModal.show();
 }
 
@@ -336,6 +406,9 @@ function llenarCamposFuncionario(funcionario) {
     }).catch(() => {
         llenarUbigeosFuncionario(funcionario.departamentoId, funcionario.provinciaId, funcionario.distritoId);
     });
+    forzarTipoPersonaNatural();
+    forzarTipoDocumentoDni();
+    bloquearRucFuncionario();
     cancelarErrores();
 }
 
@@ -397,12 +470,14 @@ function guardarFuncionario() {
 }
 
 function construirPayload() {
+    const tipoPersonaId = obtenerTipoPersonaNaturalId() || Number(document.getElementById("funcTipoPersona")?.value) || null;
+    const tipoDocumentoId = obtenerTipoDocumentoDniId() || Number(document.getElementById("funcTipoDocumento")?.value) || null;
     return {
         tipoFuncionarioId: Number(document.getElementById("funcTipoFuncionario")?.value) || null,
-        tipoPersonaId: Number(document.getElementById("funcTipoPersona")?.value) || null,
-        tipoDocumentoId: Number(document.getElementById("funcTipoDocumento")?.value) || null,
+        tipoPersonaId: tipoPersonaId,
+        tipoDocumentoId: tipoDocumentoId,
         numeroDocumento: (document.getElementById("funcNumeroDocumento")?.value || "").trim(),
-        ruc: (document.getElementById("funcRuc")?.value || "").trim(),
+        ruc: null,
         apellidoPaterno: (document.getElementById("funcApellidoPaterno")?.value || "").trim(),
         apellidoMaterno: (document.getElementById("funcApellidoMaterno")?.value || "").trim(),
         nombres: (document.getElementById("funcNombres")?.value || "").trim(),
@@ -440,17 +515,7 @@ function aplicarRestriccionesDocumento(tipoId) {
 }
 
 function aplicarReglaPersonaPorDocumento(tipoId) {
-    if (!catalogos.tiposDocumento || !catalogos.tiposPersona) return;
-    const tipo = catalogos.tiposDocumento.find(item => String(item.id) === String(tipoId));
-    if (!tipo) return;
-    const texto = `${tipo.codigo || ""} ${tipo.nombre || ""}`.toLowerCase();
-    if (texto.includes("dni")) {
-        setSelectByCodigo("funcTipoPersona", "NATURAL", catalogos.tiposPersona);
-        return;
-    }
-    if (texto.includes("factura") || texto.includes("ruc")) {
-        setSelectByCodigo("funcTipoPersona", "JURIDICA", catalogos.tiposPersona);
-    }
+    forzarTipoPersonaNatural();
 }
 
 function inicializarSelectNacimiento() {

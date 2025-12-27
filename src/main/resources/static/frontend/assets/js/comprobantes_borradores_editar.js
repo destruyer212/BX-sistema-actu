@@ -64,8 +64,8 @@ function renderDetalle(data) {
   document.getElementById("cvObservaciones").value = data.observaciones || "";
   actualizarCamposCredito();
 
-  document.getElementById("cvCliente").textContent = data.clienteNombre || "-";
-  document.getElementById("cvClienteDoc").textContent = data.clienteDocumento || "";
+  document.getElementById("cvCliente").textContent = data.receptorNombre || "-";
+  document.getElementById("cvClienteDoc").textContent = data.receptorNumDoc || "-";
   document.getElementById("cvVendedor").textContent = data.funcionarioNombre || "–";
   document.getElementById("cvNotaNumero").textContent = data.notaPedidoNumero || "-";
   document.getElementById("cvSubtotal").textContent = formatearMoneda(data.subtotal);

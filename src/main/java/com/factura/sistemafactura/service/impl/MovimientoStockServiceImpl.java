@@ -387,6 +387,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         dto.setId(mov.getId());
         dto.setProductoId(mov.getProducto() != null ? mov.getProducto().getId() : null);
         dto.setCodigoInventario(mov.getProducto() != null ? mov.getProducto().getCodigoInventario() : null);
+        dto.setProductoCodigoInventario(mov.getProducto() != null ? mov.getProducto().getCodigoInventario() : null);
         dto.setProducto(mov.getProducto() != null ? mov.getProducto().getNombre() : null);
         dto.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
         dto.setAlmacen(mov.getAlmacen() != null ? mov.getAlmacen().getNombre() : null);
@@ -395,9 +396,18 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         dto.setCantidad(mov.getCantidad());
         dto.setMotivo(mov.getMotivo());
         dto.setDetalle(mov.getDetalle());
-        dto.setDireccion(mov.getDireccion() != null ? mov.getDireccion().name().toLowerCase(Locale.ROOT) : null);
+        dto.setDireccion(mov.getDireccion() != null ? mov.getDireccion().name().toLowerCase(Locale.ROOT)
+                : (entrada ? "entrada" : "salida"));
+        dto.setDocumentoTipo(mov.getDocumentoTipo());
         dto.setFechaMovimiento(mov.getFechaMovimiento());
+        dto.setStockAnterior(mov.getStockAnterior());
+        dto.setStockResultante(mov.getStockAcumulado());
         dto.setEstado(mov.getEstado() != null ? mov.getEstado().name() : null);
+        dto.setCreadoPor(mov.getCreadoPor() != null ? mov.getCreadoPor().getUsuario() : null);
+        dto.setCreadoPorNombre(mov.getCreadoPor() != null ? mov.getCreadoPor().getUsuario() : null);
+        dto.setAprobadoPor(mov.getAprobadoPor() != null ? mov.getAprobadoPor().getUsuario() : null);
+        dto.setAprobadoPorNombre(mov.getAprobadoPor() != null ? mov.getAprobadoPor().getUsuario() : null);
+        dto.setCanceladoPor(mov.getCanceladoPor() != null ? mov.getCanceladoPor().getUsuario() : null);
         return dto;
     }
 
@@ -586,6 +596,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         dto.setId(mov.getId());
         dto.setProductoId(mov.getProducto() != null ? mov.getProducto().getId() : null);
         dto.setCodigoInventario(mov.getProducto() != null ? mov.getProducto().getCodigoInventario() : null);
+        dto.setProductoCodigoInventario(mov.getProducto() != null ? mov.getProducto().getCodigoInventario() : null);
         dto.setProducto(mov.getProducto() != null ? mov.getProducto().getNombre() : null);
         dto.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
         dto.setAlmacen(mov.getAlmacen() != null ? mov.getAlmacen().getNombre() : null);
@@ -596,11 +607,14 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         dto.setDetalle(mov.getDetalle());
         dto.setDireccion(mov.getDireccion() != null ? mov.getDireccion().name().toLowerCase(Locale.ROOT)
                 : (entrada ? "entrada" : "salida"));
+        dto.setDocumentoTipo(mov.getDocumentoTipo());
         dto.setFechaMovimiento(mov.getFechaMovimiento());
         dto.setStockAnterior(mov.getStockAnterior());
         dto.setEstado(mov.getEstado() != null ? mov.getEstado().name() : null);
         dto.setCreadoPor(mov.getCreadoPor() != null ? mov.getCreadoPor().getUsuario() : null);
+        dto.setCreadoPorNombre(mov.getCreadoPor() != null ? mov.getCreadoPor().getUsuario() : null);
         dto.setAprobadoPor(mov.getAprobadoPor() != null ? mov.getAprobadoPor().getUsuario() : null);
+        dto.setAprobadoPorNombre(mov.getAprobadoPor() != null ? mov.getAprobadoPor().getUsuario() : null);
         dto.setCanceladoPor(mov.getCanceladoPor() != null ? mov.getCanceladoPor().getUsuario() : null);
         dto.setFechaAprobacion(mov.getFechaAprobacion());
         dto.setFechaCancelacion(mov.getFechaCancelacion());

@@ -52,7 +52,61 @@
             </div>
             <a class="btn btn-primary" href="/nota-pedido/nuevo"><i class="bi bi-plus-lg me-1"></i>Nuevo Pedido</a>
           </div>
+          <div class="npn-block mb-3">
+            <div class="row g-3 align-items-end">
+              <div class="col-lg-4">
+                <label class="form-label small fw-semibold">Buscar</label>
+                <input type="text" class="form-control form-control-sm" id="npnFiltroTexto"
+                  placeholder="Número, documento o cliente">
+              </div>
+              <div class="col-lg-4">
+                <label class="form-label small fw-semibold">Estado</label>
+                <div class="d-flex flex-wrap gap-2" id="npnFiltroEstadoGroup">
+                  <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" id="npnEstadoTodos" checked>
+                    <label class="form-check-label small" for="npnEstadoTodos">Todos</label>
+                  </div>
+                  <div class="form-check form-check-inline">
+                    <input class="form-check-input npn-estado" type="checkbox" id="npnEstadoPendiente" value="PENDIENTE">
+                    <label class="form-check-label small" for="npnEstadoPendiente">Pendiente</label>
+                  </div>
+                  <div class="form-check form-check-inline">
+                    <input class="form-check-input npn-estado" type="checkbox" id="npnEstadoConfirmada" value="CONFIRMADA">
+                    <label class="form-check-label small" for="npnEstadoConfirmada">Confirmada</label>
+                  </div>
+                  <div class="form-check form-check-inline">
+                    <input class="form-check-input npn-estado" type="checkbox" id="npnEstadoCancelada" value="CANCELADA">
+                    <label class="form-check-label small" for="npnEstadoCancelada">Cancelada</label>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-4">
+                <label class="form-label small fw-semibold">Doc. cliente</label>
+                <input type="text" class="form-control form-control-sm" id="npnFiltroClienteDoc"
+                  placeholder="DNI o RUC">
+              </div>
+              <div class="col-lg-3">
+                <label class="form-label small fw-semibold">Fecha inicio</label>
+                <input type="date" class="form-control form-control-sm" id="npnFiltroFechaInicio">
+              </div>
+              <div class="col-lg-3">
+                <label class="form-label small fw-semibold">Fecha fin</label>
+                <input type="date" class="form-control form-control-sm" id="npnFiltroFechaFin">
+              </div>
+              <div class="col-lg-3 d-grid">
+                <button class="btn btn-outline-secondary btn-sm" id="npnLimpiarFiltros">
+                  <i class="bi bi-broom"></i> Limpiar filtros
+                </button>
+              </div>
+            </div>
+          </div>
           <div id="npnListadoEstado" class="text-muted small mb-2 d-none">Cargando...</div>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div id="npnListadoResumen" class="text-muted small">Mostrando 0 notas de pedido</div>
+            <nav aria-label="Paginación notas de pedido">
+              <ul class="pagination pagination-sm mb-0" id="npnListadoPagination"></ul>
+            </nav>
+          </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle npn-table">
               <thead class="table-light">

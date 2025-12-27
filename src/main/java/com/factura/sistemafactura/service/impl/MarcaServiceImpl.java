@@ -5,6 +5,7 @@ import com.factura.sistemafactura.dto.catalogos.MarcaRequest;
 import com.factura.sistemafactura.dto.catalogos.MarcaResponse;
 import com.factura.sistemafactura.entity.catalogos.Marca;
 import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.mapper.catalogos.MarcaMapper;
 import com.factura.sistemafactura.repository.catalogos.MarcaRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -54,10 +56,14 @@ public class MarcaServiceImpl implements MarcaService {
     @Override
     @Transactional
     public MarcaResponse crear(MarcaRequest request) {
-        marcaRepository.findByNombreIgnoreCase(request.getNombre())
-                .ifPresent(existing -> {
-                    throw new IllegalArgumentException("La marca ya existe");
-                });
+        String nombreNormalizado = normalizarNombre(request.getNombre());
+        if (nombreNormalizado == null || nombreNormalizado.isBlank()) {
+            throw new IllegalArgumentException("Nombre de marca obligatorio");
+        }
+        if (existeNombre(nombreNormalizado, null)) {
+            throw new ConflictException("Marca ya existe");
+        }
+        request.setNombre(nombreNormalizado);
         Marca marca = new Marca();
         MarcaMapper.updateEntityFromRequest(request, marca);
         marca.setUsuario(obtenerUsuarioActual());
@@ -72,11 +78,14 @@ public class MarcaServiceImpl implements MarcaService {
     public MarcaResponse actualizar(Long id, MarcaRequest request) {
         Marca marca = marcaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Marca no encontrada"));
-        marcaRepository.findByNombreIgnoreCase(request.getNombre())
-                .filter(other -> !other.getId().equals(id))
-                .ifPresent(other -> {
-                    throw new IllegalArgumentException("La marca ya existe");
-                });
+        String nombreNormalizado = normalizarNombre(request.getNombre());
+        if (nombreNormalizado == null || nombreNormalizado.isBlank()) {
+            throw new IllegalArgumentException("Nombre de marca obligatorio");
+        }
+        if (existeNombre(nombreNormalizado, id)) {
+            throw new ConflictException("Marca ya existe");
+        }
+        request.setNombre(nombreNormalizado);
         MarcaMapper.updateEntityFromRequest(request, marca);
         if (esActivo(request.getEstado())) {
             marca.setFechaBaja(null);
@@ -84,6 +93,28 @@ public class MarcaServiceImpl implements MarcaService {
             marca.setFechaBaja(LocalDateTime.now());
         }
         return MarcaMapper.toResponse(marcaRepository.save(marca));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existeNombre(String nombre, Long excluirId) {
+        String clave = normalizarClave(nombre);
+        if (clave == null || clave.isBlank()) {
+            return false;
+        }
+        List<Object[]> rows = marcaRepository.findAllIdNombre();
+        for (Object[] row : rows) {
+            if (row == null || row.length < 2) continue;
+            Long id = (Long) row[0];
+            if (excluirId != null && excluirId.equals(id)) {
+                continue;
+            }
+            String nombreDb = (String) row[1];
+            if (clave.equals(normalizarClave(nombreDb))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -98,6 +129,22 @@ public class MarcaServiceImpl implements MarcaService {
 
     private boolean esActivo(String estado) {
         return estado == null || estado.trim().equalsIgnoreCase("activo");
+    }
+
+    private String normalizarNombre(String nombre) {
+        if (nombre == null) {
+            return null;
+        }
+        String trimmed = nombre.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        return trimmed.replaceAll("\\s+", " ");
+    }
+
+    private String normalizarClave(String nombre) {
+        String normalizado = normalizarNombre(nombre);
+        return normalizado == null ? null : normalizado.toLowerCase(Locale.ROOT);
     }
 
     private Usuario obtenerUsuarioActual() {

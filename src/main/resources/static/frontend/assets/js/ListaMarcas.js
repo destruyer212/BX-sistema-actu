@@ -1,11 +1,19 @@
 let marcas = [];
 let marcaModal;
 const filtrosMarcas = { nombre: "", estado: "" };
+const MARCA_DEBOUNCE_MS = 400;
+let marcaNombreTimer = null;
+let marcaNombreToken = 0;
+let marcaNombreValidando = false;
+let marcaNombreValido = true;
+let marcaNombreOriginal = "";
+let marcaGuardando = false;
 
 document.addEventListener("DOMContentLoaded", () => {
     marcaModal = new bootstrap.Modal(document.getElementById("marcaModal"));
     cargarMarcas();
     inicializarFiltrosMarcas();
+    configurarValidacionNombreMarca();
 });
 
 function inicializarFiltrosMarcas() {
@@ -93,6 +101,7 @@ function openMarcaModal(marca) {
     document.getElementById("detalleInput").value = marca?.detalle || "";
     document.getElementById("estadoInput").value = marca?.estado || "Activo";
     document.getElementById("marcaModalTitle").textContent = marca ? "Editar Marca" : "Crear Marca";
+    resetValidacionNombreMarca(marca?.nombre || "");
     marcaModal.show();
 }
 
@@ -102,42 +111,186 @@ function editarMarca(id) {
     openMarcaModal(marca);
 }
 
-function guardarMarca() {
+async function guardarMarca() {
     const error = document.getElementById("marcaModalError");
     error.textContent = "";
+    if (marcaGuardando) return;
+
+    if (marcaNombreTimer) {
+        clearTimeout(marcaNombreTimer);
+        marcaNombreTimer = null;
+    }
     const btnGuardar = document.querySelector("#marcaModal .btn-warning");
-    btnGuardar.disabled = true;
-    btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    const nombreInput = document.getElementById("nombreInput");
+    const nombreNormalizado = normalizarNombreMarca(nombreInput.value);
+    nombreInput.value = nombreNormalizado;
+
+    const nombreOk = await validarNombreMarca({ normalizeInput: false });
+    if (!nombreOk) {
+        error.textContent = "La marca ya existe";
+        return;
+    }
+    if (marcaNombreValidando) {
+        error.textContent = "Validando nombre, espera un momento.";
+        return;
+    }
 
     const payload = {
-        nombre: document.getElementById("nombreInput").value.trim(),
-        detalle: document.getElementById("detalleInput").value.trim(),
+        nombre: nombreNormalizado,
+        detalle: (document.getElementById("detalleInput").value || "").trim(),
         estado: document.getElementById("estadoInput").value
     };
 
     if (!payload.nombre || !payload.estado) {
         error.textContent = "Completa los campos obligatorios";
-        resetBtn();
         return;
     }
 
+    marcaGuardando = true;
+    if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    }
     const id = document.getElementById("marcaId").value;
     const method = id ? "put" : "post";
     const url = id ? `/api/marcas/${id}` : "/api/marcas";
-    http[method](url, payload)
-        .then(() => {
-            marcaModal.hide();
-            cargarMarcas();
-        })
-        .catch(err => {
-            error.textContent = err?.response?.data?.message || "Error al guardar la marca";
-        })
-        .finally(resetBtn);
-
-    function resetBtn() {
-        btnGuardar.disabled = false;
-        btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
+    try {
+        await http[method](url, payload);
+        marcaModal.hide();
+        cargarMarcas();
+    } catch (err) {
+        const status = err?.response?.status;
+        const message = err?.response?.data?.message || "Error al guardar la marca";
+        error.textContent = message;
+        if (status === 409) {
+            marcaNombreValido = false;
+            setMarcaNombreError("La marca ya existe");
+        }
+    } finally {
+        marcaGuardando = false;
+        if (btnGuardar) {
+            btnGuardar.innerHTML = '<i class="bi bi-arrow-repeat"></i> GUARDAR';
+        }
+        updateMarcaGuardarState();
     }
+}
+
+function configurarValidacionNombreMarca() {
+    const input = document.getElementById("nombreInput");
+    if (!input) return;
+    input.addEventListener("input", () => {
+        if (marcaNombreTimer) clearTimeout(marcaNombreTimer);
+        marcaNombreTimer = setTimeout(() => {
+            validarNombreMarca({ normalizeInput: false });
+        }, MARCA_DEBOUNCE_MS);
+    });
+    input.addEventListener("blur", () => {
+        if (marcaNombreTimer) clearTimeout(marcaNombreTimer);
+        validarNombreMarca({ normalizeInput: true });
+    });
+}
+
+function resetValidacionNombreMarca(nombreOriginal) {
+    marcaNombreOriginal = nombreOriginal || "";
+    marcaNombreValidando = false;
+    marcaNombreValido = true;
+    marcaNombreToken += 1;
+    if (marcaNombreTimer) {
+        clearTimeout(marcaNombreTimer);
+        marcaNombreTimer = null;
+    }
+    setMarcaNombreError("");
+    updateMarcaGuardarState();
+}
+
+async function validarNombreMarca({ normalizeInput }) {
+    const input = document.getElementById("nombreInput");
+    if (!input) return true;
+    const normalizado = normalizarNombreMarca(input.value);
+    if (normalizeInput) {
+        input.value = normalizado;
+    }
+    if (!normalizado) {
+        marcaNombreValidando = false;
+        marcaNombreValido = true;
+        setMarcaNombreError("");
+        updateMarcaGuardarState();
+        return true;
+    }
+    const originalClave = normalizarNombreClave(marcaNombreOriginal);
+    const clave = normalizarNombreClave(normalizado);
+    if (clave === originalClave) {
+        marcaNombreValidando = false;
+        marcaNombreValido = true;
+        setMarcaNombreError("");
+        updateMarcaGuardarState();
+        return true;
+    }
+
+    const token = ++marcaNombreToken;
+    marcaNombreValidando = true;
+    updateMarcaGuardarState();
+    try {
+        const id = obtenerMarcaIdActual();
+        const resp = await http.get("/api/marcas/existe", {
+            params: { nombre: normalizado, excluirId: id || undefined }
+        });
+        if (token !== marcaNombreToken) {
+            return marcaNombreValido;
+        }
+        const existe = !!(resp?.data?.existe);
+        marcaNombreValido = !existe;
+        setMarcaNombreError(existe ? "La marca ya existe" : "");
+        return marcaNombreValido;
+    } catch (err) {
+        if (token !== marcaNombreToken) {
+            return marcaNombreValido;
+        }
+        marcaNombreValido = true;
+        setMarcaNombreError("");
+        return true;
+    } finally {
+        if (token === marcaNombreToken) {
+            marcaNombreValidando = false;
+            updateMarcaGuardarState();
+        }
+    }
+}
+
+function updateMarcaGuardarState() {
+    const btnGuardar = document.querySelector("#marcaModal .btn-warning");
+    if (!btnGuardar) return;
+    btnGuardar.disabled = marcaGuardando || marcaNombreValidando || !marcaNombreValido;
+}
+
+function setMarcaNombreError(msg) {
+    const input = document.getElementById("nombreInput");
+    const error = document.getElementById("marcaNombreError");
+    if (input) {
+        if (msg) {
+            input.classList.add("is-invalid");
+        } else {
+            input.classList.remove("is-invalid");
+        }
+    }
+    if (error) {
+        error.textContent = msg || "";
+    }
+}
+
+function normalizarNombreMarca(value) {
+    return (value || "").toString().trim().replace(/\s+/g, " ");
+}
+
+function normalizarNombreClave(value) {
+    return normalizarNombreMarca(value).toLowerCase();
+}
+
+function obtenerMarcaIdActual() {
+    const id = document.getElementById("marcaId")?.value;
+    if (!id) return null;
+    const parsed = Number(id);
+    return Number.isNaN(parsed) ? null : parsed;
 }
 
 function toggleMarca(id, estadoActual) {

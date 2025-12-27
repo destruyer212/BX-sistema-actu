@@ -7,6 +7,7 @@ import com.factura.sistemafactura.entity.facturacion.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.facturacion.NotaPedido;
 import com.factura.sistemafactura.entity.facturacion.NotaPedidoDetalle;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
+import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaPedidoRepository;
@@ -207,8 +208,7 @@ public class DocumentDataService {
         for (ComprobanteVentaDetalle detalle : detalles) {
             DocumentPdfDTO.ItemDTO item = new DocumentPdfDTO.ItemDTO();
             item.setCantidad(defaultValue(detalle.getCantidad(), 0).toString());
-            item.setDescripcion(resolveDescripcion(detalle.getProducto() != null
-                    ? detalle.getProducto().getNombre() : null));
+            item.setDescripcion(buildDescripcionPdf(detalle.getProducto()));
             BigDecimal unitario = defaultValue(detalle.getPrecioUnitario(), BigDecimal.ZERO);
             item.setPrecioUnitario(formatAmount(unitario));
             item.setDescuento("");
@@ -459,6 +459,22 @@ public class DocumentDataService {
 
     private String resolveDescripcion(String value) {
         return defaultValue(value, "-");
+    }
+
+    private String buildDescripcionPdf(Producto producto) {
+        if (producto == null) {
+            return "-";
+        }
+        String nombre = resolveDescripcion(producto.getNombre());
+        String codigo = producto.getCodigoInventario();
+        if (codigo == null || codigo.isBlank()) {
+            return nombre;
+        }
+        String codigoTrim = codigo.trim();
+        if (nombre == null || nombre.isBlank() || "-".equals(nombre)) {
+            return codigoTrim;
+        }
+        return codigoTrim + " - " + nombre;
     }
 
     private String defaultValue(String value, String fallback) {

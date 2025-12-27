@@ -174,6 +174,162 @@
     overflow: hidden; /* Para que las esquinas se vean bien */
 }
 
+.kardex-table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.kardex-table th,
+.kardex-table td {
+    box-sizing: border-box;
+    vertical-align: top;
+    padding: 12px 14px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kardex-col-producto {
+    width: 15ch;
+    max-width: 15ch;
+}
+.kardex-col-movimiento { width: 360px; max-width: 40%; }
+.kardex-col-movimiento,
+.kardex-col-producto {
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: clip;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+.kardex-col-almacen { width: 120px; }
+.kardex-col-fecha { width: 110px; }
+.kardex-col-direccion { width: 110px; }
+.kardex-col-cambio { width: 80px; }
+.kardex-col-stock { width: 100px; }
+.kardex-col-tipo { width: 120px; }
+.kardex-col-estado { width: 100px; }
+.kardex-col-acciones { width: 120px; }
+
+.kardex-col-direccion,
+.kardex-col-tipo,
+.kardex-col-estado {
+    vertical-align: top;
+}
+
+.kardex-col-direccion,
+.kardex-col-cambio,
+.kardex-col-stock,
+.kardex-col-tipo,
+.kardex-col-estado,
+.kardex-col-acciones,
+.kardex-col-almacen,
+.kardex-col-fecha {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kardex-col-movimiento {
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.kardex-ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kardex-product {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.kardex-product-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: normal;
+}
+
+.kardex-cell-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.kardex-fecha {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+}
+
+.kardex-fecha-hora {
+    font-weight: 700;
+}
+
+.kardex-movimiento {
+    text-align: left;
+    line-height: 1.25;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.kardex-movimiento-resumen {
+    display: block;
+    font-weight: 600;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.kardex-movimiento-resumen-text {
+    display: inline;
+}
+
+.kardex-movimiento-resumen .rol-traslado {
+    margin-right: 6px;
+}
+
+.kardex-movimiento-detalle {
+    display: block;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    color: #6c757d;
+    font-size: 0.76rem;
+    line-height: 1.2;
+    margin-top: 2px;
+}
+
+.kardex-movimiento-detalle + .kardex-movimiento-detalle {
+    margin-top: 2px;
+}
+
+.kardex-movimiento-meta {
+    display: block;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    color: #6c757d;
+    font-size: 0.78rem;
+    margin-top: 2px;
+}
+
 .bx-data-table thead th {
     font-weight: 600;
     vertical-align: middle;

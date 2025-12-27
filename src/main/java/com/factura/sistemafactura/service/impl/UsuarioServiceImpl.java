@@ -9,6 +9,7 @@ import com.factura.sistemafactura.entity.seguridad.Rol;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.personas.UsuarioRolHistorial;
 import com.factura.sistemafactura.mapper.personas.UsuarioMapper;
+import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.repository.seguridad.RolRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRolHistorialRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
@@ -53,6 +54,14 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public UsuarioResponse crearUsuario(UsuarioRequest request) {
+        String username = normalizarUsuario(request != null ? request.getUsuario() : null);
+        if (username == null) {
+            throw new IllegalArgumentException("Usuario obligatorio");
+        }
+        if (existeUsuario(username, null)) {
+            throw new ConflictException("El nombre de usuario ya existe");
+        }
+        request.setUsuario(username);
         Usuario usuario = new Usuario();
         UsuarioMapper.updateEntityFromRequest(request, usuario);
         usuario.setRol(getRolOrThrow(request.getRolId()));
@@ -73,6 +82,14 @@ public class UsuarioServiceImpl implements UsuarioService {
     public UsuarioResponse actualizarUsuario(Long id, UsuarioRequest request) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        String username = normalizarUsuario(request != null ? request.getUsuario() : null);
+        if (username == null) {
+            throw new IllegalArgumentException("Usuario obligatorio");
+        }
+        if (existeUsuario(username, id)) {
+            throw new ConflictException("El nombre de usuario ya existe");
+        }
+        request.setUsuario(username);
         UsuarioMapper.updateEntityFromRequest(request, usuario);
         usuario.setRol(getRolOrThrow(request.getRolId()));
         usuario.setPassword(passwordEncoder.encode(request.getPassword()));
@@ -155,12 +172,37 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existeUsuario(String username, Long excluirId) {
+        String normalizado = normalizarUsuario(username);
+        if (normalizado == null) {
+            return false;
+        }
+        Optional<Usuario> existente = usuarioRepository.findByUsuarioIgnoreCase(normalizado);
+        if (existente.isEmpty()) {
+            return false;
+        }
+        if (excluirId != null && excluirId.equals(existente.get().getId())) {
+            return false;
+        }
+        return true;
+    }
+
     private Rol getRolOrThrow(Long rolId) {
         if (rolId == null) {
             throw new IllegalArgumentException("Rol obligatorio");
         }
         return rolRepository.findById(rolId)
                 .orElseThrow(() -> new IllegalArgumentException("Rol no encontrado"));
+    }
+
+    private String normalizarUsuario(String usuario) {
+        if (usuario == null) {
+            return null;
+        }
+        String limpio = usuario.trim();
+        return limpio.isEmpty() ? null : limpio;
     }
 
     private Optional<Usuario> obtenerUsuarioAutenticado() {

@@ -10,6 +10,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/marcas")
 public class MarcaController {
@@ -26,6 +29,16 @@ public class MarcaController {
                                                       @RequestParam(value = "estado", required = false) String estado,
                                                       Pageable pageable) {
         return ResponseEntity.ok(marcaService.listar(nombre, estado, pageable));
+    }
+
+    @GetMapping("/existe")
+    @PreAuthorize("hasAuthority('MARCA_GESTIONAR')")
+    public ResponseEntity<Map<String, Boolean>> existe(@RequestParam("nombre") String nombre,
+                                                       @RequestParam(value = "excluirId", required = false) Long excluirId) {
+        boolean existe = marcaService.existeNombre(nombre, excluirId);
+        Map<String, Boolean> body = new HashMap<>();
+        body.put("existe", existe);
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping

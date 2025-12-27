@@ -2,7 +2,7 @@ const ESTADOS_ANULADOS = new Set(["ANULADO_POR_BAJA", "ANULADO_POR_NC"]);
 const DEFAULT_PAGE_SIZE = 30;
 const cvListState = {
   texto: "",
-  estado: "BORRADOR",
+  estado: "TODOS",
   tipo: "TODOS",
   formaPago: "TODOS",
   tipoPago: "TODOS",
@@ -112,10 +112,10 @@ function limpiarFiltros() {
   const estadoSelect = document.getElementById("cvEstadoSelect");
   const sizeSelect = document.getElementById("cvSizeSelect");
   if (buscarInput) buscarInput.value = "";
-  if (estadoSelect) estadoSelect.value = "BORRADOR";
+  if (estadoSelect) estadoSelect.value = "TODOS";
   if (sizeSelect) sizeSelect.value = String(DEFAULT_PAGE_SIZE);
   cvListState.texto = "";
-  cvListState.estado = "BORRADOR";
+  cvListState.estado = "TODOS";
   cvListState.tipo = "TODOS";
   cvListState.formaPago = "TODOS";
   cvListState.tipoPago = "TODOS";

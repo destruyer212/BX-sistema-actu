@@ -39,6 +39,8 @@ let stockEventRetryMs = 2000;
 let pendingStockRefresh = false;
 let productoFormValidationReady = false;
 let ingresoFormValidationReady = false;
+let ingresoStockSubmitting = false;
+let trasladoStockSubmitting = false;
 let permisosUsuario = new Set();
 let productoModalLoading = false;
 let productoModalLoadingCount = 0;
@@ -1987,6 +1989,7 @@ async function openIngresoStockModal() {
         mostrarError("No se pudieron cargar los proveedores. Intenta nuevamente.", document.getElementById("ingresoStockError"));
     }
     ingresoComprobantesUploader?.clear();
+    ingresoStockSubmitting = false;
     productoIngresoSeleccionado = null;
     document.getElementById("ingresoStockError").textContent = "";
     setFieldError("ingresoProveedorSelect", "");
@@ -2513,6 +2516,9 @@ function actualizarValidacionTraslado() {
 function trasladarStock() {
     const error = document.getElementById("trasladoModalError");
     mostrarError("", error);
+    if (trasladoStockSubmitting) {
+        return;
+    }
     if (!productoTrasladoSeleccionado) {
         mostrarError("Selecciona un producto", error);
         return;
@@ -2546,39 +2552,37 @@ function trasladarStock() {
         return;
     }
 
-    const prodId = productoTrasladoSeleccionado.id;
-    const detalleSalida = `Traslado de almacén ${origen} a ${destino} - ${detalleMovimiento}`;
-    const detalleEntrada = `Recepción traslado desde almacén ${origen} - ${detalleMovimiento}`;
+    const btnTrasladar = document.getElementById("btnTrasladarStock");
+    trasladoStockSubmitting = true;
+    if (btnTrasladar) {
+        btnTrasladar.disabled = true;
+        btnTrasladar.innerHTML = '<i class="bi bi-arrow-repeat"></i> TRASLADANDO';
+    }
 
-    let respuestaSalida;
-    registrarMovimientoStock({
-        productoId: prodId,
-        almacenId: Number(origen),
+    const payload = {
+        productoId: productoTrasladoSeleccionado.id,
+        almacenOrigenId: Number(origen),
+        almacenDestinoId: Number(destino),
         cantidad,
-        tipoMovimientoId: MOVIMIENTO_IDS.traslado,
-        motivo: detalleMovimiento,
-        detalle: detalleSalida,
-        salida: true
-    }).then((resp) => {
-        respuestaSalida = resp;
-        return registrarMovimientoStock({
-        productoId: prodId,
-        almacenId: Number(destino),
-        cantidad,
-        tipoMovimientoId: MOVIMIENTO_IDS.traslado,
-        motivo: detalleMovimiento,
-        detalle: detalleEntrada,
-        salida: false
-    });
-    })
-        .then((respEntrada) => {
+        detalle: detalleMovimiento
+    };
+
+    http.post("/api/stock/traslados", payload)
+        .then(() => {
             trasladoModal.hide();
             cargarProductos();
-            notificarEstadoMovimiento([respuestaSalida, respEntrada]);
             notificarSuccess("Traslado registrado.");
         })
-        .catch(() => {
-            mostrarError("Error al trasladar stock", error);
+        .catch((err) => {
+            const msg = err?.response?.data?.message || err?.response?.data || "Error al trasladar stock";
+            mostrarError(typeof msg === "string" ? msg : "Error al trasladar stock", error);
+        })
+        .finally(() => {
+            trasladoStockSubmitting = false;
+            if (btnTrasladar) {
+                btnTrasladar.disabled = false;
+                btnTrasladar.innerHTML = '<i class="bi bi-arrow-left-right"></i> TRASLADAR';
+            }
         });
 }
 
@@ -2608,43 +2612,63 @@ function ingresarStock() {
     const costoRaw = costoInput?.value ?? "";
     const costo = costoRaw === "" ? null : Number(costoRaw);
 
-    const movimientos = [];
+    const items = [];
     const inputs = contenedor ? contenedor.querySelectorAll("input[data-almacen-ingreso]") : [];
     inputs.forEach(input => {
         const raw = input.value;
         const cantidad = parseEntero(raw, false);
         if (cantidad == null || cantidad <= 0) return;
         const almacenNumero = input.dataset.almacenIngreso;
-        movimientos.push({
-            productoId: productoIngresoSeleccionado.id,
+        items.push({
             almacenId: Number(almacenNumero),
-            cantidad,
-            tipoMovimientoId: MOVIMIENTO_IDS.compra,
-            motivo: detalleMovimiento,
-            detalle: `Ingreso al almacén ${almacenNumero} - ${detalleMovimiento}`,
-            proveedorId: proveedorId || undefined,
-            costoUnitario: Number.isFinite(costo) ? costo : undefined
+            cantidad
         });
     });
-    if (!movimientos.length) {
+    if (!items.length) {
         mostrarError("Ingresa stock en al menos un almacén", error);
         return;
     }
+    if (ingresoStockSubmitting) {
+        return;
+    }
+    ingresoStockSubmitting = true;
+    const btnIngresar = document.getElementById("btnIngresarStock");
+    const btnHtml = btnIngresar ? btnIngresar.innerHTML : "";
+    if (btnIngresar) {
+        btnIngresar.disabled = true;
+        btnIngresar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Ingresando...';
+        btnIngresar.setAttribute("aria-busy", "true");
+    }
+
+    const payload = {
+        detalle: detalleMovimiento,
+        proveedorId: proveedorId || null,
+        costoUnitario: Number.isFinite(costo) ? costo : null,
+        items
+    };
 
     subirComprobantes(ingresoComprobantesUploader?.getFiles() || [])
         .then((comprobantesUrls) => {
-            const promesas = movimientos.map(mov => registrarMovimientoStock({ ...mov, comprobantes: comprobantesUrls }));
-            return Promise.all(promesas);
+            payload.comprobantes = comprobantesUrls || [];
+            return http.post(`/api/productos/${productoIngresoSeleccionado.id}/ingresar-stock`, payload);
         })
-        .then((respuestas) => {
+        .then(() => {
             ingresoStockModal.hide();
             cargarProductos();
-            notificarEstadoMovimiento(respuestas);
             notificarSuccess("Ingreso registrado.");
         })
         .catch((err) => {
-            const msg = err?.__uploadError ? err.message : "Error al ingresar stock";
+            const backendMsg = err?.response?.data?.message || err?.message;
+            const msg = err?.__uploadError ? err.message : (backendMsg || "Error al ingresar stock");
             mostrarError(msg, error);
+        })
+        .finally(() => {
+            ingresoStockSubmitting = false;
+            if (btnIngresar) {
+                btnIngresar.innerHTML = btnHtml || '<i class="bi bi-box-arrow-in-down"></i> INGRESAR';
+                btnIngresar.removeAttribute("aria-busy");
+            }
+            actualizarValidacionIngreso();
         });
 }
 

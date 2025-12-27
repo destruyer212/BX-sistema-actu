@@ -13,6 +13,7 @@ public class StockTrasladoRequest {
     @NotNull
     @Min(1)
     private Integer cantidad;
+    private String detalle;
 
     public Long getAlmacenOrigenId() {
         return almacenOrigenId;
@@ -44,5 +45,13 @@ public class StockTrasladoRequest {
 
     public void setCantidad(Integer cantidad) {
         this.cantidad = cantidad;
+    }
+
+    public String getDetalle() {
+        return detalle;
+    }
+
+    public void setDetalle(String detalle) {
+        this.detalle = detalle;
     }
 }

@@ -134,10 +134,12 @@ public class FuncionarioServiceImpl implements FuncionarioService {
 
     private void asignarValores(Funcionario funcionario, FuncionarioRequest request, Usuario auditor) {
         funcionario.setTipoFuncionario(obtenerTipoFuncionario(request.getTipoFuncionarioId()));
-        funcionario.setTipoPersona(obtenerTipoPersona(request.getTipoPersonaId()));
-        funcionario.setTipoDocumento(obtenerTipoDocumento(request.getTipoDocumentoId()));
+        TipoPersona tipoPersona = obtenerTipoPersona(request.getTipoPersonaId());
+        TipoDocumento tipoDocumento = obtenerTipoDocumento(request.getTipoDocumentoId());
+        funcionario.setTipoPersona(tipoPersona);
+        funcionario.setTipoDocumento(tipoDocumento);
         funcionario.setNumeroDocumento(normalizarTexto(request.getNumeroDocumento()));
-        funcionario.setRuc(normalizarTexto(request.getRuc()));
+        funcionario.setRuc(null);
         funcionario.setApellidoPaterno(normalizarTexto(request.getApellidoPaterno()));
         funcionario.setApellidoMaterno(normalizarTexto(request.getApellidoMaterno()));
         funcionario.setNombres(normalizarTexto(request.getNombres()));
@@ -150,7 +152,7 @@ public class FuncionarioServiceImpl implements FuncionarioService {
         funcionario.setTelefono(normalizarTexto(request.getTelefono()));
         funcionario.setCelular(normalizarTexto(request.getCelular()));
         funcionario.setEmail(normalizarTexto(request.getEmail()));
-        validarDatosObligatorios(funcionario, request.getFechaNacimiento(), request.getSexo(), funcionario.getTipoDocumento());
+        validarDatosObligatorios(funcionario, request.getFechaNacimiento(), request.getSexo(), tipoDocumento);
         if (request.getEstado() != null && !request.getEstado().isBlank()) {
             funcionario.setEstado(EstadoRegistro.from(request.getEstado()));
         } else if (funcionario.getEstado() == null) {
@@ -163,20 +165,11 @@ public class FuncionarioServiceImpl implements FuncionarioService {
             throw new IllegalArgumentException("El sexo es obligatorio");
         }
         if (tipoDocumento == null || tipoDocumento.getCodigo() == null) {
-            throw new IllegalArgumentException("Selecciona DNI o RUC como tipo de documento");
+            throw new IllegalArgumentException("Selecciona DNI como tipo de documento");
         }
-        String codigo = tipoDocumento.getCodigo().toUpperCase();
         String documento = funcionario.getNumeroDocumento();
-        if (codigo.contains("DNI")) {
-            if (documento == null || !documento.matches("\\d{8}")) {
-                throw new IllegalArgumentException("El número de documento debe contener 8 dígitos");
-            }
-        } else if (codigo.contains("RUC")) {
-            if (documento == null || !documento.matches("\\d{11}")) {
-                throw new IllegalArgumentException("El número de documento debe contener 11 dígitos");
-            }
-        } else {
-            throw new IllegalArgumentException("Solo se permite registrar con DNI o RUC");
+        if (documento == null || !documento.matches("\\d{8}")) {
+            throw new IllegalArgumentException("El número de documento debe contener 8 dígitos");
         }
     }
 
@@ -216,16 +209,24 @@ public class FuncionarioServiceImpl implements FuncionarioService {
         if (id == null) {
             throw new IllegalArgumentException("Selecciona el tipo de persona");
         }
-        return tipoPersonaRepository.findById(id)
+        TipoPersona tipoPersona = tipoPersonaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Tipo de persona no encontrado"));
+        if (!esPersonaNatural(tipoPersona)) {
+            throw new IllegalArgumentException("Un funcionario solo puede ser una persona natural");
+        }
+        return tipoPersona;
     }
 
     private TipoDocumento obtenerTipoDocumento(Long id) {
         if (id == null) {
             throw new IllegalArgumentException("Selecciona el tipo de documento");
         }
-        return tipoDocumentoRepository.findById(id)
+        TipoDocumento tipoDocumento = tipoDocumentoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Tipo de documento no encontrado"));
+        if (!esDocumentoDni(tipoDocumento)) {
+            throw new IllegalArgumentException("Un funcionario solo puede registrarse con DNI");
+        }
+        return tipoDocumento;
     }
 
     private FuncionarioResponse mapToResponse(Funcionario funcionario) {
@@ -335,5 +336,21 @@ public class FuncionarioServiceImpl implements FuncionarioService {
 
     private String normalizarTexto(String valor) {
         return valor == null ? null : valor.trim();
+    }
+
+    private boolean esPersonaNatural(TipoPersona tipoPersona) {
+        String codigo = normalizarCodigo(tipoPersona.getCodigo());
+        String nombre = normalizarCodigo(tipoPersona.getNombre());
+        return codigo.contains("NATURAL") || nombre.contains("NATURAL");
+    }
+
+    private boolean esDocumentoDni(TipoDocumento tipoDocumento) {
+        String codigo = normalizarCodigo(tipoDocumento.getCodigo());
+        String nombre = normalizarCodigo(tipoDocumento.getNombre());
+        return codigo.contains("DNI") || nombre.contains("DNI");
+    }
+
+    private String normalizarCodigo(String valor) {
+        return valor == null ? "" : valor.trim().toUpperCase(Locale.ROOT);
     }
 }

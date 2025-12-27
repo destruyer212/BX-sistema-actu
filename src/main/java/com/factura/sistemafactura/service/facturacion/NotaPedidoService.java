@@ -84,6 +84,7 @@ public class NotaPedidoService {
     private static final BigDecimal TRACE_UNIT_100 = new BigDecimal("100.00");
     private static final int LISTAR_THRESHOLD = 2000;
     private static final int LISTAR_DEFAULT_SIZE = 200;
+    private static final int LISTAR_PAGE_DEFAULT_SIZE = 30;
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
 
     private final NotaPedidoRepository notaPedidoRepository;
@@ -902,6 +903,35 @@ public class NotaPedidoService {
         return func;
     }
 
+    private String normalizarFiltroLike(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        String limpio = valor.trim().toLowerCase(Locale.ROOT);
+        if (limpio.isEmpty()) {
+            return null;
+        }
+        return "%" + limpio + "%";
+    }
+
+    private List<EstadoNotaPedido> parsearEstados(List<String> estadosRaw) {
+        if (estadosRaw == null || estadosRaw.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<EstadoNotaPedido> estados = new ArrayList<>();
+        for (String raw : estadosRaw) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            try {
+                estados.add(EstadoNotaPedido.valueOf(raw.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException ex) {
+                // ignorar estados desconocidos
+            }
+        }
+        return estados;
+    }
+
     private NumeroDocumento obtenerNumeroEmision(TipoSerie tipoSerie, String etiqueta) {
         try {
             return seriesService.siguienteActivo(tipoSerie);
@@ -1089,6 +1119,68 @@ public class NotaPedidoService {
         log.info("[NP_PERF] rowsReturned={}", content.size());
         log.info("[NP_PERF] idsCount={}", ids.size());
         log.info("[NP_PERF] comprobantesFetched={}", compsFetched);
+        log.info("[NP_PERF] total_ms={}", totalMs);
+        log.info("[NP_PERF] paged=true page={} size={} total={}",
+                effective.getPageNumber(), effective.getPageSize(), page.getTotalElements());
+        return new PageImpl<>(content, effective, page.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<NotaPedidoListadoResponse> listar(Pageable pageable,
+                                                  String texto,
+                                                  List<String> estadosRaw,
+                                                  Long clienteId,
+                                                  String clienteDocumento,
+                                                  LocalDate fechaInicio,
+                                                  LocalDate fechaFin) {
+        long totalStart = System.nanoTime();
+        Pageable effective = pageable == null
+                ? PageRequest.of(0, LISTAR_PAGE_DEFAULT_SIZE, Sort.by(Sort.Direction.DESC, "fechaCreacion", "id"))
+                : pageable;
+
+        LocalDate inicio = fechaInicio;
+        LocalDate fin = fechaFin;
+        if (inicio == null && fin == null) {
+            LocalDate hoy = LocalDate.now(ZONA_LIMA);
+            fin = hoy;
+            inicio = hoy.minusDays(30);
+        }
+        LocalDateTime inicioDt = inicio != null ? inicio.atStartOfDay() : null;
+        LocalDateTime finDt = fin != null ? fin.plusDays(1).atStartOfDay().minusNanos(1) : null;
+
+        String textoLike = normalizarFiltroLike(texto);
+        String documentoLike = normalizarFiltroLike(clienteDocumento);
+        List<EstadoNotaPedido> estados = parsearEstados(estadosRaw);
+        boolean estadoVacio = estados.isEmpty();
+        if (estadoVacio) {
+            estados = Collections.singletonList(EstadoNotaPedido.PENDIENTE);
+        }
+
+        long findStart = System.nanoTime();
+        Page<NotaPedido> page = notaPedidoRepository.buscarListado(
+                textoLike,
+                estadoVacio,
+                estados,
+                clienteId,
+                documentoLike,
+                inicioDt,
+                finDt,
+                effective);
+        long findMs = (System.nanoTime() - findStart) / 1_000_000;
+        long mapStart = System.nanoTime();
+        List<Long> ids = page.getContent().stream().map(NotaPedido::getId).collect(Collectors.toList());
+        List<ComprobanteVenta> comps = ids.isEmpty()
+                ? Collections.emptyList()
+                : comprobanteVentaRepository.findByNotaPedidoIdIn(ids);
+        Map<Long, List<ComprobanteVenta>> compsByNota = comps.stream()
+                .filter(comp -> comp.getNotaPedido() != null)
+                .collect(Collectors.groupingBy(comp -> comp.getNotaPedido().getId()));
+        List<NotaPedidoListadoResponse> content = mapearListadoConComprobantes(page.getContent(), compsByNota);
+        long mapMs = (System.nanoTime() - mapStart) / 1_000_000;
+        long totalMs = (System.nanoTime() - totalStart) / 1_000_000;
+        log.info("[NP_PERF] step=findFiltered_ms={}", findMs);
+        log.info("[NP_PERF] step=map_ms={}", mapMs);
+        log.info("[NP_PERF] rowsReturned={}", content.size());
         log.info("[NP_PERF] total_ms={}", totalMs);
         log.info("[NP_PERF] paged=true page={} size={} total={}",
                 effective.getPageNumber(), effective.getPageSize(), page.getTotalElements());
@@ -2400,6 +2492,8 @@ public class NotaPedidoService {
             }
             resp.setClienteDocumento(doc);
         }
+        resp.setReceptorNombre(comp.getReceptorNombre());
+        resp.setReceptorNumDoc(comp.getReceptorNumDoc());
         resp.setAlmacenId(comp.getAlmacen() != null ? comp.getAlmacen().getId() : null);
         resp.setNotaPedidoId(comp.getNotaPedido() != null ? comp.getNotaPedido().getId() : null);
         resp.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);

@@ -9,6 +9,7 @@ import java.util.Optional;
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     Optional<Usuario> findByUsuario(String usuario);
     Optional<Usuario> findByUsuarioIgnoreCase(String usuario);
+    boolean existsByUsuarioIgnoreCase(String usuario);
 
     @EntityGraph(attributePaths = { "rol", "rol.permisos" })
     Optional<Usuario> findOneWithRolAndPermisosByUsuario(String usuario);

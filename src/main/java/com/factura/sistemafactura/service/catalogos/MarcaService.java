@@ -10,4 +10,5 @@ public interface MarcaService {
     MarcaResponse crear(MarcaRequest request);
     MarcaResponse actualizar(Long id, MarcaRequest request);
     MarcaResponse toggleEstado(Long id);
+    boolean existeNombre(String nombre, Long excluirId);
 }

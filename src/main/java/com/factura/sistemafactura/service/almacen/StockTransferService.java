@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-
 @Service
 public class StockTransferService {
 
@@ -89,14 +88,18 @@ public class StockTransferService {
         int stockOrigenFinal = stockOrigen - request.getCantidad();
         int stockDestinoFinal = stockDestino + request.getCantidad();
 
+        String detalleExtra = normalizarDetalle(request.getDetalle());
+        String motivoBase = "Traslado de " + origen.getNombre() + " a " + destino.getNombre();
+        String motivo = detalleExtra == null ? motivoBase : motivoBase + " - " + detalleExtra;
+        String detalleSalida = detalleExtra == null ? "Traslado ORIGEN" : "Traslado ORIGEN - " + detalleExtra;
+        String detalleEntrada = detalleExtra == null ? "Traslado DESTINO" : "Traslado DESTINO - " + detalleExtra;
+
         MovimientoStock movSalida = crearMovimiento(producto, origen, tipoTraslado,
                 DireccionMovimiento.SALIDA, stockOrigen, stockOrigenFinal, usuario,
-                "Traslado de " + origen.getNombre() + " a " + destino.getNombre(),
-                "Traslado origen", request.getCantidad());
+                motivo, detalleSalida, request.getCantidad());
         MovimientoStock movEntrada = crearMovimiento(producto, destino, tipoTraslado,
                 DireccionMovimiento.ENTRADA, stockDestino, stockDestinoFinal, usuario,
-                "Traslado de " + origen.getNombre() + " a " + destino.getNombre(),
-                "Traslado destino", request.getCantidad());
+                motivo, detalleEntrada, request.getCantidad());
         movimientoStockRepository.save(movSalida);
         movimientoStockRepository.save(movEntrada);
 
@@ -166,6 +169,14 @@ public class StockTransferService {
         Usuario u = new Usuario();
         u.setId(id);
         return u;
+    }
+
+    private String normalizarDetalle(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        String limpio = valor.trim();
+        return limpio.isEmpty() ? null : limpio;
     }
 
     public Long obtenerUsuarioActualId() {

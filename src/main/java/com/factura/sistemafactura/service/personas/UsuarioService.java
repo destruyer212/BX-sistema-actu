@@ -17,4 +17,5 @@ public interface UsuarioService {
     UsuarioResponse asignarRol(Long id, Long rolId, String motivo);
     List<UsuarioRolHistorialResponse> obtenerHistorialRol(Long usuarioId);
     List<PermisoResponse> obtenerPermisosDeUsuario(String username);
+    boolean existeUsuario(String username, Long excluirId);
 }

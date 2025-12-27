@@ -58,6 +58,7 @@ public class MovimientoStock {
     @Column(name = "documento_id")
     private Long documentoId;
 
+
     @Column(length = 255)
     private String motivo;
 
@@ -176,6 +177,7 @@ public class MovimientoStock {
     public void setDocumentoId(Long documentoId) {
         this.documentoId = documentoId;
     }
+
 
     public String getMotivo() {
         return motivo;

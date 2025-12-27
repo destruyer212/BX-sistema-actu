@@ -12,9 +12,25 @@ const facturacionState = {
 let facturacionModal;
 let npnListadoCache = null;
 let npnListadoPromise = null;
+let npnListadoToken = 0;
+let npnListadoTimer = null;
+const LISTADO_PAGE_SIZE = 30;
+const LISTADO_DEBOUNCE_MS = 400;
+const npnListadoState = {
+  texto: "",
+  estados: [],
+  clienteDocumento: "",
+  fechaInicio: "",
+  fechaFin: "",
+  page: 0,
+  size: LISTADO_PAGE_SIZE,
+  totalElements: 0,
+  totalPages: 0,
+};
 
 document.addEventListener("DOMContentLoaded", () => {
   inicializarFacturacionModal();
+  inicializarFiltrosListado();
   cargarListado();
   window.addEventListener("pageshow", (ev) => {
     if (ev.persisted) {
@@ -54,34 +70,172 @@ function inicializarFacturacionModal() {
   actualizarOpcionesTipoPago();
 }
 
+function inicializarFiltrosListado() {
+  const inputTexto = document.getElementById("npnFiltroTexto");
+  const inputClienteDoc = document.getElementById("npnFiltroClienteDoc");
+  const inputFechaInicio = document.getElementById("npnFiltroFechaInicio");
+  const inputFechaFin = document.getElementById("npnFiltroFechaFin");
+  const btnLimpiar = document.getElementById("npnLimpiarFiltros");
+  const estadoTodos = document.getElementById("npnEstadoTodos");
+  const estadosChecks = Array.from(document.querySelectorAll(".npn-estado"));
+  const pagination = document.getElementById("npnListadoPagination");
+
+  const hoy = new Date();
+  const inicio = new Date();
+  inicio.setDate(hoy.getDate() - 30);
+  if (inputFechaInicio) inputFechaInicio.value = formatDateInputLima(inicio);
+  if (inputFechaFin) inputFechaFin.value = formatDateInputLima(hoy);
+  npnListadoState.fechaInicio = inputFechaInicio?.value || "";
+  npnListadoState.fechaFin = inputFechaFin?.value || "";
+
+  inputTexto?.addEventListener("input", () => {
+    npnListadoState.texto = (inputTexto.value || "").trim();
+    npnListadoState.page = 0;
+    programarCargaListado();
+  });
+
+  inputClienteDoc?.addEventListener("input", () => {
+    npnListadoState.clienteDocumento = (inputClienteDoc.value || "").trim();
+    npnListadoState.page = 0;
+    programarCargaListado();
+  });
+
+  inputFechaInicio?.addEventListener("change", () => {
+    npnListadoState.fechaInicio = inputFechaInicio.value || "";
+    npnListadoState.page = 0;
+    cargarListado(true);
+  });
+
+  inputFechaFin?.addEventListener("change", () => {
+    npnListadoState.fechaFin = inputFechaFin.value || "";
+    npnListadoState.page = 0;
+    cargarListado(true);
+  });
+
+  estadoTodos?.addEventListener("change", () => {
+    if (estadoTodos.checked) {
+      estadosChecks.forEach(ch => ch.checked = false);
+      npnListadoState.estados = [];
+      npnListadoState.page = 0;
+      cargarListado(true);
+    }
+  });
+
+  estadosChecks.forEach(check => {
+    check.addEventListener("change", () => {
+      if (check.checked) {
+        if (estadoTodos) estadoTodos.checked = false;
+      }
+      const seleccionados = estadosChecks.filter(ch => ch.checked).map(ch => ch.value);
+      if (!seleccionados.length && estadoTodos) {
+        estadoTodos.checked = true;
+      }
+      npnListadoState.estados = seleccionados;
+      npnListadoState.page = 0;
+      cargarListado(true);
+    });
+  });
+
+  btnLimpiar?.addEventListener("click", () => {
+    limpiarFiltrosListado();
+  });
+
+  pagination?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-page]");
+    if (!button) return;
+    const page = Number(button.dataset.page);
+    if (!Number.isFinite(page) || page < 0 || page === npnListadoState.page) return;
+    npnListadoState.page = page;
+    cargarListado(true);
+  });
+}
+
+function limpiarFiltrosListado() {
+  const inputTexto = document.getElementById("npnFiltroTexto");
+  const inputClienteDoc = document.getElementById("npnFiltroClienteDoc");
+  const inputFechaInicio = document.getElementById("npnFiltroFechaInicio");
+  const inputFechaFin = document.getElementById("npnFiltroFechaFin");
+  const estadoTodos = document.getElementById("npnEstadoTodos");
+  const estadosChecks = Array.from(document.querySelectorAll(".npn-estado"));
+
+  if (inputTexto) inputTexto.value = "";
+  if (inputClienteDoc) inputClienteDoc.value = "";
+  estadosChecks.forEach(ch => ch.checked = false);
+  if (estadoTodos) estadoTodos.checked = true;
+  const hoy = new Date();
+  const inicio = new Date();
+  inicio.setDate(hoy.getDate() - 30);
+  if (inputFechaInicio) inputFechaInicio.value = formatDateInputLima(inicio);
+  if (inputFechaFin) inputFechaFin.value = formatDateInputLima(hoy);
+
+  npnListadoState.texto = "";
+  npnListadoState.clienteDocumento = "";
+  npnListadoState.estados = [];
+  npnListadoState.fechaInicio = inputFechaInicio?.value || "";
+  npnListadoState.fechaFin = inputFechaFin?.value || "";
+  npnListadoState.page = 0;
+  cargarListado(true);
+}
+
+function programarCargaListado() {
+  if (npnListadoTimer) {
+    clearTimeout(npnListadoTimer);
+  }
+  npnListadoTimer = setTimeout(() => {
+    cargarListado(true);
+  }, LISTADO_DEBOUNCE_MS);
+}
+
 async function cargarListado(force = false) {
   const estadoTxt = document.getElementById("npnListadoEstado");
   const tbody = document.getElementById("npnListadoBody");
   if (!tbody) return;
-  if (!force && Array.isArray(npnListadoCache) && npnListadoCache.length) {
-    renderListado(npnListadoCache);
-    if (estadoTxt) {
-      estadoTxt.textContent = "Actualizando...";
-      estadoTxt.classList.remove("d-none");
-    }
-  } else {
-    renderListadoSkeleton();
-    if (estadoTxt) {
-      estadoTxt.textContent = "Cargando...";
-      estadoTxt.classList.remove("d-none");
-    }
+  renderListadoSkeleton();
+  if (estadoTxt) {
+    estadoTxt.textContent = "Cargando...";
+    estadoTxt.classList.remove("d-none");
   }
   if (!force && npnListadoPromise) {
     return npnListadoPromise;
   }
+  const token = ++npnListadoToken;
   try {
-    npnListadoPromise = window.http.get("/api/nota-pedido");
+    const params = new URLSearchParams();
+    params.set("page", npnListadoState.page.toString());
+    params.set("size", npnListadoState.size.toString());
+    if (npnListadoState.texto) params.set("texto", npnListadoState.texto);
+    if (npnListadoState.estados.length) params.set("estado", npnListadoState.estados.join(","));
+    if (npnListadoState.clienteDocumento) params.set("clienteDocumento", npnListadoState.clienteDocumento);
+    if (npnListadoState.fechaInicio) params.set("fechaInicio", npnListadoState.fechaInicio);
+    if (npnListadoState.fechaFin) params.set("fechaFin", npnListadoState.fechaFin);
+    npnListadoPromise = window.http.get(`/api/nota-pedido/page?${params.toString()}`);
     const resp = await npnListadoPromise;
-    const data = Array.isArray(resp.data)
+    if (token !== npnListadoToken) {
+      return;
+    }
+    const pageData = resp.data && Array.isArray(resp.data.content)
       ? resp.data
-      : (Array.isArray(resp.data?.data) ? resp.data.data : (Array.isArray(resp.data?.content) ? resp.data.content : []));
-    npnListadoCache = data;
-    renderListado(data);
+      : {
+        content: Array.isArray(resp.data) ? resp.data : [],
+        totalElements: Array.isArray(resp.data) ? resp.data.length : 0,
+        totalPages: 1,
+        number: npnListadoState.page,
+        size: npnListadoState.size,
+        numberOfElements: Array.isArray(resp.data) ? resp.data.length : 0
+      };
+    npnListadoCache = pageData.content;
+    if (typeof pageData.number === "number") {
+      npnListadoState.page = pageData.number;
+    }
+    if (pageData.totalPages && npnListadoState.page >= pageData.totalPages) {
+      npnListadoState.page = Math.max(pageData.totalPages - 1, 0);
+      return cargarListado(true);
+    }
+    npnListadoState.totalElements = pageData.totalElements || 0;
+    npnListadoState.totalPages = pageData.totalPages || 0;
+    renderListado(pageData.content || []);
+    renderResumenListado(pageData);
+    renderPaginacionListado(pageData);
     if (estadoTxt) {
       estadoTxt.textContent = "";
       estadoTxt.classList.add("d-none");
@@ -89,6 +243,8 @@ async function cargarListado(force = false) {
   } catch (e) {
     console.error("Error cargando notas", e?.response || e);
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">No se pudieron cargar las notas</td></tr>';
+    renderResumenListado({ totalElements: 0, numberOfElements: 0 });
+    renderPaginacionListado({ totalPages: 0 });
     if (estadoTxt) {
       estadoTxt.textContent = "Error al cargar notas";
       estadoTxt.classList.remove("d-none");
@@ -130,7 +286,7 @@ function renderListado(lista) {
   const tbody = document.getElementById("npnListadoBody");
   if (!tbody) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Sin notas registradas</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No se encontraron notas de pedido con los filtros aplicados</td></tr>';
     return;
   }
     const rows = lista.map(n => {
@@ -195,6 +351,36 @@ function renderListado(lista) {
     `;
   }).join("");
   tbody.innerHTML = rows;
+}
+
+function renderResumenListado(pageData) {
+  const resumen = document.getElementById("npnListadoResumen");
+  if (!resumen) return;
+  const total = pageData?.totalElements ?? 0;
+  const count = pageData?.numberOfElements ?? (Array.isArray(pageData?.content) ? pageData.content.length : 0);
+  resumen.textContent = total
+    ? `Mostrando ${count} notas de pedido de ${total}`
+    : "Mostrando 0 notas de pedido";
+}
+
+function renderPaginacionListado(pageData) {
+  const pagination = document.getElementById("npnListadoPagination");
+  if (!pagination) return;
+  const totalPages = pageData?.totalPages ?? 0;
+  if (!totalPages || totalPages <= 1) {
+    pagination.innerHTML = "";
+    return;
+  }
+  const current = pageData?.number ?? npnListadoState.page;
+  const pages = [];
+  for (let i = 0; i < totalPages; i++) {
+    pages.push(`
+      <li class="page-item ${i === current ? "active" : ""}">
+        <button class="page-link" type="button" data-page="${i}">${i + 1}</button>
+      </li>
+    `);
+  }
+  pagination.innerHTML = pages.join("");
 }
 
 function formatearFecha(f) {

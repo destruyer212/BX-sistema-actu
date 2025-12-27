@@ -60,14 +60,32 @@ public class NotaPedidoController {
 
     @GetMapping("/page")
     public ResponseEntity<?> listarPaginado(@RequestParam(required = false) Integer page,
-                                            @RequestParam(required = false) Integer size) {
+                                            @RequestParam(required = false) Integer size,
+                                            @RequestParam(required = false) String texto,
+                                            @RequestParam(required = false) String estado,
+                                            @RequestParam(required = false) Long clienteId,
+                                            @RequestParam(required = false) String clienteDocumento,
+                                            @RequestParam(required = false)
+                                            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                                            java.time.LocalDate fechaInicio,
+                                            @RequestParam(required = false)
+                                            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                                            java.time.LocalDate fechaFin) {
         long start = System.nanoTime();
         int safePage = page == null || page < 0 ? 0 : page;
-        int safeSize = size == null || size < 1 ? 50 : size;
+        int safeSize = size == null || size < 1 ? 30 : size;
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(
                 safePage, safeSize,
                 org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "fechaCreacion", "id"));
-        org.springframework.data.domain.Page<NotaPedidoListadoResponse> resp = notaPedidoService.listar(pageable);
+        java.util.List<String> estados = null;
+        if (estado != null && !estado.isBlank()) {
+            estados = java.util.Arrays.stream(estado.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .collect(java.util.stream.Collectors.toList());
+        }
+        org.springframework.data.domain.Page<NotaPedidoListadoResponse> resp =
+                notaPedidoService.listar(pageable, texto, estados, clienteId, clienteDocumento, fechaInicio, fechaFin);
         long totalMs = (System.nanoTime() - start) / 1_000_000;
         log.info("[NP_PERF] total_ms={} rowsReturned={}", totalMs, resp.getNumberOfElements());
         log.info("[NP_PERF] paged=true page={} size={}", safePage, safeSize);
