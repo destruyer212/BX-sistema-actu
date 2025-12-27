@@ -22,10 +22,11 @@ import com.factura.sistemafactura.repository.catalogos.ModeloRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
-import com.factura.sistemafactura.service.almacen.CloudinaryService;
 import com.factura.sistemafactura.service.almacen.ProductoService;
+import com.factura.sistemafactura.service.storage.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -55,16 +56,8 @@ import java.util.UUID;
 public class ProductoServiceImpl implements ProductoService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductoServiceImpl.class);
-    private static final long MAX_FOTO_BYTES = 5 * 1024 * 1024;
-    private static final Set<String> ALLOWED_MIME = Set.of(
-            "image/jpeg",
-            "image/jpg",
-            "image/png",
-            "image/webp"
-    );
     private static final List<Long> ALMACENES_DEFECTO = List.of(1L, 2L, 3L);
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
-    private static final String FOTO_FOLDER = "productos/imagenes";
 
     private final ProductoRepository productoRepository;
     private final CategoriaRepository categoriaRepository;
@@ -74,7 +67,16 @@ public class ProductoServiceImpl implements ProductoService {
     private final ModeloRepository modeloRepository;
     private final ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository;
     private final NotaPedidoDetalleRepository notaPedidoDetalleRepository;
-    private final CloudinaryService cloudinaryService;
+    private final StorageService storageService;
+
+    @Value("${upload.maxFileSizeBytes:5242880}")
+    private long maxFotoBytes;
+
+    @Value("${upload.allowedMimeTypes:image/jpeg,image/jpg,image/png,image/webp}")
+    private String allowedMimeTypes;
+
+    @Value("${aws.s3.prefix.productos:productos/imagenes}")
+    private String fotoPrefix;
 
     public ProductoServiceImpl(ProductoRepository productoRepository,
                                CategoriaRepository categoriaRepository,
@@ -84,7 +86,7 @@ public class ProductoServiceImpl implements ProductoService {
                                ModeloRepository modeloRepository,
                                ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository,
                                NotaPedidoDetalleRepository notaPedidoDetalleRepository,
-                               CloudinaryService cloudinaryService) {
+                               StorageService storageService) {
         this.productoRepository = productoRepository;
         this.categoriaRepository = categoriaRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
@@ -93,7 +95,7 @@ public class ProductoServiceImpl implements ProductoService {
         this.modeloRepository = modeloRepository;
         this.comprobanteVentaDetalleRepository = comprobanteVentaDetalleRepository;
         this.notaPedidoDetalleRepository = notaPedidoDetalleRepository;
-        this.cloudinaryService = cloudinaryService;
+        this.storageService = storageService;
     }
 
     @Override
@@ -269,10 +271,10 @@ public class ProductoServiceImpl implements ProductoService {
         Long userId = usuario != null ? usuario.getId() : null;
         log.info("[PROD_FOTO_SUBIR] traceId={} productoId={} userId={} size={} mime={}",
                 traceId, id, userId, file.getSize(), contentType);
-        if (file.getSize() > MAX_FOTO_BYTES) {
+        if (file.getSize() > maxFotoBytes) {
             throw new IllegalArgumentException("El archivo supera el límite de 5MB");
         }
-        if (!ALLOWED_MIME.contains(contentType)) {
+        if (!parseMimeTypes(allowedMimeTypes).contains(contentType)) {
             throw new IllegalArgumentException("Solo se permiten imagenes jpg/jpeg/png/webp");
         }
         String filename = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "");
@@ -285,7 +287,8 @@ public class ProductoServiceImpl implements ProductoService {
 
         Producto p = productoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
-        String url = cloudinaryService.upload(file, FOTO_FOLDER);
+        String folder = buildProductoFolder(id);
+        String url = storageService.upload(file, folder);
         p.setFoto(url);
         productoRepository.save(p);
         return new ProductoFotoResponse(url, true);
@@ -435,5 +438,26 @@ public class ProductoServiceImpl implements ProductoService {
                 });
         stock.setStock(valor);
         stockAlmacenRepository.save(stock);
+    }
+
+    private Set<String> parseMimeTypes(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        return List.of(raw.split(",")).stream()
+                .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                .filter(StringUtils::hasText)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    private String buildProductoFolder(Long productoId) {
+        String prefix = fotoPrefix != null ? fotoPrefix.trim() : "";
+        if (!StringUtils.hasText(prefix)) {
+            prefix = "productos/imagenes";
+        }
+        if (productoId == null) {
+            return prefix;
+        }
+        return prefix.endsWith("/") ? prefix + productoId : prefix + "/" + productoId;
     }
 }

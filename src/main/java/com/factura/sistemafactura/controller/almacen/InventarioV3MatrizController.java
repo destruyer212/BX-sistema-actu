@@ -1,5 +1,7 @@
 package com.factura.sistemafactura.controller.almacen;
 
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizConfirmarItemRequest;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizConfirmarResponse;
 import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizItemRequest;
 import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizResponse;
 import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteGuardarResponse;
@@ -36,5 +38,13 @@ public class InventarioV3MatrizController {
     public ResponseEntity<InventarioPendienteGuardarResponse> guardarPendientes(
             @RequestBody List<InventarioMatrizItemRequest> items) {
         return ResponseEntity.ok(inventarioV3Service.guardarPendientesMatriz(items));
+    }
+
+    @PostMapping("/confirmar")
+    @PreAuthorize("hasAuthority('MOVIMIENTO_APROBAR')")
+    public ResponseEntity<InventarioMatrizConfirmarResponse> confirmarInventario(
+            @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestBody(required = false) List<InventarioMatrizConfirmarItemRequest> items) {
+        return ResponseEntity.ok(inventarioV3Service.confirmarInventarioMatriz(items, dryRun));
     }
 }

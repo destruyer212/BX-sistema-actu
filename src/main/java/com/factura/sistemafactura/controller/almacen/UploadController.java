@@ -1,9 +1,10 @@
 package com.factura.sistemafactura.controller.almacen;
 
-import com.factura.sistemafactura.service.almacen.CloudinaryService;
+import com.factura.sistemafactura.service.storage.StorageService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,22 +15,24 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/upload")
 public class UploadController {
 
-    private static final long MAX_BYTES = 5 * 1024 * 1024; // 5MB
-    private static final List<String> ALLOWED_MIME = List.of(
-            "image/jpeg",
-            "image/jpg",
-            "image/png",
-            "image/webp"
-    );
-    private final CloudinaryService cloudinaryService;
+    private final StorageService storageService;
+    private final long maxBytes;
+    private final Set<String> allowedMime;
 
-    public UploadController(CloudinaryService cloudinaryService) {
-        this.cloudinaryService = cloudinaryService;
+    public UploadController(StorageService storageService,
+                            @Value("${upload.maxFileSizeBytes:5242880}") long maxBytes,
+                            @Value("${upload.allowedMimeTypes:image/jpeg,image/jpg,image/png,image/webp}") String allowedMimeTypes) {
+        this.storageService = storageService;
+        this.maxBytes = maxBytes;
+        this.allowedMime = parseMimeTypes(allowedMimeTypes);
     }
 
     @PostMapping("/foto")
@@ -39,13 +42,13 @@ public class UploadController {
         if (file == null || file.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "No se envió archivo"));
         }
-        if (file.getSize() > MAX_BYTES) {
+        if (file.getSize() > maxBytes) {
             return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                     .body(Map.of("message", "El archivo supera el límite de 5MB"));
         }
         String carpeta = StringUtils.hasText(folder) ? folder : "productos/imagenes";
         try {
-            String url = cloudinaryService.upload(file, carpeta);
+            String url = storageService.upload(file, carpeta);
             Map<String, Object> resp = new HashMap<>();
             resp.put("url", url);
             return ResponseEntity.ok(resp);
@@ -62,17 +65,17 @@ public class UploadController {
         if (file == null || file.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "No se envió archivo"));
         }
-        if (file.getSize() > MAX_BYTES) {
+        if (file.getSize() > maxBytes) {
             return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                     .body(Map.of("message", "El archivo supera el límite de 5MB"));
         }
         String contentType = file.getContentType() != null ? file.getContentType().toLowerCase() : "";
-        if (!ALLOWED_MIME.contains(contentType)) {
+        if (!allowedMime.contains(contentType)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Solo se permiten imagenes jpg/png/webp"));
         }
         String carpeta = StringUtils.hasText(folder) ? folder : "deudas/evidencias";
         try {
-            String url = cloudinaryService.upload(file, carpeta);
+            String url = storageService.upload(file, carpeta);
             Map<String, Object> resp = new HashMap<>();
             resp.put("url", url);
             return ResponseEntity.ok(resp);
@@ -80,5 +83,16 @@ public class UploadController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("message", "No se pudo subir la imagen"));
         }
+    }
+
+    private Set<String> parseMimeTypes(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return Set.of();
+        }
+        return List.of(raw.split(","))
+                .stream()
+                .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                .filter(StringUtils::hasText)
+                .collect(Collectors.toSet());
     }
 }

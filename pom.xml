@@ -22,6 +22,7 @@
 
     <properties>
         <java.version>17</java.version>
+        <aws.sdk.version>2.25.60</aws.sdk.version>
     </properties>
 
     <!-- Dependencies -->
@@ -183,6 +184,13 @@
             <groupId>com.cloudinary</groupId>
             <artifactId>cloudinary-http44</artifactId>
             <version>1.37.0</version>
+        </dependency>
+
+        <!-- AWS S3 SDK -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>${aws.sdk.version}</version>
         </dependency>
     </dependencies>
 

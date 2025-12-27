@@ -1,5 +1,5 @@
 const INVENTARIO_MATRIX_ENDPOINT = "/api/inventariov3/stock-matriz";
-const INVENTARIO_PENDIENTES_ENDPOINT = "/api/inventariov3/pendientes";
+const INVENTARIO_CONFIRMAR_ENDPOINT = "/api/inventariov3/confirmar";
 const PRODUCTO_FOTO_ENDPOINT = "/api/productos";
 const INVENTARIO_EDITS_STORAGE_KEY = "inventarioV3Edits";
 const SEARCH_DEBOUNCE_MS = 200;
@@ -15,9 +15,21 @@ const inventarioState = {
   edits: new Map(),
   pendientes: new Map(),
   errors: new Map(),
+  erroresDetalle: [],
   fotosPendientes: new Map(),
   locked: false,
   restoredEdits: false,
+  confirmando: false,
+  resumen: {
+    totalItems: 0,
+    aprobados: 0,
+    sinCambio: 0,
+    errores: 0,
+    dryRun: false,
+    mensaje: "",
+    detalleErrores: [],
+  },
+  rowIndex: new Map(),
   hiddenCount: 0,
   hiddenProductos: [],
 };
@@ -25,10 +37,11 @@ const inventarioState = {
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("inventarioSearch")?.addEventListener("input", onSearchInput);
   document.getElementById("editarTablaBtn")?.addEventListener("click", desbloquearEdicion);
-  document.getElementById("guardarPendientesBtn")?.addEventListener("click", guardarPendientes);
+  document.getElementById("inventarioConfirmarBtn")?.addEventListener("click", confirmarInventario);
   document.getElementById("inventarioBody")?.addEventListener("click", onFotoActionClick);
   document.getElementById("inventarioBody")?.addEventListener("change", onFotoInputChange);
   cargarPermisosUsuario().finally(() => {
+    renderConfirmarAccess();
     cargarInventario();
   });
 });
@@ -51,7 +64,16 @@ async function cargarInventario() {
     inventarioState.metadata = data.metadata || {};
     inventarioState.hiddenCount = Number(data.hiddenCount || 0);
     inventarioState.hiddenProductos = Array.isArray(data.hiddenProductos) ? data.hiddenProductos : [];
+    inventarioState.rowIndex.clear();
+    inventarioState.productos.forEach((producto, index) => {
+      const productoId = Number(producto?.productoId);
+      if (!Number.isNaN(productoId)) {
+        inventarioState.rowIndex.set(productoId, index + 1);
+      }
+    });
     inventarioState.errors.clear();
+    inventarioState.erroresDetalle = [];
+    resetResumen();
     reconstruirPendientes();
     cargarEditsDesdeStorage();
     inventarioState.locked = inventarioState.restoredEdits;
@@ -109,6 +131,19 @@ function renderEditarButton() {
   btn.innerHTML = `<i class="bi bi-pencil me-1"></i>Editar`;
 }
 
+function renderConfirmarAccess() {
+  const puedeAprobar = hasPermiso("MOVIMIENTO_APROBAR");
+  const btn = document.getElementById("inventarioConfirmarBtn");
+  const checkbox = document.getElementById("inventarioDryRun");
+  if (btn) {
+    btn.disabled = !puedeAprobar;
+    btn.title = puedeAprobar ? "" : "Sin permisos";
+  }
+  if (checkbox) {
+    checkbox.disabled = !puedeAprobar;
+  }
+}
+
 function setGuardarError(message) {
   const el = getGuardarErrorEl();
   if (!el) return;
@@ -136,6 +171,187 @@ function getGuardarErrorEl() {
   return el;
 }
 
+function resetResumen() {
+  inventarioState.resumen = {
+    totalItems: 0,
+    aprobados: 0,
+    sinCambio: 0,
+    errores: 0,
+    dryRun: false,
+    mensaje: "",
+    detalleErrores: [],
+  };
+  inventarioState.erroresDetalle = [];
+  renderResumen();
+}
+
+function setResumen(data) {
+  const payload = data || {};
+  inventarioState.resumen = {
+    totalItems: Number(payload.totalItems || 0),
+    aprobados: Number(payload.aprobados || 0),
+    sinCambio: Number(payload.sinCambio || 0),
+    errores: Number(payload.errores || 0),
+    dryRun: !!payload.dryRun,
+    mensaje: payload.mensaje || "",
+    detalleErrores: Array.isArray(payload.detalleErrores) ? payload.detalleErrores : [],
+  };
+  inventarioState.erroresDetalle = inventarioState.resumen.detalleErrores;
+  renderResumen();
+}
+
+function renderResumen() {
+  const resumen = inventarioState.resumen || {};
+  setText("inventarioResumenTotal", resumen.totalItems ?? 0);
+  setText("inventarioResumenAprobados", resumen.aprobados ?? 0);
+  setText("inventarioResumenSinCambio", resumen.sinCambio ?? 0);
+  setText("inventarioResumenErrores", resumen.errores ?? 0);
+  setText("inventarioResumenDryRun", resumen.dryRun ? "Si" : "No");
+
+  const okEl = document.getElementById("inventarioResumenOk");
+  const errorEl = document.getElementById("inventarioResumenError");
+  const errores = Number(resumen.errores || 0);
+  if (okEl) {
+    if (resumen.dryRun && errores === 0 && resumen.totalItems > 0) {
+      okEl.textContent = "Inventario valido, listo para aprobar.";
+      okEl.classList.remove("d-none");
+    } else {
+      okEl.textContent = "";
+      okEl.classList.add("d-none");
+    }
+  }
+  if (errorEl) {
+    if (errores > 0) {
+      errorEl.textContent = `Se detectaron ${errores} errores. Revisa las celdas marcadas.`;
+      errorEl.classList.remove("d-none");
+    } else {
+      errorEl.textContent = "";
+      errorEl.classList.add("d-none");
+    }
+  }
+  renderErroresDetalle(resumen.detalleErrores || []);
+}
+
+function renderErroresDetalle(detalleErrores) {
+  const panel = document.getElementById("inventarioErroresPanel");
+  const body = document.getElementById("inventarioErroresBody");
+  const countEl = document.getElementById("inventarioErroresCount");
+  if (!panel || !body) return;
+  const errores = Array.isArray(detalleErrores) ? detalleErrores : [];
+  if (!errores.length) {
+    panel.classList.add("d-none");
+    body.innerHTML = "";
+    if (countEl) countEl.textContent = "";
+    return;
+  }
+
+  const total = errores.length;
+  const limit = 200;
+  const visible = errores.slice(0, limit);
+  panel.classList.remove("d-none");
+  if (countEl) {
+    countEl.textContent = total > limit ? `Mostrando ${limit} de ${total}` : `Total: ${total}`;
+  }
+
+  body.innerHTML = visible
+    .map((err) => {
+      const productoId = Number(err?.productoId);
+      const almacenId = Number(err?.almacenId);
+      const productoInfo = obtenerProductoInfo(productoId);
+      const almacenNombre = obtenerAlmacenNombre(almacenId);
+      const fila = productoInfo.fila || "-";
+      const mensaje = err?.mensaje || "Error";
+      return `
+        <tr>
+          <td class="text-center">${escapeHtml(fila)}</td>
+          <td>${escapeHtml(productoInfo.codigo || "-")}</td>
+          <td>${escapeHtml(productoInfo.nombre || "-")}</td>
+          <td>${escapeHtml(almacenNombre || "-")}</td>
+          <td>${escapeHtml(mensaje)}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function aplicarErroresDetalle(detalleErrores) {
+  limpiarErroresVisuales();
+  const errores = Array.isArray(detalleErrores) ? detalleErrores : [];
+  errores.forEach((err) => {
+    if (!err || err.productoId == null || err.almacenId == null) return;
+    const key = buildEditKey(err.productoId, err.almacenId);
+    const mensaje = err.mensaje || "Error";
+    inventarioState.errors.set(key, mensaje);
+    marcarCeldaError(err.productoId, err.almacenId, mensaje);
+  });
+}
+
+function limpiarErroresVisuales() {
+  inventarioState.errors.forEach((_, key) => {
+    const [productoIdStr, almacenIdStr] = key.split("-");
+    const productoId = Number(productoIdStr);
+    const almacenId = Number(almacenIdStr);
+    const input = document.querySelector(
+      `input[data-producto-id="${escAttr(productoId)}"][data-almacen-id="${escAttr(almacenId)}"]`
+    );
+    const cell = input ? input.closest("td")?.querySelector(".inventario-cell") : null;
+    if (cell) {
+      cell.classList.remove("inventario-cell-error");
+      cell.removeAttribute("title");
+    }
+  });
+  inventarioState.errors.clear();
+}
+
+function limpiarErrorDeCelda(productoId, almacenId) {
+  const key = buildEditKey(productoId, almacenId);
+  if (!inventarioState.errors.has(key)) return;
+  inventarioState.errors.delete(key);
+  inventarioState.erroresDetalle = (inventarioState.erroresDetalle || []).filter(
+    (err) => !(Number(err?.productoId) === Number(productoId)
+      && Number(err?.almacenId) === Number(almacenId))
+  );
+  inventarioState.resumen.detalleErrores = inventarioState.erroresDetalle;
+  inventarioState.resumen.errores = inventarioState.erroresDetalle.length;
+  renderResumen();
+}
+
+function marcarCeldaError(productoId, almacenId, mensaje) {
+  const input = document.querySelector(
+    `input[data-producto-id="${escAttr(productoId)}"][data-almacen-id="${escAttr(almacenId)}"]`
+  );
+  const cell = input ? input.closest("td")?.querySelector(".inventario-cell") : null;
+  if (!cell) return;
+  cell.classList.add("inventario-cell-error");
+  if (mensaje) {
+    cell.setAttribute("title", mensaje);
+  }
+}
+
+function obtenerProductoInfo(productoId) {
+  const prodId = Number(productoId);
+  const fila = inventarioState.rowIndex.get(prodId) || "";
+  const producto = inventarioState.productos.find((p) => Number(p.productoId) === prodId);
+  return {
+    fila,
+    codigo: producto?.codigo || "",
+    nombre: producto?.nombre || "",
+  };
+}
+
+function obtenerAlmacenNombre(almacenId) {
+  const almId = Number(almacenId);
+  const almacen = inventarioState.almacenes.find((a) => Number(a.id) === almId);
+  return almacen?.nombre || "";
+}
+
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.textContent = value != null ? String(value) : "";
+  }
+}
+
 function renderHeader() {
   const head = document.getElementById("inventarioHead");
   if (!head) return;
@@ -145,6 +361,7 @@ function renderHeader() {
 
   head.innerHTML = `
     <tr>
+      <th class="inventario-col-fila">#</th>
       <th class="inventario-col-codigo">SKU</th>
       <th class="inventario-col-producto">Nombre</th>
       ${almacenHeaders}
@@ -155,7 +372,7 @@ function renderHeader() {
 
 function calcularColspan() {
   const almacenes = inventarioState.almacenes.length;
-  return 3 + almacenes;
+  return 4 + almacenes;
 }
 
 function reconstruirPendientes() {
@@ -289,8 +506,9 @@ function renderTabla() {
   }
 
   tbody.innerHTML = productos
-    .map((producto) => {
+    .map((producto, index) => {
       const productoId = Number(producto.productoId);
+      const rowNumber = inventarioState.rowIndex.get(productoId) || (index + 1);
       const rowEdited = hasEditsForProducto(productoId);
       const rowClass = rowEdited ? "inventario-row-edited" : "";
       const columnas = inventarioState.almacenes.map((almacen) => {
@@ -337,6 +555,7 @@ function renderTabla() {
 
       return `
         <tr class="${rowClass}" data-producto-id="${escAttr(productoId)}">
+          <td class="inventario-col-fila">${rowNumber}</td>
           <td class="inventario-col-codigo">${escapeHtml(producto.codigo || "-")}</td>
           <td class="inventario-col-producto">${escapeHtml(producto.nombre || "-")}</td>
           ${columnas}
@@ -632,7 +851,7 @@ function onNuevoStockChange(event) {
   const rawValue = input.value;
   const value = rawValue === "" ? null : Number(rawValue);
   const stockActual = obtenerStockPorIds(productoId, almacenId);
-  inventarioState.errors.delete(key);
+  limpiarErrorDeCelda(productoId, almacenId);
   setGuardarError("");
   if (rawValue === "") {
     if (stockActual === 0) {
@@ -704,63 +923,83 @@ function hasEditsForProducto(productoId) {
   return false;
 }
 
-async function guardarPendientes() {
+function construirPayload() {
   const items = [];
+  const hiddenProductos = new Set((inventarioState.hiddenProductos || []).map((id) => Number(id)));
   inventarioState.edits.forEach((edit, key) => {
-    const [productoIdStr, almacenIdStr] = key.split("-");
     if (!edit) return;
+    const [productoIdStr, almacenIdStr] = key.split("-");
+    const productoId = Number(productoIdStr);
+    const almacenId = Number(almacenIdStr);
+    if (hiddenProductos.has(productoId)) return;
     const nuevoStock = edit.empty ? 0 : edit.nuevoStock;
     if (nuevoStock == null || Number.isNaN(Number(nuevoStock))) return;
     items.push({
-      productoId: Number(productoIdStr),
-      almacenId: Number(almacenIdStr),
+      productoId,
+      almacenId,
       nuevoStock: Number(nuevoStock),
     });
   });
+  return items;
+}
 
+async function confirmarInventario() {
+  if (inventarioState.confirmando) return;
+  if (!hasPermiso("MOVIMIENTO_APROBAR")) {
+    showToast("Sin permisos para aprobar inventario", "warning");
+    return;
+  }
+  const items = construirPayload();
   if (!items.length) {
-    showToast("No hay cambios para guardar", "warning");
+    showToast("No hay cambios para confirmar", "warning");
     return;
   }
 
-  inventarioState.errors.clear();
+  const dryRun = !!document.getElementById("inventarioDryRun")?.checked;
+  inventarioState.confirmando = true;
+  limpiarErroresVisuales();
+  inventarioState.erroresDetalle = [];
   setGuardarError("");
-  renderTabla();
 
-  const btn = document.getElementById("guardarPendientesBtn");
+  const btn = document.getElementById("inventarioConfirmarBtn");
+  const checkbox = document.getElementById("inventarioDryRun");
   const originalText = btn ? btn.innerHTML : "";
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Procesando...';
+  }
+  if (checkbox) {
+    checkbox.disabled = true;
   }
 
   try {
-    const response = await fetchJson(INVENTARIO_PENDIENTES_ENDPOINT, "POST", items);
-    const guardados = Array.isArray(response.items) ? response.items : [];
-    const errores = Array.isArray(response.errores) ? response.errores : [];
+    const url = `${INVENTARIO_CONFIRMAR_ENDPOINT}?dryRun=${dryRun ? "true" : "false"}`;
+    const response = await fetchJson(url, "POST", items);
+    setResumen(response);
+    aplicarErroresDetalle(response?.detalleErrores || []);
 
-    if (errores.length) {
-      errores.forEach((err) => {
-        if (err && err.productoId != null && err.almacenId != null) {
-          const key = buildEditKey(err.productoId, err.almacenId);
-          inventarioState.errors.set(key, err.mensaje || "Error");
-        }
-      });
-      setGuardarError(`Se detectaron ${errores.length} errores. Revisa las celdas marcadas.`);
-      renderTabla();
-      return;
+    if (!dryRun && Number(response?.errores || 0) === 0) {
+      showToast(`Inventariado aprobado correctamente: ${response?.aprobados || 0} items`, "success");
+      inventarioState.edits.clear();
+      sessionStorage.removeItem(INVENTARIO_EDITS_STORAGE_KEY);
+      await cargarInventario();
+      setResumen(response);
     }
-    showToast(`Inventarios guardados: ${guardados.length}`, "success");
-    inventarioState.edits.clear();
-    sessionStorage.removeItem(INVENTARIO_EDITS_STORAGE_KEY);
-    setGuardarError("");
-    await cargarInventario();
   } catch (error) {
-    showError(error, "No se pudo guardar inventario");
+    const status = error?.response?.status;
+    if (status === 401 || status === 403) {
+      showToast("Sin permisos para aprobar inventario", "warning");
+    } else {
+      showError(error, "No se pudo confirmar inventario");
+    }
   } finally {
+    inventarioState.confirmando = false;
     if (btn) {
       btn.disabled = false;
       btn.innerHTML = originalText;
+    }
+    if (checkbox) {
+      checkbox.disabled = false;
     }
   }
 }

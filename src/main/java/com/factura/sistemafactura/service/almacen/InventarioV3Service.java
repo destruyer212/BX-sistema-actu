@@ -7,6 +7,9 @@ import com.factura.sistemafactura.dto.inventario.aprobacion.InventarioAprobacion
 import com.factura.sistemafactura.dto.inventario.aprobacion.InventarioAprobadoItemResponse;
 import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizAlmacenResponse;
 import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizCeldaResponse;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizConfirmarErrorResponse;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizConfirmarItemRequest;
+import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizConfirmarResponse;
 import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizItemRequest;
 import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizItemResponse;
 import com.factura.sistemafactura.dto.inventario.matriz.InventarioMatrizMetadataResponse;
@@ -44,6 +47,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -285,6 +290,207 @@ public class InventarioV3Service {
         InventarioPendienteRequest request = new InventarioPendienteRequest();
         request.setItems(pendientes);
         return guardarPendiente(request);
+    }
+
+    @Transactional
+    public InventarioMatrizConfirmarResponse confirmarInventarioMatriz(
+            List<InventarioMatrizConfirmarItemRequest> items, boolean dryRun) {
+        int totalItems = items == null ? 0 : items.size();
+        long start = System.nanoTime();
+        log.info("[INV_V3_CONFIRMAR] paso=inicio dryRun={} items={}", dryRun, totalItems);
+
+        InventarioMatrizConfirmarResponse response = new InventarioMatrizConfirmarResponse();
+        response.setTotalItems(totalItems);
+        response.setDryRun(dryRun);
+
+        if (items == null || items.isEmpty()) {
+            response.setAprobados(0);
+            response.setSinCambio(0);
+            response.setErrores(0);
+            response.setDetalleErrores(List.of());
+            response.setMensaje("No hay items para confirmar");
+            return response;
+        }
+
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+
+        List<InventarioMatrizConfirmarErrorResponse> errores = new ArrayList<>();
+        Set<String> keys = new HashSet<>();
+        Set<Long> productoIds = new HashSet<>();
+        Set<Long> almacenIds = new HashSet<>();
+
+        for (InventarioMatrizConfirmarItemRequest item : items) {
+            if (item == null) {
+                errores.add(buildConfirmarError(null, null, "Item invalido"));
+                continue;
+            }
+            Long productoId = item.getProductoId();
+            Long almacenId = item.getAlmacenId();
+            if (productoId == null || almacenId == null) {
+                errores.add(buildConfirmarError(productoId, almacenId, "Producto o almacen invalido"));
+                continue;
+            }
+            String key = buildKey(productoId, almacenId);
+            if (keys.contains(key)) {
+                errores.add(buildConfirmarError(productoId, almacenId, "Item duplicado en payload"));
+                continue;
+            }
+            keys.add(key);
+            Integer nuevoStock = item.getNuevoStock();
+            if (nuevoStock == null || nuevoStock < 0) {
+                errores.add(buildConfirmarError(productoId, almacenId, "Stock invalido"));
+                continue;
+            }
+            productoIds.add(productoId);
+            almacenIds.add(almacenId);
+        }
+
+        Map<Long, Producto> productos = productoIds.isEmpty()
+                ? new HashMap<>()
+                : productoRepository.findAllById(productoIds).stream()
+                        .collect(Collectors.toMap(Producto::getId, p -> p));
+        Map<Long, Almacen> almacenes = almacenIds.isEmpty()
+                ? new HashMap<>()
+                : almacenRepository.findAllById(almacenIds).stream()
+                        .collect(Collectors.toMap(Almacen::getId, a -> a));
+
+        for (InventarioMatrizConfirmarItemRequest item : items) {
+            if (item == null) {
+                continue;
+            }
+            Long productoId = item.getProductoId();
+            Long almacenId = item.getAlmacenId();
+            if (productoId == null || almacenId == null) {
+                continue;
+            }
+            Producto producto = productos.get(productoId);
+            if (producto == null) {
+                errores.add(buildConfirmarError(productoId, almacenId, "Producto no encontrado"));
+                continue;
+            }
+            if (producto.getEstado() != null && producto.getEstado() != EstadoRegistro.ACTIVO) {
+                errores.add(buildConfirmarError(productoId, almacenId, "Producto inactivo"));
+            }
+            Almacen almacen = almacenes.get(almacenId);
+            if (almacen == null) {
+                errores.add(buildConfirmarError(productoId, almacenId, "Almacen no encontrado"));
+                continue;
+            }
+            if (!almacen.isActivo()) {
+                errores.add(buildConfirmarError(productoId, almacenId, "Almacen inactivo"));
+            }
+        }
+
+        long validMs = (System.nanoTime() - start) / 1_000_000;
+        log.info("[INV_V3_CONFIRMAR] paso=validar dryRun={} items={} errores={} ms={}",
+                dryRun, totalItems, errores.size(), validMs);
+
+        if (!errores.isEmpty()) {
+            response.setAprobados(0);
+            response.setSinCambio(0);
+            response.setErrores(errores.size());
+            response.setDetalleErrores(errores);
+            response.setMensaje("Se detectaron errores");
+            return response;
+        }
+
+        if (dryRun) {
+            int sinCambio = contarSinCambio(items, productoIds, almacenIds);
+            response.setAprobados(totalItems);
+            response.setSinCambio(sinCambio);
+            response.setErrores(0);
+            response.setDetalleErrores(List.of());
+            response.setMensaje("Validacion OK");
+            return response;
+        }
+
+        TipoMovimiento tipoMovimiento = tipoMovimientoRepository.findById(TIPO_MOVIMIENTO_INVENTARIADO)
+                .orElseThrow(() -> new IllegalStateException("Tipo movimiento INVENTARIADO (id=4) no encontrado"));
+
+        List<InventarioMatrizConfirmarItemRequest> ordenados = new ArrayList<>(items);
+        ordenados.sort(Comparator
+                .comparing((InventarioMatrizConfirmarItemRequest item) -> item.getAlmacenId() != null
+                        ? item.getAlmacenId()
+                        : Long.MAX_VALUE)
+                .thenComparing(item -> item.getProductoId() != null ? item.getProductoId() : Long.MAX_VALUE));
+
+        int sinCambio = 0;
+        LocalDateTime ahora = LocalDateTime.now();
+        long applyStart = System.nanoTime();
+        try {
+            for (InventarioMatrizConfirmarItemRequest item : ordenados) {
+                Long productoId = item.getProductoId();
+                Long almacenId = item.getAlmacenId();
+                if (productoId == null || almacenId == null) {
+                    continue;
+                }
+                Producto producto = productos.get(productoId);
+                Almacen almacen = almacenes.get(almacenId);
+                if (producto == null || almacen == null) {
+                    throw new IllegalStateException("Producto o almacen no encontrado durante aplicacion");
+                }
+                StockAlmacen stock = stockAlmacenRepository.findByProductoIdAndAlmacenIdForUpdate(productoId, almacenId)
+                        .orElseGet(() -> {
+                            StockAlmacen nuevo = new StockAlmacen();
+                            nuevo.setProducto(producto);
+                            nuevo.setAlmacen(almacen);
+                            nuevo.setStock(0);
+                            return nuevo;
+                        });
+                int stockAnterior = stock.getStock() == null ? 0 : stock.getStock();
+                int nuevoStock = item.getNuevoStock() == null ? 0 : item.getNuevoStock();
+                int delta = nuevoStock - stockAnterior;
+                if (delta == 0) {
+                    sinCambio += 1;
+                }
+                stock.setStock(nuevoStock);
+                stockAlmacenRepository.save(stock);
+
+                MovimientoStock mov = new MovimientoStock();
+                mov.setProducto(producto);
+                mov.setAlmacen(almacen);
+                mov.setTipoMovimiento(tipoMovimiento);
+                mov.setFechaMovimiento(ahora);
+                mov.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
+                mov.setMotivo("INVENTARIADO");
+                mov.setDetalle("Inventario V3 aprobado");
+                mov.setEstado(EstadoMovimiento.APROBADO);
+                mov.setFechaAprobacion(ahora);
+                mov.setMotivoAprobacion("Inventario V3 aprobado");
+                mov.setAprobadoPor(crearReferenciaUsuario(usuario.getId()));
+                mov.setStockAnterior(stockAnterior);
+                mov.setStockAcumulado(nuevoStock);
+                mov.setCantidad(Math.abs(delta));
+                mov.setDireccion(delta >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
+                movimientoStockRepository.save(mov);
+            }
+        } catch (Exception ex) {
+            log.error("[INV_V3_CONFIRMAR] paso=aplicar_error dryRun={} items={}", dryRun, totalItems, ex);
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            }
+            InventarioMatrizConfirmarErrorResponse error = buildConfirmarError(null, null,
+                    "Error al aprobar inventario");
+            response.setAprobados(0);
+            response.setSinCambio(0);
+            response.setErrores(1);
+            response.setDetalleErrores(List.of(error));
+            response.setMensaje("Error al aprobar inventario");
+            return response;
+        }
+
+        long applyMs = (System.nanoTime() - applyStart) / 1_000_000;
+        log.info("[INV_V3_CONFIRMAR] paso=aplicar dryRun={} items={} ms={}", dryRun, totalItems, applyMs);
+
+        response.setAprobados(totalItems);
+        response.setSinCambio(sinCambio);
+        response.setErrores(0);
+        response.setDetalleErrores(List.of());
+        response.setMensaje("Inventario aprobado");
+        return response;
     }
 
     @Transactional
@@ -739,5 +945,45 @@ public class InventarioV3Service {
         Usuario usuario = new Usuario();
         usuario.setId(id);
         return usuario;
+    }
+
+    private int contarSinCambio(List<InventarioMatrizConfirmarItemRequest> items,
+            Set<Long> productoIds, Set<Long> almacenIds) {
+        if (items == null || items.isEmpty() || productoIds == null || almacenIds == null
+                || productoIds.isEmpty() || almacenIds.isEmpty()) {
+            return 0;
+        }
+        Map<String, Integer> stockMap = new HashMap<>();
+        List<StockAlmacen> stocks = stockAlmacenRepository.findByProductoIdInAndAlmacenIdIn(
+                new ArrayList<>(productoIds), new ArrayList<>(almacenIds));
+        for (StockAlmacen stock : stocks) {
+            Long prodId = stock.getProducto() != null ? stock.getProducto().getId() : null;
+            Long almId = stock.getAlmacen() != null ? stock.getAlmacen().getId() : null;
+            if (prodId == null || almId == null) {
+                continue;
+            }
+            int valor = stock.getStock() == null ? 0 : stock.getStock();
+            stockMap.put(buildKey(prodId, almId), valor);
+        }
+        int sinCambio = 0;
+        for (InventarioMatrizConfirmarItemRequest item : items) {
+            if (item == null || item.getProductoId() == null || item.getAlmacenId() == null) {
+                continue;
+            }
+            int actual = stockMap.getOrDefault(buildKey(item.getProductoId(), item.getAlmacenId()), 0);
+            int nuevo = item.getNuevoStock() == null ? 0 : item.getNuevoStock();
+            if (actual == nuevo) {
+                sinCambio += 1;
+            }
+        }
+        return sinCambio;
+    }
+
+    private InventarioMatrizConfirmarErrorResponse buildConfirmarError(Long productoId, Long almacenId, String mensaje) {
+        InventarioMatrizConfirmarErrorResponse error = new InventarioMatrizConfirmarErrorResponse();
+        error.setProductoId(productoId);
+        error.setAlmacenId(almacenId);
+        error.setMensaje(mensaje);
+        return error;
     }
 }
