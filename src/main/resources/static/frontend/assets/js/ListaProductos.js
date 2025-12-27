@@ -64,14 +64,19 @@ let catalogoIngresoToken = 0;
 let catalogoTrasladoToken = 0;
 let catalogoResultadosIngreso = [];
 let catalogoResultadosTraslado = [];
-let fotoSeleccionada = null; // URL existente o última subida
+let fotoSeleccionada = null; // Key S3 existente o última subida
 let fotoSeleccionadaFile = null;
 let fotoPreviewUrl = null;
+let fotoPreviewToken = 0;
 let productoIgvOriginal = "GRAVADO";
 let verTablaCooldownUntil = 0;
 const UPLOAD_ENDPOINT = "/api/upload/foto";
 const UPLOAD_FOLDER = "productos/imagenes";
 const UPLOAD_COMPROBANTES_FOLDER = "comprobantes";
+const FOTO_PRESIGN_TTL_MS = 9 * 60 * 1000;
+const fotoPresignCache = new Map();
+const fotoPresignPromises = new Map();
+const MODAL_REQUEST_TIMEOUT_MS = 10000;
 const opcionesDetalleMovimientoCreacion = {
     compra: [
         "Ingreso inicial",
@@ -597,7 +602,7 @@ function asegurarCategoriasProductos(force = false) {
     if (!force && categoriasPromise) {
         return categoriasPromise;
     }
-    categoriasPromise = http.get("/api/categorias", { params: { size: 500 } })
+    categoriasPromise = httpGetWithTimeout("/api/categorias", { params: { size: 500 } })
         .then(r => {
             const data = r?.data || {};
             categoriasCache = data.content || [];
@@ -659,7 +664,7 @@ function asegurarMarcas(force = false) {
     if (!force && marcasPromise) {
         return marcasPromise;
     }
-    marcasPromise = http.get("/api/marcas", { params: { estado: "activo", size: 500 } })
+    marcasPromise = httpGetWithTimeout("/api/marcas", { params: { estado: "activo", size: 500 } })
         .then(r => {
             const data = r.data || {};
             const lista = Array.isArray(data.content) ? data.content : (Array.isArray(r.data) ? r.data : []);
@@ -1236,7 +1241,7 @@ function ensureProveedoresCargados() {
 }
 
 function cargarProveedores() {
-    return http.get("/api/proveedores")
+    return httpGetWithTimeout("/api/proveedores")
         .then(r => {
             const data = Array.isArray(r.data) ? r.data : (r.data?.content || []);
             proveedores = data;
@@ -1432,7 +1437,7 @@ function renderTabla() {
             <td data-label="Acciones" class="d-flex bx-card-actions">
               <button class="btn btn-sm btn-outline-primary btn-accion-table ${enCooldownTabla ? "disabled" : ""}"
                       ${enCooldownTabla ? "disabled aria-disabled=\"true\"" : ""}
-                      onclick="verFotoDesdeTabla('${escAttr(p.foto || "")}')"
+                      onclick="verFotoDesdeTabla(${p.id})"
                       title="${enCooldownTabla ? "Espera unos segundos para ver la imagen" : "Ver foto"}">VER</button>
               <button class="btn btn-sm btn-outline-info btn-accion-table ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled"}"
                       ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled aria-disabled=\"true\""}
@@ -1591,10 +1596,15 @@ async function openProductoModal(producto) {
         mostrarToast("No tienes permisos para crear productos.", "warning");
         return;
     }
+    if (productoModalLoading) {
+        console.info("[MODAL_PRODUCTO] paso=open/skip ya cargando");
+        return;
+    }
     const loadToken = ++productoModalLoadToken;
     productoModalRetryProducto = producto || null;
     productoActual = producto || null;
     modalEsEdicion = !!producto;
+    console.info(`[MODAL_PRODUCTO] paso=${esEdicion ? "openEditar/start" : "openNuevo/start"} loadToken=${loadToken}`);
     document.getElementById("productoModalError").textContent = "";
     document.getElementById("productoForm").reset();
     limpiarErroresProducto();
@@ -1614,30 +1624,42 @@ async function openProductoModal(producto) {
     setProductoModalLoadingState(requiereCarga, false);
 
     const errores = [];
-    const pendientes = [];
-    if (needsProveedores) {
-        pendientes.push(ensureProveedoresCargados().catch(() => errores.push("proveedores")));
-    }
-    if (needsCategorias) {
-        pendientes.push(asegurarCategoriasProductos().catch(() => errores.push("categorias")));
-    }
-    if (needsMarcas) {
-        pendientes.push(asegurarMarcas().catch(() => errores.push("marcas")));
-    }
-    if (pendientes.length) {
-        await Promise.all(pendientes);
+    try {
+        if (window.httpReady) {
+            await window.httpReady;
+        }
+        const pendientes = [];
+        if (needsProveedores) {
+            pendientes.push(ensureProveedoresCargados().catch(() => errores.push("proveedores")));
+        }
+        if (needsCategorias) {
+            pendientes.push(asegurarCategoriasProductos().catch(() => errores.push("categorias")));
+        }
+        if (needsMarcas) {
+            pendientes.push(asegurarMarcas().catch(() => errores.push("marcas")));
+        }
+        if (pendientes.length) {
+            console.info("[MODAL_PRODUCTO] paso=loadCatalogos/start");
+            await Promise.all(pendientes);
+            console.info("[MODAL_PRODUCTO] paso=loadCatalogos/done");
+        }
+    } catch (err) {
+        console.info("[MODAL_PRODUCTO] paso=loadCatalogos/error", err);
+        errores.push("unexpected");
+    } finally {
+        if (loadToken !== productoModalLoadToken || !isProductoModalOpen()) {
+            return;
+        }
+        setProductoModalLoadingState(false, false);
+        console.info("[MODAL_PRODUCTO] paso=loadingOff");
     }
 
     if (loadToken !== productoModalLoadToken || !isProductoModalOpen()) {
         return;
     }
     if (errores.length) {
-        mostrarError("No se pudieron cargar los datos iniciales. Reintenta.", document.getElementById("productoModalError"));
-        setProductoModalLoadingState(true, true);
-        return;
+        mostrarError("No se pudieron cargar algunos datos. Puedes continuar.", document.getElementById("productoModalError"));
     }
-
-    setProductoModalLoadingState(false, false);
     document.getElementById("productoId").value = producto?.id || "";
     actualizarBotonIngresoStockProducto();
     document.getElementById("codigoInput").value = producto?.codigoInventario || producto?.codInventario || "";
@@ -1683,6 +1705,7 @@ async function openProductoModal(producto) {
     fotoSeleccionada = producto?.foto || null;
     actualizarFotoPreview();
     validarFormularioProducto();
+    console.info(`[MODAL_PRODUCTO] paso=${esEdicion ? "openEditar/ready" : "openNuevo/ready"} loadToken=${loadToken}`);
 }
 
 function setProductoModalLoadingState(loading, showRetry) {
@@ -2424,9 +2447,11 @@ async function editarProducto(id) {
         return;
     }
     try {
-        const resp = await http.get(`/api/productos/${id}`);
+        console.info(`[MODAL_PRODUCTO] paso=loadProducto/start productoId=${id}`);
+        const resp = await httpGetWithTimeout(`/api/productos/${id}`);
         const p = resp?.data;
         if (!p) return;
+        console.info(`[MODAL_PRODUCTO] paso=loadProducto/done productoId=${id}`);
         openProductoModal(p);
     } catch (_) {
         mostrarToast("No se pudo cargar el producto.", "danger");
@@ -2526,6 +2551,9 @@ function guardarProducto() {
                 productoCreadoResp = productoResp;
             }
             const prodId = productoResp.id || id;
+            if (prodId) {
+                fotoPresignCache.delete(Number(prodId));
+            }
             if (!esNuevo) {
                 return { productoResp, movResp: null };
             }
@@ -3188,6 +3216,89 @@ function escAttr(value) {
     return str.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+function isAbsoluteUrl(value) {
+    return /^https?:\/\//i.test(value || "");
+}
+
+function isLocalUrl(value) {
+    return /^blob:|^data:/i.test(value || "");
+}
+
+function extractKeyFromUrl(value) {
+    const raw = (value || "").trim();
+    if (!raw) return "";
+    if (!isAbsoluteUrl(raw) && !raw.startsWith("s3://")) {
+        return raw.startsWith("/") ? raw.slice(1) : raw;
+    }
+    try {
+        const url = new URL(raw);
+        let path = decodeURIComponent(url.pathname || "");
+        if (path.startsWith("/")) path = path.slice(1);
+        return path;
+    } catch (_) {
+        return raw;
+    }
+}
+
+function httpGetWithTimeout(url, config = {}, timeoutMs = MODAL_REQUEST_TIMEOUT_MS) {
+    const finalConfig = { ...config, timeout: timeoutMs };
+    return http.get(url, finalConfig);
+}
+
+async function authFetchWithTimeout(url, options = {}, timeoutMs = MODAL_REQUEST_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await authFetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+        if (err?.name === "AbortError") {
+            throw new Error("Tiempo de espera agotado");
+        }
+        throw err;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function fetchProductoFotoUrl(productoId) {
+    if (!productoId) {
+        throw new Error("No hay foto para mostrar");
+    }
+    const cached = fotoPresignCache.get(productoId);
+    if (cached && cached.expiresAt > Date.now()) {
+        return cached.url;
+    }
+    if (fotoPresignPromises.has(productoId)) {
+        return fotoPresignPromises.get(productoId);
+    }
+    const request = (async () => {
+        console.info(`[MODAL_PRODUCTO] paso=loadFoto/start productoId=${productoId}`);
+        const resp = await authFetchWithTimeout(`/api/productos/${productoId}/foto`, {
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+            credentials: "include"
+        });
+        if (!resp.ok) {
+            throw new Error("No se pudo cargar imagen (S3 permisos)");
+        }
+        const data = await resp.json().catch(() => ({}));
+        if (!data?.tieneFoto || !data?.url) {
+            throw new Error("No hay foto para mostrar");
+        }
+        fotoPresignCache.set(productoId, {
+            url: data.url,
+            expiresAt: Date.now() + FOTO_PRESIGN_TTL_MS
+        });
+        console.info(`[MODAL_PRODUCTO] paso=loadFoto/done productoId=${productoId}`);
+        return data.url;
+    })();
+    fotoPresignPromises.set(productoId, request);
+    try {
+        return await request;
+    } finally {
+        fotoPresignPromises.delete(productoId);
+    }
+}
+
 function limpiarPreviewFoto() {
     if (fotoPreviewUrl) {
         URL.revokeObjectURL(fotoPreviewUrl);
@@ -3204,8 +3315,13 @@ function actualizarFotoPreview() {
     const img = document.getElementById("productoFotoPreview");
     const empty = document.getElementById("productoFotoPreviewEmpty");
     if (!img) return;
-    const url = fotoPreviewUrl || fotoSeleccionada || productoActual?.foto || "";
-    if (!url) {
+    const localUrl = fotoPreviewUrl;
+    if (localUrl) {
+        mostrarFotoPreview(localUrl, img, empty);
+        return;
+    }
+    const raw = fotoSeleccionada || productoActual?.foto || "";
+    if (!raw) {
         img.src = "";
         img.classList.add("d-none");
         if (empty) {
@@ -3214,11 +3330,53 @@ function actualizarFotoPreview() {
         }
         return;
     }
+    if (isLocalUrl(raw)) {
+        mostrarFotoPreview(raw, img, empty);
+        return;
+    }
+    const productoId = productoActual?.id;
+    if (isAbsoluteUrl(raw) && !productoId) {
+        mostrarFotoPreview(raw, img, empty);
+        return;
+    }
+    if (!productoId) {
+        img.src = "";
+        img.classList.add("d-none");
+        if (empty) {
+            empty.textContent = "No hay foto para mostrar.";
+            empty.classList.remove("d-none");
+        }
+        return;
+    }
+    const token = ++fotoPreviewToken;
+    img.src = "";
+    img.classList.add("d-none");
+    if (empty) {
+        empty.textContent = "Cargando imagen...";
+        empty.classList.remove("d-none");
+    }
+    fetchProductoFotoUrl(productoId)
+        .then((url) => {
+            if (token !== fotoPreviewToken) return;
+            mostrarFotoPreview(url, img, empty);
+        })
+        .catch((err) => {
+            if (token !== fotoPreviewToken) return;
+            img.src = "";
+            img.classList.add("d-none");
+            if (empty) {
+                empty.textContent = err?.message || "No se pudo cargar imagen (S3 permisos)";
+                empty.classList.remove("d-none");
+            }
+        });
+}
+
+function mostrarFotoPreview(url, img, empty) {
     img.onerror = () => {
         img.src = "";
         img.classList.add("d-none");
         if (empty) {
-            empty.textContent = "No se pudo cargar la imagen.";
+            empty.textContent = "No se pudo cargar imagen (S3 permisos)";
             empty.classList.remove("d-none");
         }
     };
@@ -3244,12 +3402,27 @@ function handleFotoSeleccion(e) {
 }
 
 function verFoto() {
-    const url = fotoPreviewUrl || fotoSeleccionada || productoActual?.foto;
-    if (!url) {
+    if (fotoPreviewUrl) {
+        mostrarFotoEnModal(fotoPreviewUrl);
+        return;
+    }
+    const raw = fotoSeleccionada || productoActual?.foto || "";
+    if (raw && isLocalUrl(raw)) {
+        mostrarFotoEnModal(raw);
+        return;
+    }
+    const productoId = productoActual?.id;
+    if (raw && isAbsoluteUrl(raw) && !productoId) {
+        mostrarFotoEnModal(raw);
+        return;
+    }
+    if (!productoId) {
         const msg = modalEsEdicion ? "No hay foto para mostrar" : "Selecciona una imagen para previsualizar";
         return notificar(msg);
     }
-    mostrarFotoEnModal(url);
+    fetchProductoFotoUrl(productoId)
+        .then((url) => mostrarFotoEnModal(url))
+        .catch((err) => notificar(err?.message || "No se pudo cargar imagen (S3 permisos)"));
 }
 
 function uploadFotoSeleccionada() {
@@ -3273,13 +3446,12 @@ function uploadFotoSeleccionada() {
             return resp.json();
         })
         .then((data) => {
-            const url = data.url;
-            if (!url) throw { __uploadError: true, message: "El servicio de subida no devolvió la URL de la imagen." };
-            fotoSeleccionada = url;
+            const key = data?.key || extractKeyFromUrl(data?.url || "");
+            if (!key) throw { __uploadError: true, message: "El servicio de subida no devolvió la key de la imagen." };
+            fotoSeleccionada = key;
             fotoSeleccionadaFile = null;
-            limpiarPreviewFoto();
             actualizarFotoPreview();
-            return url;
+            return key;
         })
         .catch((err) => {
             if (err?.__uploadError) throw err;
@@ -3318,14 +3490,16 @@ function uploadArchivo(file, folder) {
     });
 }
 
-function verFotoDesdeTabla(url) {
+function verFotoDesdeTabla(productoId) {
     const ahora = Date.now();
     if (ahora < verTablaCooldownUntil) {
         const restante = Math.ceil((verTablaCooldownUntil - ahora) / 1000);
         return notificar(`Espera ${restante}s para ver la imagen.`);
     }
-    if (!url) return notificar("No hay foto para mostrar");
-    mostrarFotoEnModal(url);
+    if (!productoId) return notificar("No hay foto para mostrar");
+    fetchProductoFotoUrl(productoId)
+        .then((url) => mostrarFotoEnModal(url))
+        .catch((err) => notificar(err?.message || "No se pudo cargar imagen (S3 permisos)"));
 }
 
 function mostrarFotoEnModal(url) {
@@ -3339,8 +3513,9 @@ function mostrarFotoEnModal(url) {
                     <h6 class="modal-title mb-0">Foto del producto</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                   </div>
-                  <div class="modal-body d-flex justify-content-center align-items-center">
+                  <div class="modal-body d-flex flex-column justify-content-center align-items-center gap-2">
                     <img id="fotoModalImg" src="" alt="Foto" style="max-width:100%; max-height:70vh;" class="shadow-sm rounded">
+                    <div id="fotoModalError" class="text-danger small d-none">No se pudo cargar imagen (S3 permisos)</div>
                   </div>
                 </div>
               </div>
@@ -3349,7 +3524,15 @@ function mostrarFotoEnModal(url) {
         modalEl = document.getElementById("fotoModal");
     }
     const imgEl = document.getElementById("fotoModalImg");
-    if (imgEl) imgEl.src = url;
+    const errorEl = document.getElementById("fotoModalError");
+    if (imgEl) {
+        imgEl.onerror = () => {
+            imgEl.src = "";
+            if (errorEl) errorEl.classList.remove("d-none");
+        };
+        if (errorEl) errorEl.classList.add("d-none");
+        imgEl.src = url;
+    }
     const bsModal = new bootstrap.Modal(modalEl);
     bsModal.show();
 }
