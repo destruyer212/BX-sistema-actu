@@ -157,9 +157,10 @@ async function cargarComprobanteParaNotaCredito(id, source) {
     const data = resp.data || {};
     logPrefill("response_keys", Object.keys(data || {}));
     const select = document.getElementById("notaComprobanteId");
+    const input = document.getElementById("notaComprobanteFiltro");
     if (select && !Array.from(select.options).some(opt => String(opt.value) === String(id))) {
       const numero = data.comprobanteNumero || formatearNumero(data.comprobanteSerie, data.comprobanteCorrelativo);
-      const label = `${numero || "-"} - ${data.clienteNombre || ""}`.trim();
+      const label = buildComprobanteLabel(numero, data.clienteNombre);
       const option = document.createElement("option");
       option.value = String(id);
       option.textContent = label;
@@ -167,6 +168,10 @@ async function cargarComprobanteParaNotaCredito(id, source) {
     }
     if (select) {
       select.value = String(id);
+    }
+    if (input) {
+      const numero = data.comprobanteNumero || formatearNumero(data.comprobanteSerie, data.comprobanteCorrelativo);
+      input.value = buildComprobanteLabel(numero, data.clienteNombre);
     }
     const fecha = resolverFechaReferencia(data);
     document.getElementById("notaCliente").value = data.clienteDocumento
@@ -246,7 +251,7 @@ function renderComprobantes(lista) {
   }
   select.innerHTML = '<option value="">Seleccione comprobante</option>' + lista.map(comp => {
     const numero = comp.numero || formatearNumero(comp.serie, comp.correlativo);
-    const label = `${numero} - ${comp.clienteNombre || ""}`.trim();
+    const label = buildComprobanteLabel(numero, comp.clienteNombre);
     return `<option value="${comp.id}">${esc(label)}</option>`;
   }).join("");
 }
@@ -257,13 +262,14 @@ function setClearButtonVisible(show) {
   btn.classList.toggle("d-none", !show);
 }
 
-function limpiarComprobanteSeleccionado() {
+function limpiarComprobanteSeleccionado(options = {}) {
+  const keepInput = !!options.keepInput;
   const input = document.getElementById("notaComprobanteFiltro");
   const select = document.getElementById("notaComprobanteId");
   const cliente = document.getElementById("notaCliente");
   const fecha = document.getElementById("notaFechaFactura");
   const totalFactura = document.getElementById("notaTotalFactura");
-  if (input) input.value = "";
+  if (input && !keepInput) input.value = "";
   if (select) select.value = "";
   if (cliente) cliente.value = "";
   if (fecha) fecha.value = "";
@@ -299,6 +305,18 @@ function filtrarComprobantes() {
   const input = document.getElementById("notaComprobanteFiltro");
   const dropdown = document.getElementById("notaComprobanteDropdown");
   if (!input || !dropdown) return;
+  const select = document.getElementById("notaComprobanteId");
+  const selectedId = select?.value;
+  if (selectedId) {
+    const selected = obtenerComprobanteSeleccionado(selectedId);
+    const numero = selected?.numero || formatearNumero(selected?.serie, selected?.correlativo);
+    const label = buildComprobanteLabel(numero, selected?.clienteNombre || "");
+    const inputNorm = normalizarTexto(input.value || "");
+    const labelNorm = normalizarTexto(label || "");
+    if (!inputNorm || inputNorm !== labelNorm) {
+      limpiarComprobanteSeleccionado({ keepInput: true });
+    }
+  }
   const filtro = normalizarTexto(input.value || "");
   const resultados = filtrarComprobantesLocal(filtro);
   notaState.dropdownItems = resultados;
@@ -387,7 +405,7 @@ function seleccionarComprobante(comp) {
   const input = document.getElementById("notaComprobanteFiltro");
   const select = document.getElementById("notaComprobanteId");
   const numero = comp.numero || formatearNumero(comp.serie, comp.correlativo);
-  const label = `${numero || "-"} - ${comp.clienteNombre || ""}`.trim();
+  const label = buildComprobanteLabel(numero, comp.clienteNombre);
   if (input) input.value = label;
   if (select) {
     if (!Array.from(select.options).some(opt => String(opt.value) === String(comp.id))) {
@@ -400,6 +418,12 @@ function seleccionarComprobante(comp) {
   }
   ocultarDropdown();
   cargarComprobanteParaNotaCredito(comp.id, "typeahead");
+}
+
+function buildComprobanteLabel(numero, clienteNombre) {
+  const num = numero || "-";
+  const cliente = (clienteNombre || "").trim();
+  return cliente ? `${num} - ${cliente}` : num;
 }
 
 async function actualizarComprobanteInfo(skipRender) {

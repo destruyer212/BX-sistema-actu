@@ -6,6 +6,7 @@ import com.factura.sistemafactura.entity.facturacion.NotaCredito;
 import com.factura.sistemafactura.entity.facturacion.NotaCreditoDetalle;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
 import com.factura.sistemafactura.sunat.model.AddressInfo;
+import com.factura.sistemafactura.sunat.util.SunatDocumentTypeResolver;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
@@ -422,10 +423,7 @@ public class UblCreditNoteXmlBuilder {
     }
 
     private String resolveTipoDoc(ComprobanteVenta comp) {
-        if (comp == null || comp.getTipo() == null) {
-            return "";
-        }
-        return comp.getTipo().name().equals("FACTURA") ? "01" : "03";
+        return SunatDocumentTypeResolver.resolveDocumentTypeCode(comp);
     }
 
     private String resolveDescripcion(NotaCreditoDetalle det) {

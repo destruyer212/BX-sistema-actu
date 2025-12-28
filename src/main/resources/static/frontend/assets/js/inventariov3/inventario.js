@@ -1,5 +1,6 @@
 const INVENTARIO_MATRIX_ENDPOINT = "/api/inventariov3/stock-matriz";
 const INVENTARIO_CONFIRMAR_ENDPOINT = "/api/inventariov3/confirmar";
+const INVENTARIO_PENDIENTE_ENDPOINT = "/api/inventariov3/pendientes";
 const PRODUCTO_FOTO_ENDPOINT = "/api/productos";
 const INVENTARIO_EDITS_STORAGE_KEY = "inventarioV3Edits";
 const SEARCH_DEBOUNCE_MS = 200;
@@ -22,7 +23,8 @@ const inventarioState = {
   fotosPendientes: new Map(),
   locked: false,
   restoredEdits: false,
-  confirmando: false,
+  dryRunning: false,
+  guardando: false,
   resumen: {
     totalItems: 0,
     aprobados: 0,
@@ -40,11 +42,12 @@ const inventarioState = {
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("inventarioSearch")?.addEventListener("input", onSearchInput);
   document.getElementById("editarTablaBtn")?.addEventListener("click", desbloquearEdicion);
-  document.getElementById("inventarioConfirmarBtn")?.addEventListener("click", confirmarInventario);
+  document.getElementById("inventarioDryRunBtn")?.addEventListener("click", ejecutarDryRun);
+  document.getElementById("inventarioGuardarPendienteBtn")?.addEventListener("click", guardarInventarioPendiente);
   document.getElementById("inventarioBody")?.addEventListener("click", onFotoActionClick);
   document.getElementById("inventarioBody")?.addEventListener("change", onFotoInputChange);
   cargarPermisosUsuario().finally(() => {
-    renderConfirmarAccess();
+    renderDryRunAccess();
     cargarInventario();
   });
 });
@@ -79,13 +82,14 @@ async function cargarInventario() {
     resetResumen();
     reconstruirPendientes();
     cargarEditsDesdeStorage();
-    inventarioState.locked = inventarioState.restoredEdits;
+    inventarioState.locked = false;
     renderEditarButton();
     renderVentanaInfo();
     renderHiddenNotice();
     renderWarning();
     setGuardarError("");
     renderTabla();
+    updateGuardarPendienteAccess();
   } catch (error) {
     showError(error, "No se pudo cargar inventario");
     if (tbody) {
@@ -134,17 +138,33 @@ function renderEditarButton() {
   btn.innerHTML = `<i class="bi bi-pencil me-1"></i>Editar`;
 }
 
-function renderConfirmarAccess() {
-  const puedeAprobar = hasPermiso("MOVIMIENTO_APROBAR");
-  const btn = document.getElementById("inventarioConfirmarBtn");
-  const checkbox = document.getElementById("inventarioDryRun");
+function renderDryRunAccess() {
+  const puedeValidar = hasPermiso("MOVIMIENTO_APROBAR");
+  const btn = document.getElementById("inventarioDryRunBtn");
   if (btn) {
-    btn.disabled = !puedeAprobar;
-    btn.title = puedeAprobar ? "" : "Sin permisos";
+    btn.disabled = !puedeValidar;
+    btn.title = puedeValidar ? "" : "Sin permisos";
   }
-  if (checkbox) {
-    checkbox.disabled = !puedeAprobar;
+  updateGuardarPendienteAccess();
+}
+
+function updateGuardarPendienteAccess() {
+  const btn = document.getElementById("inventarioGuardarPendienteBtn");
+  if (!btn) return;
+  const puedeGuardar = hasPermiso("MOVIMIENTO_CREAR");
+  const items = construirPayload();
+  const hasCambios = items.length > 0;
+  btn.disabled = !puedeGuardar || !hasCambios || inventarioState.guardando || inventarioState.dryRunning;
+  btn.title = puedeGuardar ? "" : "Sin permisos";
+}
+
+function invalidateDryRun() {
+  if (inventarioState.resumen?.dryRun) {
+    inventarioState.resumen.dryRun = false;
+    renderResumen();
+    return;
   }
+  updateGuardarPendienteAccess();
 }
 
 function setGuardarError(message) {
@@ -216,7 +236,7 @@ function renderResumen() {
   const errores = Number(resumen.errores || 0);
   if (okEl) {
     if (resumen.dryRun && errores === 0 && resumen.totalItems > 0) {
-      okEl.textContent = "Inventario valido, listo para aprobar.";
+      okEl.textContent = "Inventario valido, listo para guardar en pendiente.";
       okEl.classList.remove("d-none");
     } else {
       okEl.textContent = "";
@@ -233,6 +253,7 @@ function renderResumen() {
     }
   }
   renderErroresDetalle(resumen.detalleErrores || []);
+  updateGuardarPendienteAccess();
 }
 
 function renderErroresDetalle(detalleErrores) {
@@ -426,6 +447,7 @@ function cargarEditsDesdeStorage() {
     if (Number.isNaN(nuevoStock)) return;
     const stockActual = obtenerStockPorIds(productoId, almacenId);
     if (isEmpty && stockActual === 0) return;
+    if (!isEmpty && Number(nuevoStock) === Number(stockActual)) return;
     inventarioState.edits.set(key, {
       nuevoStock,
       empty: isEmpty,
@@ -456,7 +478,9 @@ function guardarEditsEnStorage() {
     const isEmpty = !!edit.empty;
     const nuevoStock = isEmpty ? 0 : edit.nuevoStock;
     if (nuevoStock == null || Number.isNaN(Number(nuevoStock))) return;
-    if (isEmpty && obtenerStockPorIds(productoId, almacenId) === 0) return;
+    const stockActual = obtenerStockPorIds(productoId, almacenId);
+    if (isEmpty && stockActual === 0) return;
+    if (!isEmpty && Number(nuevoStock) === Number(stockActual)) return;
     payload[key] = isEmpty ? { nuevoStock, empty: true } : { nuevoStock };
   });
   if (!Object.keys(payload).length) {
@@ -945,6 +969,8 @@ function onNuevoStockChange(event) {
     }
   } else if (Number.isNaN(value)) {
     inventarioState.edits.delete(key);
+  } else if (Number(value) === Number(stockActual)) {
+    inventarioState.edits.delete(key);
   } else {
     const prev = inventarioState.edits.get(key) || {};
     inventarioState.edits.set(key, {
@@ -955,6 +981,7 @@ function onNuevoStockChange(event) {
     });
   }
   guardarEditsEnStorage();
+  invalidateDryRun();
   actualizarCeldaUi(input, key, productoId, almacenId);
 }
 
@@ -1012,6 +1039,8 @@ function construirPayload() {
     if (hiddenProductos.has(productoId)) return;
     const nuevoStock = edit.empty ? 0 : edit.nuevoStock;
     if (nuevoStock == null || Number.isNaN(Number(nuevoStock))) return;
+    const stockActual = obtenerStockPorIds(productoId, almacenId);
+    if (Number(nuevoStock) === Number(stockActual)) return;
     items.push({
       productoId,
       almacenId,
@@ -1021,64 +1050,110 @@ function construirPayload() {
   return items;
 }
 
-async function confirmarInventario() {
-  if (inventarioState.confirmando) return;
+async function ejecutarDryRun() {
+  if (inventarioState.dryRunning || inventarioState.guardando) return;
   if (!hasPermiso("MOVIMIENTO_APROBAR")) {
-    showToast("Sin permisos para aprobar inventario", "warning");
+    showToast("Sin permisos para ejecutar Dry Run", "warning");
     return;
   }
   const items = construirPayload();
   if (!items.length) {
-    showToast("No hay cambios para confirmar", "warning");
+    showToast("No hay cambios para validar", "warning");
     return;
   }
 
-  const dryRun = !!document.getElementById("inventarioDryRun")?.checked;
-  inventarioState.confirmando = true;
+  inventarioState.dryRunning = true;
+  updateGuardarPendienteAccess();
   limpiarErroresVisuales();
   inventarioState.erroresDetalle = [];
   setGuardarError("");
 
-  const btn = document.getElementById("inventarioConfirmarBtn");
-  const checkbox = document.getElementById("inventarioDryRun");
+  const btn = document.getElementById("inventarioDryRunBtn");
   const originalText = btn ? btn.innerHTML : "";
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Procesando...';
-  }
-  if (checkbox) {
-    checkbox.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Validando...';
   }
 
   try {
-    const url = `${INVENTARIO_CONFIRMAR_ENDPOINT}?dryRun=${dryRun ? "true" : "false"}`;
+    const url = `${INVENTARIO_CONFIRMAR_ENDPOINT}?dryRun=true`;
     const response = await fetchJson(url, "POST", items);
     setResumen(response);
     aplicarErroresDetalle(response?.detalleErrores || []);
-
-    if (!dryRun && Number(response?.errores || 0) === 0) {
-      showToast(`Inventariado aprobado correctamente: ${response?.aprobados || 0} items`, "success");
-      inventarioState.edits.clear();
-      sessionStorage.removeItem(INVENTARIO_EDITS_STORAGE_KEY);
-      await cargarInventario();
-      setResumen(response);
-    }
   } catch (error) {
     const status = error?.response?.status;
     if (status === 401 || status === 403) {
-      showToast("Sin permisos para aprobar inventario", "warning");
+      showToast("Sin permisos para ejecutar Dry Run", "warning");
     } else {
-      showError(error, "No se pudo confirmar inventario");
+      showError(error, "No se pudo validar inventario");
     }
   } finally {
-    inventarioState.confirmando = false;
+    inventarioState.dryRunning = false;
     if (btn) {
       btn.disabled = false;
       btn.innerHTML = originalText;
     }
-    if (checkbox) {
-      checkbox.disabled = false;
+    updateGuardarPendienteAccess();
+  }
+}
+
+async function guardarInventarioPendiente() {
+  if (inventarioState.guardando || inventarioState.dryRunning) return;
+  if (!hasPermiso("MOVIMIENTO_CREAR")) {
+    showToast("Sin permisos para guardar pendientes", "warning");
+    return;
+  }
+  const items = construirPayload();
+  if (!items.length) {
+    showToast("No hay cambios para guardar", "warning");
+    return;
+  }
+
+  inventarioState.guardando = true;
+  updateGuardarPendienteAccess();
+  limpiarErroresVisuales();
+  setGuardarError("");
+
+  const btn = document.getElementById("inventarioGuardarPendienteBtn");
+  const originalText = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
+  }
+
+  try {
+    const payload = items.map((item) => ({
+      ...item,
+      confirmar: true,
+    }));
+    const response = await fetchJson(INVENTARIO_PENDIENTE_ENDPOINT, "POST", payload);
+    const errores = Array.isArray(response?.errores) ? response.errores : [];
+    const totalErrores = Number(response?.totalErrores || errores.length || 0);
+    if (totalErrores > 0) {
+      aplicarErroresDetalle(errores);
+      renderErroresDetalle(errores);
+      const msg = `No se pudo guardar en pendiente: ${totalErrores} errores.`;
+      setGuardarError(msg);
+      showToast(msg, "danger");
+      return;
     }
+
+    const total = Number(response?.total || 0);
+    showToast(total > 0
+      ? `Guardado en pendiente: ${total} items`
+      : "No hay cambios para guardar", total > 0 ? "success" : "info");
+    inventarioState.edits.clear();
+    sessionStorage.removeItem(INVENTARIO_EDITS_STORAGE_KEY);
+    await cargarInventario();
+  } catch (error) {
+    showError(error, "No se pudo guardar en pendiente");
+  } finally {
+    inventarioState.guardando = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalText;
+    }
+    updateGuardarPendienteAccess();
   }
 }
 

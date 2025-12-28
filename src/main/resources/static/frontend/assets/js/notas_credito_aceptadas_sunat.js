@@ -299,3 +299,13 @@ function mapTipo(tipo) {
   if (tipo === "NOTA_CREDITO") return "NOTA CREDITO";
   return String(tipo);
 }
+
+function esc(texto) {
+  if (texto == null) return "";
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}

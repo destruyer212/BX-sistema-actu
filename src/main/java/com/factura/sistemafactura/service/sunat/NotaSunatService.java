@@ -23,6 +23,7 @@ import com.factura.sistemafactura.sunat.client.SunatSoapClient;
 import com.factura.sistemafactura.sunat.client.SunatSoapFaultException;
 import com.factura.sistemafactura.sunat.builder.UblCreditNoteXmlBuilder;
 import com.factura.sistemafactura.sunat.builder.UblDebitNoteXmlBuilder;
+import com.factura.sistemafactura.sunat.util.SunatDocumentTypeResolver;
 import com.factura.sistemafactura.sunat.util.XmlSigner;
 import com.factura.sistemafactura.sunat.util.ZipUtil;
 import org.slf4j.Logger;
@@ -101,6 +102,8 @@ public class NotaSunatService {
         NotaCredito actual = resolveNotaCredito(nota);
         validarNotaCreditoOrThrow(actual);
         ComprobanteVenta comprobante = actual.getComprobanteVenta();
+        SunatDocumentTypeResolver.ResolvedDocumentType docType = SunatDocumentTypeResolver.resolve(comprobante);
+        logNcPreXml(actual, comprobante, docType);
         String numeroNota = buildNumero(actual.getSerie(), actual.getCorrelativo());
         String referencia = resolveComprobanteNumero(comprobante);
         log.info("[SUNAT_NOTA_SEND] tipo=NC notaId={} numero={} ref={} url={} mock={}",
@@ -138,6 +141,10 @@ public class NotaSunatService {
         if (sunatProperties.getRuc() == null || sunatProperties.getRuc().isBlank()) {
             throw new IllegalStateException("Falta sunat.ruc");
         }
+        SunatDocumentTypeResolver.ResolvedDocumentType docType = null;
+        if (isNotaCredito) {
+            docType = validarTipoDocumentoReferencia(notaId, comprobante);
+        }
         if (isNotaCredito) {
             logNcSunat("inicio", notaId, estadoActual, startNs);
         }
@@ -173,6 +180,7 @@ public class NotaSunatService {
             result.fechaEnvio = fechaEnvio;
             result.fechaRespuesta = LocalDateTime.now(ZONA_LIMA);
             log.info("[SUNAT][{}][RESPUESTA] status=MOCK code=0 message=Simulado cdr=none", tipoLog);
+            logDocumentoReferencia(notaId, comprobante, docType);
             logResultadoNota(tipoLog, result);
             boolean shouldSave = result.sunatEstado == SunatEstado.ACEPTADA || result.sunatEstado == SunatEstado.RECHAZADA;
             SunatEvidenceWriter.SaveResult saveResult = evidenceWriter.saveIfOutcomeWithResult(
@@ -188,6 +196,7 @@ public class NotaSunatService {
         try {
             zipBytes = zipUtil.zip(baseName + ".xml", signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
+            logDocumentoReferencia(notaId, comprobante, docType);
             SunatSoapClient.SoapResult soapResult = soapClient.sendBillWithTrace(
                     sunatProperties.getUrl(),
                     username,
@@ -499,6 +508,8 @@ public class NotaSunatService {
         validarEnvioPendienteCredito(nota);
         validarNumeracion(nota.getSerie(), nota.getCorrelativo());
         validarComprobanteReferencia(nota.getComprobanteVenta());
+        validarNotaCreditoSoloFactura(nota.getComprobanteVenta());
+        validarSerieNotaVsComprobante(nota, nota.getComprobanteVenta());
         validarMotivoCredito(nota.getMotivoCodigo(), nota.getMotivoDescripcion());
         validarTotalesNota(nota.getId(), nota.getSubtotal(), nota.getIgv(), nota.getTotal());
         validarDetallesCredito(nota);
@@ -574,6 +585,28 @@ public class NotaSunatService {
         String numero = resolveComprobanteNumero(comp);
         if (numero == null || numero.isBlank()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Comprobante sin numeración");
+        }
+    }
+
+    private void validarNotaCreditoSoloFactura(ComprobanteVenta comp) {
+        if (comp != null && comp.getTipo() == TipoComprobanteVenta.BOLETA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "SUNAT no acepta Nota de Crédito para Boleta en este flujo. Solo FACTURA.");
+        }
+    }
+
+    private void validarSerieNotaVsComprobante(NotaCredito nota, ComprobanteVenta comp) {
+        if (nota == null || comp == null) {
+            return;
+        }
+        TipoComprobanteVenta serieTipo = SunatDocumentTypeResolver.resolveTipoFromSerie(nota.getSerie());
+        TipoComprobanteVenta compTipo = comp.getTipo();
+        if (serieTipo == null || compTipo == null) {
+            return;
+        }
+        if (serieTipo != compTipo) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Inconsistencia: la nota está marcada como " + serieTipo + " pero el comprobante es " + compTipo + ".");
         }
     }
 
@@ -1033,6 +1066,59 @@ public class NotaSunatService {
         int msgLen = result.sunatMensaje != null ? result.sunatMensaje.length() : 0;
         log.info("[SUNAT][{}][RESULT] estado={} hash.len={} msg.len={}",
                 tipoLog, result.sunatEstado, hashLen, msgLen);
+    }
+
+    private SunatDocumentTypeResolver.ResolvedDocumentType validarTipoDocumentoReferencia(Long notaId,
+            ComprobanteVenta comprobante) {
+        SunatDocumentTypeResolver.ResolvedDocumentType resolved = SunatDocumentTypeResolver.resolve(comprobante);
+        if (!resolved.isResolved()) {
+            logDocumentoReferencia(notaId, comprobante, resolved);
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No se pudo determinar el tipo del comprobante referenciado (FACTURA/BOLETA)");
+        }
+        if (!resolved.isConsistent()) {
+            logDocumentoReferencia(notaId, comprobante, resolved);
+            String tipo = resolved.getTipo() != null ? resolved.getTipo().name() : "-";
+            String serie = comprobante != null ? comprobante.getSerie() : "-";
+            String serieInferida = resolved.getTipoSerie() != null ? resolved.getTipoSerie().name() : "-";
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Inconsistencia comprobante referenciado: tipo=" + tipo
+                            + " serie=" + serie
+                            + " serieTipo=" + serieInferida);
+        }
+        return resolved;
+    }
+
+    private void logNcPreXml(NotaCredito nota,
+            ComprobanteVenta comprobante,
+            SunatDocumentTypeResolver.ResolvedDocumentType resolved) {
+        if (nota == null || comprobante == null) {
+            return;
+        }
+        String docTypeCode = resolved != null ? resolved.getDocumentTypeCode() : null;
+        log.info("[NC_SUNAT] paso=pre_xml ncId={} compId={} compTipo={} compSerie={} compNumero={} docTypeCode={}",
+                nota.getId(),
+                comprobante.getId(),
+                comprobante.getTipo() != null ? comprobante.getTipo().name() : null,
+                comprobante.getSerie(),
+                comprobante.getNumero(),
+                docTypeCode);
+    }
+
+    private void logDocumentoReferencia(Long notaId,
+            ComprobanteVenta comprobante,
+            SunatDocumentTypeResolver.ResolvedDocumentType resolved) {
+        if (resolved == null || comprobante == null) {
+            return;
+        }
+        log.info("[NC_SUNAT] paso=docref ncId={} compId={} compTipo={} compSerie={} docTypeCode={} source={} serieTipo={}",
+                notaId,
+                comprobante.getId(),
+                resolved.getTipo() != null ? resolved.getTipo().name() : null,
+                comprobante.getSerie(),
+                resolved.getDocumentTypeCode(),
+                resolved.getSource(),
+                resolved.getTipoSerie() != null ? resolved.getTipoSerie().name() : null);
     }
 
     private void logNcSunat(String paso, Long notaId, SunatEstado estado, long startNs) {

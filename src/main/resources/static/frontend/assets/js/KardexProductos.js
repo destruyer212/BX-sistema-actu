@@ -101,6 +101,11 @@ function inicializarInventarioModal() {
     if (!modalEl) return;
     document.getElementById("inventarioConfirmarBtn")?.addEventListener("click", iniciarConfirmacionInventarios);
     document.getElementById("inventarioReintentarBtn")?.addEventListener("click", iniciarConfirmacionInventarios);
+    modalEl.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        iniciarConfirmacionInventarios();
+    });
 }
 
 function abrirInventariosPendientesModal() {

@@ -11,6 +11,7 @@ import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
 import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
@@ -112,14 +113,23 @@ public class ComprobanteBajaSunatService {
             LocalDate referenceDate = resolveReferenceDate(comp, issueDate);
             paso = "xml";
             validarEmisor();
-            String xml = voidedBuilder.buildVoidedDocumentsXml(comp, voidedId, referenceDate, issueDate, razon);
+            UblVoidedDocumentsXmlBuilder.VoidedLineInfo lineInfo = voidedBuilder.resolveVoidedLineInfo(comp);
+            log.info("[RA_VOIDED_LINE] compId={} compNumero={} compSerie={} compTipo={} resolvedTypeCode={} resolvedSerialID={} resolvedNumberID={}",
+                    comp.getId(),
+                    comp.getNumero(),
+                    comp.getSerie(),
+                    comp.getTipo(),
+                    lineInfo.getDocumentTypeCode(),
+                    lineInfo.getDocumentSerialId(),
+                    lineInfo.getDocumentNumberId());
+            String xml = voidedBuilder.buildVoidedDocumentsXml(comp, voidedId, referenceDate, issueDate, razon, lineInfo);
             String baseName = buildBaseName(voidedId);
             String endpoint = sunatProperties.getUrl();
             log.info("[BAJA_SUNAT_EMISOR] traceId={} ruc={} razon={}",
                     traceId,
                     emisorProperties.getRuc(),
                     limpiarTexto(emisorProperties.getRazonSocial()));
-            validarXmlBasico(xml, voidedId, referenceDate, issueDate, comp);
+            validarXmlBasico(xml, voidedId, referenceDate, issueDate, comp, lineInfo);
             persistirXmlDebug(xml, baseName, traceId);
 
             log.info("[BAJA_SUNAT_ENVIAR] traceId={} compId={} numero={} serie={} correlativo={} tipo={} motivo={} endpoint={} mock={}",
@@ -176,6 +186,9 @@ public class ComprobanteBajaSunatService {
             log.info("[BAJA_SUNAT_TICKET] traceId={} compId={} ticket={}", traceId, comp.getId(), ticket);
             return mapearRespuesta(comp);
         } catch (IllegalArgumentException | IllegalStateException ex) {
+            log.warn("[BAJA_SUNAT_VALIDATION] traceId={} paso={} msg={}", traceId, paso, ex.getMessage());
+            throw ex;
+        } catch (ConflictException ex) {
             log.warn("[BAJA_SUNAT_VALIDATION] traceId={} paso={} msg={}", traceId, paso, ex.getMessage());
             throw ex;
         } catch (SunatSoapFaultException ex) {
@@ -625,7 +638,7 @@ public class ComprobanteBajaSunatService {
     }
 
     private void validarXmlBasico(String xml, String voidedId, LocalDate referenceDate, LocalDate issueDate,
-            ComprobanteVenta comp) {
+            ComprobanteVenta comp, UblVoidedDocumentsXmlBuilder.VoidedLineInfo lineInfo) {
         if (xml == null || xml.isBlank()) {
             throw new IllegalStateException("XML de baja vacío");
         }
@@ -651,11 +664,17 @@ public class ComprobanteBajaSunatService {
         if (!xml.contains("sac:VoidedDocumentsLine")) {
             throw new IllegalStateException("VoidedDocumentsLine inválido");
         }
-        String expectedTipo = comp != null && comp.getTipo() == com.factura.sistemafactura.entity.enums.TipoComprobanteVenta.FACTURA
-                ? "01"
-                : "03";
-        String expectedSerie = comp != null && comp.getSerie() != null ? comp.getSerie() : null;
-        String expectedNumero = comp != null && comp.getCorrelativo() != null ? String.valueOf(comp.getCorrelativo()) : null;
+        String expectedTipo = lineInfo != null
+                ? lineInfo.getDocumentTypeCode()
+                : (comp != null && comp.getTipo() == com.factura.sistemafactura.entity.enums.TipoComprobanteVenta.FACTURA
+                        ? "01"
+                        : "03");
+        String expectedSerie = lineInfo != null
+                ? lineInfo.getDocumentSerialId()
+                : (comp != null && comp.getSerie() != null ? comp.getSerie() : null);
+        String expectedNumero = lineInfo != null
+                ? lineInfo.getDocumentNumberId()
+                : (comp != null && comp.getCorrelativo() != null ? String.valueOf(comp.getCorrelativo()) : null);
 
         if (!xml.contains("<cbc:DocumentTypeCode>" + expectedTipo + "</cbc:DocumentTypeCode>")) {
             throw new IllegalStateException("DocumentTypeCode inválido");
@@ -667,11 +686,11 @@ public class ComprobanteBajaSunatService {
         if (!xml.contains("<cbc:AdditionalAccountID>6</cbc:AdditionalAccountID>")) {
             throw new IllegalStateException("AdditionalAccountID inválido");
         }
-        if (expectedSerie != null
+        if (expectedSerie != null && !expectedSerie.isBlank()
                 && !xml.contains("<sac:DocumentSerialID>" + expectedSerie + "</sac:DocumentSerialID>")) {
             throw new IllegalStateException("DocumentSerialID inválido");
         }
-        if (expectedNumero != null
+        if (expectedNumero != null && !expectedNumero.isBlank()
                 && !xml.contains("<sac:DocumentNumberID>" + expectedNumero + "</sac:DocumentNumberID>")) {
             throw new IllegalStateException("DocumentNumberID inválido");
         }

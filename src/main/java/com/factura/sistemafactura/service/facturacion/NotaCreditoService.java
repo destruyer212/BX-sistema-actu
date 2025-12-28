@@ -36,6 +36,7 @@ import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.service.sunat.NotaSunatService;
+import com.factura.sistemafactura.sunat.util.SunatDocumentTypeResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -600,6 +601,7 @@ public class NotaCreditoService {
         if (comprobante.getTipo() != TipoComprobanteVenta.FACTURA && comprobante.getTipo() != TipoComprobanteVenta.BOLETA) {
             throw new IllegalArgumentException("Tipo de comprobante no válido para nota de crédito");
         }
+        validarNotaCreditoSoloFactura(comprobante);
         boolean afectaStock = esAnulacion ? true : deriveAfectaStock(motivo.getCodigo(), modo, request.getDetalles());
         Almacen almacen = null;
         if (!esAnulacion && afectaStock) {
@@ -672,6 +674,9 @@ public class NotaCreditoService {
             nota.setSerie(numero.getSerie());
             nota.setCorrelativo(numero.getCorrelativo());
             nota.setNumero(numero.getNumero());
+        }
+        if (emitir) {
+            validarSerieNotaVsComprobante(nota, comprobante);
         }
 
         nota.getDetalles().clear();
@@ -1353,6 +1358,27 @@ public class NotaCreditoService {
         }
         if (existeOtraNcEmitidaOAceptada(comprobante.getId(), nota.getId())) {
             throw new ConflictException(resolveMsgOtraNc(codigo));
+        }
+    }
+
+    private void validarNotaCreditoSoloFactura(ComprobanteVenta comprobante) {
+        if (comprobante != null && comprobante.getTipo() == TipoComprobanteVenta.BOLETA) {
+            throw new IllegalStateException("SUNAT no acepta Nota de Crédito para Boleta en este flujo. Solo FACTURA.");
+        }
+    }
+
+    private void validarSerieNotaVsComprobante(NotaCredito nota, ComprobanteVenta comprobante) {
+        if (nota == null || comprobante == null) {
+            return;
+        }
+        TipoComprobanteVenta serieTipo = SunatDocumentTypeResolver.resolveTipoFromSerie(nota.getSerie());
+        TipoComprobanteVenta comprobanteTipo = comprobante.getTipo();
+        if (serieTipo == null || comprobanteTipo == null) {
+            return;
+        }
+        if (serieTipo != comprobanteTipo) {
+            throw new IllegalStateException("Inconsistencia: la nota está marcada como " + serieTipo
+                    + " pero el comprobante es " + comprobanteTipo + ".");
         }
     }
 

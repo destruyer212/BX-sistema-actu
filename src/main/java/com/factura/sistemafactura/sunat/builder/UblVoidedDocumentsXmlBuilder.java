@@ -3,6 +3,7 @@ package com.factura.sistemafactura.sunat.builder;
 import com.factura.sistemafactura.config.properties.EmisorProperties;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
+import com.factura.sistemafactura.exception.business.ConflictException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -24,6 +25,8 @@ public class UblVoidedDocumentsXmlBuilder {
     private static final String NS_EXT = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
     private static final String NS_SAC = "urn:sunat:names:specification:ubl:peru:schema:xsd:SunatAggregateComponents-1";
     private static final String NS_DS = "http://www.w3.org/2000/09/xmldsig#";
+    private static final String MSG_INCONSISTENCIA_TIPO_SERIE = "Inconsistencia tipo/serie del comprobante en BAJA";
+    private static final String MSG_TIPO_SERIE_INDETERMINADO = "No se pudo determinar tipo/serie del comprobante en BAJA";
 
     private final EmisorProperties emisorProperties;
 
@@ -36,6 +39,16 @@ public class UblVoidedDocumentsXmlBuilder {
             LocalDate referenceDate,
             LocalDate issueDate,
             String motivo) {
+        VoidedLineInfo lineInfo = resolveVoidedLineInfo(comprobante);
+        return buildVoidedDocumentsXml(comprobante, voidedId, referenceDate, issueDate, motivo, lineInfo);
+    }
+
+    public String buildVoidedDocumentsXml(ComprobanteVenta comprobante,
+            String voidedId,
+            LocalDate referenceDate,
+            LocalDate issueDate,
+            String motivo,
+            VoidedLineInfo lineInfo) {
         try {
             Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
             Element root = doc.createElementNS(NS_VOIDED, "VoidedDocuments");
@@ -55,7 +68,7 @@ public class UblVoidedDocumentsXmlBuilder {
 
             appendSignature(doc, root, emisorProperties);
             appendSupplier(doc, root, emisorProperties);
-            appendVoidedLine(doc, root, comprobante, motivo);
+            appendVoidedLine(doc, root, motivo, lineInfo);
 
             return serialize(doc);
         } catch (Exception ex) {
@@ -112,20 +125,50 @@ public class UblVoidedDocumentsXmlBuilder {
         appendText(doc, legal, NS_CBC, "RegistrationName", razonLimpia);
     }
 
-    private void appendVoidedLine(Document doc, Element root, ComprobanteVenta comprobante, String motivo) {
+    public VoidedLineInfo resolveVoidedLineInfo(ComprobanteVenta comprobante) {
+        if (comprobante == null) {
+            throw new ConflictException(MSG_TIPO_SERIE_INDETERMINADO);
+        }
+        String serie = normalize(comprobante.getSerie());
+        String numero = normalize(comprobante.getNumero());
+        String serieFromNumero = serie == null ? parseSerieFromNumero(numero) : null;
+        String resolvedSerie = serie != null ? serie : serieFromNumero;
+        if (resolvedSerie == null) {
+            throw new ConflictException(MSG_TIPO_SERIE_INDETERMINADO);
+        }
+
+        TipoComprobanteVenta tipoComp = normalizeTipo(comprobante.getTipo());
+        TipoComprobanteVenta tipoSerie = resolveTipoFromPrefix(resolvedSerie);
+        if (tipoComp != null && tipoSerie != null && tipoComp != tipoSerie) {
+            throw new ConflictException(MSG_INCONSISTENCIA_TIPO_SERIE);
+        }
+
+        TipoComprobanteVenta resolvedTipo = tipoComp != null ? tipoComp : tipoSerie;
+        if (resolvedTipo == null) {
+            resolvedTipo = resolveTipoFromPrefix(numero);
+        }
+        if (resolvedTipo == null) {
+            throw new ConflictException(MSG_TIPO_SERIE_INDETERMINADO);
+        }
+
+        String documentTypeCode = resolveTipoCode(resolvedTipo);
+        String documentNumberId = resolveCorrelativo(comprobante);
+        return new VoidedLineInfo(documentTypeCode, resolvedSerie, documentNumberId);
+    }
+
+    private void appendVoidedLine(Document doc, Element root, String motivo, VoidedLineInfo lineInfo) {
         Element line = doc.createElementNS(NS_SAC, "sac:VoidedDocumentsLine");
         root.appendChild(line);
         appendText(doc, line, NS_CBC, "LineID", "1");
 
-        String tipoDocumento = resolveTipoDocumento(comprobante);
-        appendText(doc, line, NS_CBC, "DocumentTypeCode", tipoDocumento);
+        appendText(doc, line, NS_CBC, "DocumentTypeCode", lineInfo.getDocumentTypeCode());
 
         Element serie = doc.createElementNS(NS_SAC, "sac:DocumentSerialID");
-        serie.setTextContent(comprobante != null && comprobante.getSerie() != null ? comprobante.getSerie() : "");
+        serie.setTextContent(lineInfo.getDocumentSerialId());
         line.appendChild(serie);
 
         Element correlativo = doc.createElementNS(NS_SAC, "sac:DocumentNumberID");
-        correlativo.setTextContent(resolveCorrelativo(comprobante));
+        correlativo.setTextContent(lineInfo.getDocumentNumberId());
         line.appendChild(correlativo);
 
         Element motivoEl = doc.createElementNS(NS_SAC, "sac:VoidReasonDescription");
@@ -133,19 +176,57 @@ public class UblVoidedDocumentsXmlBuilder {
         line.appendChild(motivoEl);
     }
 
-    private String resolveTipoDocumento(ComprobanteVenta comprobante) {
-        TipoComprobanteVenta tipo = comprobante != null ? comprobante.getTipo() : null;
-        if (tipo == TipoComprobanteVenta.FACTURA) {
-            return "01";
-        }
-        return "03";
-    }
-
     private String resolveCorrelativo(ComprobanteVenta comprobante) {
         if (comprobante == null || comprobante.getCorrelativo() == null) {
             return "";
         }
         return String.valueOf(comprobante.getCorrelativo());
+    }
+
+    private TipoComprobanteVenta normalizeTipo(TipoComprobanteVenta tipo) {
+        if (tipo == TipoComprobanteVenta.FACTURA || tipo == TipoComprobanteVenta.BOLETA) {
+            return tipo;
+        }
+        return null;
+    }
+
+    private String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim();
+        return normalized.isBlank() ? null : normalized;
+    }
+
+    private String parseSerieFromNumero(String numero) {
+        if (numero == null) {
+            return null;
+        }
+        String cleaned = numero.trim();
+        int idx = cleaned.indexOf("-");
+        if (idx <= 0) {
+            return null;
+        }
+        String serie = cleaned.substring(0, idx).trim();
+        return serie.isBlank() ? null : serie;
+    }
+
+    private TipoComprobanteVenta resolveTipoFromPrefix(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        char first = Character.toUpperCase(value.trim().charAt(0));
+        if (first == 'F') {
+            return TipoComprobanteVenta.FACTURA;
+        }
+        if (first == 'B') {
+            return TipoComprobanteVenta.BOLETA;
+        }
+        return null;
+    }
+
+    private String resolveTipoCode(TipoComprobanteVenta tipo) {
+        return tipo == TipoComprobanteVenta.FACTURA ? "01" : "03";
     }
 
     private Element appendText(Document doc, Element parent, String ns, String localName, String value) {
@@ -183,5 +264,29 @@ public class UblVoidedDocumentsXmlBuilder {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         transformer.transform(new DOMSource(doc), new StreamResult(out));
         return out.toString(StandardCharsets.UTF_8);
+    }
+
+    public static final class VoidedLineInfo {
+        private final String documentTypeCode;
+        private final String documentSerialId;
+        private final String documentNumberId;
+
+        public VoidedLineInfo(String documentTypeCode, String documentSerialId, String documentNumberId) {
+            this.documentTypeCode = documentTypeCode;
+            this.documentSerialId = documentSerialId;
+            this.documentNumberId = documentNumberId;
+        }
+
+        public String getDocumentTypeCode() {
+            return documentTypeCode;
+        }
+
+        public String getDocumentSerialId() {
+            return documentSerialId;
+        }
+
+        public String getDocumentNumberId() {
+            return documentNumberId;
+        }
     }
 }
