@@ -3,15 +3,22 @@ package com.factura.sistemafactura.repository.facturacion;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.facturacion.NotaCredito;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
 import java.util.Optional;
 
 public interface NotaCreditoRepository extends JpaRepository<NotaCredito, Long>, JpaSpecificationExecutor<NotaCredito> {
+    @EntityGraph(attributePaths = {"comprobanteVenta"})
+    Page<NotaCredito> findAll(Specification<NotaCredito> spec, Pageable pageable);
+
     Optional<NotaCredito> findFirstByComprobanteVentaId(Long comprobanteVentaId);
     List<NotaCredito> findByComprobanteVentaId(Long comprobanteVentaId);
     List<NotaCredito> findByComprobanteVentaIdAndMotivoCodigo(Long comprobanteVentaId, String motivoCodigo);

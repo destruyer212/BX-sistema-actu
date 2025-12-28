@@ -1306,23 +1306,59 @@ function bxParseEntero(valor, permitirCero) {
   return n > 0 ? n : null;
 }
 
+const BX_TOAST_MIN_DURATION = 6000;
+let bxToastActive = null;
+let bxToastHideTimer = null;
+
+function normalizeToastDuration(duration) {
+  const parsed = Number(duration);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return BX_TOAST_MIN_DURATION;
+  }
+  return Math.max(parsed, BX_TOAST_MIN_DURATION);
+}
+
+function applyToastType(toast, toastType) {
+  if (!toast) return;
+  toast.classList.remove("bx-toast-success", "bx-toast-warning", "bx-toast-info", "bx-toast-danger");
+  toast.classList.add(`bx-toast-${toastType}`);
+}
+
+function scheduleToastHide(toast, duration) {
+  if (bxToastHideTimer) {
+    clearTimeout(bxToastHideTimer);
+  }
+  bxToastHideTimer = setTimeout(() => {
+    toast.classList.remove("show");
+    setTimeout(() => {
+      toast.remove();
+      if (bxToastActive === toast) {
+        bxToastActive = null;
+      }
+    }, 300);
+  }, duration);
+}
+
 function showToast(message, duration, type) {
   ensureToastStyles();
-  const existing = document.querySelector(".bx-toast");
-  if (existing) existing.remove();
+  const safeDuration = normalizeToastDuration(duration);
+  const toastType = (type || "danger").toLowerCase();
+
+  if (bxToastActive) {
+    bxToastActive.textContent = message;
+    applyToastType(bxToastActive, toastType);
+    scheduleToastHide(bxToastActive, safeDuration);
+    return;
+  }
 
   const toast = document.createElement("div");
-  const toastType = (type || "danger").toLowerCase();
   toast.className = `bx-toast bx-toast-${toastType}`;
   toast.textContent = message;
   document.body.appendChild(toast);
+  bxToastActive = toast;
 
   setTimeout(() => toast.classList.add("show"), 10);
-
-  setTimeout(() => {
-    toast.classList.remove("show");
-    setTimeout(() => toast.remove(), 300);
-  }, duration || 5000);
+  scheduleToastHide(toast, safeDuration);
 }
 
 function ensureToastStyles() {
@@ -1520,3 +1556,62 @@ function doLogout() {
       window.location.href = LOGIN_URL;
     });
 }
+
+(function initPrimaryEnterHandler() {
+  if (window.__bxPrimaryEnterBound) return;
+  window.__bxPrimaryEnterBound = true;
+
+  function isEditableTarget(target) {
+    if (!target) return false;
+    const tag = target.tagName ? target.tagName.toUpperCase() : "";
+    return tag === "TEXTAREA" || target.isContentEditable;
+  }
+
+  function isVisible(el) {
+    if (!el || el.disabled) return false;
+    return Boolean(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  }
+
+  function findFirstVisible(container, selector) {
+    if (!container || !selector) return null;
+    const list = container.querySelectorAll(selector);
+    for (const el of list) {
+      if (isVisible(el)) return el;
+    }
+    return null;
+  }
+
+  function findTopModal() {
+    const modals = Array.from(document.querySelectorAll(".modal.show"));
+    return modals.length ? modals[modals.length - 1] : null;
+  }
+
+  function resolvePrimaryButton(scope, modal) {
+    const primary = findFirstVisible(scope, ".btn-primary-action, [data-primary='true']");
+    if (primary) return primary;
+    if (modal) {
+      const modalPrimary = findFirstVisible(modal, ".modal-footer .btn.btn-primary:not([data-bs-dismiss])");
+      if (modalPrimary) return modalPrimary;
+    }
+    const form = scope && scope.tagName === "FORM" ? scope : scope?.closest?.("form");
+    const submit = form ? findFirstVisible(form, "button[type='submit'], input[type='submit']") : null;
+    if (submit) return submit;
+    return findFirstVisible(scope, ".btn.btn-primary:not([data-bs-dismiss])");
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.repeat || event.isComposing) return;
+    const target = event.target;
+    if (isEditableTarget(target) && !(event.ctrlKey || event.metaKey)) {
+      return;
+    }
+    const modal = findTopModal();
+    const scope = modal || target?.closest?.("form") || document;
+    const primary = resolvePrimaryButton(scope, modal);
+    if (!primary) return;
+    event.preventDefault();
+    event.stopPropagation();
+    primary.focus();
+    primary.click();
+  }, true);
+})();

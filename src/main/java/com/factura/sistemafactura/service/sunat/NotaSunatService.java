@@ -128,6 +128,8 @@ public class NotaSunatService {
             throw new IllegalArgumentException("Comprobante de referencia inválido");
         }
         String traceId = UUID.randomUUID().toString();
+        long startNs = System.nanoTime();
+        boolean isNotaCredito = "07".equals(tipoDoc);
         logSunatConfigSnapshot(tipoLog, notaId);
         validarDatosSunat(comprobante);
         if (numero == null || numero.isBlank()) {
@@ -135,6 +137,9 @@ public class NotaSunatService {
         }
         if (sunatProperties.getRuc() == null || sunatProperties.getRuc().isBlank()) {
             throw new IllegalStateException("Falta sunat.ruc");
+        }
+        if (isNotaCredito) {
+            logNcSunat("inicio", notaId, estadoActual, startNs);
         }
 
         String baseName = sunatProperties.getRuc() + "-" + tipoDoc + "-" + numero;
@@ -148,31 +153,40 @@ public class NotaSunatService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya aceptada por SUNAT");
         }
 
+        LocalDateTime fechaEnvio = LocalDateTime.now(ZONA_LIMA);
         String certPathResolved = null;
         if (!sunatProperties.isMock()) {
             certPathResolved = resolveCertPathOrThrow(sunatProperties.getCertPath());
         }
 
-        XmlSigner.SignedXmlResult signed = buildSignedXml(xml, certPathResolved);
+        XmlSigner.SignedXmlResult signed = null;
+        byte[] zipBytes = null;
+        signed = buildSignedXml(xml, certPathResolved);
         String hashValue = resolveHash(signed);
         if (sunatProperties.isMock()) {
-            byte[] zipBytes = zipUtil.zip(baseName + ".xml",
+            zipBytes = zipUtil.zip(baseName + ".xml",
                     signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             SunatNotaResultado result = new SunatNotaResultado();
             result.sunatEstado = SunatEstado.ACEPTADA;
             result.sunatMensaje = "Simulado";
             result.sunatHash = hashValue;
-            result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
-            result.fechaRespuesta = result.fechaEnvio;
+            result.fechaEnvio = fechaEnvio;
+            result.fechaRespuesta = LocalDateTime.now(ZONA_LIMA);
             log.info("[SUNAT][{}][RESPUESTA] status=MOCK code=0 message=Simulado cdr=none", tipoLog);
             logResultadoNota(tipoLog, result);
-            evidenceWriter.saveIfAccepted(traceId, flow, docId, true,
-                    signed.getXmlFirmado(), zipBytes, null, evidence);
+            boolean shouldSave = result.sunatEstado == SunatEstado.ACEPTADA || result.sunatEstado == SunatEstado.RECHAZADA;
+            SunatEvidenceWriter.SaveResult saveResult = evidenceWriter.saveIfOutcomeWithResult(
+                    traceId, flow, docId, shouldSave, signed.getXmlFirmado(), zipBytes, null, evidence);
+            result.warning = applyEvidenceWarning(tipoLog, notaId, saveResult);
+            if (isNotaCredito) {
+                logNcSunat("respuesta", notaId, result.sunatEstado, startNs);
+                logNcSunat("evidencia", notaId, result.sunatEstado, startNs);
+            }
             return result;
         }
 
         try {
-            byte[] zipBytes = zipUtil.zip(baseName + ".xml", signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zipBytes = zipUtil.zip(baseName + ".xml", signed.getXmlFirmado().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
             SunatSoapClient.SoapResult soapResult = soapClient.sendBillWithTrace(
                     sunatProperties.getUrl(),
@@ -247,11 +261,17 @@ public class NotaSunatService {
             result.sunatEstado = esAceptado(responseCode) ? SunatEstado.ACEPTADA : SunatEstado.RECHAZADA;
             result.sunatMensaje = acortar(description);
             result.sunatHash = hashValue;
-            result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
-            result.fechaRespuesta = result.fechaEnvio;
+            result.fechaEnvio = fechaEnvio;
+            result.fechaRespuesta = LocalDateTime.now(ZONA_LIMA);
             logResultadoNota(tipoLog, result);
-            evidenceWriter.saveIfAccepted(traceId, flow, docId, esAceptado(responseCode),
-                    signed.getXmlFirmado(), zipBytes, cdrZip, evidence);
+            boolean shouldSave = result.sunatEstado == SunatEstado.ACEPTADA || result.sunatEstado == SunatEstado.RECHAZADA;
+            SunatEvidenceWriter.SaveResult saveResult = evidenceWriter.saveIfOutcomeWithResult(
+                    traceId, flow, docId, shouldSave, signed.getXmlFirmado(), zipBytes, cdrZip, evidence);
+            result.warning = applyEvidenceWarning(tipoLog, notaId, saveResult);
+            if (isNotaCredito) {
+                logNcSunat("respuesta", notaId, result.sunatEstado, startNs);
+                logNcSunat("evidencia", notaId, result.sunatEstado, startNs);
+            }
             return result;
         } catch (SunatSoapFaultException ex) {
             String fault = acortar(ex.getMessage());
@@ -261,9 +281,18 @@ public class NotaSunatService {
             result.sunatEstado = SunatEstado.RECHAZADA;
             result.sunatMensaje = fault;
             result.sunatHash = hashValue;
-            result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
-            result.fechaRespuesta = result.fechaEnvio;
+            result.fechaEnvio = fechaEnvio;
+            result.fechaRespuesta = LocalDateTime.now(ZONA_LIMA);
             logResultadoNota(tipoLog, result);
+            boolean shouldSave = result.sunatEstado == SunatEstado.ACEPTADA || result.sunatEstado == SunatEstado.RECHAZADA;
+            SunatEvidenceWriter.SaveResult saveResult = evidenceWriter.saveIfOutcomeWithResult(
+                    traceId, flow, docId, shouldSave,
+                    signed != null ? signed.getXmlFirmado() : null, zipBytes, null, evidence);
+            result.warning = applyEvidenceWarning(tipoLog, notaId, saveResult);
+            if (isNotaCredito) {
+                logNcSunat("respuesta", notaId, result.sunatEstado, startNs);
+                logNcSunat("evidencia", notaId, result.sunatEstado, startNs);
+            }
             return result;
         } catch (Exception ex) {
             String error = acortar(ex.getMessage());
@@ -273,9 +302,18 @@ public class NotaSunatService {
             result.sunatEstado = SunatEstado.RECHAZADA;
             result.sunatMensaje = error != null ? error : "Error enviando a SUNAT";
             result.sunatHash = hashValue;
-            result.fechaEnvio = LocalDateTime.now(ZONA_LIMA);
-            result.fechaRespuesta = result.fechaEnvio;
+            result.fechaEnvio = fechaEnvio;
+            result.fechaRespuesta = LocalDateTime.now(ZONA_LIMA);
             logResultadoNota(tipoLog, result);
+            boolean shouldSave = result.sunatEstado == SunatEstado.ACEPTADA || result.sunatEstado == SunatEstado.RECHAZADA;
+            SunatEvidenceWriter.SaveResult saveResult = evidenceWriter.saveIfOutcomeWithResult(
+                    traceId, flow, docId, shouldSave,
+                    signed != null ? signed.getXmlFirmado() : null, zipBytes, null, evidence);
+            result.warning = applyEvidenceWarning(tipoLog, notaId, saveResult);
+            if (isNotaCredito) {
+                logNcSunat("respuesta", notaId, result.sunatEstado, startNs);
+                logNcSunat("evidencia", notaId, result.sunatEstado, startNs);
+            }
             return result;
         }
     }
@@ -285,21 +323,30 @@ public class NotaSunatService {
         NotaCredito nota = notaCreditoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de crédito no encontrada"));
         String docId = evidenceKeyResolver.buildDocId("07", nota.getSerie(), nota.getCorrelativo());
-        String key = resolveNotaEvidenceKey(type, docId);
+        String key = resolveNotaEvidenceKey("nota-credito", type, docId);
         return evidenceWriter.fetchByKey(traceId, "nota-credito", key);
     }
 
-    private String resolveNotaEvidenceKey(EvidenceFile type, String docId) {
+    @Transactional(readOnly = true)
+    public SunatEvidencePayload fetchNotaDebitoEvidence(Long id, EvidenceFile type, String traceId) {
+        NotaDebito nota = notaDebitoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Nota de débito no encontrada"));
+        String docId = evidenceKeyResolver.buildDocId("08", nota.getSerie(), nota.getCorrelativo());
+        String key = resolveNotaEvidenceKey("nota-debito", type, docId);
+        return evidenceWriter.fetchByKey(traceId, "nota-debito", key);
+    }
+
+    private String resolveNotaEvidenceKey(String flow, EvidenceFile type, String docId) {
         if (type == null) {
             return null;
         }
         switch (type) {
             case SIGNED_XML:
-                return evidenceKeyResolver.buildSentXmlKey("nota-credito", docId);
+                return evidenceKeyResolver.buildSentXmlKey(flow, docId);
             case ZIP:
-                return evidenceKeyResolver.buildSentZipKey("nota-credito", docId);
+                return evidenceKeyResolver.buildSentZipKey(flow, docId);
             case CDR_ZIP:
-                return evidenceKeyResolver.buildCdrZipKey("nota-credito", docId);
+                return evidenceKeyResolver.buildCdrZipKey(flow, docId);
             default:
                 return null;
         }
@@ -449,6 +496,7 @@ public class NotaSunatService {
 
     private void validarNotaCreditoOrThrow(NotaCredito nota) {
         validarEstadoFlujo(nota.getEstado(), nota.getSunatEstado());
+        validarEnvioPendienteCredito(nota);
         validarNumeracion(nota.getSerie(), nota.getCorrelativo());
         validarComprobanteReferencia(nota.getComprobanteVenta());
         validarMotivoCredito(nota.getMotivoCodigo(), nota.getMotivoDescripcion());
@@ -459,11 +507,30 @@ public class NotaSunatService {
 
     private void validarNotaDebitoOrThrow(NotaDebito nota) {
         validarEstadoFlujo(nota.getEstado(), nota.getSunatEstado());
+        validarEnvioPendienteDebito(nota);
         validarNumeracion(nota.getSerie(), nota.getCorrelativo());
         validarComprobanteReferencia(nota.getComprobanteVenta());
         validarMotivoDebito(nota.getMotivoCodigo(), nota.getMotivoDescripcion());
         validarTotalesNota(nota.getId(), nota.getSubtotal(), nota.getIgv(), nota.getTotal());
         validarDetallesDebito(nota);
+    }
+
+    private void validarEnvioPendienteCredito(NotaCredito nota) {
+        if (nota == null) {
+            return;
+        }
+        if (nota.getSunatEstado() == SunatEstado.PENDIENTE && nota.getFechaEnvioSunat() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La nota ya fue enviada y está pendiente de respuesta SUNAT");
+        }
+    }
+
+    private void validarEnvioPendienteDebito(NotaDebito nota) {
+        if (nota == null) {
+            return;
+        }
+        if (nota.getSunatEstado() == SunatEstado.PENDIENTE && nota.getFechaEnvioSunat() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La nota ya fue enviada y está pendiente de respuesta SUNAT");
+        }
     }
 
     private void validarEstadoFlujo(EstadoComprobanteNota estado, SunatEstado sunatEstado) {
@@ -968,11 +1035,37 @@ public class NotaSunatService {
                 tipoLog, result.sunatEstado, hashLen, msgLen);
     }
 
+    private void logNcSunat(String paso, Long notaId, SunatEstado estado, long startNs) {
+        long ms = elapsedMs(startNs);
+        log.info("[NC_SUNAT] paso={} ncId={} estado={} ms={}", paso, notaId, estado, ms);
+    }
+
+    private long elapsedMs(long startNs) {
+        return (System.nanoTime() - startNs) / 1_000_000L;
+    }
+
+    private String buildEvidenceWarning(SunatEvidenceWriter.SaveResult result) {
+        if (result == null || !result.hasErrors()) {
+            return null;
+        }
+        String detail = String.join("; ", result.getErrors());
+        return acortar("Evidencia SUNAT no guardada en S3: " + detail);
+    }
+
+    private String applyEvidenceWarning(String tipoLog, Long notaId, SunatEvidenceWriter.SaveResult result) {
+        String warning = buildEvidenceWarning(result);
+        if (warning != null) {
+            log.warn("[SUNAT_EVIDENCE_WARNING] tipo={} notaId={} warning={}", tipoLog, notaId, warning);
+        }
+        return warning;
+    }
+
     public static class SunatNotaResultado {
         private SunatEstado sunatEstado;
         private String sunatMensaje;
         private String sunatHash;
         private String sunatTicket;
+        private String warning;
         private LocalDateTime fechaEnvio;
         private LocalDateTime fechaRespuesta;
 
@@ -990,6 +1083,10 @@ public class NotaSunatService {
 
         public String getSunatTicket() {
             return sunatTicket;
+        }
+
+        public String getWarning() {
+            return warning;
         }
 
         public LocalDateTime getFechaEnvio() {

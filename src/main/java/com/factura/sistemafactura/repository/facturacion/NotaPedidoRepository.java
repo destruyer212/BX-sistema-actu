@@ -24,7 +24,7 @@ public interface NotaPedidoRepository extends JpaRepository<NotaPedido, Long> {
     @EntityGraph(attributePaths = {"cliente", "vendedor"})
     Page<NotaPedido> findAll(Pageable pageable);
 
-    @EntityGraph(attributePaths = {"cliente", "detalles", "detalles.producto"})
+    @EntityGraph(attributePaths = {"cliente", "vendedor", "detalles", "detalles.producto"})
     Optional<NotaPedido> findWithDetallesById(Long id);
 
     @EntityGraph(attributePaths = {"cliente", "vendedor"})

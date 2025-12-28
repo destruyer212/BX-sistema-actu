@@ -1,0 +1,77 @@
+document.addEventListener("DOMContentLoaded", () => {
+  const copyBtn = document.getElementById("copyXmlBtn");
+  const pre = document.getElementById("xmlContent");
+  const statusEl = document.getElementById("xmlStatus");
+
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      const text = pre?.textContent || "";
+      if (!text.trim()) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (statusEl) statusEl.textContent = "Copiado";
+      } catch (e) {
+        fallbackCopy(text, statusEl);
+      }
+    });
+  }
+
+  loadXml(pre, statusEl);
+});
+
+function getNotaId() {
+  const parts = window.location.pathname.split("/").filter(Boolean);
+  const idx = parts.indexOf("notas-credito-aceptadas-sunat");
+  if (idx === -1 || parts.length <= idx + 1) return null;
+  return parts[idx + 1];
+}
+
+async function loadXml(pre, statusEl) {
+  const id = getNotaId();
+  if (!id) {
+    if (pre) pre.textContent = "XML no disponible";
+    if (statusEl) statusEl.textContent = "No se encontro la nota";
+    if (pre) pre.classList.add("xml-error");
+    return;
+  }
+  try {
+    await window.httpReady;
+    const resp = await window.http.get(`/api/notas-credito/${id}/sunat-evidence/signed-xml/raw`, {
+      responseType: "text"
+    });
+    const xml = resp?.data || "";
+    if (pre) pre.textContent = xml || "";
+    if (statusEl) statusEl.textContent = xml ? "" : "XML vacio";
+  } catch (e) {
+    const status = e?.response?.status;
+    let message = "Error cargando XML";
+    if (status === 404) {
+      message = "XML no disponible";
+    } else if (typeof e?.response?.data === "string" && e.response.data.trim()) {
+      message = e.response.data.trim();
+    }
+    if (pre) {
+      pre.textContent = message;
+      pre.classList.add("xml-error");
+    }
+    if (statusEl) statusEl.textContent = "";
+  }
+}
+
+function fallbackCopy(text, statusEl) {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  try {
+    document.execCommand("copy");
+    if (statusEl) statusEl.textContent = "Copiado";
+  } catch (e) {
+    if (statusEl) statusEl.textContent = "No se pudo copiar";
+  } finally {
+    document.body.removeChild(textarea);
+  }
+}

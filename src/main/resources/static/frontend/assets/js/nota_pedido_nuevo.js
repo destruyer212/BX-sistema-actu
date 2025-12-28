@@ -34,15 +34,26 @@ let vendedoresCachePromise = null;
 let clientesCache = [];
 let clientesCachePromise = null;
 let almacenesCachePromise = null;
-const catalogCache = new Map();
-const catalogPromise = new Map();
 const MAX_CLIENTE_RESULTADOS = 12;
 let npnPageLoadToken = 0;
 let npnPageActive = true;
 let npnPageLoading = false;
 let npnActionInProgress = false;
 let npnRedirecting = false;
-const CATALOGO_KEY_ALL = "__all__";
+const CATALOGO_PAGE_SIZE = 30;
+let npnCatalogScrollBound = false;
+const MAX_NP_PRODUCTOS = 38;
+const npnCatalogState = {
+  page: 0,
+  size: CATALOGO_PAGE_SIZE,
+  query: "",
+  loading: false,
+  hasMore: true,
+  error: "",
+  abortController: null,
+  requestToken: 0,
+  loadedIds: new Set()
+};
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.httpReady) {
@@ -67,17 +78,21 @@ function bindEvents() {
     if (npnState.readOnly) return;
     abrirCatalogoModal();
   });
-  document.getElementById("npnCatalogBuscar")?.addEventListener("click", buscarProductos);
+  document.getElementById("npnCatalogBuscar")?.addEventListener("click", () => buscarProductos(true));
   document.getElementById("npnCatalogReset")?.addEventListener("click", resetCatalogo);
   document.getElementById("npnCatalogSearch")?.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") {
       ev.preventDefault();
-      buscarProductos();
+      buscarProductos(true);
     }
   });
   document.getElementById("npnCatalogSearch")?.addEventListener("input", () => {
     if (npnCatalogSearchTimer) clearTimeout(npnCatalogSearchTimer);
     npnCatalogSearchTimer = setTimeout(() => buscarProductos(), 300);
+  });
+  bindCatalogScroll();
+  document.getElementById("npnCatalogModal")?.addEventListener("hidden.bs.modal", () => {
+    abortCatalogRequest();
   });
   document.getElementById("npnClienteBuscar")?.addEventListener("input", programarBusquedaCliente);
   document.getElementById("npnClienteBuscar")?.addEventListener("focus", () => {
@@ -149,7 +164,6 @@ async function inicializarPaginaNotaPedido(force) {
     || !clientesCache.length
     || !vendedoresCache.length
     || !npnState.almacenes.length
-    || !catalogCache.has(CATALOGO_KEY_ALL)
     || Boolean(npnState.notaId);
   if (needsData) {
     setNotaPedidoLoadingState(true, false, "");
@@ -158,8 +172,7 @@ async function inicializarPaginaNotaPedido(force) {
   const pendientes = [
     cargarClientesCache(force).catch(() => errores.push("clientes")),
     cargarVendedores(force).catch(() => errores.push("vendedores")),
-    ensureAlmacenes(force).catch(() => errores.push("almacenes")),
-    ensureCatalogoBase(force).catch(() => errores.push("productos"))
+    ensureAlmacenes(force).catch(() => errores.push("almacenes"))
   ];
   try {
     await Promise.all(pendientes);
@@ -760,54 +773,116 @@ function mostrarResultadosClientes(show) {
 function resetCatalogo() {
   const input = document.getElementById("npnCatalogSearch");
   if (input) input.value = "";
-  buscarProductos();
+  buscarProductos(true);
 }
 
-async function buscarProductos(force = false) {
+function maxProductosAlcanzado() {
+  return npnState.cart.length >= MAX_NP_PRODUCTOS;
+}
+
+function productoEnCarrito(productoId) {
+  return npnState.cart.some(item => item.productoId === productoId);
+}
+
+function bindCatalogScroll() {
+  if (npnCatalogScrollBound) return;
+  const modalBody = document.querySelector("#npnCatalogModal .modal-body");
+  if (!modalBody) return;
+  modalBody.addEventListener("scroll", onCatalogScroll, { passive: true });
+  npnCatalogScrollBound = true;
+}
+
+function onCatalogScroll(ev) {
+  const el = ev.target;
+  if (!el) return;
+  if (npnCatalogState.loading || !npnCatalogState.hasMore) return;
+  const threshold = 140;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - threshold) {
+    cargarCatalogoPagina();
+  }
+}
+
+function abortCatalogRequest() {
+  if (npnCatalogState.abortController) {
+    npnCatalogState.abortController.abort();
+    npnCatalogState.abortController = null;
+  }
+}
+
+function resetCatalogoState(query) {
+  abortCatalogRequest();
+  npnCatalogState.page = 0;
+  npnCatalogState.query = query;
+  npnCatalogState.loading = false;
+  npnCatalogState.hasMore = true;
+  npnCatalogState.error = "";
+  npnCatalogState.loadedIds = new Set();
+  npnState.catalogLista = [];
+}
+
+function buscarProductos(force = false) {
   if (npnState.readOnly) return;
-  const query = document.getElementById("npnCatalogSearch").value || "";
-  const cacheKey = query.trim().toLowerCase() || CATALOGO_KEY_ALL;
-  const tbody = document.getElementById("npnCatalogTbody");
-  if (!force) {
-    const base = catalogCache.get(CATALOGO_KEY_ALL);
-    if (base) {
-      renderProductos(filtrarCatalogoLocal(base, query));
+  const query = (document.getElementById("npnCatalogSearch")?.value || "").trim();
+  if (force || query !== npnCatalogState.query) {
+    resetCatalogoState(query);
+  }
+  cargarCatalogoPagina();
+}
+
+async function cargarCatalogoPagina() {
+  if (npnState.readOnly) return;
+  if (npnCatalogState.loading || !npnCatalogState.hasMore) return;
+  npnCatalogState.loading = true;
+  npnCatalogState.error = "";
+  const token = ++npnCatalogState.requestToken;
+  const controller = new AbortController();
+  npnCatalogState.abortController = controller;
+  renderProductos(npnState.catalogLista || []);
+  try {
+    const resp = await window.http.get("/api/catalogo/productos", {
+      params: {
+        query: npnCatalogState.query,
+        page: npnCatalogState.page,
+        size: npnCatalogState.size
+      },
+      signal: controller.signal
+    });
+    if (token !== npnCatalogState.requestToken) return;
+    const payload = resp?.data ?? {};
+    const items = Array.isArray(payload) ? payload : (payload.content || []);
+    const nuevos = [];
+    for (const item of items) {
+      if (!item || item.id == null) continue;
+      if (npnCatalogState.loadedIds.has(item.id)) continue;
+      npnCatalogState.loadedIds.add(item.id);
+      nuevos.push(item);
+    }
+    npnState.catalogLista = npnState.catalogLista.concat(nuevos);
+    const totalPages = typeof payload.totalPages === "number" ? payload.totalPages : null;
+    const totalElements = typeof payload.totalElements === "number" ? payload.totalElements : null;
+    if (totalPages != null) {
+      npnCatalogState.hasMore = npnCatalogState.page + 1 < totalPages;
+    } else if (totalElements != null) {
+      npnCatalogState.hasMore = npnState.catalogLista.length < totalElements;
+    } else {
+      npnCatalogState.hasMore = items.length === npnCatalogState.size;
+    }
+    if (items.length > 0) {
+      npnCatalogState.page += 1;
+    } else {
+      npnCatalogState.hasMore = false;
+    }
+  } catch (e) {
+    if (e?.code === "ERR_CANCELED") {
       return;
     }
-  }
-  if (!force && catalogCache.has(cacheKey)) {
-    renderProductos(catalogCache.get(cacheKey));
-    return;
-  }
-  if (!force && catalogPromise.has(cacheKey)) {
-    const cached = await catalogPromise.get(cacheKey);
-    renderProductos(cached);
-    return;
-  }
-  if (tbody) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Buscando...</td></tr>';
-  }
-  try {
-    const request = window.http.get("/api/catalogo/productos", { params: { query } })
-      .then(resp => {
-        const lista = Array.isArray(resp.data) ? resp.data : [];
-        catalogCache.set(cacheKey, lista);
-        return lista;
-      })
-      .catch(e => {
-        catalogCache.delete(cacheKey);
-        throw e;
-      })
-      .finally(() => {
-        catalogPromise.delete(cacheKey);
-      });
-    catalogPromise.set(cacheKey, request);
-    const lista = await request;
-    renderProductos(lista);
-  } catch (e) {
     console.error("Error listando productos", e);
-    if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">No se pudo cargar el catálogo</td></tr>';
+    npnCatalogState.error = "No se pudo cargar el catálogo";
+  } finally {
+    if (token === npnCatalogState.requestToken) {
+      npnCatalogState.loading = false;
+      npnCatalogState.abortController = null;
+      renderProductos(npnState.catalogLista || []);
     }
   }
 }
@@ -825,67 +900,45 @@ function obtenerStockTotalActivo(producto) {
   }, 0);
 }
 
-async function ensureCatalogoBase(force = false) {
-  if (!force && catalogCache.has(CATALOGO_KEY_ALL)) {
-    return catalogCache.get(CATALOGO_KEY_ALL);
-  }
-  if (!force && catalogPromise.has(CATALOGO_KEY_ALL)) {
-    return catalogPromise.get(CATALOGO_KEY_ALL);
-  }
-  const request = window.http.get("/api/catalogo/productos", { params: { query: "" } })
-    .then(resp => {
-      const lista = Array.isArray(resp.data) ? resp.data : [];
-      catalogCache.set(CATALOGO_KEY_ALL, lista);
-      return lista;
-    })
-    .catch(e => {
-      catalogCache.delete(CATALOGO_KEY_ALL);
-      throw e;
-    })
-    .finally(() => {
-      catalogPromise.delete(CATALOGO_KEY_ALL);
-    });
-  catalogPromise.set(CATALOGO_KEY_ALL, request);
-  return request;
-}
-
-function filtrarCatalogoLocal(lista, query) {
-  const needle = (query || "").toString().trim().toLowerCase();
-  if (!needle) return lista;
-  return (lista || []).filter(p => {
-    const nombre = (p.nombre || "").toString().toLowerCase();
-    const codigo = (p.codigoInventario || "").toString().toLowerCase();
-    return nombre.includes(needle) || codigo.includes(needle);
-  });
-}
-
 function abrirCatalogoModal() {
   const input = document.getElementById("npnCatalogSearch");
   if (input) input.value = "";
   npnCatalogModal.show();
-  buscarProductos();
+  buscarProductos(true);
 }
 
 function renderProductos(lista) {
   const tbody = document.getElementById("npnCatalogTbody");
   if (!tbody) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">Sin coincidencias.</td></tr>';
+    if (npnCatalogState.loading) {
+      tbody.innerHTML = renderCatalogoStatusRow("Buscando...");
+      return;
+    }
+    if (npnCatalogState.error) {
+      tbody.innerHTML = renderCatalogoStatusRow(npnCatalogState.error, true);
+      return;
+    }
+    tbody.innerHTML = renderCatalogoStatusRow("Sin coincidencias.");
     return;
   }
   lista.forEach(p => npnState.productos.set(p.id, p));
   npnState.catalogLista = lista;
-  const rowsHtml = lista.map(p => {
+  const maxReached = maxProductosAlcanzado();
+  const rows = lista.map(p => {
     const totalStock = obtenerStockTotalActivo(p);
     const sinStock = totalStock <= 0;
-    const row = `
+    const yaEnCarrito = productoEnCarrito(p.id);
+    const bloqueado = maxReached && !yaEnCarrito;
+    const bloqueoMsg = bloqueado ? `Máximo ${MAX_NP_PRODUCTOS} productos por Nota de Pedido` : "";
+    return `
       <tr data-id="${p.id}">
         <td>${esc(p.codigoInventario || "")}</td>
         <td><div class="fw-semibold">${esc(p.nombre || "")}</div></td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock)}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock)}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock)}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock, bloqueoMsg)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock, bloqueoMsg)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock, bloqueoMsg)}</td>
+        <td class="text-center">${renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock, bloqueoMsg)}</td>
         <td class="text-center">${renderStockPills(p, totalStock)}</td>
         <td class="text-center npn-acciones-col">
           <button type="button"
@@ -897,13 +950,15 @@ function renderProductos(lista) {
         </td>
       </tr>
     `;
-    console.log("ROW HTML:", row);
-    return row;
   });
-  tbody.innerHTML = rowsHtml.join("");
-  tbody.querySelectorAll("tr").forEach(tr => {
-    console.log("TD count:", tr.querySelectorAll("td").length);
-  });
+  if (npnCatalogState.loading) {
+    rows.push(renderCatalogoStatusRow("Cargando..."));
+  } else if (npnCatalogState.error) {
+    rows.push(renderCatalogoStatusRow(npnCatalogState.error, true));
+  } else if (!npnCatalogState.hasMore) {
+    rows.push(renderCatalogoStatusRow("Fin de resultados"));
+  }
+  tbody.innerHTML = rows.join("");
 
   tbody.querySelectorAll(".npn-price-btn").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -925,6 +980,13 @@ function renderProductos(lista) {
   });
 }
 
+function renderCatalogoStatusRow(message, isError = false) {
+  const cls = isError ? "text-danger" : "text-muted";
+  return `<tr class="npn-catalog-status">
+            <td colspan="8" class="text-center ${cls} py-3">${esc(message)}</td>
+          </tr>`;
+}
+
 // expone función para onclick inline
 window.abrirModalTraslado = function (btn) {
   const id = Number(btn?.dataset?.productoId);
@@ -933,7 +995,7 @@ window.abrirModalTraslado = function (btn) {
   }
 };
 
-function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock) {
+function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock, bloqueadoMsg) {
   const tienePrecio = precio != null && precio !== "";
   const valor = tienePrecio && Number.isFinite(Number(precio)) ? Number(precio).toFixed(2) : "";
   const texto = tienePrecio ? `S/. ${valor}` : "S/. -";
@@ -943,7 +1005,10 @@ function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock) {
   attrs.push(`data-tipo="${tipo}"`);
   if (sinStock) {
     attrs.push("disabled");
-    attrs.push('title="Sin stock en almacenes activos"');
+    attrs.push('title="Sin stock"');
+  } else if (bloqueadoMsg) {
+    attrs.push("disabled");
+    attrs.push(`title="${escAttr(bloqueadoMsg)}"`);
   }
   return `<button type="button" class="npn-price-btn w-100" ${attrs.join(" ")}>
             ${texto}<div class="npn-price-label">${etiqueta}</div>
@@ -1009,6 +1074,11 @@ async function openPriceModal(productoId, precio, opts = {}) {
   const producto = npnState.productos.get(productoId) || opts.productoFallback;
   if (!producto) {
     toast("Producto no disponible en el catálogo actual");
+    return;
+  }
+  const yaEnCarrito = productoEnCarrito(productoId);
+  if (!opts.editar && maxProductosAlcanzado() && !yaEnCarrito) {
+    toastInfo(`Máximo ${MAX_NP_PRODUCTOS} productos por Nota de Pedido`);
     return;
   }
   if (obtenerStockTotalActivo(producto) <= 0) {
@@ -1220,7 +1290,7 @@ function recalcularPrecioModal() {
   if (btn) btn.disabled = error;
 }
 
-function confirmarSeleccionPrecio() {
+async function confirmarSeleccionPrecio() {
   if (npnState.readOnly) return;
   const productoId = npnState.seleccion?.productoId;
   if (!productoId) return;
@@ -1260,13 +1330,59 @@ function confirmarSeleccionPrecio() {
     precioTipo,
     precioBase
   };
-  agregarAlCarrito(item, npnState.seleccion?.editar);
+  const editar = Boolean(npnState.seleccion?.editar);
+  if (!editar && !productoEnCarrito(productoId) && maxProductosAlcanzado()) {
+    toastInfo(`Máximo ${MAX_NP_PRODUCTOS} productos por Nota de Pedido`);
+    return;
+  }
+  if (!editar) {
+    const idx = npnState.cart.findIndex(c => c.productoId === productoId);
+    if (idx >= 0) {
+      const existente = npnState.cart[idx];
+      const precioPrevio = Number(existente.precioUnitario || 0);
+      const precioNuevo = Number(precio || 0);
+      const tipoPrevio = (existente.precioTipo || "").toUpperCase();
+      const tipoNuevo = (precioTipo || "").toUpperCase();
+      if (precioPrevio === precioNuevo && tipoPrevio === tipoNuevo) {
+        toastInfo("Este producto ya está agregado con el mismo precio.");
+        return;
+      }
+      const nombreProducto = producto?.nombre || "Producto";
+      const mensaje = `Estás cambiando el precio del producto ${nombreProducto} de ${formatMoney(precioPrevio)} a ${formatMoney(precioNuevo)}. ¿Deseas aceptar?`;
+      const ok = await uiConfirm({
+        title: "Actualizar precio",
+        message: mensaje,
+        confirmText: "Sí, cambiar",
+        cancelText: "No, mantener",
+        variant: "warning"
+      });
+      if (!ok) {
+        return;
+      }
+      npnState.cart[idx] = {
+        ...existente,
+        precioUnitario: precio,
+        precioTipo,
+        precioBase: precioBase != null ? precioBase : existente.precioBase
+      };
+      markDirty();
+      renderCarrito();
+      npnState.seleccion = null;
+      npnPriceModal.hide();
+      return;
+    }
+  }
+  agregarAlCarrito(item, editar);
   npnState.seleccion = null;
   npnPriceModal.hide();
 }
 
 function agregarAlCarrito(item, reemplazar) {
   if (npnState.readOnly) return;
+  if (!reemplazar && !productoEnCarrito(item.productoId) && maxProductosAlcanzado()) {
+    toastInfo(`Máximo ${MAX_NP_PRODUCTOS} productos por Nota de Pedido`);
+    return;
+  }
   markDirty();
   const idx = npnState.cart.findIndex(c => c.productoId === item.productoId);
   if (idx >= 0) {
@@ -1585,6 +1701,10 @@ async function guardarNota(aprobar) {
   }
   if (!npnState.cart.length) {
     toastInfo("Agrega al menos un producto.");
+    return;
+  }
+  if (npnState.cart.length > MAX_NP_PRODUCTOS) {
+    toastInfo(`Máximo ${MAX_NP_PRODUCTOS} productos por Nota de Pedido`);
     return;
   }
   const totales = actualizarTotales();

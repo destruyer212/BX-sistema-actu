@@ -4,8 +4,13 @@ import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaBa
 import com.factura.sistemafactura.dto.sunat.ComprobanteBajaSunatResponse;
 import com.factura.sistemafactura.service.sunat.ComprobanteBajaSunatService;
 import com.factura.sistemafactura.service.sunat.SunatBajaException;
+import com.factura.sistemafactura.service.sunat.SunatEvidenceBajaException;
 import com.factura.sistemafactura.service.sunat.SunatEvidencePayload;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,10 +27,18 @@ import java.util.UUID;
 @RequestMapping("/api/sunat")
 public class ComprobanteBajaSunatController {
 
-    private final ComprobanteBajaSunatService comprobanteBajaSunatService;
+    private static final MediaType TEXT_PLAIN_UTF8 = MediaType.parseMediaType("text/plain; charset=UTF-8");
+    private static final MediaType JSON_UTF8 = MediaType.parseMediaType("application/json; charset=UTF-8");
 
-    public ComprobanteBajaSunatController(ComprobanteBajaSunatService comprobanteBajaSunatService) {
+    private final ComprobanteBajaSunatService comprobanteBajaSunatService;
+    private final ObjectMapper jsonMapper;
+    private final XmlMapper xmlMapper;
+
+    public ComprobanteBajaSunatController(ComprobanteBajaSunatService comprobanteBajaSunatService,
+            ObjectMapper objectMapper) {
         this.comprobanteBajaSunatService = comprobanteBajaSunatService;
+        this.jsonMapper = objectMapper;
+        this.xmlMapper = new XmlMapper();
     }
 
     @PostMapping("/comprobantes/{id}/baja")
@@ -60,6 +73,10 @@ public class ComprobanteBajaSunatController {
         try {
             ComprobanteBajaSunatResponse resp = comprobanteBajaSunatService.consultarBaja(comprobanteId);
             return ResponseEntity.ok(resp);
+        } catch (SunatEvidenceBajaException ex) {
+            return ResponseEntity.ok()
+                    .header("X-Sunat-Warning", safeText(ex.getWarning()))
+                    .body(ex.getResponse());
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (IllegalStateException ex) {
@@ -108,6 +125,36 @@ public class ComprobanteBajaSunatController {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (Exception ex) {
             return ResponseEntity.status(500).body(Map.of("message", "Error descargando XML de baja"));
+        }
+    }
+
+    @GetMapping("/baja/{comprobanteId}/json")
+    public ResponseEntity<String> descargarJsonBaja(@PathVariable Long comprobanteId) {
+        String traceId = UUID.randomUUID().toString();
+        try {
+            SunatEvidencePayload payload = comprobanteBajaSunatService.obtenerXmlBaja(comprobanteId, traceId);
+            if (payload == null || payload.getData() == null || payload.getData().length == 0) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .contentType(TEXT_PLAIN_UTF8)
+                        .body("XML de baja no disponible (evidencia no guardada o no aceptada)");
+            }
+            JsonNode node = xmlMapper.readTree(payload.getData());
+            String json = jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(node);
+            return ResponseEntity.ok()
+                    .contentType(JSON_UTF8)
+                    .body(json);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .contentType(TEXT_PLAIN_UTF8)
+                    .body("XML de baja no disponible (evidencia no guardada o no aceptada)");
+        } catch (Exception ex) {
+            String detail = ex.getMessage();
+            String message = (detail == null || detail.isBlank())
+                    ? "Error convirtiendo XML de baja a JSON"
+                    : "Error convirtiendo XML de baja a JSON: " + detail;
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .contentType(TEXT_PLAIN_UTF8)
+                    .body(message);
         }
     }
 

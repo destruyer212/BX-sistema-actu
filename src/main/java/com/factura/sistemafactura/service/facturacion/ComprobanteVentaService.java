@@ -3,6 +3,8 @@ package com.factura.sistemafactura.service.facturacion;
 import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteBorradorListadoResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteBorradorUpdateRequest;
+import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteSunatAceptadoResponse;
+import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteSunatBajaResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaDetalleRequest;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaDetalleResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.ComprobanteVentaRequest;
@@ -318,6 +320,166 @@ public class ComprobanteVentaService {
         Page<ComprobanteVenta> page = comprobanteVentaRepository.findAll(spec, effective);
         List<ComprobanteBorradorListadoResponse> content = page.getContent().stream()
                 .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+        return new PageImpl<>(content, effective, page.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ComprobanteSunatAceptadoResponse> listarAceptadosSunat(
+            String texto,
+            LocalDate fechaInicio,
+            LocalDate fechaFin,
+            Pageable pageable) {
+        boolean hasTexto = texto != null && !texto.isBlank();
+        boolean hasFiltros = hasTexto || fechaInicio != null || fechaFin != null;
+        if (!hasFiltros) {
+            fechaInicio = LocalDate.now(ZONA_LIMA).minusDays(30);
+        }
+
+        Sort sort = Sort.by(Sort.Order.desc("fechaRespuestaSunat"),
+                Sort.Order.desc("fechaEmisionReal"),
+                Sort.Order.desc("fechaEmision"),
+                Sort.Order.desc("id"));
+        Pageable effective = pageable == null
+                ? PageRequest.of(0, 30, sort)
+                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+
+        String term = hasTexto ? texto.trim().toLowerCase(Locale.ROOT) : null;
+        LocalDateTime desde = fechaInicio != null ? fechaInicio.atStartOfDay() : null;
+        LocalDateTime hasta = fechaFin != null ? fechaFin.atTime(23, 59, 59) : null;
+
+        Specification<ComprobanteVenta> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("sunatEstado"), SunatEstado.ACEPTADA));
+
+            if (desde != null || hasta != null) {
+                Expression<LocalDateTime> fechaRef = cb.coalesce(
+                        root.get("fechaRespuestaSunat"),
+                        root.get("fechaEmisionReal"));
+                fechaRef = cb.coalesce(fechaRef, root.get("fechaEmision"));
+                if (desde != null) {
+                    predicates.add(cb.greaterThanOrEqualTo(fechaRef, desde));
+                }
+                if (hasta != null) {
+                    predicates.add(cb.lessThanOrEqualTo(fechaRef, hasta));
+                }
+            }
+
+            if (term != null && !term.isBlank()) {
+                String like = "%" + term + "%";
+                List<Predicate> orPredicates = new ArrayList<>();
+                orPredicates.add(cb.like(cb.lower(root.get("numero")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("serie")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("receptorNombre")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("receptorNumDoc")), like));
+
+                String[] parts = term.split("-");
+                if (parts.length == 2) {
+                    String serie = parts[0].trim().toUpperCase(Locale.ROOT);
+                    String correlativoRaw = parts[1].trim().replaceFirst("^0+", "");
+                    if (correlativoRaw.isBlank()) {
+                        correlativoRaw = "0";
+                    }
+                    try {
+                        Integer correlativo = Integer.valueOf(correlativoRaw);
+                        orPredicates.add(cb.and(
+                                cb.equal(cb.upper(root.get("serie")), serie),
+                                cb.equal(root.get("correlativo"), correlativo)
+                        ));
+                    } catch (NumberFormatException ignored) {
+                        // ignore
+                    }
+                }
+
+                predicates.add(cb.or(orPredicates.toArray(new Predicate[0])));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<ComprobanteVenta> page = comprobanteVentaRepository.findAll(spec, effective);
+        List<ComprobanteSunatAceptadoResponse> content = page.getContent().stream()
+                .map(this::mapearAceptadoSunat)
+                .collect(Collectors.toList());
+        return new PageImpl<>(content, effective, page.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ComprobanteSunatBajaResponse> listarBajasSunat(
+            String texto,
+            LocalDate fechaInicio,
+            LocalDate fechaFin,
+            Pageable pageable) {
+        boolean hasTexto = texto != null && !texto.isBlank();
+        boolean hasFiltros = hasTexto || fechaInicio != null || fechaFin != null;
+        if (!hasFiltros) {
+            fechaInicio = LocalDate.now(ZONA_LIMA).minusDays(30);
+        }
+
+        Sort sort = Sort.by(Sort.Order.desc("fechaRespuestaBaja"),
+                Sort.Order.desc("fechaEnvioBaja"),
+                Sort.Order.desc("fechaEmisionReal"),
+                Sort.Order.desc("fechaEmision"),
+                Sort.Order.desc("id"));
+        Pageable effective = pageable == null
+                ? PageRequest.of(0, 30, sort)
+                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+
+        String term = hasTexto ? texto.trim().toLowerCase(Locale.ROOT) : null;
+        LocalDateTime desde = fechaInicio != null ? fechaInicio.atStartOfDay() : null;
+        LocalDateTime hasta = fechaFin != null ? fechaFin.atTime(23, 59, 59) : null;
+
+        Specification<ComprobanteVenta> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("sunatBajaEstado"), SunatEstado.ACEPTADA));
+
+            if (desde != null || hasta != null) {
+                Expression<LocalDateTime> fechaRef = cb.coalesce(
+                        root.get("fechaRespuestaBaja"),
+                        root.get("fechaEnvioBaja"));
+                fechaRef = cb.coalesce(fechaRef, root.get("fechaEmisionReal"));
+                fechaRef = cb.coalesce(fechaRef, root.get("fechaEmision"));
+                if (desde != null) {
+                    predicates.add(cb.greaterThanOrEqualTo(fechaRef, desde));
+                }
+                if (hasta != null) {
+                    predicates.add(cb.lessThanOrEqualTo(fechaRef, hasta));
+                }
+            }
+
+            if (term != null && !term.isBlank()) {
+                String like = "%" + term + "%";
+                List<Predicate> orPredicates = new ArrayList<>();
+                orPredicates.add(cb.like(cb.lower(root.get("numero")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("serie")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("receptorNombre")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("receptorNumDoc")), like));
+
+                String[] parts = term.split("-");
+                if (parts.length == 2) {
+                    String serie = parts[0].trim().toUpperCase(Locale.ROOT);
+                    String correlativoRaw = parts[1].trim().replaceFirst("^0+", "");
+                    if (correlativoRaw.isBlank()) {
+                        correlativoRaw = "0";
+                    }
+                    try {
+                        Integer correlativo = Integer.parseInt(correlativoRaw);
+                        Predicate serieEq = cb.equal(root.get("serie"), serie);
+                        Predicate correlativoEq = cb.equal(root.get("correlativo"), correlativo);
+                        orPredicates.add(cb.and(serieEq, correlativoEq));
+                    } catch (NumberFormatException ignored) {
+                        // ignore invalid correlativo
+                    }
+                }
+
+                predicates.add(cb.or(orPredicates.toArray(new Predicate[0])));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<ComprobanteVenta> page = comprobanteVentaRepository.findAll(spec, effective);
+        List<ComprobanteSunatBajaResponse> content = page.getContent().stream()
+                .map(this::mapearBajaSunat)
                 .collect(Collectors.toList());
         return new PageImpl<>(content, effective, page.getTotalElements());
     }
@@ -668,6 +830,57 @@ public class ComprobanteVentaService {
         dto.setUsuarioNombre(obtenerUsuarioNombre(comp.getUsuario()));
         dto.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
         dto.setEstado(comp.getEstado() != null ? comp.getEstado().name() : null);
+        return dto;
+    }
+
+    private ComprobanteSunatAceptadoResponse mapearAceptadoSunat(ComprobanteVenta comp) {
+        ComprobanteSunatAceptadoResponse dto = new ComprobanteSunatAceptadoResponse();
+        dto.setId(comp.getId());
+        dto.setTipo(comp.getTipo() != null ? comp.getTipo().name() : null);
+        String numero = comp.getNumero();
+        if ((numero == null || numero.isBlank()) && comp.getSerie() != null && comp.getCorrelativo() != null) {
+            numero = comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo());
+        }
+        dto.setNumero(numero);
+        dto.setReceptorNombre(comp.getReceptorNombre());
+        dto.setReceptorNumDoc(comp.getReceptorNumDoc());
+        LocalDateTime fecha = comp.getFechaRespuestaSunat();
+        if (fecha == null) {
+            fecha = comp.getFechaEmisionReal();
+        }
+        if (fecha == null) {
+            fecha = comp.getFechaEmision();
+        }
+        dto.setFechaRespuestaSunat(fecha);
+        dto.setTotal(comp.getTotal());
+        dto.setSunatEstado(comp.getSunatEstado() != null ? comp.getSunatEstado().name() : null);
+        return dto;
+    }
+
+    private ComprobanteSunatBajaResponse mapearBajaSunat(ComprobanteVenta comp) {
+        ComprobanteSunatBajaResponse dto = new ComprobanteSunatBajaResponse();
+        dto.setId(comp.getId());
+        dto.setTipo(comp.getTipo() != null ? comp.getTipo().name() : null);
+        String numero = comp.getNumero();
+        if ((numero == null || numero.isBlank()) && comp.getSerie() != null && comp.getCorrelativo() != null) {
+            numero = comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo());
+        }
+        dto.setNumero(numero);
+        dto.setReceptorNombre(comp.getReceptorNombre());
+        dto.setReceptorNumDoc(comp.getReceptorNumDoc());
+        LocalDateTime fecha = comp.getFechaRespuestaBaja();
+        if (fecha == null) {
+            fecha = comp.getFechaEnvioBaja();
+        }
+        if (fecha == null) {
+            fecha = comp.getFechaEmisionReal();
+        }
+        if (fecha == null) {
+            fecha = comp.getFechaEmision();
+        }
+        dto.setFechaRespuestaBaja(fecha);
+        dto.setTotal(comp.getTotal());
+        dto.setSunatBajaEstado(comp.getSunatBajaEstado() != null ? comp.getSunatBajaEstado().name() : null);
         return dto;
     }
 

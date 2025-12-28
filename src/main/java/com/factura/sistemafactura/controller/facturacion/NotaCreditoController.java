@@ -37,12 +37,15 @@ public class NotaCreditoController {
 
     @GetMapping
     public ResponseEntity<List<NotaListResponse>> listar(
+            @RequestParam(value = "texto", required = false) String texto,
             @RequestParam(value = "cliente", required = false) String cliente,
             @RequestParam(value = "fechaInicio", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
             @RequestParam(value = "fechaFin", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             @RequestParam(value = "sunatEstado", required = false) String sunatEstado,
-            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo) {
-        return ResponseEntity.ok(notaCreditoService.listar(cliente, fechaInicio, fechaFin, sunatEstado, motivoCodigo));
+            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo,
+            @RequestParam(value = "estadoEnvio", required = false) String estadoEnvio) {
+        return ResponseEntity.ok(notaCreditoService.listar(texto, cliente, fechaInicio, fechaFin,
+                sunatEstado, motivoCodigo, estadoEnvio));
     }
 
     @GetMapping("/{id}")
@@ -117,6 +120,11 @@ public class NotaCreditoController {
     public ResponseEntity<?> enviarSunat(@PathVariable Long id) {
         try {
             NotaResponse resp = notaCreditoService.enviarSunat(id);
+            if (resp.getSunatWarning() != null && !resp.getSunatWarning().isBlank()) {
+                return ResponseEntity.ok()
+                        .header("X-Sunat-Warning", resp.getSunatWarning())
+                        .body(resp);
+            }
             return ResponseEntity.ok(resp);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));

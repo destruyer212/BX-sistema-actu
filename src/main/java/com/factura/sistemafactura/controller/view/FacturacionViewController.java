@@ -2,6 +2,7 @@ package com.factura.sistemafactura.controller.view;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 @Controller
@@ -51,6 +52,51 @@ public class FacturacionViewController {
     @GetMapping("/borradores")
     public String borradores() {
         return "forward:/frontend/pages/facturacion/borradores/index.html";
+    }
+
+    @GetMapping("/aceptados-sunat")
+    public String aceptadosSunat() {
+        return "forward:/frontend/pages/facturacion/aceptados_sunat/index.html";
+    }
+
+    @GetMapping("/aceptados-sunat/{id}/xml")
+    public String aceptadosSunatXml(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/aceptados_sunat/xml.html";
+    }
+
+    @GetMapping("/aceptados-sunat/{id}/json")
+    public String aceptadosSunatJson(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/aceptados_sunat/json.html";
+    }
+
+    @GetMapping("/bajas-sunat")
+    public String bajasSunat() {
+        return "forward:/frontend/pages/facturacion/bajas_sunat/index.html";
+    }
+
+    @GetMapping("/bajas-sunat/{id}/xml")
+    public String bajasSunatXml(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/bajas_sunat/xml.html";
+    }
+
+    @GetMapping("/bajas-sunat/{id}/json")
+    public String bajasSunatJson(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/bajas_sunat/json.html";
+    }
+
+    @GetMapping("/notas-credito-aceptadas-sunat")
+    public String notasCreditoAceptadasSunat() {
+        return "forward:/frontend/pages/facturacion/notas_credito_aceptadas_sunat/index.html";
+    }
+
+    @GetMapping("/notas-credito-aceptadas-sunat/{id}/xml")
+    public String notasCreditoAceptadasSunatXml(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/notas_credito_aceptadas_sunat/xml.html";
+    }
+
+    @GetMapping("/notas-credito-aceptadas-sunat/{id}/json")
+    public String notasCreditoAceptadasSunatJson(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/notas_credito_aceptadas_sunat/json.html";
     }
 
     @GetMapping("/borradores/editar")

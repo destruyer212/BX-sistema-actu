@@ -85,6 +85,7 @@ public class NotaPedidoService {
     private static final int LISTAR_THRESHOLD = 2000;
     private static final int LISTAR_DEFAULT_SIZE = 200;
     private static final int LISTAR_PAGE_DEFAULT_SIZE = 30;
+    private static final int MAX_DETALLES = 38;
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
 
     private final NotaPedidoRepository notaPedidoRepository;
@@ -190,6 +191,9 @@ public class NotaPedidoService {
     public NotaPedidoResponse crear(NotaPedidoRequest request) {
         if (request.getDetalles() == null || request.getDetalles().isEmpty()) {
             throw new IllegalArgumentException("La nota de pedido requiere al menos un detalle");
+        }
+        if (request.getDetalles().size() > MAX_DETALLES) {
+            throw new IllegalArgumentException("Máximo 38 productos por Nota de Pedido");
         }
         Cliente cliente = clienteRepository.findById(request.getClienteId())
                 .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado"));

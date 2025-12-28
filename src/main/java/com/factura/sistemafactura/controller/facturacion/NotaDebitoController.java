@@ -87,6 +87,11 @@ public class NotaDebitoController {
     public ResponseEntity<?> enviarSunat(@PathVariable Long id) {
         try {
             NotaResponse resp = notaDebitoService.enviarSunat(id);
+            if (resp.getSunatWarning() != null && !resp.getSunatWarning().isBlank()) {
+                return ResponseEntity.ok()
+                        .header("X-Sunat-Warning", resp.getSunatWarning())
+                        .body(resp);
+            }
             return ResponseEntity.ok(resp);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));

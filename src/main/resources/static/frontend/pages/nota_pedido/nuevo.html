@@ -104,7 +104,7 @@
                 <table class="table table-sm align-middle npn-table">
                   <thead>
                     <tr>
-                      <th style="width: 90px;">Cantidad</th>
+                      <th style="width: 90px;">CANTIDAD</th>
                       <th>Producto</th>
                       <th style="width: 160px;" class="text-end">Precio unitario (con IGV)</th>
                       <th style="width: 140px;" class="text-end" id="npnTotalItemHeader">Importe</th>
@@ -137,7 +137,7 @@
         </div>
         <div class="card-footer d-flex justify-content-center gap-2 flex-wrap">
           <button id="npnGuardar" class="btn btn-warning fw-bold px-4" type="button">Guardar</button>
-          <button id="npnAprobar" class="btn btn-success fw-bold px-4 text-white" type="button">Aprobar</button>
+          <button id="npnAprobar" class="btn btn-success fw-bold px-4 text-white btn-primary-action" data-primary="true" type="button">Aprobar</button>
           <a id="npnCancelar" href="/nota-pedido" class="btn btn-outline-light px-4" data-keep-enabled="true">Cancelar</a>
         </div>
       </section>
@@ -242,7 +242,7 @@
           <span class="small text-muted">Las cantidades no pueden superar el stock por almacén.</span>
           <div class="d-flex gap-2">
             <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-            <button id="npnConfirmarPrecio" class="btn btn-primary">Agregar</button>
+            <button id="npnConfirmarPrecio" class="btn btn-primary btn-primary-action" data-primary="true">Agregar</button>
           </div>
         </div>
       </div>
@@ -273,7 +273,7 @@
         </div>
         <div class="modal-footer">
           <button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-          <button id="npnAjusteAplicar" class="btn btn-primary btn-sm" type="button">Aplicar</button>
+          <button id="npnAjusteAplicar" class="btn btn-primary btn-sm btn-primary-action" data-primary="true" type="button">Aplicar</button>
         </div>
       </div>
     </div>
@@ -317,7 +317,7 @@
         </div>
         <div class="modal-footer">
           <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
-          <button id="npnConfirmarTraslado" class="btn btn-primary">Confirmar traslado</button>
+          <button id="npnConfirmarTraslado" class="btn btn-primary btn-primary-action" data-primary="true">Confirmar traslado</button>
         </div>
       </div>
     </div>

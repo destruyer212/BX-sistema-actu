@@ -1,9 +1,12 @@
 (function () {
-  const TOAST_DEFAULT = 3200;
+  const TOAST_MIN_DURATION = 6000;
+  const TOAST_DEFAULT = 6000;
   const TOAST_ERROR = 6000;
   const MODAL_ID = "uiFeedbackConfirmModal";
   let modalInstance = null;
   let modalResolver = null;
+  let activeToast = null;
+  let hideTimer = null;
 
   function ensureToastStyles() {
     if (document.getElementById("ui-feedback-toast-style")) return;
@@ -47,30 +50,62 @@
     document.head.appendChild(style);
   }
 
+  function normalizeDuration(duration) {
+    const parsed = Number(duration);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      return TOAST_DEFAULT;
+    }
+    return Math.max(parsed, TOAST_MIN_DURATION);
+  }
+
+  function applyToastType(toast, type) {
+    if (!toast) return;
+    toast.classList.remove("ui-toast-success", "ui-toast-warning", "ui-toast-info", "ui-toast-danger");
+    toast.classList.add(`ui-toast-${type}`);
+  }
+
+  function scheduleHide(toast, duration) {
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+    }
+    hideTimer = setTimeout(() => {
+      toast.classList.remove("show");
+      setTimeout(() => {
+        toast.remove();
+        if (activeToast === toast) {
+          activeToast = null;
+        }
+      }, 300);
+    }, duration);
+  }
+
   function showToastFallback(message, duration, type) {
     ensureToastStyles();
-    const existing = document.querySelector(".ui-toast");
-    if (existing) existing.remove();
-    const toast = document.createElement("div");
+    const safeDuration = normalizeDuration(duration);
     const safeType = (type || "danger").toLowerCase();
+    if (activeToast) {
+      activeToast.textContent = message;
+      applyToastType(activeToast, safeType);
+      scheduleHide(activeToast, safeDuration);
+      return;
+    }
+    const toast = document.createElement("div");
     toast.className = `ui-toast ui-toast-${safeType}`;
     toast.textContent = message;
     document.body.appendChild(toast);
+    activeToast = toast;
     setTimeout(() => toast.classList.add("show"), 10);
-    setTimeout(() => {
-      toast.classList.remove("show");
-      setTimeout(() => toast.remove(), 300);
-    }, duration || TOAST_DEFAULT);
+    scheduleHide(toast, safeDuration);
   }
 
   function showToast(message, options) {
-    const duration = options?.duration;
+    const duration = normalizeDuration(options?.duration);
     const type = options?.type;
     if (typeof window.showToast === "function") {
-      window.showToast(message, duration || TOAST_DEFAULT, type);
+      window.showToast(message, duration, type);
       return;
     }
-    showToastFallback(message, duration || TOAST_DEFAULT, type);
+    showToastFallback(message, duration, type);
   }
 
   function resolveModal(value) {
@@ -99,7 +134,7 @@
               </div>
               <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="uiFeedbackConfirmCancel">Cancelar</button>
-                <button type="button" class="btn btn-warning" id="uiFeedbackConfirmOk">Confirmar</button>
+                <button type="button" class="btn btn-warning btn-primary-action" data-primary="true" id="uiFeedbackConfirmOk">Confirmar</button>
               </div>
             </div>
           </div>

@@ -78,10 +78,11 @@ public class DocumentDataService {
         dto.setItems(buildNotaPedidoItems(nota.getDetalles()));
         dto.setTotales(buildTotales(nota.getSubtotal(), nota.getIgv(), nota.getTotal()));
         dto.setTotalEnLetras("SON: " + NumeroALetras.convertir(nota.getTotal()));
-        dto.setHashTexto("-");
-        dto.setHashTextoCorto("-");
-        String qrText = buildQrText(dto);
-        dto.setQrDataUri(qrService.toBase64DataUri(qrService.generatePng(qrText, 140)));
+        dto.setHashTexto("");
+        dto.setHashTextoCorto("");
+        dto.setQrDataUri("");
+        dto.setLegalTexto("");
+        dto.setVendedor(buildVendedorApellidos(nota.getVendedor()));
         return dto;
     }
 
@@ -169,11 +170,18 @@ public class DocumentDataService {
         documento.setTipoTexto("NOTA DE PEDIDO");
         documento.setSerie(defaultValue(nota.getSerie(), "-"));
         documento.setCorrelativo(padCorrelativo(nota.getCorrelativo()));
-        documento.setNumero(resolveNumero(nota.getNumero(), documento.getSerie(), documento.getCorrelativo()));
+        String numero = nota.getNumero();
+        if (numero != null && !numero.isBlank()) {
+            documento.setNumero(numero);
+        } else if (!Objects.equals(documento.getSerie(), "-")
+                && !Objects.equals(documento.getCorrelativo(), "-")) {
+            documento.setNumero(documento.getSerie() + "-" + documento.getCorrelativo());
+        } else {
+            documento.setNumero("-");
+        }
         documento.setFechaEmision(formatDate(resolveFechaEmision(nota.getFechaAprobacion(),
                 nota.getFechaCreacion(), nota.getFechaActualizacion())));
         documento.setMoneda("PEN");
-        documento.setFormaPago("-");
         return documento;
     }
 
@@ -353,6 +361,24 @@ public class DocumentDataService {
         }
         if (cliente.getNombres() != null) {
             nombre.append(cliente.getNombres());
+        }
+        String resultado = nombre.toString().trim();
+        return resultado.isEmpty() ? "-" : resultado;
+    }
+
+    private String buildVendedorApellidos(com.factura.sistemafactura.entity.personas.Funcionario vendedor) {
+        if (vendedor == null) {
+            return "-";
+        }
+        StringBuilder nombre = new StringBuilder();
+        if (vendedor.getApellidoPaterno() != null && !vendedor.getApellidoPaterno().isBlank()) {
+            nombre.append(vendedor.getApellidoPaterno().trim());
+        }
+        if (vendedor.getApellidoMaterno() != null && !vendedor.getApellidoMaterno().isBlank()) {
+            if (nombre.length() > 0) {
+                nombre.append(" ");
+            }
+            nombre.append(vendedor.getApellidoMaterno().trim());
         }
         String resultado = nombre.toString().trim();
         return resultado.isEmpty() ? "-" : resultado;

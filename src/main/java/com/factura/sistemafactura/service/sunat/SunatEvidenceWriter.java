@@ -6,6 +6,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Component
 public class SunatEvidenceWriter {
 
@@ -29,28 +32,63 @@ public class SunatEvidenceWriter {
                                byte[] zipBytes,
                                byte[] cdrZip,
                                SunatProperties.EvidenceProperties evidence) {
-        if (!accepted) {
-            return;
+        saveIfOutcome(traceId, flow, docId, accepted, signedXml, zipBytes, cdrZip, evidence);
+    }
+
+    public SaveResult saveIfAcceptedWithResult(String traceId,
+                                               String flow,
+                                               String docId,
+                                               boolean accepted,
+                                               String signedXml,
+                                               byte[] zipBytes,
+                                               byte[] cdrZip,
+                                               SunatProperties.EvidenceProperties evidence) {
+        return saveIfOutcomeWithResult(traceId, flow, docId, accepted, signedXml, zipBytes, cdrZip, evidence);
+    }
+
+    public SaveResult saveIfOutcomeWithResult(String traceId,
+                                              String flow,
+                                              String docId,
+                                              boolean shouldSave,
+                                              String signedXml,
+                                              byte[] zipBytes,
+                                              byte[] cdrZip,
+                                              SunatProperties.EvidenceProperties evidence) {
+        SaveResult result = new SaveResult();
+        if (!shouldSave) {
+            return result;
         }
         if (evidence == null || !evidence.isEnabled()) {
-            return;
+            return result;
         }
         if (!StringUtils.hasText(docId)) {
-            log.warn("[SUNAT_EVIDENCE_SAVE] traceId={} flow={} msg=docId_vacio", traceId, flow);
-            return;
+            result.addError("docId_vacio");
+            return result;
         }
         if (shouldSave(evidence.isSaveSigned()) && signedXml != null) {
             String key = keyResolver.buildSentXmlKey(flow, docId);
-            putBytes(traceId, flow, key, signedXml.getBytes(java.nio.charset.StandardCharsets.UTF_8), CT_XML);
+            saveWithResult(result, traceId, flow, key, signedXml.getBytes(java.nio.charset.StandardCharsets.UTF_8), CT_XML);
         }
         if (shouldSave(evidence.isSaveZip()) && zipBytes != null) {
             String key = keyResolver.buildSentZipKey(flow, docId);
-            putBytes(traceId, flow, key, zipBytes, CT_ZIP);
+            saveWithResult(result, traceId, flow, key, zipBytes, CT_ZIP);
         }
         if (shouldSave(evidence.isSaveCdr()) && cdrZip != null) {
             String key = keyResolver.buildCdrZipKey(flow, docId);
-            putBytes(traceId, flow, key, cdrZip, CT_ZIP);
+            saveWithResult(result, traceId, flow, key, cdrZip, CT_ZIP);
         }
+        return result;
+    }
+
+    private void saveIfOutcome(String traceId,
+                               String flow,
+                               String docId,
+                               boolean shouldSave,
+                               String signedXml,
+                               byte[] zipBytes,
+                               byte[] cdrZip,
+                               SunatProperties.EvidenceProperties evidence) {
+        saveIfOutcomeWithResult(traceId, flow, docId, shouldSave, signedXml, zipBytes, cdrZip, evidence);
     }
 
     public SunatEvidencePayload fetchByKey(String traceId, String flow, String key) {
@@ -66,6 +104,18 @@ public class SunatEvidenceWriter {
         return new SunatEvidencePayload(key, data);
     }
 
+    public boolean exists(String key) {
+        if (!StringUtils.hasText(key)) {
+            return false;
+        }
+        try {
+            return store.exists(key);
+        } catch (Exception ex) {
+            log.warn("[SUNAT_EVIDENCE_EXISTS_ERROR] key={} error={}", key, ex.getMessage());
+            return false;
+        }
+    }
+
     private void putBytes(String traceId, String flow, String key, byte[] data, String contentType) {
         if (!StringUtils.hasText(key) || data == null) {
             return;
@@ -79,7 +129,51 @@ public class SunatEvidenceWriter {
         }
     }
 
+    private void saveWithResult(SaveResult result, String traceId, String flow, String key, byte[] data, String contentType) {
+        if (!StringUtils.hasText(key) || data == null) {
+            return;
+        }
+        try {
+            store.putBytes(key, data, contentType);
+            result.addSaved(key);
+            log.info("[SUNAT_EVIDENCE_SAVE] traceId={} flow={} key={} size={}", traceId, flow, key, data.length);
+        } catch (Exception ex) {
+            result.addError(key + ": " + ex.getMessage());
+            log.warn("[SUNAT_EVIDENCE_SAVE_ERROR] traceId={} flow={} key={} error={}",
+                    traceId, flow, key, ex.getMessage());
+        }
+    }
+
     private boolean shouldSave(boolean flag) {
         return flag;
+    }
+
+    public static class SaveResult {
+        private final List<String> savedKeys = new ArrayList<>();
+        private final List<String> errors = new ArrayList<>();
+
+        public void addSaved(String key) {
+            if (key != null) {
+                savedKeys.add(key);
+            }
+        }
+
+        public void addError(String error) {
+            if (error != null) {
+                errors.add(error);
+            }
+        }
+
+        public boolean hasErrors() {
+            return !errors.isEmpty();
+        }
+
+        public List<String> getErrors() {
+            return errors;
+        }
+
+        public List<String> getSavedKeys() {
+            return savedKeys;
+        }
     }
 }

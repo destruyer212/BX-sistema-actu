@@ -37,6 +37,10 @@
             <artifactId>spring-boot-starter-web</artifactId> <!-- Usar web en lugar de webmvc -->
         </dependency>
         <dependency>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-xml</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-thymeleaf</artifactId> <!-- Para manejar las vistas del frontend -->
         </dependency>

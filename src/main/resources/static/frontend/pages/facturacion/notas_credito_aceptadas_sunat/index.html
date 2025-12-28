@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Notas de Crédito Aceptadas SUNAT</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/frontend/assets/css/main.css">
+</head>
+<body class="npn-body">
+  <div class="d-flex bx-wrapper">
+    <div th:replace="fragments/header :: header"></div>
+    <div th:replace="fragments/sidebar :: sidebar"></div>
+
+    <main class="bx-content flex-grow-1 p-3 p-md-4">
+      <section class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+          <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center">
+            <div>
+              <h4 class="fw-bold mb-1">Notas de Crédito Aceptadas SUNAT</h4>
+              <p class="text-muted mb-0 small">Listado de notas de crédito con estado SUNAT ACEPTADA.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm">
+        <div class="card-body">
+          <div class="row g-2 align-items-end mb-2">
+            <div class="col-md-6 col-lg-3">
+              <label class="form-label small fw-semibold">Buscar</label>
+              <input type="text" class="form-control form-control-sm" id="sunatNcAceptadasBuscar"
+                     placeholder="Numero, serie-correlativo, receptor">
+            </div>
+            <div class="col-md-6 col-lg-2">
+              <label class="form-label small fw-semibold">Estado SUNAT</label>
+              <select class="form-select form-select-sm" id="sunatNcAceptadasEstado">
+                <option value="ACEPTADA" selected>ACEPTADA</option>
+                <option value="PENDIENTE">PENDIENTE</option>
+                <option value="RECHAZADA">RECHAZADA</option>
+              </select>
+            </div>
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label small fw-semibold">Serie</label>
+              <input type="text" class="form-control form-control-sm" id="sunatNcAceptadasSerie" placeholder="Ej: NC01">
+            </div>
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label small fw-semibold">Correlativo</label>
+              <input type="text" class="form-control form-control-sm" id="sunatNcAceptadasCorrelativo" placeholder="00000001">
+            </div>
+            <div class="col-md-4 col-lg-3">
+              <label class="form-label small fw-semibold">Numero</label>
+              <input type="text" class="form-control form-control-sm" id="sunatNcAceptadasNumero" placeholder="NC01-00000001">
+            </div>
+          </div>
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-6 col-lg-3">
+              <label class="form-label small fw-semibold">Receptor (Doc)</label>
+              <input type="text" class="form-control form-control-sm" id="sunatNcAceptadasReceptorDoc" placeholder="RUC / DNI">
+            </div>
+            <div class="col-md-6 col-lg-3">
+              <label class="form-label small fw-semibold">Receptor (Nombre)</label>
+              <input type="text" class="form-control form-control-sm" id="sunatNcAceptadasReceptorNombre" placeholder="Cliente">
+            </div>
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label small fw-semibold">Fecha inicio</label>
+              <input type="date" class="form-control form-control-sm" id="sunatNcAceptadasFechaInicio">
+            </div>
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label small fw-semibold">Fecha fin</label>
+              <input type="date" class="form-control form-control-sm" id="sunatNcAceptadasFechaFin">
+            </div>
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label small fw-semibold">&nbsp;</label>
+              <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="sunatNcAceptadasLimpiar">Limpiar</button>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div id="sunatNcAceptadasEstadoTxt" class="text-muted small">Cargando...</div>
+            <div id="sunatNcAceptadasResumen" class="text-muted small"></div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th>Numero</th>
+                  <th>Tipo</th>
+                  <th>Cliente</th>
+                  <th>Doc</th>
+                  <th>Fecha</th>
+                  <th class="text-end">Total</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="sunatNcAceptadasBody">
+                <tr>
+                  <td colspan="7" class="text-center text-muted py-4">Cargando...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <nav aria-label="Paginacion NC aceptadas SUNAT" class="mt-2">
+            <ul class="pagination pagination-sm mb-0" id="sunatNcAceptadasPagination"></ul>
+          </nav>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script src="/frontend/assets/js/http.js"></script>
+  <script src="/frontend/assets/js/layout.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/frontend/assets/js/ui/feedback.js"></script>
+  <script src="/frontend/assets/js/notas_credito_aceptadas_sunat.js"></script>
+</body>
+</html>

@@ -16,6 +16,26 @@
   color: #991b1b;
 }
 
+.nota-estado.lista {
+  background: #fef9c3;
+  color: #92400e;
+}
+
+.nota-estado.pendiente {
+  background: #fde68a;
+  color: #92400e;
+}
+
+.nota-estado.aceptada {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.nota-estado.rechazada {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
 .nota-estado.anulada {
   background: #e2e8f0;
   color: #475569;

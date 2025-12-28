@@ -7,6 +7,7 @@ import com.factura.sistemafactura.dto.facturacion.notas.base.NotaListResponse;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaRequest;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaResponse;
 import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoDisponibilidadResponse;
+import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoSunatAceptadoResponse;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
@@ -37,6 +38,10 @@ import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.service.sunat.NotaSunatService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -48,6 +53,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -55,11 +62,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import javax.persistence.criteria.Expression;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.JoinType;
+import javax.persistence.criteria.Path;
+import javax.persistence.criteria.Predicate;
 
 @Service
 public class NotaCreditoService {
 
     private static final Logger log = LoggerFactory.getLogger(NotaCreditoService.class);
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final BigDecimal IGV_PORCENTAJE = new BigDecimal("18.00");
     private static final String MOTIVO_ANULACION_OPERACION = "01";
     private static final String MOTIVO_ANULACION_RUC = "02";
@@ -118,18 +131,62 @@ public class NotaCreditoService {
     }
 
     @Transactional(readOnly = true)
-    public List<NotaListResponse> listar(String cliente, LocalDate fechaInicio, LocalDate fechaFin,
-            String sunatEstado, String motivoCodigo) {
+    public List<NotaListResponse> listar(String texto, String cliente, LocalDate fechaInicio, LocalDate fechaFin,
+            String sunatEstado, String motivoCodigo, String estadoEnvio) {
         Specification<NotaCredito> spec = Specification.where(null);
+        if (texto != null && !texto.isBlank()) {
+            String term = texto.trim().toLowerCase(Locale.ROOT);
+            spec = spec.and((root, query, cb) -> {
+                List<Predicate> orPredicates = new ArrayList<>();
+                String like = "%" + term + "%";
+                orPredicates.add(cb.like(cb.lower(root.get("numero")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("serie")), like));
+
+                Join<NotaCredito, ComprobanteVenta> comp = root.join("comprobanteVenta", JoinType.LEFT);
+                orPredicates.add(cb.like(cb.lower(comp.get("numero")), like));
+                orPredicates.add(cb.like(cb.lower(comp.get("serie")), like));
+                orPredicates.add(cb.like(cb.lower(comp.get("receptorNombre")), like));
+                orPredicates.add(cb.like(cb.lower(comp.get("receptorNumDoc")), like));
+
+                Join<ComprobanteVenta, Cliente> cli = comp.join("cliente", JoinType.LEFT);
+                orPredicates.add(cb.like(cb.lower(cli.get("razonSocial")), like));
+                orPredicates.add(cb.like(cb.lower(cli.get("ruc")), like));
+                orPredicates.add(cb.like(cb.lower(cli.get("numeroDocumento")), like));
+
+                String[] parts = term.split("-");
+                if (parts.length == 2) {
+                    String serieValue = parts[0].trim().toUpperCase(Locale.ROOT);
+                    String corrRaw = parts[1].trim().replaceFirst("^0+", "");
+                    if (corrRaw.isBlank()) {
+                        corrRaw = "0";
+                    }
+                    try {
+                        Integer corrValue = Integer.valueOf(corrRaw);
+                        orPredicates.add(cb.and(
+                                cb.equal(cb.upper(root.get("serie")), serieValue),
+                                cb.equal(root.get("correlativo"), corrValue)
+                        ));
+                        orPredicates.add(cb.and(
+                                cb.equal(cb.upper(comp.get("serie")), serieValue),
+                                cb.equal(comp.get("correlativo"), corrValue)
+                        ));
+                    } catch (NumberFormatException ignored) {
+                        // ignore invalid correlativo
+                    }
+                }
+
+                return cb.or(orPredicates.toArray(new Predicate[0]));
+            });
+        }
         if (cliente != null && !cliente.isBlank()) {
-            String texto = cliente.trim().toLowerCase(Locale.ROOT);
+            String clienteTerm = cliente.trim().toLowerCase(Locale.ROOT);
             spec = spec.and((root, query, cb) -> {
                 var comp = root.join("comprobanteVenta");
                 var cli = comp.join("cliente");
                 return cb.or(
-                        cb.like(cb.lower(cli.get("razonSocial")), "%" + texto + "%"),
-                        cb.like(cb.lower(cli.get("ruc")), "%" + texto + "%"),
-                        cb.like(cb.lower(cli.get("numeroDocumento")), "%" + texto + "%"));
+                        cb.like(cb.lower(cli.get("razonSocial")), "%" + clienteTerm + "%"),
+                        cb.like(cb.lower(cli.get("ruc")), "%" + clienteTerm + "%"),
+                        cb.like(cb.lower(cli.get("numeroDocumento")), "%" + clienteTerm + "%"));
             });
         }
         if (sunatEstado != null && !sunatEstado.isBlank()) {
@@ -142,6 +199,35 @@ public class NotaCreditoService {
             String codigo = motivoCodigo.trim();
             spec = spec.and((root, query, cb) -> cb.equal(root.get("motivoCodigo"), codigo));
         }
+        if (estadoEnvio != null && !estadoEnvio.isBlank()) {
+            String estadoDerivado = normalizeEstadoEnvio(estadoEnvio);
+            spec = spec.and((root, query, cb) -> {
+                Path<EstadoComprobanteNota> estado = root.get("estado");
+                Path<SunatEstado> sunat = root.get("sunatEstado");
+                Path<LocalDateTime> fechaEnvio = root.get("fechaEnvioSunat");
+                switch (estadoDerivado) {
+                    case "BORRADOR":
+                        return cb.equal(estado, EstadoComprobanteNota.BORRADOR);
+                    case "ANULADA":
+                        return cb.equal(estado, EstadoComprobanteNota.ANULADA);
+                    case "ACEPTADA":
+                        return cb.and(cb.equal(sunat, SunatEstado.ACEPTADA),
+                                cb.notEqual(estado, EstadoComprobanteNota.ANULADA));
+                    case "RECHAZADA":
+                        return cb.and(cb.equal(sunat, SunatEstado.RECHAZADA),
+                                cb.notEqual(estado, EstadoComprobanteNota.ANULADA));
+                    case "ENVIADA":
+                        return cb.and(cb.equal(estado, EstadoComprobanteNota.EMITIDA),
+                                cb.isNotNull(fechaEnvio),
+                                cb.equal(sunat, SunatEstado.PENDIENTE));
+                    case "LISTA_PARA_ENVIAR":
+                        return cb.and(cb.equal(estado, EstadoComprobanteNota.EMITIDA),
+                                cb.isNull(fechaEnvio));
+                    default:
+                        return cb.conjunction();
+                }
+            });
+        }
         if (fechaInicio != null) {
             spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("fechaEmision"), fechaInicio.atStartOfDay()));
         }
@@ -153,6 +239,130 @@ public class NotaCreditoService {
                 .stream()
                 .map(this::mapearListado)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<NotaCreditoSunatAceptadoResponse> listarAceptadasSunat(
+            String texto,
+            LocalDate fechaInicio,
+            LocalDate fechaFin,
+            String serie,
+            String correlativo,
+            String numero,
+            String receptorNumDoc,
+            String receptorNombre,
+            String estadoSunat,
+            Pageable pageable) {
+        boolean hasTexto = texto != null && !texto.isBlank();
+        boolean hasFiltros = hasTexto
+                || (serie != null && !serie.isBlank())
+                || (correlativo != null && !correlativo.isBlank())
+                || (numero != null && !numero.isBlank())
+                || (receptorNumDoc != null && !receptorNumDoc.isBlank())
+                || (receptorNombre != null && !receptorNombre.isBlank())
+                || fechaInicio != null
+                || fechaFin != null;
+        if (!hasFiltros) {
+            fechaInicio = LocalDate.now(ZONA_LIMA).minusDays(30);
+        }
+
+        Sort sort = Sort.by(Sort.Order.desc("fechaEnvioSunat"), Sort.Order.desc("id"));
+        Pageable effective = pageable == null
+                ? PageRequest.of(0, 30, sort)
+                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+
+        String term = hasTexto ? texto.trim().toLowerCase(Locale.ROOT) : null;
+        String serieFilter = normalize(serie);
+        Integer correlativoFilter = parseCorrelativo(correlativo);
+        String numeroFilter = normalize(numero);
+        String receptorDocFilter = normalize(receptorNumDoc);
+        String receptorNombreFilter = normalize(receptorNombre);
+
+        LocalDateTime desde = fechaInicio != null ? fechaInicio.atStartOfDay() : null;
+        LocalDateTime hasta = fechaFin != null ? fechaFin.atTime(23, 59, 59) : null;
+
+        SunatEstado estadoFiltro = null;
+        if (estadoSunat != null && !estadoSunat.isBlank()) {
+            estadoFiltro = parseSunatEstado(estadoSunat);
+        }
+        if (estadoFiltro == null) {
+            estadoFiltro = SunatEstado.ACEPTADA;
+        }
+        final SunatEstado estadoFiltroFinal = estadoFiltro;
+
+        Specification<NotaCredito> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("sunatEstado"), estadoFiltroFinal));
+
+            Path<LocalDateTime> fechaRespuesta = root.get("fechaRespuestaSunat");
+            Path<LocalDateTime> fechaEnvio = root.get("fechaEnvioSunat");
+            Path<LocalDateTime> fechaEmision = root.get("fechaEmision");
+            if (desde != null || hasta != null) {
+                Expression<LocalDateTime> fechaRef = cb.coalesce(fechaRespuesta, fechaEnvio);
+                fechaRef = cb.coalesce(fechaRef, fechaEmision);
+                if (desde != null) {
+                    predicates.add(cb.greaterThanOrEqualTo(fechaRef, desde));
+                }
+                if (hasta != null) {
+                    predicates.add(cb.lessThanOrEqualTo(fechaRef, hasta));
+                }
+            }
+
+            Join<NotaCredito, ComprobanteVenta> comp = root.join("comprobanteVenta", JoinType.LEFT);
+
+            if (serieFilter != null) {
+                predicates.add(cb.equal(cb.upper(root.get("serie")), serieFilter.toUpperCase(Locale.ROOT)));
+            }
+            if (correlativoFilter != null) {
+                predicates.add(cb.equal(root.get("correlativo"), correlativoFilter));
+            }
+            if (numeroFilter != null) {
+                predicates.add(cb.like(cb.lower(root.get("numero")), "%" + numeroFilter + "%"));
+            }
+            if (receptorDocFilter != null) {
+                predicates.add(cb.like(cb.lower(comp.get("receptorNumDoc")), "%" + receptorDocFilter + "%"));
+            }
+            if (receptorNombreFilter != null) {
+                predicates.add(cb.like(cb.lower(comp.get("receptorNombre")), "%" + receptorNombreFilter + "%"));
+            }
+
+            if (term != null && !term.isBlank()) {
+                String like = "%" + term + "%";
+                List<Predicate> orPredicates = new ArrayList<>();
+                orPredicates.add(cb.like(cb.lower(root.get("numero")), like));
+                orPredicates.add(cb.like(cb.lower(root.get("serie")), like));
+                orPredicates.add(cb.like(cb.lower(comp.get("receptorNombre")), like));
+                orPredicates.add(cb.like(cb.lower(comp.get("receptorNumDoc")), like));
+
+                String[] parts = term.split("-");
+                if (parts.length == 2) {
+                    String serieValue = parts[0].trim().toUpperCase(Locale.ROOT);
+                    String corrRaw = parts[1].trim().replaceFirst("^0+", "");
+                    if (corrRaw.isBlank()) {
+                        corrRaw = "0";
+                    }
+                    try {
+                        Integer corrValue = Integer.valueOf(corrRaw);
+                        orPredicates.add(cb.and(
+                                cb.equal(cb.upper(root.get("serie")), serieValue),
+                                cb.equal(root.get("correlativo"), corrValue)
+                        ));
+                    } catch (NumberFormatException ignored) {
+                        // ignore invalid correlativo
+                    }
+                }
+
+                predicates.add(cb.or(orPredicates.toArray(new Predicate[0])));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<NotaCredito> page = notaCreditoRepository.findAll(spec, effective);
+        List<NotaCreditoSunatAceptadoResponse> content = page.getContent().stream()
+                .map(this::mapearAceptadaSunat)
+                .collect(Collectors.toList());
+        return new PageImpl<>(content, effective, page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -309,7 +519,9 @@ public class NotaCreditoService {
                     guardada.getSunatEstado(),
                     reason);
         }
-        return mapearDetalle(guardada);
+        NotaResponse response = mapearDetalle(guardada);
+        response.setSunatWarning(resultado.getWarning());
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -904,10 +1116,32 @@ public class NotaCreditoService {
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
+        resp.setEstadoEnvio(resolveEstadoEnvio(nota));
         resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
         resp.setSunatMensaje(nota.getSunatMensaje());
         resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
         resp.setFechaRespuestaSunat(nota.getFechaRespuestaSunat());
+        return resp;
+    }
+
+    private NotaCreditoSunatAceptadoResponse mapearAceptadaSunat(NotaCredito nota) {
+        NotaCreditoSunatAceptadoResponse resp = new NotaCreditoSunatAceptadoResponse();
+        resp.setId(nota.getId());
+        resp.setTipo("NOTA_CREDITO");
+        String numero = nota.getNumero();
+        if ((numero == null || numero.isBlank()) && nota.getSerie() != null && nota.getCorrelativo() != null) {
+            numero = nota.getSerie() + "-" + String.format("%08d", nota.getCorrelativo());
+        }
+        resp.setNumero(numero);
+        ComprobanteVenta comp = nota.getComprobanteVenta();
+        if (comp != null) {
+            resp.setReceptorNombre(comp.getReceptorNombre());
+            resp.setReceptorNumDoc(comp.getReceptorNumDoc());
+        }
+        resp.setFechaRespuestaSunat(nota.getFechaRespuestaSunat());
+        resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
+        resp.setTotal(nota.getTotal());
+        resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
         return resp;
     }
 
@@ -1007,6 +1241,66 @@ public class NotaCreditoService {
         try {
             return SunatEstado.valueOf(estado.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private String resolveEstadoEnvio(NotaCredito nota) {
+        if (nota == null) {
+            return null;
+        }
+        EstadoComprobanteNota estado = nota.getEstado();
+        SunatEstado sunatEstado = nota.getSunatEstado();
+        if (estado == EstadoComprobanteNota.ANULADA) {
+            return "ANULADA";
+        }
+        if (estado == EstadoComprobanteNota.BORRADOR) {
+            return "BORRADOR";
+        }
+        if (sunatEstado == SunatEstado.ACEPTADA) {
+            return "ACEPTADA";
+        }
+        if (sunatEstado == SunatEstado.RECHAZADA) {
+            return "RECHAZADA";
+        }
+        if (estado == EstadoComprobanteNota.EMITIDA) {
+            if (nota.getFechaEnvioSunat() != null && sunatEstado == SunatEstado.PENDIENTE) {
+                return "ENVIADA";
+            }
+            if (nota.getFechaEnvioSunat() == null) {
+                return "LISTA_PARA_ENVIAR";
+            }
+        }
+        return sunatEstado != null ? sunatEstado.name() : null;
+    }
+
+    private String normalizeEstadoEnvio(String value) {
+        if (value == null) {
+            return "";
+        }
+        String normalized = value.trim().toUpperCase(Locale.ROOT).replace(" ", "_");
+        return normalized.isBlank() ? "" : normalized;
+    }
+
+    private String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        return normalized.isBlank() ? null : normalized;
+    }
+
+    private Integer parseCorrelativo(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String raw = value.trim().replaceFirst("^0+", "");
+        if (raw.isBlank()) {
+            raw = "0";
+        }
+        try {
+            return Integer.valueOf(raw);
+        } catch (NumberFormatException ex) {
             return null;
         }
     }

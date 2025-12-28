@@ -177,7 +177,9 @@ public class NotaDebitoService {
         nota.setFechaEnvioSunat(resultado.getFechaEnvio());
         nota.setFechaRespuestaSunat(resultado.getFechaRespuesta());
         NotaDebito guardada = notaDebitoRepository.save(nota);
-        return mapearDetalle(guardada);
+        NotaResponse response = mapearDetalle(guardada);
+        response.setSunatWarning(resultado.getWarning());
+        return response;
     }
 
     private NotaDebito guardar(NotaRequest request, boolean emitir) {
@@ -401,6 +403,7 @@ public class NotaDebitoService {
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
+        resp.setEstadoEnvio(resolveEstadoEnvio(nota));
         resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
         resp.setSunatMensaje(nota.getSunatMensaje());
         resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
@@ -496,6 +499,35 @@ public class NotaDebitoService {
     private String obtenerTipoDocumentoCliente(Cliente cliente) {
         if (cliente == null || cliente.getTipoDocumento() == null) return null;
         return cliente.getTipoDocumento().getCodigo();
+    }
+
+    private String resolveEstadoEnvio(NotaDebito nota) {
+        if (nota == null) {
+            return null;
+        }
+        EstadoComprobanteNota estado = nota.getEstado();
+        SunatEstado sunatEstado = nota.getSunatEstado();
+        if (estado == EstadoComprobanteNota.ANULADA) {
+            return "ANULADA";
+        }
+        if (estado == EstadoComprobanteNota.BORRADOR) {
+            return "BORRADOR";
+        }
+        if (sunatEstado == SunatEstado.ACEPTADA) {
+            return "ACEPTADA";
+        }
+        if (sunatEstado == SunatEstado.RECHAZADA) {
+            return "RECHAZADA";
+        }
+        if (estado == EstadoComprobanteNota.EMITIDA) {
+            if (nota.getFechaEnvioSunat() != null && sunatEstado == SunatEstado.PENDIENTE) {
+                return "ENVIADA";
+            }
+            if (nota.getFechaEnvioSunat() == null) {
+                return "LISTA_PARA_ENVIAR";
+            }
+        }
+        return sunatEstado != null ? sunatEstado.name() : null;
     }
 
     private SunatEstado parseSunatEstado(String estado) {

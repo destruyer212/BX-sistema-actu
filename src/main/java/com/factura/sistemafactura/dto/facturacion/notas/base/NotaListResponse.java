@@ -22,6 +22,7 @@ public class NotaListResponse {
     private BigDecimal igv;
     private BigDecimal total;
     private String estado;
+    private String estadoEnvio;
     private String sunatEstado;
     private String sunatMensaje;
     private LocalDateTime fechaEnvioSunat;
@@ -161,6 +162,14 @@ public class NotaListResponse {
 
     public void setEstado(String estado) {
         this.estado = estado;
+    }
+
+    public String getEstadoEnvio() {
+        return estadoEnvio;
+    }
+
+    public void setEstadoEnvio(String estadoEnvio) {
+        this.estadoEnvio = estadoEnvio;
     }
 
     public String getSunatEstado() {

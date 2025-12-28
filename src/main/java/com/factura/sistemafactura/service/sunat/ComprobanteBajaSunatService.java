@@ -191,7 +191,7 @@ public class ComprobanteBajaSunatService {
         }
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = SunatEvidenceBajaException.class)
     public ComprobanteBajaSunatResponse consultarBaja(Long id) {
         String traceId = UUID.randomUUID().toString();
         ComprobanteVenta comp = comprobanteVentaRepository.findByIdForUpdate(id)
@@ -200,8 +200,10 @@ public class ComprobanteBajaSunatService {
         if (comp.getSunatBajaTicket() == null || comp.getSunatBajaTicket().isBlank()) {
             throw new IllegalStateException("No existe ticket de baja");
         }
+        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
         if (comp.getSunatBajaEstado() == SunatEstado.ACEPTADA
-                && comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA) {
+                && comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA
+                && !needsBajaEvidenceUpload(comp, evidence)) {
             log.debug("[BAJA_SUNAT_RESULT] compId={} estado=ACEPTADA reason=ya_aprobada", comp.getId());
             return mapearRespuesta(comp);
         }
@@ -228,12 +230,16 @@ public class ComprobanteBajaSunatService {
             comp.setSunatBajaEstado(SunatEstado.ACEPTADA);
             comp.setSunatBajaMensaje(acortar(statusMessage));
             comp.setFechaRespuestaBaja(now);
-            guardarEvidenciaBajaAceptada(comp, statusResult.getContent(), traceId);
+            String evidenceWarning = guardarEvidenciaBajaAceptada(comp, statusResult.getContent(), traceId);
 
             if (comp.getEstado() == EstadoComprobanteVenta.ANULADO_POR_NC) {
                 comprobanteVentaRepository.save(comp);
                 log.info("[BAJA_SUNAT_RESULT] compId={} estado=ACEPTADA skip=ya_anulado_nc", comp.getId());
-                return mapearRespuesta(comp);
+                ComprobanteBajaSunatResponse resp = mapearRespuesta(comp);
+                if (evidenceWarning != null) {
+                    throw new SunatEvidenceBajaException(resp, evidenceWarning);
+                }
+                return resp;
             }
 
             if (comp.getEstado() != EstadoComprobanteVenta.ANULADO_POR_BAJA) {
@@ -247,7 +253,11 @@ public class ComprobanteBajaSunatService {
             }
             comprobanteVentaRepository.save(comp);
             log.info("[BAJA_SUNAT_RESULT] traceId={} compId={} estado=ACEPTADA", traceId, comp.getId());
-            return mapearRespuesta(comp);
+            ComprobanteBajaSunatResponse resp = mapearRespuesta(comp);
+            if (evidenceWarning != null) {
+                throw new SunatEvidenceBajaException(resp, evidenceWarning);
+            }
+            return resp;
         }
 
         comp.setSunatBajaEstado(SunatEstado.RECHAZADA);
@@ -549,14 +559,14 @@ public class ComprobanteBajaSunatService {
         }
     }
 
-    private void guardarEvidenciaBajaAceptada(ComprobanteVenta comp, byte[] cdrZip, String traceId) {
+    private String guardarEvidenciaBajaAceptada(ComprobanteVenta comp, byte[] cdrZip, String traceId) {
         if (comp == null) {
-            return;
+            return null;
         }
         String raid = buildBajaId(comp);
         if (raid == null || raid.isBlank()) {
             log.warn("[BAJA_SUNAT_EVIDENCIA] traceId={} compId={} msg=raid_vacio", traceId, comp.getId());
-            return;
+            return null;
         }
         try {
             String motivo = buildMotivoConCodigo(comp.getMotivoBaja(), comp.getSunatBajaMotivoCodigo());
@@ -571,12 +581,19 @@ public class ComprobanteBajaSunatService {
             String baseName = buildBaseName(raid);
             byte[] zipBytes = zipUtil.zip(baseName + ".xml",
                     signed.getXmlFirmado().getBytes(StandardCharsets.UTF_8));
-            evidenceWriter.saveIfAccepted(traceId, "baja", raid, true,
+            SunatEvidenceWriter.SaveResult result = evidenceWriter.saveIfAcceptedWithResult(traceId, "baja", raid, true,
                     signed.getXmlFirmado(), zipBytes, cdrZip, sunatProperties.getEvidence());
+            if (result.hasErrors()) {
+                log.warn("[SUNAT_EVIDENCE_BAJA] traceId={} compId={} raid={} errors={}",
+                        traceId, comp.getId(), raid, String.join("; ", result.getErrors()));
+                return "SUNAT aceptada pero fallo la evidencia en S3";
+            }
         } catch (Exception ex) {
-            log.warn("[BAJA_SUNAT_EVIDENCIA] traceId={} compId={} error={}",
-                    traceId, comp.getId(), ex.getMessage());
+            log.warn("[SUNAT_EVIDENCE_BAJA] traceId={} compId={} raid={} error={}",
+                    traceId, comp.getId(), raid, ex.getMessage());
+            return "SUNAT aceptada pero no se pudo guardar evidencia";
         }
+        return null;
     }
 
     private void registrarErrorBaja(ComprobanteVenta comp, String detalle) {
@@ -795,6 +812,30 @@ public class ComprobanteBajaSunatService {
             return false;
         }
         return flag;
+    }
+
+    private boolean needsBajaEvidenceUpload(ComprobanteVenta comp, SunatProperties.EvidenceProperties evidence) {
+        if (comp == null || evidence == null || !evidence.isEnabled()) {
+            return false;
+        }
+        String raid = buildBajaId(comp);
+        if (raid == null || raid.isBlank()) {
+            return false;
+        }
+        boolean missing = false;
+        if (evidence.isSaveSigned()) {
+            String key = evidenceKeyResolver.buildSentXmlKey("baja", raid);
+            missing = missing || !evidenceWriter.exists(key);
+        }
+        if (evidence.isSaveZip()) {
+            String key = evidenceKeyResolver.buildSentZipKey("baja", raid);
+            missing = missing || !evidenceWriter.exists(key);
+        }
+        if (evidence.isSaveCdr()) {
+            String key = evidenceKeyResolver.buildCdrZipKey("baja", raid);
+            missing = missing || !evidenceWriter.exists(key);
+        }
+        return missing;
     }
 
     private Usuario obtenerUsuarioActual() {

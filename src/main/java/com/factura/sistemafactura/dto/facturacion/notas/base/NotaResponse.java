@@ -28,6 +28,7 @@ public class NotaResponse {
     private String estado;
     private String sunatEstado;
     private String sunatMensaje;
+    private String sunatWarning;
     private LocalDateTime fechaEmision;
     private List<NotaDetalleResponse> detalles;
 
@@ -205,6 +206,14 @@ public class NotaResponse {
 
     public void setSunatMensaje(String sunatMensaje) {
         this.sunatMensaje = sunatMensaje;
+    }
+
+    public String getSunatWarning() {
+        return sunatWarning;
+    }
+
+    public void setSunatWarning(String sunatWarning) {
+        this.sunatWarning = sunatWarning;
     }
 
     public LocalDateTime getFechaEmision() {

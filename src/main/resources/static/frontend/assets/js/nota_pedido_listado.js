@@ -330,7 +330,7 @@ function renderListado(lista) {
       acciones.push(`<button class="btn btn-sm btn-outline-info ms-1" onclick="abrirGuiaDesdeNota(${n.id})" title="Crear guía de remisión"><i class="bi bi-truck"></i> Guía</button>`);
     }
     if (esPendiente || esConfirmada) {
-      acciones.push(`<button class="btn btn-sm btn-outline-danger ms-1" onclick="generarPdf(${n.id})" title="PDF"><i class="bi bi-file-earmark-pdf"></i></button>`);
+      acciones.push(`<button class="btn btn-sm btn-outline-danger ms-1" data-numero="${escAttr(n.numero || "")}" onclick="generarPdf(${n.id}, this.dataset.numero)" title="PDF"><i class="bi bi-file-earmark-pdf"></i></button>`);
     }
     const fechaCreacion = n.fechaCreacion ? formatearFecha(n.fechaCreacion) : "-";
     const mostrarAprobacion = (estado === "CONFIRMADA" || estado === "PERMITIDA") && n.fechaAprobacion;
@@ -454,17 +454,47 @@ function escAttr(texto) {
     .replace(/>/g, "&gt;");
 }
 
-async function generarPdf(id) {
+function parseContentDispositionFilename(header) {
+  if (!header) return null;
+  const utf8Match = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match) {
+    try {
+      return decodeURIComponent(utf8Match[1].replace(/\"/g, ""));
+    } catch (_) {
+      return utf8Match[1];
+    }
+  }
+  const match = header.match(/filename=\"?([^\";]+)\"?/i);
+  return match ? match[1] : null;
+}
+
+function normalizarNumeroNota(numero) {
+  if (!numero) return "";
+  return String(numero).trim().replace(/\s+/g, "");
+}
+
+function resolveNotaPedidoFilename(header, numeroFallback) {
+  const fromHeader = parseContentDispositionFilename(header);
+  if (fromHeader) return fromHeader;
+  const normalizado = normalizarNumeroNota(numeroFallback);
+  if (normalizado && normalizado.toUpperCase() !== "PENDIENTE" && normalizado !== "-") {
+    return `NOTAPEDIDO-${normalizado}.pdf`;
+  }
+  return "NOTAPEDIDO.pdf";
+}
+
+async function generarPdf(id, numeroFallback) {
   try {
     const resp = await window.http.get(`/api/pedidos/generar-pdf/${id}`, {
       responseType: "blob"
     });
+    const filename = resolveNotaPedidoFilename(resp.headers?.["content-disposition"], numeroFallback);
     const url = window.URL.createObjectURL(
       new Blob([resp.data], { type: "application/pdf" })
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = `nota_pedido_${id}.pdf`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

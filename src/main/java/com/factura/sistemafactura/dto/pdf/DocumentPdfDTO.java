@@ -15,6 +15,7 @@ public class DocumentPdfDTO {
     private String hashTextoCorto;
     private String qrDataUri;
     private String legalTexto;
+    private String vendedor;
 
     public EmisorDTO getEmisor() {
         return emisor;
@@ -94,6 +95,14 @@ public class DocumentPdfDTO {
 
     public void setLegalTexto(String legalTexto) {
         this.legalTexto = legalTexto;
+    }
+
+    public String getVendedor() {
+        return vendedor;
+    }
+
+    public void setVendedor(String vendedor) {
+        this.vendedor = vendedor;
     }
 
     public static class EmisorDTO {

@@ -61,7 +61,7 @@ async function cargarSunat() {
   } catch (e) {
     console.error("Error cargando SUNAT", e?.response || e);
     estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los documentos";
-    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-danger py-4">Error al cargar</td></tr>';
   }
 }
 
@@ -135,7 +135,7 @@ function renderSunatTabla(lista) {
   const tbody = document.getElementById("sunatBody");
   if (!tbody) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
     return;
   }
   sunatCache.clear();
@@ -148,6 +148,7 @@ function renderSunatTabla(lista) {
     const numero = obtenerNumeroDisplay(item);
     const fechaEmision = formatearFechaHora(item.fechaEmisionReal || item.fechaEmision);
     const estado = renderSunatEstado(item.sunatEstado);
+    const estadoEnvio = renderEstadoEnvio(item);
     const baja = renderBajaCell(item);
     const mensaje = truncarTexto(item.sunatMensaje, 40);
     const envio = formatearFechaHora(item.fechaEnvioSunat);
@@ -161,6 +162,7 @@ function renderSunatTabla(lista) {
         <td>${esc(item.tipoDocumento || item.tipo) || "-"}</td>
         <td>${cliente}</td>
         <td>${estado}</td>
+        <td>${estadoEnvio}</td>
         <td>${baja}</td>
         <td title="${esc(mensaje.full)}">${esc(mensaje.short)}</td>
         <td>${envio}</td>
@@ -172,26 +174,24 @@ function renderSunatTabla(lista) {
 }
 
 function renderAccionSunat(item) {
-  const estado = (item.sunatEstado || "").toUpperCase();
   const numero = esc(obtenerNumeroDisplay(item));
   const tipoDocumento = item.tipoDocumento || item.tipo;
   const esNota = tipoDocumento === "NOTA_CREDITO" || tipoDocumento === "NOTA_DEBITO";
   const estadoDoc = String(item.estado || "").toUpperCase();
-  const esAnulado = ESTADOS_ANULADOS.has(estadoDoc);
+  const sunatEstado = String(item.sunatEstado || "").toUpperCase();
+  const estadoEnvio = resolveEstadoEnvio(item);
 
-  if (esAnulado) {
+  if (estadoEnvio === "ANULADA") {
     return `<span class="badge bg-secondary">Anulado</span>`;
   }
-  if (estadoDoc && estadoDoc !== SUNAT_LISTA_ESTADO) {
-    return `<span class="text-muted" title="Primero emite">-</span>`;
-  }
-  if (!estadoDoc && estadoDoc !== "") {
+  if (estadoEnvio === "BORRADOR") {
     return `<span class="text-muted" title="Primero emite">-</span>`;
   }
 
+  const enviarLabel = estadoEnvio === "RECHAZADA" ? "Reintentar" : "Enviar a SUNAT";
   const enviarBtn = `
     <button class="btn btn-sm btn-outline-warning me-1" onclick="enviarSunat('${item.key}', '${tipoDocumento}', ${item.id}, this)" data-numero="${numero}">
-      <span class="sunat-btn-text">${estado === "RECHAZADA" || estado === "ERROR" ? "Reintentar" : "Enviar a SUNAT"}</span>
+      <span class="sunat-btn-text">${enviarLabel}</span>
     </button>
   `;
   const verBtn = `
@@ -205,7 +205,7 @@ function renderAccionSunat(item) {
   const bajaPendiente = bajaEstado === "PENDIENTE" || (!bajaEstado && bajaTicket);
   const bajaRechazada = bajaEstado === "RECHAZADA";
   const bajaAceptada = bajaEstado === "ACEPTADA";
-  const puedeBaja = !esNota && estadoDoc === SUNAT_LISTA_ESTADO && estado === "ACEPTADA" && !bajaPendiente && !bajaAceptada;
+  const puedeBaja = !esNota && estadoDoc === SUNAT_LISTA_ESTADO && sunatEstado === "ACEPTADA" && !bajaPendiente && !bajaAceptada;
   const bajaBtn = puedeBaja
     ? `<button class="btn btn-sm btn-outline-danger me-1" onclick="abrirBajaModal('${item.key}')" title="Dar de baja">
         <i class="bi bi-x-circle"></i>
@@ -232,16 +232,22 @@ function renderAccionSunat(item) {
       </button>`
     : "";
 
-  if (!estado || estado === "PENDIENTE") {
+  if (estadoEnvio === "ENVIADA") {
+    return `<span class="badge bg-warning text-dark">Pendiente</span>`;
+  }
+  if (estadoEnvio === "LISTA_PARA_ENVIAR") {
     return enviarBtn;
   }
-  if (estado === "ERROR" || estado === "RECHAZADA") {
+  if (estadoEnvio === "RECHAZADA") {
     return esNota ? enviarBtn : `${verBtn}${enviarBtn}`;
   }
-  if (esNota) {
-    return "-";
+  if (estadoEnvio === "ACEPTADA") {
+    if (esNota) {
+      return "-";
+    }
+    return `${verBtn}${bajaConsultarBtn}${bajaCdrBtn}${bajaXmlBtn}${bajaZipBtn}${bajaBtn}` || "-";
   }
-  return `${verBtn}${bajaConsultarBtn}${bajaCdrBtn}${bajaXmlBtn}${bajaZipBtn}${bajaBtn}` || "-";
+  return "<span class=\"text-muted\">-</span>";
 }
 
 function resolveSunatEndpoint(tipoDocumento, id) {
@@ -317,13 +323,15 @@ function actualizarFilaSunat(key, data) {
   const merged = { ...existente, ...data, key };
   sunatCache.set(key, merged);
   const estadoCell = row.children[4];
-  const bajaCell = row.children[5];
-  const mensajeCell = row.children[6];
-  const envioCell = row.children[7];
-  const respuestaCell = row.children[8];
-  const accionCell = row.children[9];
+  const estadoEnvioCell = row.children[5];
+  const bajaCell = row.children[6];
+  const mensajeCell = row.children[7];
+  const envioCell = row.children[8];
+  const respuestaCell = row.children[9];
+  const accionCell = row.children[10];
 
   if (estadoCell) estadoCell.innerHTML = renderSunatEstado(merged.sunatEstado);
+  if (estadoEnvioCell) estadoEnvioCell.innerHTML = renderEstadoEnvio(merged);
   if (bajaCell) bajaCell.innerHTML = renderBajaCell(merged);
   if (mensajeCell) {
     const mensaje = truncarTexto(merged.sunatMensaje, 40);
@@ -793,6 +801,52 @@ function renderSunatEstado(estado) {
     return `<span class="badge bg-danger-subtle text-danger">ERROR</span>`;
   }
   return `<span class="badge bg-secondary">PENDIENTE</span>`;
+}
+
+function resolveEstadoEnvio(item) {
+  const estado = String(item?.estado || "").toUpperCase();
+  const sunatEstado = String(item?.sunatEstado || "").toUpperCase();
+  const envio = item?.fechaEnvioSunat;
+  if (estado === "ANULADO_POR_BAJA" || estado === "ANULADO_POR_NC" || estado === "ANULADA") {
+    return "ANULADA";
+  }
+  if (estado === "BORRADOR") {
+    return "BORRADOR";
+  }
+  if (sunatEstado === "ACEPTADA") {
+    return "ACEPTADA";
+  }
+  if (sunatEstado === "RECHAZADA") {
+    return "RECHAZADA";
+  }
+  if (estado === "EMITIDA" && envio && sunatEstado === "PENDIENTE") {
+    return "ENVIADA";
+  }
+  if (estado === "EMITIDA" && !envio) {
+    return "LISTA_PARA_ENVIAR";
+  }
+  return sunatEstado || estado || "PENDIENTE";
+}
+
+function renderEstadoEnvio(item) {
+  const value = resolveEstadoEnvio(item);
+  const label = value.replace(/_/g, " ");
+  if (value === "ACEPTADA") {
+    return `<span class="badge bg-success">${label}</span>`;
+  }
+  if (value === "RECHAZADA") {
+    return `<span class="badge bg-danger">${label}</span>`;
+  }
+  if (value === "ENVIADA") {
+    return `<span class="badge bg-warning text-dark">${label}</span>`;
+  }
+  if (value === "LISTA_PARA_ENVIAR") {
+    return `<span class="badge bg-info text-dark">${label}</span>`;
+  }
+  if (value === "ANULADA") {
+    return `<span class="badge bg-secondary">${label}</span>`;
+  }
+  return `<span class="badge bg-secondary">${label}</span>`;
 }
 
 function renderBajaCell(item) {

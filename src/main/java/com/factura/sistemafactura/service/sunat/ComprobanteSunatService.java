@@ -360,6 +360,21 @@ public class ComprobanteSunatService {
         return evidenceWriter.fetchByKey(traceId, "emision", key);
     }
 
+    @Transactional(readOnly = true)
+    public SunatEvidencePayload fetchSignedXmlRaw(Long id, String traceId) {
+        ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (comp.getSunatEstado() != SunatEstado.ACEPTADA) {
+            return null;
+        }
+        String docId = evidenceKeyResolver.buildDocId(resolveTipoDoc(comp), comp.getSerie(), comp.getCorrelativo());
+        if (docId == null) {
+            return null;
+        }
+        String key = evidenceKeyResolver.buildSentXmlKey("emision", docId);
+        return evidenceWriter.fetchByKey(traceId, "emision", key);
+    }
+
     private String resolveEvidenceKey(EvidenceFile type, String docId) {
         if (type == null) {
             return null;
