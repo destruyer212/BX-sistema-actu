@@ -63,6 +63,8 @@ const catalogoCache = new Map();
 let paginacionProductos = { page: 0, size: DEFAULT_PAGE_SIZE, totalPages: 0, totalElements: 0 };
 let productosLoading = false;
 let productosLoadToken = 0;
+let productosHasMore = true;
+let productosInfiniteObserver = null;
 let filtroProductosTimer = null;
 let busquedaIngresoTimer = null;
 let busquedaTrasladoTimer = null;
@@ -246,6 +248,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     await cargarAlmacenesDisponibles();
     await asegurarCategoriasProductos().catch(() => {});
     await cargarProductos();
+    initProductosInfiniteScroll();
     inicializarFiltros();
     inicializarIngresoStockModal();
     inicializarEventosStock();
@@ -1473,25 +1476,43 @@ function setProductosLoading(loading) {
     if (select) {
         select.disabled = loading;
     }
+    const indicator = document.getElementById("productosLoadingIndicator");
+    if (indicator) {
+        indicator.classList.toggle("d-none", !loading);
+    }
 }
 
-async function cargarProductos() {
+async function cargarProductos(options = {}) {
+    const append = Boolean(options.append);
     const loadToken = ++productosLoadToken;
     setProductosLoading(true);
-    renderTablaLoading();
+    if (!append) {
+        productosHasMore = true;
+        renderTablaLoading();
+    }
     try {
         const params = buildProductosParams();
         const resp = await http.get("/api/productos", { params });
         if (loadToken !== productosLoadToken) return;
         const data = resp?.data || {};
-        productos = Array.isArray(data.content) ? data.content : [];
+        const nuevos = Array.isArray(data.content) ? data.content : [];
+        if (append) {
+            productos = productos.concat(nuevos);
+        } else {
+            productos = nuevos;
+        }
         actualizarPaginacionProductos(data, productos.length);
+        actualizarProductosHasMore(data, nuevos);
         renderTabla();
     } catch (_) {
         if (loadToken !== productosLoadToken) return;
-        productos = [];
-        actualizarPaginacionProductos({}, 0);
-        renderError("No se pudieron cargar los productos");
+        if (!append) {
+            productos = [];
+            actualizarPaginacionProductos({}, 0);
+            renderError("No se pudieron cargar los productos");
+        } else {
+            productosHasMore = false;
+        }
     } finally {
         if (loadToken === productosLoadToken) {
             setProductosLoading(false);
@@ -1500,72 +1521,103 @@ async function cargarProductos() {
 }
 
 function renderTablaLoading() {
-    const tbody = document.getElementById("productosBody");
-    if (!tbody) return;
-    const colspan = getProductosColspan();
-    tbody.innerHTML = `
-        <tr>
-            <td colspan="${colspan}" class="text-center text-muted">
-                <span class="spinner-border spinner-border-sm me-2"></span>Cargando productos...
-            </td>
-        </tr>`;
-    renderPaginacionProductos();
+    const grid = document.getElementById("productosCardGrid");
+    if (!grid) return;
+    grid.innerHTML = `
+        <div class="productos-item-card productos-item-card--empty text-muted text-center">
+            <span class="spinner-border spinner-border-sm me-2"></span>Cargando productos...
+        </div>`;
     renderProductosResumen(true);
 }
 
 function renderTabla() {
-    const tbody = document.getElementById("productosBody");
-    if (!tbody) return;
-    const enCooldownTabla = Date.now() < verTablaCooldownUntil;
+    const grid = document.getElementById("productosCardGrid");
+    if (!grid) return;
     const lista = productos || [];
     if (!lista.length) {
-        const colspan = getProductosColspan();
-        tbody.innerHTML = `<tr><td colspan="${colspan}" class="text-center text-muted">No hay productos</td></tr>`;
-        renderPaginacionProductos();
+        grid.innerHTML = `<div class="productos-item-card productos-item-card--empty text-muted text-center">No hay productos</div>`;
         renderProductosResumen();
         return;
     }
 
-    tbody.innerHTML = lista.map(p => `
-        <tr>
-            <td data-label="Código">${esc(p.codigoInventario || p.codInventario || "-")}</td>
-            <td data-label="Producto">${esc(p.nombre || "-")}</td>
-            <td data-label="Detalle">${esc(p.detalle || "-")}</td>
-            <td data-label="P. Unit" class="numeric-col">${fmtPrecio(p.precioUnitario)}</td>
-            <td data-label="P. Compra" class="numeric-col">${fmtPrecio(p.precioCompra)}</td>
-            <td data-label="P. Mayor" class="numeric-col">${fmtPrecio(p.precioMayor)}</td>
-            <td data-label="P. Preferencial" class="numeric-col">${fmtPrecio(p.precioPreferencial)}</td>
-            <td data-label="P. Oferta" class="numeric-col">${fmtPrecio(p.precioOferta)}</td>
-            ${renderStockColumns(p)}
-            <td data-label="Total" class="stock-col fw-bold">${fmt(p.stockTotal)}</td>
-            <td data-label="Acciones" class="d-flex bx-card-actions">
-              <button class="btn btn-sm btn-outline-primary btn-accion-table ${enCooldownTabla ? "disabled" : ""}"
-                      ${enCooldownTabla ? "disabled aria-disabled=\"true\"" : ""}
-                      onclick="verFotoDesdeTabla(${p.id})"
-                      title="${enCooldownTabla ? "Espera unos segundos para ver la imagen" : "Ver foto"}">VER</button>
-              <button class="btn btn-sm btn-outline-info btn-accion-table ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled"}"
-                      ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled aria-disabled=\"true\""}
-                      onclick="editarProducto(${p.id})">EDITAR</button>
-              <button class="btn btn-sm btn-toggle-estado ${normalize(p.estado) === 'activo' ? 'btn-danger' : 'btn-success'} ${hasPermiso('PRODUCTO_INACTIVAR') ? "" : "disabled"}"
-                      ${hasPermiso('PRODUCTO_INACTIVAR') ? "" : "disabled aria-disabled=\"true\""}
-                      onclick="toggleProducto(${p.id}, '${p.estado}')">
-                ${normalize(p.estado) === 'activo' ? 'INACTIVAR' : 'ACTIVAR'}
-              </button>
-            </td>
-        </tr>
-    `).join("");
-
-    renderPaginacionProductos();
+    grid.innerHTML = lista.map(p => renderProductoCard(p)).join("");
     renderProductosResumen();
 }
 
-function renderStockColumns(producto) {
+function renderProductoCard(producto) {
+    const enCooldownTabla = Date.now() < verTablaCooldownUntil;
+    const estado = normalize(producto?.estado || "");
+    const estadoLabel = estado === "inactivo" ? "Inactivo" : "Activo";
+    const estadoClass = estado === "inactivo"
+        ? "productos-item-card-status--inactivo"
+        : "productos-item-card-status--activo";
+    return `
+        <article class="productos-item-card">
+            <div class="productos-item-card-header">
+                <span class="productos-item-card-code">${esc(producto?.codigoInventario || producto?.codInventario || "-")}</span>
+                <span class="productos-item-card-status ${estadoClass}">${esc(estadoLabel)}</span>
+            </div>
+            <div>
+                <div class="productos-item-card-name">${esc(producto?.nombre || "-")}</div>
+                <div class="productos-item-card-detail">${esc(producto?.detalle || "-")}</div>
+            </div>
+            <div>
+                <div class="productos-item-card-section-header">
+                    <div class="productos-item-card-section-title">Precios</div>
+                    <div class="productos-item-card-actions bx-card-actions">
+                        <button class="btn btn-sm btn-outline-primary btn-accion-table ${enCooldownTabla ? "disabled" : ""}"
+                                ${enCooldownTabla ? "disabled aria-disabled=\"true\"" : ""}
+                                onclick="verFotoDesdeTabla(${producto?.id})"
+                                title="${enCooldownTabla ? "Espera unos segundos para ver la imagen" : "Ver foto"}">Ver</button>
+                        <button class="btn btn-sm btn-outline-info btn-accion-table ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled"}"
+                                ${hasPermiso('PRODUCTO_EDITAR') ? "" : "disabled aria-disabled=\"true\""}
+                                onclick="editarProducto(${producto?.id})">Editar</button>
+                        <button class="btn btn-sm btn-toggle-estado ${estado === 'activo' ? 'btn-danger' : 'btn-success'} ${hasPermiso('PRODUCTO_INACTIVAR') ? "" : "disabled"}"
+                                ${hasPermiso('PRODUCTO_INACTIVAR') ? "" : "disabled aria-disabled=\"true\""}
+                                onclick="toggleProducto(${producto?.id}, '${producto?.estado}')">
+                            ${estado === 'activo' ? 'Inactivar' : 'Activar'}
+                        </button>
+                    </div>
+                </div>
+                <div class="productos-item-card-prices">
+                    ${renderPrecioChip("Unit", producto?.precioUnitario, "unit")}
+                    ${renderPrecioChip("Compra", producto?.precioCompra, "compra")}
+                    ${renderPrecioChip("Mayor", producto?.precioMayor, "mayor")}
+                    ${renderPrecioChip("Pref", producto?.precioPreferencial, "pref")}
+                    ${renderPrecioChip("Oferta", producto?.precioOferta, "oferta")}
+                </div>
+            </div>
+            <div>
+                <div class="productos-item-card-section-title">Stock</div>
+                <div class="productos-item-card-stocks">
+                    ${renderStockChips(producto)}
+                    <span class="productos-stock-chip productos-stock-chip--total">Total: ${fmt(producto?.stockTotal)}</span>
+                </div>
+            </div>
+        </article>
+    `;
+}
+
+function renderPrecioChip(label, value, variant) {
+    return `
+        <div class="productos-price-chip productos-price-chip--${variant}">
+            <span class="productos-price-label">${esc(label)}</span>
+            <span class="productos-price-value">S/ ${fmtPrecio(value)}</span>
+        </div>
+    `;
+}
+
+function renderStockChips(producto) {
     const almacenes = obtenerAlmacenesParaTabla();
+    if (!almacenes.length) {
+        return '<span class="productos-stock-chip">Sin almacenes</span>';
+    }
     return almacenes.map(alm => {
         const numero = alm.numero || alm.id;
         const clave = `stockAlmacen${numero}`;
         const stock = producto?.[clave] ?? producto?.[`stockAlmacen${alm.id}`] ?? 0;
-        return `<td data-label="${esc(alm.nombre || `Almacén ${numero}`)}" class="stock-col">${fmt(stock)}</td>`;
+        const nombre = alm.nombre || `Alm ${numero}`;
+        return `<span class="productos-stock-chip">${esc(nombre)}: ${fmt(stock)}</span>`;
     }).join("");
 }
 
@@ -1580,14 +1632,13 @@ function renderProductosResumen(loading = false) {
         el.textContent = "Cargando...";
         return;
     }
+    const loaded = (productos || []).length;
     const total = Number(paginacionProductos.totalElements || 0);
     if (!total) {
-        el.textContent = "Mostrando 0–0 de 0";
+        el.textContent = `Mostrando ${loaded} producto${loaded === 1 ? "" : "s"}`;
         return;
     }
-    const start = paginacionProductos.page * paginacionProductos.size + 1;
-    const end = Math.min(total, (paginacionProductos.page + 1) * paginacionProductos.size);
-    el.textContent = `Mostrando ${start}–${end} de ${total}`;
+    el.textContent = `Mostrando ${loaded} de ${total}`;
 }
 
 function renderPaginacionProductos() {
@@ -1647,6 +1698,46 @@ function syncPageSizeSelect() {
     if (select.value !== size) {
         select.value = size;
     }
+}
+
+function actualizarProductosHasMore(payload, nuevos = []) {
+    const total = Number(payload?.totalElements ?? paginacionProductos.totalElements);
+    if (Number.isFinite(total) && total > 0) {
+        productosHasMore = productos.length < total;
+        return;
+    }
+    const size = paginacionProductos.size || DEFAULT_PAGE_SIZE;
+    if (!(nuevos || []).length) {
+        productosHasMore = false;
+        return;
+    }
+    productosHasMore = (nuevos || []).length >= size;
+}
+
+function initProductosInfiniteScroll() {
+    const sentinel = document.getElementById("productosInfiniteSentinel");
+    const scrollContainer = document.getElementById("productosListScroll");
+    if (!sentinel) return;
+    if (productosInfiniteObserver) {
+        productosInfiniteObserver.disconnect();
+    }
+    productosInfiniteObserver = new IntersectionObserver((entries) => {
+        const entry = entries[0];
+        if (!entry || !entry.isIntersecting) return;
+        cargarMasProductos();
+    }, { root: scrollContainer || null, rootMargin: "240px 0px", threshold: 0 });
+    productosInfiniteObserver.observe(sentinel);
+}
+
+function cargarMasProductos() {
+    if (productosLoading || !productosHasMore) return;
+    const totalPages = paginacionProductos.totalPages || 0;
+    if (totalPages && paginacionProductos.page >= totalPages - 1) {
+        productosHasMore = false;
+        return;
+    }
+    paginacionProductos.page += 1;
+    cargarProductos({ append: true });
 }
 
 function getProductosColspan() {
@@ -3398,12 +3489,14 @@ function toggleProducto(id, estadoActual) {
 }
 
 function renderError(msg) {
-    const tbody = document.getElementById("productosBody");
-    if (tbody) {
-        const colspan = getProductosColspan();
-        tbody.innerHTML = `<tr><td colspan="${colspan}" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
+    const grid = document.getElementById("productosCardGrid");
+    if (grid) {
+        grid.innerHTML = `
+            <div class="productos-item-card productos-item-card--empty text-danger text-center">
+                ${esc(msg || "Error al cargar")}
+            </div>
+        `;
     }
-    renderPaginacionProductos();
     renderProductosResumen();
 }
 

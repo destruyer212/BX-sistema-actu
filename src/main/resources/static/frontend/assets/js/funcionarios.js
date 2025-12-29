@@ -253,50 +253,118 @@ function cargarFuncionarios() {
 }
 
 function renderTabla() {
+    const grid = document.getElementById("funcionariosCardGrid");
     const tbody = document.getElementById("funcionariosBody");
-    if (!tbody) return;
+    if (!grid && !tbody) return;
     const lista = obtenerFuncionariosFiltrados();
     if (!lista.length) {
         paginaActual = 1;
         renderPagination(0, 0);
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay funcionarios</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="funcionarios-item-card funcionarios-item-card--empty text-muted text-center">No hay funcionarios</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay funcionarios</td></tr>';
+        }
         return;
     }
     const pagina = aplicarPaginacion(lista);
     if (!pagina.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay funcionarios</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="funcionarios-item-card funcionarios-item-card--empty text-muted text-center">No hay funcionarios</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay funcionarios</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = pagina.map(funcionario => `
-        <tr>
-            <td data-label="Funcionario">
-                <div class="fw-semibold">${esc(`${funcionario.apellidoPaterno || ""} ${funcionario.apellidoMaterno || ""} ${funcionario.nombres || ""}`.trim())}</div>
-                <div class="small text-muted">${esc(funcionario.tipoFuncionarioNombre || "")}</div>
-            </td>
-            <td data-label="Documento">
-                <div class="fw-semibold">${esc(funcionario.numeroDocumento)}</div>
-                <div class="small text-muted">${esc(funcionario.tipoDocumentoNombre || "")}</div>
-            </td>
-            <td data-label="Cargo">${esc(funcionario.tipoFuncionarioNombre)}</td>
-            <td data-label="Sexo">${esc(funcionario.sexo)}</td>
-            <td data-label="Nacimiento">${formatFecha(funcionario.fechaNacimiento)}</td>
-            <td data-label="Estado">
-                <span class="badge ${normalize(funcionario.estado) === "activo" ? "badge-estado-activo" : "badge-estado-inactivo"}">
-                    ${esc(funcionario.estado)}
-                </span>
-            </td>
-            <td class="acciones-col d-flex gap-2" data-label="Acciones">
-                <button class="btn btn-sm btn-outline-info" type="button" onclick="editarFuncionario(${funcionario.id})">
-                    EDITAR
-                </button>
-                <button class="btn btn-sm ${normalize(funcionario.estado) === "activo" ? "btn-outline-danger" : "btn-outline-success"}"
-                        type="button"
-                        onclick="toggleFuncionarioEstado(${funcionario.id}, '${escAttr(funcionario.estado)}')">
-                    ${normalize(funcionario.estado) === "activo" ? "INACTIVAR" : "ACTIVAR"}
-                </button>
-            </td>
-        </tr>
-    `).join("");
+    if (grid) {
+        grid.innerHTML = pagina.map(funcionario => {
+            const nombre = `${funcionario.apellidoPaterno || ""} ${funcionario.apellidoMaterno || ""} ${funcionario.nombres || ""}`.trim();
+            const estadoNormalizado = normalize(funcionario.estado);
+            const estadoClase = estadoNormalizado === "activo" ? "funcionarios-badge--active" : "funcionarios-badge--inactive";
+            const documento = funcionario.numeroDocumento ? esc(funcionario.numeroDocumento) : "--";
+            const tipoDocumento = esc(funcionario.tipoDocumentoNombre || "");
+            const cargo = esc(funcionario.tipoFuncionarioNombre || "--");
+            const sexo = funcionario.sexo ? esc(funcionario.sexo) : "--";
+            const nacimiento = formatFecha(funcionario.fechaNacimiento) || "-";
+            return `
+                <div class="funcionarios-item-card">
+                    <div class="funcionarios-item-header">
+                        <div>
+                            <div class="funcionarios-item-name">${esc(nombre || "Sin nombre")}</div>
+                            <div class="funcionarios-item-subtitle">${cargo}</div>
+                        </div>
+                        <span class="funcionarios-badge ${estadoClase}">${esc(funcionario.estado || "Sin estado")}</span>
+                    </div>
+                    <div class="funcionarios-item-meta">
+                        <div class="funcionarios-meta-row">
+                            <span class="funcionarios-meta-label">Documento</span>
+                            <div class="funcionarios-meta-value">${documento}</div>
+                            <div class="funcionarios-meta-sub">${tipoDocumento || "Sin tipo"}</div>
+                        </div>
+                        <div class="funcionarios-meta-row">
+                            <span class="funcionarios-meta-label">Cargo</span>
+                            <div class="funcionarios-meta-value">${cargo}</div>
+                            <div class="funcionarios-meta-sub">Rol</div>
+                        </div>
+                        <div class="funcionarios-meta-row">
+                            <span class="funcionarios-meta-label">Sexo</span>
+                            <div class="funcionarios-meta-value">${sexo}</div>
+                            <div class="funcionarios-meta-sub">Registro</div>
+                        </div>
+                        <div class="funcionarios-meta-row">
+                            <span class="funcionarios-meta-label">Nacimiento</span>
+                            <div class="funcionarios-meta-value">${nacimiento}</div>
+                            <div class="funcionarios-meta-sub">Fecha</div>
+                        </div>
+                    </div>
+                    <div class="funcionarios-item-actions">
+                        <button class="btn btn-sm btn-outline-info funcionarios-action-btn" type="button" onclick="editarFuncionario(${funcionario.id})">
+                            Editar
+                        </button>
+                        <button class="btn btn-sm ${estadoNormalizado === "activo" ? "btn-outline-danger" : "btn-outline-success"} funcionarios-action-btn"
+                                type="button"
+                                onclick="toggleFuncionarioEstado(${funcionario.id}, '${escAttr(funcionario.estado)}')">
+                            ${estadoNormalizado === "activo" ? "Inactivar" : "Activar"}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = pagina.map(funcionario => `
+            <tr>
+                <td data-label="Funcionario">
+                    <div class="fw-semibold">${esc(`${funcionario.apellidoPaterno || ""} ${funcionario.apellidoMaterno || ""} ${funcionario.nombres || ""}`.trim())}</div>
+                    <div class="small text-muted">${esc(funcionario.tipoFuncionarioNombre || "")}</div>
+                </td>
+                <td data-label="Documento">
+                    <div class="fw-semibold">${esc(funcionario.numeroDocumento)}</div>
+                    <div class="small text-muted">${esc(funcionario.tipoDocumentoNombre || "")}</div>
+                </td>
+                <td data-label="Cargo">${esc(funcionario.tipoFuncionarioNombre)}</td>
+                <td data-label="Sexo">${esc(funcionario.sexo)}</td>
+                <td data-label="Nacimiento">${formatFecha(funcionario.fechaNacimiento)}</td>
+                <td data-label="Estado">
+                    <span class="badge ${normalize(funcionario.estado) === "activo" ? "badge-estado-activo" : "badge-estado-inactivo"}">
+                        ${esc(funcionario.estado)}
+                    </span>
+                </td>
+                <td class="acciones-col d-flex gap-2" data-label="Acciones">
+                    <button class="btn btn-sm btn-outline-info" type="button" onclick="editarFuncionario(${funcionario.id})">
+                        EDITAR
+                    </button>
+                    <button class="btn btn-sm ${normalize(funcionario.estado) === "activo" ? "btn-outline-danger" : "btn-outline-success"}"
+                            type="button"
+                            onclick="toggleFuncionarioEstado(${funcionario.id}, '${escAttr(funcionario.estado)}')">
+                        ${normalize(funcionario.estado) === "activo" ? "INACTIVAR" : "ACTIVAR"}
+                    </button>
+                </td>
+            </tr>
+        `).join("");
+    }
     renderPagination(lista.length, PAGE_SIZE);
 }
 
@@ -1057,6 +1125,11 @@ function getErrorMessage(error) {
 }
 
 function renderError(msg) {
+    const grid = document.getElementById("funcionariosCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="funcionarios-item-card funcionarios-item-card--empty text-danger text-center">${msg || "Error al cargar"}</div>`;
+        return;
+    }
     const tbody = document.getElementById("funcionariosBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;

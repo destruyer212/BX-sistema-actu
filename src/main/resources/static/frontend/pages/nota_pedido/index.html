@@ -9,94 +9,72 @@
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
   <link rel="stylesheet" href="/frontend/assets/css/nota_pedido_nuevo.css">
 </head>
-<body class="npn-body">
+<body class="npn-body npn-body-light npn-listado-page bg-slate-50 text-slate-900">
+    <div th:replace="fragments/header_v2 :: header"></div>
   <div class="d-flex bx-wrapper">
-    <div th:replace="fragments/header :: header"></div>
-    <div th:replace="fragments/sidebar :: sidebar"></div>
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
-      <section class="npn-hero card border-0 shadow-lg">
-        <div class="row g-4 align-items-center">
-          <div class="col-lg-8">
-            <div class="npn-pill text-uppercase mb-2">Nuevo flujo</div>
-            <h1 class="npn-title">Notas de Pedido</h1>
-            <p class="npn-subtitle">Navega sin modales principales: crea, agrega productos y confirma cantidades desde una página dedicada.</p>
-            <div class="d-flex flex-wrap gap-2">
-              <a class="btn btn-light btn-lg fw-semibold px-4" href="/nota-pedido/nuevo">
-                <i class="bi bi-plus-lg me-2"></i>Nuevo Pedido
-              </a>
-              <a class="btn btn-outline-light" href="/facturacion/pedidos">
-                <i class="bi bi-clock-history me-2"></i>Vista anterior
-              </a>
-            </div>
-          </div>
-          <div class="col-lg-4">
-            <div class="npn-panel h-100">
-              <p class="text-muted mb-1 small">¿Qué cambió?</p>
-              <ul class="npn-list mb-0">
-                <li>Sin modal principal: menos z-index y backdrop.</li>
-                <li>Catálogo de productos como modal único.</li>
-                <li>Confirmación de cantidades por almacén.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="card border-0 shadow-sm">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-center mb-3">
+      <div class="mx-auto w-full max-w-7xl space-y-6">
+      <section class="card border-0 shadow-sm npn-panel npn-listado-panel rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div class="card-body space-y-4 bg-white npn-listado-body">
+          <div class="d-flex justify-content-center align-items-center mb-1">
             <div>
-              <h5 class="fw-bold mb-1">Listado de Notas de Pedido</h5>
-              <p class="text-muted mb-0 small">Aprobar, emitir y editar desde aquí.</p>
+              <p class="npn-listado-title mb-0 text-center">Notas de Pedido</p>
             </div>
-            <a class="btn btn-primary" href="/nota-pedido/nuevo"><i class="bi bi-plus-lg me-1"></i>Nuevo Pedido</a>
           </div>
-          <div class="npn-block mb-3">
+          <div class="npn-block mb-3 rounded-2xl border border-slate-200 bg-slate-50 npn-filtros-panel">
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+              <div>
+                <div class="npn-pill small text-uppercase">Filtros</div>
+              </div>
+            </div>
             <div class="row g-3 align-items-end">
               <div class="col-lg-4">
                 <label class="form-label small fw-semibold">Buscar</label>
-                <input type="text" class="form-control form-control-sm" id="npnFiltroTexto"
+                <input type="text" class="form-control form-control-sm npn-filter-input" id="npnFiltroTexto"
                   placeholder="Número, documento o cliente">
               </div>
               <div class="col-lg-4">
                 <label class="form-label small fw-semibold">Estado</label>
-                <div class="d-flex flex-wrap gap-2" id="npnFiltroEstadoGroup">
-                  <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="checkbox" id="npnEstadoTodos" checked>
-                    <label class="form-check-label small" for="npnEstadoTodos">Todos</label>
-                  </div>
-                  <div class="form-check form-check-inline">
-                    <input class="form-check-input npn-estado" type="checkbox" id="npnEstadoPendiente" value="PENDIENTE">
-                    <label class="form-check-label small" for="npnEstadoPendiente">Pendiente</label>
-                  </div>
-                  <div class="form-check form-check-inline">
-                    <input class="form-check-input npn-estado" type="checkbox" id="npnEstadoConfirmada" value="CONFIRMADA">
-                    <label class="form-check-label small" for="npnEstadoConfirmada">Confirmada</label>
-                  </div>
-                  <div class="form-check form-check-inline">
-                    <input class="form-check-input npn-estado" type="checkbox" id="npnEstadoCancelada" value="CANCELADA">
-                    <label class="form-check-label small" for="npnEstadoCancelada">Cancelada</label>
-                  </div>
+                <div class="d-flex flex-wrap gap-2 npn-estado-group" id="npnFiltroEstadoGroup">
+                  <label class="npn-estado-chip">
+                    <input class="npn-estado-check" type="checkbox" id="npnEstadoTodos" checked>
+                    <span>Todos</span>
+                  </label>
+                  <label class="npn-estado-chip">
+                    <input class="npn-estado-check npn-estado" type="checkbox" id="npnEstadoPendiente" value="PENDIENTE">
+                    <span>Pendiente</span>
+                  </label>
+                  <label class="npn-estado-chip">
+                    <input class="npn-estado-check npn-estado" type="checkbox" id="npnEstadoConfirmada" value="CONFIRMADA">
+                    <span>Confirmada</span>
+                  </label>
+                  <label class="npn-estado-chip">
+                    <input class="npn-estado-check npn-estado" type="checkbox" id="npnEstadoCancelada" value="CANCELADA">
+                    <span>Cancelada</span>
+                  </label>
                 </div>
               </div>
               <div class="col-lg-4">
                 <label class="form-label small fw-semibold">Doc. cliente</label>
-                <input type="text" class="form-control form-control-sm" id="npnFiltroClienteDoc"
+                <input type="text" class="form-control form-control-sm npn-filter-input" id="npnFiltroClienteDoc"
                   placeholder="DNI o RUC">
               </div>
               <div class="col-lg-3">
                 <label class="form-label small fw-semibold">Fecha inicio</label>
-                <input type="date" class="form-control form-control-sm" id="npnFiltroFechaInicio">
+                <input type="date" class="form-control form-control-sm npn-filter-input" id="npnFiltroFechaInicio">
               </div>
               <div class="col-lg-3">
                 <label class="form-label small fw-semibold">Fecha fin</label>
-                <input type="date" class="form-control form-control-sm" id="npnFiltroFechaFin">
+                <input type="date" class="form-control form-control-sm npn-filter-input" id="npnFiltroFechaFin">
               </div>
               <div class="col-lg-3 d-grid">
-                <button class="btn btn-outline-secondary btn-sm" id="npnLimpiarFiltros">
+                <button class="btn btn-outline-secondary btn-sm npn-filter-btn npn-filter-btn--clear" id="npnLimpiarFiltros">
                   <i class="bi bi-broom"></i> Limpiar filtros
                 </button>
+              </div>
+              <div class="col-lg-3 d-grid">
+                <a class="btn btn-primary btn-sm npn-filter-btn npn-filter-btn--primary" href="/nota-pedido/nuevo"><i class="bi bi-plus-lg me-1"></i>Nuevo Pedido</a>
               </div>
             </div>
           </div>
@@ -107,17 +85,20 @@
               <ul class="pagination pagination-sm mb-0" id="npnListadoPagination"></ul>
             </nav>
           </div>
-          <div class="table-responsive">
-            <table class="table table-hover align-middle npn-table">
+          <div id="npnListadoCards" class="npn-listado-cards d-lg-none">
+            <div class="npn-listado-card npn-listado-card--empty text-muted text-center">Cargando...</div>
+          </div>
+          <div class="table-responsive overflow-x-auto rounded-2xl border border-slate-200 bg-white d-none d-lg-block npn-listado-scroll">
+            <table class="table table-hover align-middle npn-table npn-listado-table mb-0">
               <thead class="table-light">
                 <tr>
-                  <th>Número</th>
-                  <th>Fecha creación</th>
+                  <th>N°</th>
+                  <th>Fecha</th>
                   <th>Cliente</th>
                   <th>Vendedor</th>
                   <th>Estado</th>
                   <th class="text-end">Total</th>
-                  <th class="text-center" style="width: 220px;">Acciones</th>
+                  <th class="text-center npn-acciones-col" style="width: 220px;">Acción</th>
                 </tr>
               </thead>
               <tbody id="npnListadoBody">
@@ -127,6 +108,7 @@
           </div>
         </div>
       </section>
+      </div>
 
       <div class="modal fade" id="facturacionModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">

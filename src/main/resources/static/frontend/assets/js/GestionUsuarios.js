@@ -164,33 +164,96 @@ function cargarUsuarios() {
 }
 
 function renderTabla() {
+    const grid = document.getElementById("usuariosCardGrid");
     const tbody = document.getElementById("usuariosBody");
     const lista = getUsuariosFiltrados();
+    if (!grid && !tbody) return;
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay usuarios</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="usuarios-item-card usuarios-item-card--empty text-muted text-center">No hay usuarios</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay usuarios</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = lista.map(u => `
-        <tr>
-            <td data-label="Usuario">${esc(u.usuario)}</td>
-            <td data-label="Persona">${esc(u.persona)}</td>
-            <td data-label="Rol"><span class="badge role-badge ${normalize(u.rolNombre) === 'administrador' ? 'role-admin' : 'role-vendedor'}">${esc(u.rolNombre || "-")}</span></td>
-            <td data-label="Estado"><span class="badge estado-badge ${normalize(u.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(u.estado)}</span></td>
-            <td data-label="F. creación">${esc(fmt(u.fechaCreacion))}</td>
-            <td data-label="F. actualización">${esc(fmt(u.fechaActualizacion))}</td>
-            <td data-label="F. baja">${esc(fmt(u.fechaBaja))}</td>
-            <td data-label="Acciones" class="d-flex bx-card-actions flex-wrap gap-1">
-              <button class="btn btn-sm btn-outline-primary btn-accion-table" onclick="abrirGestionRol(${u.id})">GESTIONAR ROL</button>
-              <button class="btn btn-sm btn-outline-secondary btn-accion-table" onclick="abrirGestionPermisos(${u.id})">GESTIONAR PERMISOS</button>
-              <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
-              <button class="btn btn-sm btn-toggle-estado ${u.estado === 'Activo' ? 'btn-danger' : 'btn-success'} ${u.usuario === usuarioActual ? "disabled" : ""}"
-                      ${u.usuario === usuarioActual ? "disabled aria-disabled=\"true\" title=\"No puedes cambiar tu propio estado\"" : ""}
-                      onclick="toggleUsuario(${u.id}, '${u.estado}', '${escAttr(u.usuario)}')">
-                ${u.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
-              </button>
-            </td>
-        </tr>
-    `).join("");
+    if (grid) {
+        grid.innerHTML = lista.map(u => {
+            const rolNormalizado = normalize(u.rolNombre);
+            const rolClase = rolNormalizado === "administrador" ? "usuarios-role-badge--admin" : "usuarios-role-badge";
+            const estadoNormalizado = normalize(u.estado);
+            const estadoClase = estadoNormalizado === "activo" ? "usuarios-badge--active" : "usuarios-badge--inactive";
+            const estadoDisabled = u.usuario === usuarioActual;
+            return `
+                <div class="usuarios-item-card">
+                    <div class="usuarios-item-header">
+                        <div>
+                            <div class="usuarios-item-name">${esc(u.usuario || "-")}</div>
+                            <div class="usuarios-item-subtitle">${esc(u.persona || "-")}</div>
+                        </div>
+                        <span class="usuarios-badge ${estadoClase}">${esc(u.estado || "-")}</span>
+                    </div>
+                    <div class="usuarios-item-meta">
+                        <div class="usuarios-meta-row">
+                            <span class="usuarios-meta-label">Rol</span>
+                            <div class="usuarios-meta-value">
+                                <span class="usuarios-badge ${rolClase}">${esc(u.rolNombre || "-")}</span>
+                            </div>
+                            <div class="usuarios-meta-sub">Acceso</div>
+                        </div>
+                        <div class="usuarios-meta-row">
+                            <span class="usuarios-meta-label">Creación</span>
+                            <div class="usuarios-meta-value">${esc(fmt(u.fechaCreacion))}</div>
+                            <div class="usuarios-meta-sub">Registro</div>
+                        </div>
+                        <div class="usuarios-meta-row">
+                            <span class="usuarios-meta-label">Actualización</span>
+                            <div class="usuarios-meta-value">${esc(fmt(u.fechaActualizacion))}</div>
+                            <div class="usuarios-meta-sub">Último cambio</div>
+                        </div>
+                        <div class="usuarios-meta-row">
+                            <span class="usuarios-meta-label">Baja</span>
+                            <div class="usuarios-meta-value">${esc(fmt(u.fechaBaja))}</div>
+                            <div class="usuarios-meta-sub">Estado</div>
+                        </div>
+                    </div>
+                    <div class="usuarios-item-actions">
+                        <button class="btn btn-sm btn-outline-primary usuarios-action-btn" onclick="abrirGestionRol(${u.id})">Gestionar rol</button>
+                        <button class="btn btn-sm btn-outline-secondary usuarios-action-btn" onclick="abrirGestionPermisos(${u.id})">Permisos</button>
+                        <button class="btn btn-sm btn-outline-info usuarios-action-btn" onclick="editarUsuario(${u.id})">Editar</button>
+                        <button class="btn btn-sm usuarios-action-btn btn-toggle-estado ${u.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'} ${estadoDisabled ? "disabled" : ""}"
+                                ${estadoDisabled ? "disabled aria-disabled=\"true\" title=\"No puedes cambiar tu propio estado\"" : ""}
+                                onclick="toggleUsuario(${u.id}, '${u.estado}', '${escAttr(u.usuario)}')">
+                            ${u.estado === 'Activo' ? 'Inactivar' : 'Activar'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = lista.map(u => `
+            <tr>
+                <td data-label="Usuario">${esc(u.usuario)}</td>
+                <td data-label="Persona">${esc(u.persona)}</td>
+                <td data-label="Rol"><span class="badge role-badge ${normalize(u.rolNombre) === 'administrador' ? 'role-admin' : 'role-vendedor'}">${esc(u.rolNombre || "-")}</span></td>
+                <td data-label="Estado"><span class="badge estado-badge ${normalize(u.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(u.estado)}</span></td>
+                <td data-label="F. creación">${esc(fmt(u.fechaCreacion))}</td>
+                <td data-label="F. actualización">${esc(fmt(u.fechaActualizacion))}</td>
+                <td data-label="F. baja">${esc(fmt(u.fechaBaja))}</td>
+                <td data-label="Acciones" class="d-flex bx-card-actions flex-wrap gap-1">
+                  <button class="btn btn-sm btn-outline-primary btn-accion-table" onclick="abrirGestionRol(${u.id})">GESTIONAR ROL</button>
+                  <button class="btn btn-sm btn-outline-secondary btn-accion-table" onclick="abrirGestionPermisos(${u.id})">GESTIONAR PERMISOS</button>
+                  <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarUsuario(${u.id})">EDITAR</button>
+                  <button class="btn btn-sm btn-toggle-estado ${u.estado === 'Activo' ? 'btn-danger' : 'btn-success'} ${u.usuario === usuarioActual ? "disabled" : ""}"
+                          ${u.usuario === usuarioActual ? "disabled aria-disabled=\"true\" title=\"No puedes cambiar tu propio estado\"" : ""}
+                          onclick="toggleUsuario(${u.id}, '${u.estado}', '${escAttr(u.usuario)}')">
+                    ${u.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
+                  </button>
+                </td>
+            </tr>
+        `).join("");
+    }
 }
 
 function getUsuariosFiltrados() {
@@ -565,6 +628,11 @@ function toggleUsuario(id, estadoActual, usuarioNombre) {
 }
 
 function renderError(msg) {
+    const grid = document.getElementById("usuariosCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="usuarios-item-card usuarios-item-card--empty text-danger text-center">${msg || "Error al cargar"}</div>`;
+        return;
+    }
     const tbody = document.getElementById("usuariosBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;

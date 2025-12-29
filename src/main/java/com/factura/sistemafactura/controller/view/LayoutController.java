@@ -8,7 +8,7 @@ public class LayoutController {
 
     @GetMapping("/layout/header")
     public String header() {
-        return "fragments/header :: header";
+        return "fragments/header_v2 :: header";
     }
 
     @GetMapping("/layout/sidebar")

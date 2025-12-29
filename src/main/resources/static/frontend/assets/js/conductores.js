@@ -67,8 +67,9 @@ function renderSelect(id, items) {
 
 async function cargarConductores() {
   const estado = document.getElementById("conductoresEstado");
+  const grid = document.getElementById("conductoresCardGrid");
   const tbody = document.getElementById("conductoresBody");
-  if (!tbody) return;
+  if (!grid && !tbody) return;
   estado.textContent = "Cargando...";
   try {
     const resp = await window.http.get("/api/conductores");
@@ -78,37 +79,112 @@ async function cargarConductores() {
   } catch (e) {
     console.error("Error cargando conductores", e);
     estado.textContent = "No se pudieron cargar los conductores";
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-3">Error al cargar</td></tr>';
+    if (grid) {
+      grid.innerHTML = '<div class="conductores-item-card conductores-item-card--empty text-danger text-center">Error al cargar</div>';
+    }
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-3">Error al cargar</td></tr>';
+    }
   }
 }
 
 function renderTabla(lista) {
+  const grid = document.getElementById("conductoresCardGrid");
   const tbody = document.getElementById("conductoresBody");
-  if (!tbody) return;
+  if (!grid && !tbody) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Sin conductores</td></tr>';
+    if (grid) {
+      grid.innerHTML = '<div class="conductores-item-card conductores-item-card--empty text-muted text-center">Sin conductores</div>';
+    }
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Sin conductores</td></tr>';
+    }
     return;
   }
-  tbody.innerHTML = lista.map(c => {
-    const estado = (c.estado || "").toUpperCase();
-    const badgeClass = estado === "INACTIVO" ? "text-bg-secondary" : "text-bg-success";
-    return `
-      <tr>
-        <td>${esc(c.tipoDocumentoNombre || "-")} ${esc(c.numeroDocumento || "-")}</td>
-        <td>${esc(`${c.nombres || ""} ${c.apellidos || ""}`.trim())}</td>
-        <td>${esc(c.numeroLicencia || "-")}</td>
-        <td>${esc(c.celular || "-")}${c.email ? `<div class="text-muted small">${esc(c.email)}</div>` : ""}</td>
-        <td><span class="badge ${badgeClass}">${esc(estado || "-")}</span></td>
-        <td class="text-center">
-          <button class="btn btn-sm btn-outline-primary me-1" onclick="editarConductor(${c.id})"><i class="bi bi-pencil"></i></button>
-          ${estado === "INACTIVO"
-            ? `<button class="btn btn-sm btn-outline-success" onclick="activarConductor(${c.id})">Activar</button>`
-            : `<button class="btn btn-sm btn-outline-danger" onclick="inactivarConductor(${c.id})">Inactivar</button>`
-          }
-        </td>
-      </tr>
-    `;
-  }).join("");
+  if (grid) {
+    grid.innerHTML = lista.map(c => {
+      const estado = (c.estado || "").toUpperCase();
+      const badgeClass = estado === "INACTIVO" ? "conductores-badge--inactive" : "conductores-badge--active";
+      const nombre = `${c.nombres || ""} ${c.apellidos || ""}`.trim() || "-";
+      const docTipo = c.tipoDocumentoNombre || "-";
+      const docNumero = c.numeroDocumento || "-";
+      const licenciaNumero = c.numeroLicencia || "-";
+      const licenciaCategoria = c.categoriaLicencia || "-";
+      const celular = c.celular || "-";
+      const email = c.email || "-";
+      const direccion = c.direccion || "-";
+      const fechaEmision = c.fechaEmisionLicencia || "-";
+      const fechaVenc = c.fechaVencimientoLicencia || "-";
+      return `
+        <div class="conductores-item-card">
+          <div class="conductores-item-header">
+            <div>
+              <div class="conductores-item-name">${esc(nombre)}</div>
+              <div class="conductores-item-subtitle">${esc(docTipo)} · ${esc(docNumero)}</div>
+            </div>
+            <span class="conductores-badge ${badgeClass}">${esc(estado || "-")}</span>
+          </div>
+          <div class="conductores-item-meta">
+            <div class="conductores-meta-row">
+              <span class="conductores-meta-label">Licencia</span>
+              <div class="conductores-meta-value">${esc(licenciaNumero)}</div>
+              <div class="conductores-meta-sub">Cat. ${esc(licenciaCategoria)}</div>
+            </div>
+            <div class="conductores-meta-row">
+              <span class="conductores-meta-label">Contacto</span>
+              <div class="conductores-meta-value">${esc(celular)}</div>
+              <div class="conductores-meta-sub">${esc(email)}</div>
+            </div>
+            <div class="conductores-meta-row">
+              <span class="conductores-meta-label">Emisión</span>
+              <div class="conductores-meta-value">${esc(fechaEmision)}</div>
+              <div class="conductores-meta-sub">Licencia</div>
+            </div>
+            <div class="conductores-meta-row">
+              <span class="conductores-meta-label">Vencimiento</span>
+              <div class="conductores-meta-value">${esc(fechaVenc)}</div>
+              <div class="conductores-meta-sub">Licencia</div>
+            </div>
+            <div class="conductores-meta-row conductores-meta-row--full">
+              <span class="conductores-meta-label">Dirección</span>
+              <div class="conductores-meta-value">${esc(direccion)}</div>
+            </div>
+          </div>
+          <div class="conductores-item-actions">
+            <button class="btn btn-sm btn-outline-primary conductores-action-btn" onclick="editarConductor(${c.id})">
+              Editar
+            </button>
+            ${estado === "INACTIVO"
+              ? `<button class="btn btn-sm btn-outline-success conductores-action-btn" onclick="activarConductor(${c.id})">Activar</button>`
+              : `<button class="btn btn-sm btn-outline-danger conductores-action-btn" onclick="inactivarConductor(${c.id})">Inactivar</button>`
+            }
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+  if (tbody) {
+    tbody.innerHTML = lista.map(c => {
+      const estado = (c.estado || "").toUpperCase();
+      const badgeClass = estado === "INACTIVO" ? "text-bg-secondary" : "text-bg-success";
+      return `
+        <tr>
+          <td>${esc(c.tipoDocumentoNombre || "-")} ${esc(c.numeroDocumento || "-")}</td>
+          <td>${esc(`${c.nombres || ""} ${c.apellidos || ""}`.trim())}</td>
+          <td>${esc(c.numeroLicencia || "-")}</td>
+          <td>${esc(c.celular || "-")}${c.email ? `<div class="text-muted small">${esc(c.email)}</div>` : ""}</td>
+          <td><span class="badge ${badgeClass}">${esc(estado || "-")}</span></td>
+          <td class="text-center">
+            <button class="btn btn-sm btn-outline-primary me-1" onclick="editarConductor(${c.id})"><i class="bi bi-pencil"></i></button>
+            ${estado === "INACTIVO"
+              ? `<button class="btn btn-sm btn-outline-success" onclick="activarConductor(${c.id})">Activar</button>`
+              : `<button class="btn btn-sm btn-outline-danger" onclick="inactivarConductor(${c.id})">Inactivar</button>`
+            }
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
 }
 
 function abrirModal(conductor) {

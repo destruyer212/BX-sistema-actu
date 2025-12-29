@@ -40,7 +40,14 @@ const inventarioState = {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("inventarioSearch")?.addEventListener("input", onSearchInput);
+  const searchInput = document.getElementById("inventarioSearch");
+  searchInput?.addEventListener("input", onSearchInput);
+  document.getElementById("inventarioSearchClear")?.addEventListener("click", () => {
+    if (!searchInput) return;
+    searchInput.value = "";
+    onSearchInput();
+    searchInput.focus();
+  });
   document.getElementById("editarTablaBtn")?.addEventListener("click", desbloquearEdicion);
   document.getElementById("inventarioDryRunBtn")?.addEventListener("click", ejecutarDryRun);
   document.getElementById("inventarioGuardarPendienteBtn")?.addEventListener("click", guardarInventarioPendiente);

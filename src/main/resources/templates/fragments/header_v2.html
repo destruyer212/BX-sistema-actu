@@ -1,0 +1,518 @@
+<div class="bx-header-wrapper" xmlns:th="http://www.thymeleaf.org" th:fragment="header">
+  <header
+    class="bx-navbar bx-header-v2 sticky top-0 z-50 border-b border-slate-800/60 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 shadow-lg relative"
+    data-bx-header-v2 style="--bx-header-accent: #fbbf24;">
+    <div
+      class="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/70 via-slate-900/30 to-slate-950/70">
+    </div>
+
+    <div class="bx-header-v2__row relative mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-6">
+      <div class="bx-header-v2__left flex min-w-0 items-center gap-4">
+        <a class="flex items-center gap-3 text-white no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+          href="/dashboard" th:href="@{/dashboard}">
+          <span
+            class="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-black uppercase tracking-widest text-slate-900 shadow"
+            style="background: var(--bx-header-accent);">BX</span>
+          <span class="text-sm font-semibold uppercase tracking-[0.25em] text-white/90 sm:hidden">BX</span>
+        </a>
+
+        <nav class="bx-header-v2__nav hidden items-center gap-2 lg:flex" aria-label="Principal">
+
+          <div class="relative" data-bx-dropdown>
+            <button
+              class="bx-nav-pill inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              type="button" aria-expanded="false" aria-controls="bx-dd-mantenimiento" data-bx-dropdown-trigger>
+              Mantenimiento
+              <svg class="h-4 w-4 text-white/70" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd"
+                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                  clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div id="bx-dd-mantenimiento"
+              class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-700/70 bg-slate-950/95 p-2 opacity-0 shadow-2xl ring-1 ring-black/30 backdrop-blur transition duration-150 ease-out translate-y-1 hidden"
+              data-bx-dropdown-menu>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/mantenimiento/usuarios" data-bx-nav>Usuarios</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/mantenimiento/marcas" data-bx-nav>Marcas</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/mantenimiento/modelos" data-bx-nav>Modelos</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/mantenimiento/categorias" data-bx-nav>Categorías</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/mantenimiento/almacenes" data-bx-nav>Almacenes</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/mantenimiento/productos/importar" th:href="@{/mantenimiento/productos/importar}"
+                data-bx-nav>Importar Productos</a>
+            </div>
+          </div>
+
+          <div class="relative" data-bx-dropdown>
+            <button
+              class="bx-nav-pill inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              type="button" aria-expanded="false" aria-controls="bx-dd-personas" data-bx-dropdown-trigger>
+              Personas
+              <svg class="h-4 w-4 text-white/70" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd"
+                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                  clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div id="bx-dd-personas"
+              class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-700/70 bg-slate-950/95 p-2 opacity-0 shadow-2xl ring-1 ring-black/30 backdrop-blur transition duration-150 ease-out translate-y-1 hidden"
+              data-bx-dropdown-menu>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/personas/clientes" data-bx-nav>Clientes</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/personas/proveedores" data-bx-nav>Proveedores</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/conductores" data-bx-nav>Conductores</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/personas/funcionarios" data-bx-nav>Personal/Empleados</a>
+            </div>
+          </div>
+
+          <div class="relative" data-bx-dropdown>
+            <button
+              class="bx-nav-pill inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              type="button" aria-expanded="false" aria-controls="bx-dd-almacen" data-bx-dropdown-trigger>
+              Almacén
+              <svg class="h-4 w-4 text-white/70" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd"
+                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                  clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div id="bx-dd-almacen"
+              class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-700/70 bg-slate-950/95 p-2 opacity-0 shadow-2xl ring-1 ring-black/30 backdrop-blur transition duration-150 ease-out translate-y-1 hidden"
+              data-bx-dropdown-menu>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/almacen/productos" data-bx-nav>Productos</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/almacen/kardex" data-bx-nav>Kardex / Movimientos</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/almacen/bajo-stock" data-bx-nav>Bajo stock</a>
+            </div>
+          </div>
+
+          <a class="bx-nav-pill inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+            href="/nota-pedido" data-bx-nav>Nota de Pedido</a>
+          <a class="bx-nav-pill inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+            href="/facturacion/borradores" data-bx-nav>Comprobantes</a>
+
+          <div class="relative" data-bx-dropdown>
+            <button
+              class="bx-nav-pill inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              type="button" aria-expanded="false" aria-controls="bx-dd-facturacion" data-bx-dropdown-trigger>
+              Facturación
+              <svg class="h-4 w-4 text-white/70" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd"
+                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                  clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div id="bx-dd-facturacion"
+              class="absolute right-0 top-full z-50 mt-2 w-72 origin-top-right rounded-2xl border border-slate-700/70 bg-slate-950/95 p-2 opacity-0 shadow-2xl ring-1 ring-black/30 backdrop-blur transition duration-150 ease-out translate-y-1 hidden"
+              data-bx-dropdown-menu>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/sunat" data-bx-nav>SUNAT</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/facturacion/cuotasv3/deudas" data-bx-nav>Gestión de Deudas / Abonos</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/facturacion/notas-credito" data-bx-nav>Notas de Crédito</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/guia-remision" data-bx-nav>Guía de Remisión</a>
+            </div>
+          </div>
+
+          <div class="relative" data-bx-dropdown>
+            <button
+              class="bx-nav-pill inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              type="button" aria-expanded="false" aria-controls="bx-dd-test-sunat" data-bx-dropdown-trigger>
+              Test SUNAT
+              <svg class="h-4 w-4 text-white/70" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd"
+                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                  clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div id="bx-dd-test-sunat"
+              class="absolute right-0 top-full z-50 mt-2 w-72 origin-top-right rounded-2xl border border-slate-700/70 bg-slate-950/95 p-2 opacity-0 shadow-2xl ring-1 ring-black/30 backdrop-blur transition duration-150 ease-out translate-y-1 hidden"
+              data-bx-dropdown-menu>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/facturacion/aceptados-sunat" data-bx-nav>Comprobantes Aceptados</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/facturacion/notas-credito-aceptadas-sunat" data-bx-nav>Notas de Crédito Aceptadas</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
+              <a class="block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+                href="/facturacion/bajas-sunat" data-bx-nav>Comprobantes Dados de Baja</a>
+            </div>
+          </div>
+        </nav>
+      </div>
+
+      <div class="bx-header-v2__actions flex items-center gap-2">
+        <div class="relative" data-bx-dropdown>
+          <button id="notificationBell"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+            type="button" aria-label="Notificaciones" aria-expanded="false" aria-controls="bx-dd-alertas"
+            data-bx-dropdown-trigger>
+            <img src="/frontend/assets/img/bell.svg" alt="Notificaciones" class="h-3.5 w-3.5">
+            <span id="badge-total-alertas"
+              class="absolute -right-[3px] -top-[3px] inline-flex h-3.5 min-w-[0.95rem] items-center justify-center rounded-full bg-rose-500 px-1 text-[0.55rem] font-bold leading-none text-white"
+              style="display: none;">0</span>
+          </button>
+          <div id="bx-dd-alertas"
+            class="absolute right-0 top-full z-50 mt-3 w-80 origin-top-right rounded-2xl border border-slate-700/70 bg-slate-950/95 p-2 opacity-0 shadow-2xl ring-1 ring-black/30 backdrop-blur transition duration-150 ease-out translate-y-1 hidden"
+            data-bx-dropdown-menu>
+            <div class="rounded-xl border border-slate-800/70 bg-white/5 px-4 py-3 text-sm font-semibold text-white/90">
+              Alertas Recientes (&lt; 10 uds)
+            </div>
+            <ul id="lista-alertas-container" class="mt-2 max-h-72 overflow-auto text-sm text-slate-200">
+              <li class="p-3 text-center text-slate-400">No hay alertas de stock</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="hidden items-center gap-2 lg:flex">
+          <span class="text-sm font-semibold text-white/80">Administrador</span>
+          <button
+            class="inline-flex items-center rounded-full border border-rose-300/40 bg-rose-500/20 px-3 py-1.5 text-sm font-semibold text-rose-100 shadow-sm transition hover:border-rose-300/70 hover:bg-rose-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/70"
+            onclick="logout()">Salir</button>
+        </div>
+
+        <button
+          class="bx-header-v2__mobile-toggle inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/80 shadow-sm transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 lg:hidden"
+          type="button" aria-controls="bx-mobile-panel" aria-expanded="false" data-bx-mobile-toggle>
+          <span class="sr-only">Abrir menú</span>
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="18" x2="20" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="bx-mobile-panel"
+      class="bx-header-v2__mobile-panel lg:hidden overflow-hidden border-t border-slate-800/70 bg-slate-950/95 opacity-0 -translate-y-2 max-h-0 pointer-events-none transition-all duration-300"
+      data-bx-mobile-panel>
+      <div class="mx-auto max-w-7xl space-y-4 px-4 py-5">
+        <div class="grid gap-2">
+          <a class="rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            href="/dashboard" th:href="@{/dashboard}" data-bx-nav>Dashboard</a>
+          <a class="rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            href="/nota-pedido" data-bx-nav>Nota de Pedido</a>
+          <a class="rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            href="/facturacion/borradores" data-bx-nav>Comprobantes</a>
+        </div>
+
+        <div class="space-y-2">
+          <button
+            class="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            type="button" aria-expanded="false" aria-controls="bx-mobile-mantenimiento" data-bx-accordion-trigger>
+            Mantenimiento
+            <svg class="h-4 w-4 text-white/60 transition-transform" viewBox="0 0 20 20" fill="currentColor"
+              aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-mobile-mantenimiento"
+            class="bx-header-v2__accordion-panel grid gap-2 overflow-hidden opacity-0 max-h-0 transition-all duration-300"
+            data-bx-accordion-panel>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/mantenimiento/usuarios" data-bx-nav>Usuarios</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/mantenimiento/marcas" data-bx-nav>Marcas</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/mantenimiento/modelos" data-bx-nav>Modelos</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/mantenimiento/categorias" data-bx-nav>Categorías</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/mantenimiento/almacenes" data-bx-nav>Almacenes</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/mantenimiento/productos/importar" th:href="@{/mantenimiento/productos/importar}"
+              data-bx-nav>Importar Productos</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <button
+            class="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            type="button" aria-expanded="false" aria-controls="bx-mobile-personas" data-bx-accordion-trigger>
+            Personas
+            <svg class="h-4 w-4 text-white/60 transition-transform" viewBox="0 0 20 20" fill="currentColor"
+              aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-mobile-personas"
+            class="bx-header-v2__accordion-panel grid gap-2 overflow-hidden opacity-0 max-h-0 transition-all duration-300"
+            data-bx-accordion-panel>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/personas/clientes" data-bx-nav>Clientes</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/personas/proveedores" data-bx-nav>Proveedores</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/conductores" data-bx-nav>Conductores</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/personas/funcionarios" data-bx-nav>Personal/Empleados</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <button
+            class="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            type="button" aria-expanded="false" aria-controls="bx-mobile-almacen" data-bx-accordion-trigger>
+            Almacén
+            <svg class="h-4 w-4 text-white/60 transition-transform" viewBox="0 0 20 20" fill="currentColor"
+              aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-mobile-almacen"
+            class="bx-header-v2__accordion-panel grid gap-2 overflow-hidden opacity-0 max-h-0 transition-all duration-300"
+            data-bx-accordion-panel>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/almacen/productos" data-bx-nav>Productos</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/almacen/kardex" data-bx-nav>Kardex / Movimientos</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/almacen/bajo-stock" data-bx-nav>Bajo stock</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <button
+            class="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            type="button" aria-expanded="false" aria-controls="bx-mobile-facturacion" data-bx-accordion-trigger>
+            Facturación
+            <svg class="h-4 w-4 text-white/60 transition-transform" viewBox="0 0 20 20" fill="currentColor"
+              aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-mobile-facturacion"
+            class="bx-header-v2__accordion-panel grid gap-2 overflow-hidden opacity-0 max-h-0 transition-all duration-300"
+            data-bx-accordion-panel>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/sunat" data-bx-nav>SUNAT</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/facturacion/cuotasv3/deudas" data-bx-nav>Gestión de Deudas / Abonos</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/facturacion/notas-credito" data-bx-nav>Notas de Crédito</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/guia-remision" data-bx-nav>Guía de Remisión</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <button
+            class="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            type="button" aria-expanded="false" aria-controls="bx-mobile-test-sunat" data-bx-accordion-trigger>
+            Test SUNAT
+            <svg class="h-4 w-4 text-white/60 transition-transform" viewBox="0 0 20 20" fill="currentColor"
+              aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-mobile-test-sunat"
+            class="bx-header-v2__accordion-panel grid gap-2 overflow-hidden opacity-0 max-h-0 transition-all duration-300"
+            data-bx-accordion-panel>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/facturacion/aceptados-sunat" data-bx-nav>Comprobantes Aceptados</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/facturacion/notas-credito-aceptadas-sunat" data-bx-nav>Notas de Crédito Aceptadas</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
+            <a class="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10"
+              href="/facturacion/bajas-sunat" data-bx-nav>Comprobantes Dados de Baja</a>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-2">
+          <span class="text-sm font-semibold text-white/80">Administrador</span>
+          <button
+            class="inline-flex items-center rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white/90 transition hover:bg-white/20"
+            onclick="logout()">Salir</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="modal fade" id="bxMovimientoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title fw-bold"><i class="bi bi-arrow-left-right me-2"></i>Movimiento rápido</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Producto</label>
+              <input type="text" class="form-control form-control-sm bx-mov-producto" id="bxMovProductoNombre" disabled>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Código</label>
+              <input type="text" class="form-control form-control-sm" id="bxMovProductoCodigo" disabled>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Tipo de movimiento</label>
+              <select class="form-select form-select-sm" id="bxMovTipoSelect">
+                <option value="ingreso">Ingreso</option>
+                <option value="traslado">Traslado</option>
+                <option value="ajuste">Ajuste (nuevo stock)</option>
+              </select>
+            </div>
+
+            <div class="col-12 bx-mov-section" id="bxMovIngresoSection">
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Almacén destino</label>
+                  <select class="form-select form-select-sm" id="bxIngresoAlmacenSelect">
+                    <option value="1">Almacén 1</option>
+                    <option value="2">Almacén 2</option>
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Stock actual</label>
+                  <input type="text" class="form-control form-control-sm" id="bxIngresoStockActual" disabled>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Cantidad a ingresar *</label>
+                  <input type="number" class="form-control form-control-sm" id="bxIngresoCantidad" min="1" step="1">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Stock final</label>
+                  <input type="text" class="form-control form-control-sm" id="bxIngresoStockFinal" disabled>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Detalle *</label>
+                  <select class="form-select form-select-sm" id="bxIngresoDetalleSelect">
+                    <option value="">Selecciona detalle</option>
+                    <option value="Compra a proveedor">Compra a proveedor</option>
+                    <option value="Devolución de cliente">Devolución de cliente</option>
+                    <option value="Reposición de stock">Reposición de stock</option>
+                    <option value="Ingreso inicial">Ingreso inicial</option>
+                    <option value="otro">Escribir otro</option>
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Detalle (otro)</label>
+                  <input type="text" class="form-control form-control-sm" id="bxIngresoDetalleInput" disabled>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12 bx-mov-section d-none" id="bxMovTrasladoSection">
+              <div class="row g-3">
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Almacén origen</label>
+                  <select class="form-select form-select-sm" id="bxTrasladoOrigenSelect">
+                    <option value="1">Almacén 1</option>
+                    <option value="2">Almacén 2</option>
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Almacén destino</label>
+                  <select class="form-select form-select-sm" id="bxTrasladoDestinoSelect" disabled>
+                    <option value="2">Almacén 2</option>
+                    <option value="1">Almacén 1</option>
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Stock origen</label>
+                  <input type="text" class="form-control form-control-sm" id="bxTrasladoStockOrigen" disabled>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Stock destino</label>
+                  <input type="text" class="form-control form-control-sm" id="bxTrasladoStockDestino" disabled>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Cantidad a trasladar *</label>
+                  <input type="number" class="form-control form-control-sm" id="bxTrasladoCantidad" min="1" step="1">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Stock final destino</label>
+                  <input type="text" class="form-control form-control-sm" id="bxTrasladoStockFinal" disabled>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Detalle *</label>
+                  <select class="form-select form-select-sm" id="bxTrasladoDetalleSelect">
+                    <option value="">Selecciona detalle</option>
+                    <option value="Traslado entre almacenes">Traslado entre almacenes</option>
+                    <option value="Reubicación interna">Reubicación interna</option>
+                    <option value="Transferencia logística">Transferencia logística</option>
+                    <option value="otro">Escribir otro</option>
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small fw-semibold">Detalle (otro)</label>
+                  <input type="text" class="form-control form-control-sm" id="bxTrasladoDetalleInput" disabled>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12 bx-mov-section d-none" id="bxMovAjusteSection">
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Almacén</label>
+                  <select class="form-select form-select-sm" id="bxAjusteAlmacenSelect">
+                    <option value="1">Almacén 1</option>
+                    <option value="2">Almacén 2</option>
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Stock actual</label>
+                  <input type="text" class="form-control form-control-sm" id="bxAjusteStockActual" disabled>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Nuevo stock *</label>
+                  <input type="number" class="form-control form-control-sm" id="bxAjusteStockNuevo" min="0" step="1">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Detalle *</label>
+                  <select class="form-select form-select-sm" id="bxAjusteDetalleSelect">
+                    <option value="">Selecciona detalle</option>
+                    <option value="Ajuste por conteo físico">Ajuste por conteo físico</option>
+                    <option value="Ajuste por daño">Ajuste por daño</option>
+                    <option value="Ajuste por vencimiento">Ajuste por vencimiento</option>
+                    <option value="Ajuste por error">Ajuste por error</option>
+                    <option value="otro">Escribir otro</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Detalle (otro)</label>
+                  <input type="text" class="form-control form-control-sm" id="bxAjusteDetalleInput" disabled>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div class="text-danger me-auto small" id="bxMovError"></div>
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="bxMovGuardarBtn">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

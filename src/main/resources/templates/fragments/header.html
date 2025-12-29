@@ -1,32 +1,31 @@
 <div class="bx-header-wrapper" xmlns:th="http://www.thymeleaf.org" th:fragment="header">
-  <nav class="navbar navbar-dark bx-navbar sticky-top">
-    <div class="container-fluid px-4">
-      <div class="d-flex align-items-center justify-content-between w-100 flex-nowrap">
+  <header class="bx-navbar text-white">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-6">
+      <div class="header-left flex min-w-0 items-center gap-3">
+        <a class="navbar-brand flex items-center gap-2 font-semibold tracking-wide text-white no-underline" href="/dashboard" th:href="@{/dashboard}">
+          <span class="logo-mini inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-xs font-bold uppercase tracking-widest">BX</span>
+          <span class="hidden truncate text-sm font-serif uppercase tracking-widest sm:inline-block">IMPORTACIONES BX</span>
+        </a>
 
-        <div class="header-left d-flex align-items-center gap-3">
-          <button class="btn btn-outline-light d-lg-none" onclick="toggleSidebar()" aria-label="Menú">
-            ☰
-          </button>
-          <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/dashboard" th:href="@{/dashboard}">
-            <span class="logo-mini">BX</span>
-            <span class="d-none d-sm-inline">IMPORTACIONES BX</span>
-          </a>
-          <div class="d-none d-lg-flex align-items-center gap-2 flex-wrap header-menu-wrapper">
-            <div class="dropdown">
-              <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
-                Mantenimiento
-              </button>
-              <ul class="dropdown-menu dropdown-menu-end">
-                <li><a class="dropdown-item" href="/mantenimiento/usuarios">Usuarios</a></li>
-                <li><a class="dropdown-item" href="/mantenimiento/marcas">Marcas</a></li>
-                <li><a class="dropdown-item" href="/mantenimiento/modelos">Modelos</a></li>
-                <li><a class="dropdown-item" href="/mantenimiento/categorias">Categorías</a></li>
-                <li><a class="dropdown-item" href="/mantenimiento/almacenes">Almacenes</a></li>
-              </ul>
+        <nav class="header-menu-wrapper hidden flex-wrap items-center gap-2 lg:flex" aria-label="Principal">
+          <a class="btn btn-ghost btn-sm whitespace-nowrap" href="/dashboard" th:href="@{/dashboard}">Dashboard</a>
+
+          <div class="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle whitespace-nowrap" data-bs-toggle="dropdown">
+              Mantenimiento
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item" href="/mantenimiento/usuarios">Usuarios</a></li>
+              <li><a class="dropdown-item" href="/mantenimiento/marcas">Marcas</a></li>
+              <li><a class="dropdown-item" href="/mantenimiento/modelos">Modelos</a></li>
+              <li><a class="dropdown-item" href="/mantenimiento/categorias">Categorías</a></li>
+              <li><a class="dropdown-item" href="/mantenimiento/almacenes">Almacenes</a></li>
+              <li><a class="dropdown-item" href="/mantenimiento/productos/importar" th:href="@{/mantenimiento/productos/importar}">Importar Productos</a></li>
+            </ul>
           </div>
 
           <div class="dropdown">
-            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle whitespace-nowrap" data-bs-toggle="dropdown">
               Personas
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
@@ -38,7 +37,7 @@
           </div>
 
           <div class="dropdown">
-            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle whitespace-nowrap" data-bs-toggle="dropdown">
               Almacén
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
@@ -48,11 +47,11 @@
             </ul>
           </div>
 
-          <a class="btn btn-ghost btn-sm" href="/nota-pedido">Nota de Pedido</a>
-          <a class="btn btn-ghost btn-sm" href="/facturacion/borradores">Comprobantes</a>
+          <a class="btn btn-ghost btn-sm whitespace-nowrap" href="/nota-pedido">Nota de Pedido</a>
+          <a class="btn btn-ghost btn-sm whitespace-nowrap" href="/facturacion/borradores">Comprobantes</a>
 
           <div class="dropdown">
-            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle whitespace-nowrap" data-bs-toggle="dropdown">
               Facturación
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
@@ -65,7 +64,7 @@
           </div>
 
           <div class="dropdown">
-            <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+            <button class="btn btn-ghost btn-sm dropdown-toggle whitespace-nowrap" data-bs-toggle="dropdown">
               Test SUNAT
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
@@ -75,31 +74,118 @@
               <li><a class="dropdown-item" href="/facturacion/bajas-sunat">Comprobantes Dados de Baja</a></li>
             </ul>
           </div>
+        </nav>
+      </div>
+
+      <div class="bx-header-actions flex items-center gap-2">
+        <div class="dropdown">
+          <button id="notificationBell" class="btn bx-notification-btn position-relative" type="button"
+            data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notificaciones">
+            <img src="/frontend/assets/img/bell.svg" alt="Notificaciones" class="bx-notification-icon">
+            <span id="badge-total-alertas"
+              class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+              style="font-size: 0.6rem; display: none;">0</span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 dropdown-menu-notifications mt-3">
+            <li class="p-3 border-bottom">
+              <h6 class="mb-0 fw-bold">Alertas Recientes (&lt; 10 uds)</h6>
+            </li>
+            <div id="lista-alertas-container">
+              <li class="p-3 text-center text-muted">No hay alertas de stock</li>
+            </div>
+          </ul>
+        </div>
+        <span class="bx-user-label hidden text-sm font-semibold text-white/80 lg:inline">Administrador</span>
+        <button class="btn btn-logout btn-sm hidden lg:inline-flex" onclick="logout()">Salir</button>
+        <button
+          class="inline-flex items-center justify-center rounded-lg border border-white/20 bg-white/10 px-2.5 py-2 text-white shadow-sm transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white/40 lg:hidden"
+          id="mobileMenuBtn"
+          aria-controls="mobileMenu"
+          aria-expanded="false"
+          onclick="const menu=document.getElementById('mobileMenu');const expanded=this.getAttribute('aria-expanded')==='true';this.setAttribute('aria-expanded',expanded?'false':'true');if(menu){menu.classList.toggle('hidden');}">
+          <span class="sr-only">Abrir menú</span>
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="18" x2="20" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div
+      id="mobileMenu"
+      class="hidden border-t border-white/10 bg-slate-950/95 backdrop-blur lg:hidden"
+      onclick="const link=event.target.closest('a');if(!link)return;this.classList.add('hidden');const btn=document.getElementById('mobileMenuBtn');if(btn){btn.setAttribute('aria-expanded','false');}">
+      <div class="mx-auto max-w-7xl space-y-6 px-4 py-4">
+        <div class="grid gap-2">
+          <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/dashboard" th:href="@{/dashboard}">Dashboard</a>
+          <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/nota-pedido">Nota de Pedido</a>
+          <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/borradores">Comprobantes</a>
         </div>
 
-        <div class="d-flex align-items-center gap-3 bx-header-actions ms-auto">
-      <div class="dropdown">
-        <button id="notificationBell" class="btn bx-notification-btn position-relative" type="button"
-          data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notificaciones">
-          <img src="/frontend/assets/img/bell.svg" alt="Notificaciones" class="bx-notification-icon">
-          <span id="badge-total-alertas"
-            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
-            style="font-size: 0.6rem; display: none;">0</span>
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 dropdown-menu-notifications mt-3">
-          <li class="p-3 border-bottom">
-            <h6 class="mb-0 fw-bold">Alertas Recientes (&lt; 10 uds)</h6>
-          </li>
-          <div id="lista-alertas-container">
-            <li class="p-3 text-center text-muted">No hay alertas de stock</li>
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Mantenimiento</p>
+          <div class="grid gap-2">
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/mantenimiento/usuarios">Usuarios</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/mantenimiento/marcas">Marcas</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/mantenimiento/modelos">Modelos</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/mantenimiento/categorias">Categorías</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/mantenimiento/almacenes">Almacenes</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/mantenimiento/productos/importar" th:href="@{/mantenimiento/productos/importar}">Importar Productos</a>
           </div>
-        </ul>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Personas</p>
+          <div class="grid gap-2">
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/personas/clientes">Clientes</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/personas/proveedores">Proveedores</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/conductores">Conductores</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/personas/funcionarios">Personal/Empleados</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Almacén</p>
+          <div class="grid gap-2">
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/almacen/productos">Productos</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/almacen/kardex">Kardex / Movimientos</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/almacen/bajo-stock">Bajo stock</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Facturación</p>
+          <div class="grid gap-2">
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/sunat">SUNAT</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/cuotasv3/deudas">Gestión de Deudas / Abonos</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/notas-credito">Notas de Crédito</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/notas-debito">Notas de Débito</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/guia-remision">Guía de Remisión</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Test SUNAT</p>
+          <div class="grid gap-2">
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/aceptados-sunat">Comprobantes Aceptados</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/notas-credito-aceptadas-sunat">Notas de Crédito Aceptadas</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/notas-debito">Notas de Débito</a>
+            <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/facturacion/bajas-sunat">Comprobantes Dados de Baja</a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Cuenta</p>
+          <div class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+            <span class="text-sm font-semibold text-white/80">Administrador</span>
+            <button class="btn btn-logout btn-sm" onclick="logout()">Salir</button>
+          </div>
+        </div>
       </div>
-      <span class="text-white fw-semibold bx-user-label">Administrador</span>
-      <button class="btn btn-logout btn-sm" onclick="logout()">Salir</button>
     </div>
-    </div>
-  </nav>
+  </header>
   <div class="modal fade" id="bxMovimientoModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">

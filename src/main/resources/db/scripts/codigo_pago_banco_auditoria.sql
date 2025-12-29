@@ -8,18 +8,18 @@ WHERE codigo_pago_banco IS NOT NULL
 
 -- Reporte: cuotas con codigo_pago_banco vacio o NULL.
 SELECT cc.id,
-       cc.comprobante_id,
-       cc.nro_cuota,
-       cc.codigo_pago_banco
+  cc.comprobante_id,
+  cc.nro_cuota,
+  cc.codigo_pago_banco
 FROM comprobante_cuota cc
 WHERE cc.codigo_pago_banco IS NULL
-   OR TRIM(cc.codigo_pago_banco) = '';
+  OR TRIM(cc.codigo_pago_banco) = '';
 
 -- Reporte: cuotas con codigo_pago_banco lleno y fuente NULL (legacy).
 SELECT cc.id,
-       cc.comprobante_id,
-       cc.nro_cuota,
-       cc.codigo_pago_banco
+  cc.comprobante_id,
+  cc.nro_cuota,
+  cc.codigo_pago_banco
 FROM comprobante_cuota cc
 WHERE cc.codigo_pago_banco IS NOT NULL
   AND TRIM(cc.codigo_pago_banco) <> ''

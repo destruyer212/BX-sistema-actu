@@ -23,6 +23,10 @@ let comprobantesActualesKardex = [];
 let inventarioModal;
 let inventarioPendientes = [];
 let inventarioPendientesState = { dias: 3 };
+let kardexLoading = false;
+let kardexHasMore = true;
+let kardexLoadToken = 0;
+let kardexInfiniteObserver = null;
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (window.httpReady) {
@@ -35,13 +39,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     const btnImprimir = document.getElementById("btnImprimirComprobantesKardex");
     btnImprimir?.addEventListener("click", () => imprimirComprobantes(comprobantesActualesKardex));
     inicializarFiltros();
-    document.getElementById("kardexPagination")?.addEventListener("click", handlePaginationClick);
     document.getElementById("btnInventariosPendientes")?.addEventListener("click", abrirInventariosPendientesModal);
-    document.getElementById("movimientosTableBody")?.addEventListener("click", handleActionClick);
-    setRangoRapidoFecha("30", false);
+    document.getElementById("kardexCardGrid")?.addEventListener("click", handleActionClick);
+    limpiarRangoRapido();
     await Promise.all([cargarAlmacenes(), cargarMovimientos()]);
     inicializarEventosStockKardex();
     inicializarInventarioModal();
+    initKardexInfiniteScroll();
 });
 
 function inicializarFiltros() {
@@ -302,6 +306,7 @@ function programarRecarga() {
 
 function resetPagina() {
     paging.page = 0;
+    kardexHasMore = true;
 }
 
 function handlePaginationClick(event) {
@@ -314,10 +319,27 @@ function handlePaginationClick(event) {
     cargarMovimientos(true);
 }
 
-async function cargarMovimientos(force) {
-    const tbody = document.getElementById("movimientosTableBody");
-    if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Cargando kardex...</td></tr>';
+function setKardexLoading(loading) {
+    kardexLoading = loading;
+    const indicator = document.getElementById("kardexLoadingIndicator");
+    if (indicator) {
+        indicator.classList.toggle("d-none", !loading);
+    }
+}
+
+async function cargarMovimientos(forceOrOptions) {
+    const options = (typeof forceOrOptions === "object" && forceOrOptions !== null)
+        ? forceOrOptions
+        : { force: forceOrOptions };
+    const force = Boolean(options.force);
+    const append = Boolean(options.append);
+    const loadToken = ++kardexLoadToken;
+
+    setKardexLoading(true);
+    if (!append) {
+        kardexHasMore = true;
+        movimientos = [];
+        renderTablaLoading();
     }
     const params = buildParams();
     if (filtros.texto) params.texto = filtros.texto;
@@ -327,7 +349,7 @@ async function cargarMovimientos(force) {
     const cacheKey = JSON.stringify(params);
 
     try {
-        if (!force) {
+        if (!append && !force) {
             const cached = movimientosCache;
             if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS && cached.key === cacheKey) {
                 movimientos = cached.data;
@@ -335,14 +357,19 @@ async function cargarMovimientos(force) {
                     paging = { ...paging, ...cached.paging };
                 }
                 renderTabla();
-                renderPaginacion();
+                setKardexLoading(false);
                 return;
             }
         }
         const respuesta = await window.http.get(API_MOVIMIENTOS, { params });
+        if (loadToken !== kardexLoadToken) return;
         const payload = respuesta?.data || {};
-        movimientos = Array.isArray(payload.content) ? payload.content : (Array.isArray(payload) ? payload : []);
+        const nuevos = Array.isArray(payload.content)
+            ? payload.content
+            : (Array.isArray(payload) ? payload : []);
+        movimientos = append ? movimientos.concat(nuevos) : nuevos;
         actualizarPaginacion(payload, movimientos.length);
+        actualizarKardexHasMore(payload, nuevos);
         movimientosCache = {
             data: movimientos.slice(),
             timestamp: Date.now(),
@@ -350,11 +377,19 @@ async function cargarMovimientos(force) {
             paging: { ...paging },
         };
         renderTabla();
-        renderPaginacion();
     } catch (error) {
         console.error("Error al cargar movimientos", error);
-        if (tbody) {
-            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">No se pudieron cargar los movimientos.</td></tr>';
+        if (loadToken !== kardexLoadToken) return;
+        if (!append) {
+            movimientos = [];
+            actualizarPaginacion({}, 0);
+            renderError("No se pudieron cargar los movimientos.");
+        } else {
+            kardexHasMore = false;
+        }
+    } finally {
+        if (loadToken === kardexLoadToken) {
+            setKardexLoading(false);
         }
     }
 }
@@ -382,16 +417,91 @@ function actualizarPaginacion(payload, fallbackCount) {
     }
 }
 
+function actualizarKardexHasMore(payload, nuevos = []) {
+    const total = Number(payload?.totalElements ?? paging.totalElements);
+    if (Number.isFinite(total) && total > 0) {
+        kardexHasMore = movimientos.length < total;
+        return;
+    }
+    const size = paging.size || DEFAULT_PAGE_SIZE;
+    if (!(nuevos || []).length) {
+        kardexHasMore = false;
+        return;
+    }
+    kardexHasMore = (nuevos || []).length >= size;
+}
+
+function renderTablaLoading() {
+    const grid = document.getElementById("kardexCardGrid");
+    if (!grid) return;
+    grid.innerHTML = `
+        <div class="kardex-item-card kardex-item-card--empty text-muted">
+            <span class="spinner-border spinner-border-sm me-2"></span>Cargando kardex...
+        </div>`;
+    renderKardexResumen(true);
+}
+
+function renderError(mensaje) {
+    const grid = document.getElementById("kardexCardGrid");
+    if (!grid) return;
+    grid.innerHTML = `<div class="kardex-item-card kardex-item-card--empty text-danger">${esc(mensaje)}</div>`;
+    renderKardexResumen(false, 0);
+}
+
 function renderTabla() {
-    const tbody = document.getElementById("movimientosTableBody");
-    if (!tbody) return;
+    const grid = document.getElementById("kardexCardGrid");
+    if (!grid) return;
     const lista = ordenarMovimientos(getMovimientosFiltrados());
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Sin movimientos para los filtros seleccionados.</td></tr>';
+        grid.innerHTML = '<div class="kardex-item-card kardex-item-card--empty text-muted">Sin movimientos para los filtros seleccionados.</div>';
+        renderKardexResumen(false, 0);
         return;
     }
 
-    tbody.innerHTML = lista.map((mov) => crearFilaMovimiento(mov)).join("");
+    grid.innerHTML = lista.map((mov) => crearCardMovimiento(mov)).join("");
+    renderKardexResumen(false, lista.length);
+}
+
+function renderKardexResumen(loading = false, visibleCount = null) {
+    const el = document.getElementById("kardexRangeInfo");
+    if (!el) return;
+    if (loading) {
+        el.textContent = "Cargando...";
+        return;
+    }
+    const visible = visibleCount == null ? (movimientos || []).length : visibleCount;
+    const total = Number(paging.totalElements || 0);
+    if (total) {
+        el.textContent = `Mostrando ${visible} de ${total}`;
+        return;
+    }
+    el.textContent = `Mostrando ${visible} movimiento${visible === 1 ? "" : "s"}`;
+}
+
+function initKardexInfiniteScroll() {
+    const sentinel = document.getElementById("kardexInfiniteSentinel");
+    const scrollContainer = document.getElementById("kardexListScroll");
+    if (!sentinel) return;
+    if (kardexInfiniteObserver) {
+        kardexInfiniteObserver.disconnect();
+    }
+    kardexInfiniteObserver = new IntersectionObserver((entries) => {
+        const entry = entries[0];
+        if (!entry || !entry.isIntersecting) return;
+        cargarMasMovimientos();
+    }, { root: scrollContainer || null, rootMargin: "240px 0px", threshold: 0 });
+    kardexInfiniteObserver.observe(sentinel);
+}
+
+function cargarMasMovimientos() {
+    if (kardexLoading || !kardexHasMore) return;
+    const totalPages = paging.totalPages || 0;
+    if (totalPages && paging.page >= totalPages - 1) {
+        kardexHasMore = false;
+        return;
+    }
+    paging.page += 1;
+    cargarMovimientos({ append: true });
 }
 
 function renderPaginacion() {
@@ -443,36 +553,76 @@ function getMovimientosFiltrados() {
     });
 }
 
-function crearFilaMovimiento(mov) {
+function crearCardMovimiento(mov) {
     const tipoSlug = obtenerSlugTipo(mov.tipoMovimiento);
     const detalles = renderMovimientoDetalle(mov);
     const estadoBadge = renderEstadoBadge(mov.estado);
     const delta = calcularDeltaMovimiento(mov);
     const cambio = renderCambio(delta);
+    const cambioClase = delta > 0 ? "kardex-change--pos" : (delta < 0 ? "kardex-change--neg" : "");
     const direccion = renderDireccion(delta, mov.direccion);
     const stock = renderStockMovimiento(mov);
     const acciones = renderAcciones(mov);
-    const productoTexto = resolverTextoProductoColumna(mov) || "-";
-    const productoHtml = esc(productoTexto);
-    const nombreProducto = `
-        <div class="kardex-product">
-            <div class="kardex-product-title">${productoHtml}</div>
-        </div>
+    const codigo = resolverCodigoInventario(mov);
+    const nombre = resolverNombreProducto(mov) || resolverTextoProductoColumna(mov) || "-";
+    const highlightClass = mov.id && mov.id === highlightMovimientoId ? "kardex-item-card--highlight" : "";
+    const badgeTipo = `
+        <span class="mov-type-badge ${tipoSlug}">
+            ${iconoTipo(tipoSlug)}
+            <span class="mov-type-text">
+                <span class="mov-type-name">${esc(mov.tipoMovimiento || "-")}</span>
+            </span>
+        </span>
     `;
-    const highlightClass = mov.id && mov.id === highlightMovimientoId ? "mov-highlight" : "";
+    const accionesMeta = acciones
+        ? `
+            <div class="kardex-meta-item kardex-meta-item--actions">
+                <div class="kardex-meta-value kardex-meta-actions">
+                    ${acciones}
+                </div>
+            </div>
+        `
+        : "";
     return `
-        <tr class="${highlightClass}">
-            <td class="kardex-col-producto">${nombreProducto}</td>
-            <td class="kardex-col-movimiento">${detalles}</td>
-            <td class="kardex-col-almacen">${esc(mov.almacen || "-")}</td>
-            <td class="kardex-col-fecha text-center">${renderFechaKardex(mov.fechaMovimiento)}</td>
-            <td class="kardex-col-direccion"><div class="kardex-cell-center">${direccion}</div></td>
-            <td class="kardex-col-cambio text-end">${cambio}</td>
-            <td class="kardex-col-stock text-end">${stock}</td>
-            <td class="kardex-col-tipo"><div class="kardex-cell-center"><span class="mov-type-badge ${tipoSlug}">${iconoTipo(tipoSlug)}<span class="mov-type-text"><span class="mov-type-name">${esc(mov.tipoMovimiento || "-")}</span></span></span></div></td>
-            <td class="kardex-col-estado"><div class="kardex-cell-center">${estadoBadge}</div></td>
-            <td class="kardex-col-acciones">${acciones}</td>
-        </tr>
+        <article class="kardex-item-card ${highlightClass}">
+            <div class="kardex-item-header">
+                <div class="kardex-item-top">
+                    ${codigo ? `<span class="kardex-item-code">${esc(codigo)}</span>` : ""}
+                    <div class="kardex-item-badges">
+                        ${badgeTipo}
+                        ${estadoBadge}
+                    </div>
+                </div>
+                <div class="kardex-item-name">${esc(nombre)}</div>
+            </div>
+            <div>
+                <div class="kardex-item-section-title">Movimiento</div>
+                ${detalles}
+            </div>
+            <div class="kardex-meta-grid">
+                <div class="kardex-meta-item">
+                    <span class="kardex-meta-label">Almacén</span>
+                    <div class="kardex-meta-value">${esc(mov.almacen || "-")}</div>
+                </div>
+                <div class="kardex-meta-item">
+                    <span class="kardex-meta-label">Fecha</span>
+                    <div class="kardex-meta-value">${renderFechaKardex(mov.fechaMovimiento)}</div>
+                </div>
+                <div class="kardex-meta-item">
+                    <span class="kardex-meta-label">Dirección</span>
+                    <div class="kardex-meta-value">${direccion}</div>
+                </div>
+                <div class="kardex-meta-item">
+                    <span class="kardex-meta-label">Cambio</span>
+                    <div class="kardex-meta-value ${cambioClase}">${cambio}</div>
+                </div>
+                <div class="kardex-meta-item">
+                    <span class="kardex-meta-label">Stock</span>
+                    <div class="kardex-meta-value">${stock}</div>
+                </div>
+                ${accionesMeta}
+            </div>
+        </article>
     `;
 }
 
@@ -542,13 +692,13 @@ function renderDireccion(delta, direccionRaw) {
 function renderAcciones(mov) {
     const acciones = [];
     if (mov.estado === "PENDIENTE") {
-        acciones.push(`<button class="btn btn-sm btn-success" data-action="aprobar" data-id="${mov.id}"><i class="bi bi-check-lg"></i> Aprobar</button>`);
-        acciones.push(`<button class="btn btn-sm btn-warning" data-action="cancelar" data-id="${mov.id}"><i class="bi bi-x-lg"></i> Cancelar</button>`);
+        acciones.push(`<button class="btn btn-sm btn-success kardex-action-btn" data-action="aprobar" data-id="${mov.id}">Aprobar</button>`);
+        acciones.push(`<button class="btn btn-sm btn-warning kardex-action-btn" data-action="cancelar" data-id="${mov.id}">Cancelar</button>`);
     }
     if (esMovimientoCompra(mov)) {
-        acciones.push(`<button class="btn btn-sm btn-outline-secondary" data-action="comprobantes" data-id="${mov.id}"><i class="bi bi-card-image"></i> Ver comprobantes</button>`);
+        acciones.push(`<button class="btn btn-sm btn-outline-secondary kardex-action-btn" data-action="comprobantes" data-id="${mov.id}">Ver comprobantes</button>`);
     }
-    return `<div class="d-flex flex-wrap gap-1">${acciones.join("")}</div>`;
+    return acciones.join("");
 }
 
 function renderMovimientoDetalle(mov) {
@@ -823,6 +973,7 @@ function procesarEventoStockKardex(raw) {
         return;
     }
     limpiarCachesMovimientos();
+    resetPagina();
     cargarMovimientos(true);
 }
 
@@ -1013,6 +1164,7 @@ function handleActionClick(event) {
 function limpiarCachesMovimientos() {
     movimientosCache = null;
     comprobantesCacheKardex.clear();
+    kardexHasMore = true;
 }
 
 function cargarAlmacenes() {
@@ -1051,7 +1203,7 @@ function limpiarFiltros() {
     document.getElementById("filtroAlmacen").value = "";
     filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
     document.querySelectorAll(".mov-type-toggle").forEach(btn => btn.classList.remove("active"));
-    setRangoRapidoFecha("30", false);
+    limpiarRangoRapido();
     resetPagina();
     cargarMovimientos(true);
 }
@@ -1088,12 +1240,44 @@ function highlightMovimiento(id) {
     }, 2000);
 }
 
+function limpiarRangoRapido() {
+    filtros.fechaInicio = null;
+    filtros.fechaFin = null;
+    const inicio = document.getElementById("filtroFechaInicio");
+    const fin = document.getElementById("filtroFechaFin");
+    if (inicio) {
+        inicio.value = "";
+        inicio.max = "";
+    }
+    if (fin) {
+        fin.value = "";
+        fin.min = "";
+    }
+    document.getElementById("filtroFechaHoy")?.classList.remove("active");
+    document.getElementById("filtroFecha30")?.classList.remove("active");
+}
+
 function setRangoRapidoFecha(opcion, autoLoad = true) {
+    const btnHoy = document.getElementById("filtroFechaHoy");
+    const btn30 = document.getElementById("filtroFecha30");
+    const isHoy = opcion === "hoy";
+    const is30 = opcion === "30";
+    const alreadyActive = (isHoy && btnHoy?.classList.contains("active"))
+        || (is30 && btn30?.classList.contains("active"));
+    if (alreadyActive) {
+        limpiarRangoRapido();
+        if (autoLoad) {
+            resetPagina();
+            cargarMovimientos(true);
+        }
+        return;
+    }
+
     const hoy = new Date();
     const inicio = new Date();
     const fin = new Date();
     fin.setDate(hoy.getDate() + 1);
-    if (opcion === "hoy") {
+    if (isHoy) {
         filtros.fechaInicio = hoy.toISOString().slice(0, 10);
         filtros.fechaFin = fin.toISOString().slice(0, 10);
     } else {
@@ -1103,8 +1287,8 @@ function setRangoRapidoFecha(opcion, autoLoad = true) {
     }
     document.getElementById("filtroFechaInicio").value = filtros.fechaInicio;
     document.getElementById("filtroFechaFin").value = filtros.fechaFin;
-    document.getElementById("filtroFechaHoy").classList.toggle("active", opcion === "hoy");
-    document.getElementById("filtroFecha30").classList.toggle("active", opcion === "30");
+    btnHoy?.classList.toggle("active", isHoy);
+    btn30?.classList.toggle("active", is30);
     if (autoLoad) {
         resetPagina();
         cargarMovimientos(true);

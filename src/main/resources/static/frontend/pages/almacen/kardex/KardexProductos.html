@@ -13,146 +13,109 @@
     <link rel="stylesheet" href="/frontend/assets/css/kardex.css">
 </head>
 
-<body class="bg-light">
+<body class="kardex-page">
 
-<div class="d-flex bx-wrapper">
-    <div th:replace="fragments/header :: header"></div>
-    <div th:replace="fragments/sidebar :: sidebar"></div>
+    <div th:replace="fragments/header_v2 :: header"></div>
+
+    <div class="d-flex bx-wrapper">
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
+        <div class="kardex-container">
+            <div class="card shadow-lg border-0 kardex-card">
+                <div class="card-body p-4 kardex-card-body">
 
-        <div class="card shadow-lg border-0">
+                    <div class="kardex-filtros-panel kardex-filtros-fixed">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                            <span class="kardex-pill">Filtros</span>
+                            <span class="kardex-range-info" id="kardexRangeInfo">Mostrando 0</span>
+                        </div>
 
-            <div class="card-header bg-white">
-                <h5 class="mb-0 fw-bold"><i class="bi bi-journal-text me-2"></i> KARDEX DE PRODUCTOS</h5>
-            </div>
+                        <div class="row g-3 align-items-end">
+                            <div class="col-12 col-md-6 col-lg-3">
+                                <label class="form-label small fw-semibold">PRODUCTO / CÓDIGO:</label>
+                                <div class="input-group">
+                                    <input type="text" class="form-control form-control-sm" placeholder="Buscar producto..." id="filtroTexto" autocomplete="off">
+                                </div>
+                            </div>
 
-            <div class="card-body p-4">
+                            <div class="col-12 col-md-3 col-lg-3">
+                                <label class="form-label small fw-semibold">ALMACÉN:</label>
+                                <select class="form-select form-select-sm" id="filtroAlmacen">
+                                    <option value="">Todos</option>
+                                </select>
+                            </div>
 
-                <div class="row g-3 mb-4 align-items-end">
+                            <div class="col-6 col-md-3 col-lg-3">
+                                <label class="form-label small fw-semibold">FECHA DESDE:</label>
+                                <input type="date" class="form-control form-control-sm" id="filtroFechaInicio">
+                            </div>
 
-                    <div class="col-12 col-md-4 col-lg-3">
-                        <label class="form-label small fw-semibold">PRODUCTO / CÓDIGO:</label>
-                        <div class="input-group">
-                            <input type="text" class="form-control form-control-sm" placeholder="Buscar producto..." id="filtroTexto" autocomplete="off">
+                            <div class="col-6 col-md-3 col-lg-3">
+                                <label class="form-label small fw-semibold">FECHA HASTA:</label>
+                                <input type="date" class="form-control form-control-sm" id="filtroFechaFin">
+                            </div>
+                        </div>
+
+                        <div class="kardex-actions-row d-flex flex-wrap align-items-center gap-2 mt-3">
+                            <div class="btn-group kardex-date-group" role="group" aria-label="Rangos rápidos">
+                                <button class="btn kardex-btn kardex-btn-ghost kardex-date-btn" type="button" id="filtroFechaHoy">Hoy</button>
+                                <button class="btn kardex-btn kardex-btn-ghost kardex-date-btn" type="button" id="filtroFecha30">Últimos 30 días</button>
+                            </div>
+                            <button class="btn kardex-btn kardex-btn-primary" id="btnInventariosPendientes">
+                                <i class="bi bi-clipboard-check me-1"></i>Inventarios (Pendientes)
+                            </button>
+                            <button class="btn kardex-btn kardex-btn-secondary" id="btnLimpiarFiltros"><i class="bi bi-eraser"></i> Limpiar</button>
+                            <button class="btn kardex-btn kardex-btn-success" id="btnExcel"><i class="bi bi-file-earmark-excel me-1"></i> Excel</button>
                         </div>
                     </div>
 
-                    <div class="col-12 col-md-4 col-lg-2">
-                        <label class="form-label small fw-semibold">ALMACÉN:</label>
-                        <select class="form-select form-select-sm" id="filtroAlmacen">
-                            <option value="">Todos</option>
-                        </select>
-                    </div>
-
-                    <div class="col-12 col-md-3 col-lg-2">
-                        <label class="form-label small fw-semibold">FECHA DESDE:</label>
-                        <input type="date" class="form-control form-control-sm" id="filtroFechaInicio">
-                    </div>
-
-                    <div class="col-12 col-md-3 col-lg-2">
-                        <label class="form-label small fw-semibold">FECHA HASTA:</label>
-                        <input type="date" class="form-control form-control-sm" id="filtroFechaFin">
-                    </div>
-
-                    <div class="col-12 col-lg-3 d-flex justify-content-end gap-2 align-items-center flex-wrap">
-                        <div class="btn-group btn-group-sm me-auto" role="group" aria-label="Rangos rápidos">
-                            <button class="btn btn-outline-secondary btn-sm" type="button" id="filtroFechaHoy">Hoy</button>
-                            <button class="btn btn-outline-secondary btn-sm" type="button" id="filtroFecha30">Últimos 30 días</button>
-                        </div>
-                        <button class="btn btn-outline-primary btn-sm" id="btnInventariosPendientes">
-                            <i class="bi bi-clipboard-check me-1"></i>Inventarios (Pendientes)
-                        </button>
-                        <button class="btn btn-outline-secondary btn-sm" id="btnLimpiarFiltros"><i class="bi bi-eraser"></i> LIMPIAR</button>
-                        <button class="btn btn-outline-success btn-sm" id="btnExcel"><i class="bi bi-file-earmark-excel me-1"></i> EXCEL</button>
-                    </div>
-
-                </div>
-
-                <div class="kardex-legend card border-0 shadow-sm mb-3">
-                    <div class="card-body py-3">
-                        <div class="d-flex flex-column flex-lg-row gap-2 align-items-lg-center">
-                            <span class="legend-title text-secondary fw-semibold text-uppercase small">Tipos de movimiento</span>
-                            <div class="d-flex flex-wrap gap-2">
-                                <button type="button" class="mov-type-badge mov-in mov-type-toggle" data-type="mov-in">
-                                    <i class="bi bi-arrow-down-circle-fill"></i>
-                                    <span class="mov-type-text">
-                                        <span class="mov-type-name">Entrada</span>
-                                        <small>Entrante</small>
-                                    </span>
-                                </button>
-                                <button type="button" class="mov-type-badge mov-sale mov-type-toggle" data-type="mov-sale">
-                                    <i class="bi bi-bag-check-fill"></i>
-                                    <span class="mov-type-text">
-                                        <span class="mov-type-name">Venta</span>
-                                        <small>Saliente</small>
-                                    </span>
-                                </button>
-                                <button type="button" class="mov-type-badge mov-out mov-type-toggle" data-type="mov-out">
-                                    <i class="bi bi-arrow-up-circle-fill"></i>
-                                    <span class="mov-type-text">
-                                        <span class="mov-type-name">Salida</span>
-                                        <small>Saliente</small>
-                                    </span>
-                                </button>
-                                <button type="button" class="mov-type-badge mov-transfer mov-type-toggle" data-type="mov-transfer">
-                                    <i class="bi bi-arrow-left-right"></i>
-                                    <span class="mov-type-text">
-                                        <span class="mov-type-name">Traslado</span>
-                                        <small>Movimiento interno</small>
-                                    </span>
-                                </button>
-                                <button type="button" class="mov-type-badge mov-adjust mov-type-toggle" data-type="mov-adjust">
-                                    <i class="bi bi-sliders"></i>
-                                    <span class="mov-type-text">
-                                        <span class="mov-type-name">Ajuste</span>
-                                        <small>Regularización</small>
-                                    </span>
-                                </button>
+                    <div class="kardex-legend card border-0 shadow-sm mb-3">
+                        <div class="card-body py-3">
+                            <div class="d-flex flex-column flex-lg-row gap-2 align-items-lg-center">
+                                <span class="legend-title text-secondary fw-semibold text-uppercase small">Tipos de movimiento</span>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="mov-type-badge mov-in mov-type-toggle" data-type="mov-in">
+                                        <i class="bi bi-arrow-down-circle-fill"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Entrada</span>
+                                            <small>Entrante</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="mov-type-badge mov-sale mov-type-toggle" data-type="mov-sale">
+                                        <i class="bi bi-bag-check-fill"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Venta</span>
+                                            <small>Saliente</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="mov-type-badge mov-transfer mov-type-toggle" data-type="mov-transfer">
+                                        <i class="bi bi-arrow-left-right"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Traslado</span>
+                                            <small>Movimiento interno</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="mov-type-badge mov-adjust mov-type-toggle" data-type="mov-adjust">
+                                        <i class="bi bi-sliders"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Ajuste</span>
+                                            <small>Regularización</small>
+                                        </span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="table-responsive mt-3">
-                    <div class="d-flex justify-content-end mb-2">
-                        <nav aria-label="Paginación movimientos">
-                            <ul class="pagination pagination-sm mb-0 kardex-pagination" id="kardexPagination"></ul>
-                        </nav>
+                    <div class="kardex-list-scroll" id="kardexListScroll">
+                        <div class="kardex-card-grid" id="kardexCardGrid"></div>
+                        <div class="kardex-loading d-none" id="kardexLoadingIndicator">
+                            <span class="spinner-border spinner-border-sm me-2"></span>Cargando movimientos...
+                        </div>
+                        <div class="kardex-infinite-sentinel" id="kardexInfiniteSentinel"></div>
                     </div>
-                    <table class="table table-striped table-hover bx-data-table kardex-table">
-                        <colgroup>
-                            <col class="kardex-col-producto">
-                            <col class="kardex-col-movimiento">
-                            <col class="kardex-col-almacen">
-                            <col class="kardex-col-fecha">
-                            <col class="kardex-col-direccion">
-                            <col class="kardex-col-cambio">
-                            <col class="kardex-col-stock">
-                            <col class="kardex-col-tipo">
-                            <col class="kardex-col-estado">
-                            <col class="kardex-col-acciones">
-                        </colgroup>
-                        <thead class="table-dark">
-                            <tr>
-                                <th class="kardex-col-producto">PRODUCTO</th>
-                                <th class="kardex-col-movimiento">MOVIMIENTO</th>
-                                <th class="kardex-col-almacen">ALMACÉN</th>
-                                <th class="kardex-col-fecha">FECHA</th>
-                                <th class="kardex-col-direccion">DIRECCIÓN</th>
-                                <th class="kardex-col-cambio">CAMBIO</th>
-                                <th class="kardex-col-stock">STOCK</th>
-                                <th class="kardex-col-tipo">TIPO MOV.</th>
-                                <th class="kardex-col-estado">ESTADO</th>
-                                <th class="kardex-col-acciones">ACCIONES</th>
-                            </tr>
-                        </thead>
-                        <tbody id="movimientosTableBody">
-                            <tr><td colspan="10" class="text-center text-muted py-4">Cargando kardex...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
 
+                </div>
             </div>
         </div>
 
@@ -219,28 +182,35 @@
 </div>
 
 <div class="modal fade" id="inventariosPendientesModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header bg-primary text-white">
-                <h6 class="modal-title"><i class="bi bi-clipboard-check me-2"></i>Inventarios pendientes</h6>
+    <div class="modal-dialog modal-xl modal-dialog-scrollable kardex-modal-dialog">
+        <div class="modal-content kardex-modal-content">
+            <div class="modal-header bg-primary text-white kardex-modal-header">
+                <h6 class="modal-title kardex-modal-title">
+                    <i class="bi bi-clipboard-check me-2"></i>Inventarios pendientes
+                </h6>
                 <button type="button" class="btn-close btn-close-white" id="inventariosPendientesCloseBtn" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <div class="modal-body">
-                <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-3">
-                    <div class="small text-muted">
-                        Pendientes: <span id="inventarioPendientesCount">0</span> · Últimos <span id="inventarioPendientesDias">-</span> días hábiles
+            <div class="modal-body kardex-modal-body">
+                <div class="kardex-modal-summary">
+                    <div class="kardex-summary-metrics">
+                        <span class="kardex-summary-pill">
+                            Pendientes <strong id="inventarioPendientesCount">0</strong>
+                        </span>
+                        <span class="kardex-summary-pill">
+                            Ultimos <strong id="inventarioPendientesDias">-</strong> dias habiles
+                        </span>
                     </div>
                     <div class="inventario-progress">
-                        <div class="progress" style="width: 220px; height: 8px;">
+                        <div class="progress">
                             <div class="progress-bar" id="inventarioProgresoBar" role="progressbar" style="width: 0%;"></div>
                         </div>
                         <div class="small text-muted mt-1" id="inventarioProgresoText">0/0 aprobados</div>
                     </div>
                 </div>
                 <div class="alert alert-danger d-none" id="inventarioPendientesError"></div>
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle">
-                        <thead class="table-light">
+                <div class="table-responsive kardex-modal-table-wrapper">
+                    <table class="table table-sm align-middle kardex-modal-table">
+                        <thead>
                             <tr>
                                 <th>Fecha</th>
                                 <th>Usuario</th>
@@ -259,9 +229,9 @@
                     </table>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button class="btn btn-outline-secondary" id="inventarioReintentarBtn" type="button" disabled>Reintentar pendientes</button>
-                <button class="btn btn-success" id="inventarioConfirmarBtn" type="button">Confirmar inventariado</button>
+            <div class="modal-footer kardex-modal-footer">
+                <button class="btn kardex-btn kardex-btn-secondary" id="inventarioReintentarBtn" type="button" disabled>Reintentar pendientes</button>
+                <button class="btn kardex-btn kardex-btn-success" id="inventarioConfirmarBtn" type="button">Confirmar inventariado</button>
             </div>
         </div>
     </div>

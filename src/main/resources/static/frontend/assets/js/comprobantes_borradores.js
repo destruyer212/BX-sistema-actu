@@ -128,7 +128,8 @@ function limpiarFiltros() {
 async function cargarComprobantes() {
   const estadoEl = document.getElementById("cvBorradoresEstado");
   const tbody = document.getElementById("cvBorradoresBody");
-  if (!tbody) return;
+  const cards = document.getElementById("cvBorradoresCards");
+  if (!tbody && !cards) return;
   if (cvListState.abortController) {
     cvListState.abortController.abort();
   }
@@ -138,7 +139,12 @@ async function cargarComprobantes() {
   if (estadoEl) {
     estadoEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Cargando...';
   }
-  tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Cargando...</td></tr>';
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Cargando...</td></tr>';
+  }
+  if (cards) {
+    cards.innerHTML = '<div class="npn-listado-card npn-listado-card--empty text-muted text-center">Cargando...</div>';
+  }
   try {
     const params = construirParamsListado();
     const resp = await window.http.get("/api/comprobantes/borradores", {
@@ -165,7 +171,12 @@ async function cargarComprobantes() {
     if (estadoEl) {
       estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los comprobantes";
     }
-    tbody.innerHTML = '<tr><td colspan="12" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="12" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    }
+    if (cards) {
+      cards.innerHTML = '<div class="npn-listado-card npn-listado-card--empty text-danger text-center">Error al cargar</div>';
+    }
     cvListState.totalElements = 0;
     cvListState.totalPages = 0;
     actualizarResumen();
@@ -202,35 +213,97 @@ function construirParamsListado() {
 
 function renderBorradores(lista) {
   const tbody = document.getElementById("cvBorradoresBody");
-  if (!tbody) return;
+  const cards = document.getElementById("cvBorradoresCards");
+  if (!tbody && !cards) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    }
+    if (cards) {
+      cards.innerHTML = '<div class="npn-listado-card npn-listado-card--empty text-muted text-center">Sin comprobantes</div>';
+    }
     renderPaginacion();
     return;
   }
-  tbody.innerHTML = lista.map(item => {
+  const rows = [];
+  const cardsHtml = [];
+  lista.forEach(item => {
     const fecha = formatearFecha(item.fechaEmisionReal || item.fechaEmision || item.fechaBorrador || item.fechaAnulacion);
     const venc = formatearFecha(item.fechaVencimiento);
     const numero = obtenerNumeroDisplay(item);
     const formaTipo = `${item.formaPago || "-"} / ${item.tipoPago || "-"}`;
     const acciones = construirAcciones(item, numero);
-    return `
+    const estadoClass = estadoClase(item.estado);
+    const estadoLabelText = estadoLabel(item.estado);
+    rows.push(`
       <tr data-id="${item.id}">
-        <td>${esc(item.tipo) || "-"}</td>
-        <td>${esc(numero)}</td>
-        <td>${fecha}</td>
-        <td>${esc(item.clienteNombre) || "-"}</td>
-        <td>${esc(item.funcionarioNombre) || "–"}</td>
-        <td>${esc(formaTipo)}</td>
-        <td>${venc}</td>
-        <td class="text-center">${item.cuotas ?? "-"}</td>
-        <td class="text-end">${formatearMoneda(item.total)}</td>
-        <td>${estadoLabel(item.estado)}</td>
-        <td>${esc(item.notaPedidoNumero) || "-"}</td>
-        <td>${acciones}</td>
+        <td><span class="npn-listado-main">${esc(item.tipo) || "-"}</span></td>
+        <td class="npn-listado-num">${esc(numero)}</td>
+        <td class="npn-listado-date">${fecha}</td>
+        <td><span class="npn-listado-main">${esc(item.clienteNombre) || "-"}</span></td>
+        <td><span class="npn-listado-main">${esc(item.funcionarioNombre) || "–"}</span></td>
+        <td><span class="npn-listado-sub">${esc(formaTipo)}</span></td>
+        <td><span class="npn-listado-date">${venc}</span></td>
+        <td class="text-center"><span class="npn-listado-main">${item.cuotas ?? "-"}</span></td>
+        <td class="text-end npn-listado-total">${formatearMoneda(item.total)}</td>
+        <td><span class="npn-listado-estado ${estadoClass}">${esc(estadoLabelText)}</span></td>
+        <td><span class="npn-listado-main">${esc(item.notaPedidoNumero) || "-"}</span></td>
+        <td class="text-center">${acciones}</td>
       </tr>
-    `;
-  }).join("");
+    `);
+    cardsHtml.push(`
+      <article class="npn-listado-card">
+        <div class="npn-listado-card-header">
+          <div>
+            <div class="npn-listado-title">${esc(numero)}</div>
+            <div class="npn-listado-status ${estadoClass}">${esc(estadoLabelText)}</div>
+          </div>
+          <div class="npn-listado-total">${formatearMoneda(item.total)}</div>
+        </div>
+        <div class="npn-listado-card-body">
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Tipo</span>
+            <span class="npn-listado-field-value">${esc(item.tipo) || "-"}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Fecha</span>
+            <span class="npn-listado-field-value">${fecha}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Cliente</span>
+            <span class="npn-listado-field-value">${esc(item.clienteNombre) || "-"}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Vendedor</span>
+            <span class="npn-listado-field-value">${esc(item.funcionarioNombre) || "–"}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Pago</span>
+            <span class="npn-listado-field-value">${esc(formaTipo)}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Vence</span>
+            <span class="npn-listado-field-value">${venc}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Abonos</span>
+            <span class="npn-listado-field-value">${item.cuotas ?? "-"}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Nota</span>
+            <span class="npn-listado-field-value">${esc(item.notaPedidoNumero) || "-"}</span>
+          </div>
+        </div>
+        <div class="npn-listado-actions">${acciones}</div>
+      </article>
+    `);
+  });
+  if (tbody) {
+    tbody.innerHTML = rows.join("");
+  }
+  if (cards) {
+    cards.innerHTML = cardsHtml.join("");
+  }
   renderPaginacion();
 }
 
@@ -290,15 +363,19 @@ function renderPaginacion() {
 
 function construirAcciones(item, numero) {
   const estado = String(item.estado || "").toUpperCase();
+  const accionesMain = [];
+  const accionesDocs = [];
   if (estado === "BORRADOR") {
-    return `
-      <button class="btn btn-sm btn-outline-primary me-1" onclick="cvEditar(${item.id})" title="Editar">
+    accionesMain.push(`
+      <button class="btn btn-sm btn-outline-primary" onclick="cvEditar(${item.id})" title="Editar">
         <i class="bi bi-pencil"></i>
       </button>
+    `);
+    accionesMain.push(`
       <button class="btn btn-sm btn-success" onclick="cvEmitir(${item.id})" title="Emitir">
         <i class="bi bi-receipt"></i>
       </button>
-    `;
+    `);
   }
   if (estado === "EMITIDA") {
     const sunatEstado = String(item.sunatEstado || "").toUpperCase();
@@ -312,44 +389,52 @@ function construirAcciones(item, numero) {
         </button>`
       : "";
     const pdfBtn = item.tipo === "FACTURA" || item.tipo === "BOLETA"
-      ? `<button class="btn btn-sm btn-outline-danger ms-1" onclick="cvPdf(${item.id}, '${esc(item.tipo)}')" title="PDF">
+      ? `<button class="btn btn-sm btn-outline-danger" onclick="cvPdf(${item.id}, '${esc(item.tipo)}')" title="PDF">
           <i class="bi bi-file-earmark-pdf"></i>
         </button>`
       : "";
     const guiaId = item.guiaRemisionId || item.guiaId || null;
     const guiaNumero = item.guiaRemisionNumero || item.guiaNumero || "";
     const guiaBtn = guiaId
-      ? `<button class="btn btn-sm btn-outline-info ms-1" onclick="verGuiaRemision(${guiaId})" title="Ver guía de remisión">
+      ? `<button class="btn btn-sm btn-outline-info" onclick="verGuiaRemision(${guiaId})" title="Ver guía de remisión">
           <i class="bi bi-truck"></i>${guiaNumero ? ` ${esc(guiaNumero)}` : ""}
         </button>`
-      : `<button class="btn btn-sm btn-outline-info ms-1" onclick="abrirGuiaDesdeComprobante(${item.id})" title="Crear guía de remisión">
+      : `<button class="btn btn-sm btn-outline-info" onclick="abrirGuiaDesdeComprobante(${item.id})" title="Crear guía de remisión">
           <i class="bi bi-truck"></i> Guía
         </button>`;
     const bajaBtn = puedeBaja
-      ? `<button class="btn btn-sm btn-outline-danger me-1" onclick="cvCancelar(${item.id}, '${esc(numero)}')" title="Dar de baja">
+      ? `<button class="btn btn-sm btn-outline-danger" onclick="cvCancelar(${item.id}, '${esc(numero)}')" title="Dar de baja">
           <i class="bi bi-x-circle"></i>
         </button>`
       : "";
     const bajaConsultarBtn = bajaPendiente
-      ? `<button class="btn btn-sm btn-outline-warning me-1" onclick="cvCancelar(${item.id}, '${esc(numero)}', '${esc(bajaEstado)}', '${esc(item.sunatBajaTicket || "")}', '${esc(item.sunatBajaMensaje || "")}')" title="Consultar baja">
+      ? `<button class="btn btn-sm btn-outline-warning" onclick="cvCancelar(${item.id}, '${esc(numero)}', '${esc(bajaEstado)}', '${esc(item.sunatBajaTicket || "")}', '${esc(item.sunatBajaMensaje || "")}')" title="Consultar baja">
           <i class="bi bi-clock-history"></i>
         </button>`
       : "";
-    return `
-      <button class="btn btn-sm btn-outline-secondary me-1" onclick="cvVer(${item.id})" title="Ver">
+    accionesMain.push(`
+      <button class="btn btn-sm btn-outline-secondary" onclick="cvVer(${item.id})" title="Ver">
         <i class="bi bi-eye"></i>
       </button>
-      ${bajaConsultarBtn}
-      ${bajaBtn}
-      ${imprimir}
-      ${pdfBtn}
-      ${guiaBtn}
-    `;
+    `);
+    if (bajaConsultarBtn) accionesMain.push(bajaConsultarBtn);
+    if (bajaBtn) accionesMain.push(bajaBtn);
+    if (imprimir) accionesDocs.push(imprimir);
+    if (pdfBtn) accionesDocs.push(pdfBtn);
+    if (guiaBtn) accionesDocs.push(guiaBtn);
+  }
+  if (!accionesMain.length) {
+    accionesMain.push(`
+      <button class="btn btn-sm btn-outline-secondary" onclick="cvVer(${item.id})" title="Ver">
+        <i class="bi bi-eye"></i>
+      </button>
+    `);
   }
   return `
-    <button class="btn btn-sm btn-outline-secondary" onclick="cvVer(${item.id})" title="Ver">
-      <i class="bi bi-eye"></i>
-    </button>
+    <div class="npn-acciones">
+      ${accionesMain.length ? `<div class="npn-acciones-row">${accionesMain.join("")}</div>` : ""}
+      ${accionesDocs.length ? `<div class="npn-acciones-row">${accionesDocs.join("")}</div>` : ""}
+    </div>
   `;
 }
 
@@ -439,18 +524,28 @@ function obtenerNumeroDisplay(item) {
 }
 
 function estadoTexto(estado) {
-  if (estado === "BORRADOR") return "pendientes";
-  if (estado === "EMITIDA") return "aprobados";
-  if (estado === "ANULADOS") return "cancelados";
-  if (ESTADOS_ANULADOS.has(estado)) return "cancelados";
+  const upper = String(estado || "").toUpperCase();
+  if (upper === "BORRADOR") return "pendientes";
+  if (upper === "EMITIDA") return "aprobados";
+  if (upper === "ANULADOS") return "cancelados";
+  if (ESTADOS_ANULADOS.has(upper)) return "cancelados";
   return "pendientes";
 }
 
 function estadoLabel(estado) {
-  if (estado === "BORRADOR") return "Pendiente";
-  if (estado === "EMITIDA") return "Aprobado";
-  if (ESTADOS_ANULADOS.has(estado)) return "Cancelado";
-  return estado || "-";
+  const upper = String(estado || "").toUpperCase();
+  if (upper === "BORRADOR") return "Pendiente";
+  if (upper === "EMITIDA") return "Aprobado";
+  if (ESTADOS_ANULADOS.has(upper)) return "Cancelado";
+  return upper || "-";
+}
+
+function estadoClase(estado) {
+  const upper = String(estado || "").toUpperCase();
+  if (upper === "BORRADOR") return "npn-listado-estado--warning";
+  if (upper === "EMITIDA") return "npn-listado-estado--success";
+  if (ESTADOS_ANULADOS.has(upper) || upper === "ANULADOS") return "npn-listado-estado--danger";
+  return "";
 }
 
 function formatearFecha(valor) {

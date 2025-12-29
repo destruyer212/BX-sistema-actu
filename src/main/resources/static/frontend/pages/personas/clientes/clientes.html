@@ -14,78 +14,71 @@
   <link rel="stylesheet" href="/frontend/assets/css/clientes.css">
 </head>
 
-<body class="bg-light">
+<body class="clientes-page">
 
+  <div th:replace="fragments/header_v2 :: header"></div>
   <div class="d-flex bx-wrapper">
-    <div th:replace="fragments/header :: header"></div>
-    <div th:replace="fragments/sidebar :: sidebar"></div>
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
 
-      <div class="card shadow-lg border-0">
+      <div class="clientes-container">
+        <div class="card shadow-sm border-0 clientes-card">
 
-        <div class="card-header-clientes d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <div>
-            <h5 class="mb-0 fw-bold">Gestión de Clientes</h5>
-            <p class="small text-muted mb-0">Controla la información personal y fiscal de tus clientes.</p>
-          </div>
-        </div>
-
-        <div class="card-body p-4">
-
-          <div class="row g-3 mb-3 align-items-end small">
-            <div class="col-12 col-md-5">
-              <label class="form-label small fw-semibold mb-1">Buscar cliente</label>
-              <input type="text" id="filtroCliente" class="form-control form-control-sm"
-                placeholder="Nombre, documento o tipo">
-            </div>
-            <div class="col-12 col-md-3">
-              <label class="form-label small fw-semibold mb-1">Estado</label>
-              <select class="form-select form-select-sm" id="filtroEstado">
-                <option value="">Todos</option>
-                <option value="Activo">Activo</option>
-                <option value="Inactivo">Inactivo</option>
-              </select>
+          <div class="card-header-clientes d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="clientes-title">
+              <span class="clientes-pill">Clientes</span>
+              <h5 class="mb-1 fw-bold">Gestión de Clientes</h5>
+              <p class="small text-muted mb-0">Controla la información personal y fiscal de tus clientes.</p>
             </div>
           </div>
 
-          <div class="d-flex flex-wrap gap-2 mb-3">
-            <button class="btn btn-success btn-sm fw-bold" id="btnNuevoCliente"><i class="bi bi-plus-lg"></i>
-              NUEVO</button>
-            <button class="btn btn-secondary btn-sm" id="btnLimpiarFiltros"><i class="bi bi-eraser"></i>
-              LIMPIAR</button>
-            <button class="btn btn-danger btn-sm" id="btnPdfClientes"><i class="bi bi-file-pdf"></i> PDF</button>
-            <button class="btn btn-success btn-sm" id="btnExcelClientesWin"><i class="bi bi-file-earmark-excel"></i> EXCEL
-              (Windows)</button>
-          </div>
+          <div class="card-body p-3 p-md-4 clientes-card-body">
 
-          <div class="clientes-pagination-wrapper mb-2">
-            <nav aria-label="Paginación clientes" class="clientes-pagination-nav">
-              <ul class="pagination pagination-sm mb-0 clientes-pagination" id="clientesPagination"></ul>
-            </nav>
-          </div>
+            <div class="clientes-filtros-panel mb-3">
+              <div class="row g-3 align-items-end small clientes-filtros-row">
+                <div class="col-12 col-lg-6">
+                  <label class="form-label small fw-semibold mb-1">Buscar cliente</label>
+                  <input type="text" id="filtroCliente" class="form-control form-control-sm"
+                    placeholder="Nombre, documento o tipo">
+                </div>
+                <div class="col-12 col-md-4 col-lg-3">
+                  <label class="form-label small fw-semibold mb-1">Estado</label>
+                  <select class="form-select form-select-sm" id="filtroEstado">
+                    <option value="">Todos</option>
+                    <option value="Activo">Activo</option>
+                    <option value="Inactivo">Inactivo</option>
+                  </select>
+                </div>
+              </div>
+            </div>
 
-          <div class="table-responsive tabla-clientes-scroll">
-            <table class="table table-striped table-hover table-sm align-middle style-clientes">
-              <thead class="table-light">
-                <tr>
-                  <th>Cliente</th>
-                  <th>Documento</th>
-                  <th>RUC</th>
-                  <th>Sexo</th>
-                  <th>Nacimiento</th>
-                  <th>Estado</th>
-                  <th class="acciones-col" style="width: 200px;">Acciones</th>
-                </tr>
-              </thead>
-              <tbody id="clientesBody">
-                <tr>
-                  <td colspan="7" class="text-center text-muted">Cargando clientes...</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+            <div class="clientes-controls d-flex flex-wrap gap-2 mb-3 align-items-center">
+              <div class="clientes-controls-primary d-flex flex-wrap gap-2">
+                <button class="btn btn-success btn-sm fw-bold clientes-btn clientes-btn-primary" id="btnNuevoCliente"><i class="bi bi-plus-lg"></i>
+                  NUEVO</button>
+                <button class="btn btn-secondary btn-sm clientes-btn clientes-btn-secondary" id="btnLimpiarFiltros"><i class="bi bi-eraser"></i>
+                  LIMPIAR</button>
+              </div>
+              <div class="clientes-controls-secondary d-flex flex-wrap gap-2 ms-auto">
+                <button class="btn btn-danger btn-sm clientes-btn clientes-btn-danger" id="btnPdfClientes"><i class="bi bi-file-pdf"></i> PDF</button>
+                <button class="btn btn-success btn-sm clientes-btn clientes-btn-success" id="btnExcelClientesWin"><i class="bi bi-file-earmark-excel"></i> EXCEL
+                  (Windows)</button>
+              </div>
+            </div>
 
+            <div class="clientes-pagination-wrapper mb-2">
+              <nav aria-label="Paginación clientes" class="clientes-pagination-nav">
+                <ul class="pagination pagination-sm mb-0 clientes-pagination" id="clientesPagination"></ul>
+              </nav>
+            </div>
+
+            <div id="clientesListScroll" class="clientes-list-scroll">
+              <div id="clientesCardGrid" class="clientes-card-grid">
+                <div class="clientes-item-card clientes-item-card--empty text-muted text-center">Cargando clientes...</div>
+              </div>
+            </div>
+
+          </div>
         </div>
       </div>
 
@@ -93,19 +86,19 @@
   </div>
 
   <div class="modal fade" id="clienteModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable" style="margin: 0.5rem auto;">
-      <div class="modal-content">
-        <div class="modal-header bg-success text-white">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable clientes-modal-dialog" style="margin: 0.5rem auto;">
+      <div class="modal-content clientes-modal-content">
+        <div class="modal-header bg-success text-white clientes-modal-header">
           <h5 class="modal-title fw-bold" id="clienteModalTitle"><i class="bi bi-person-badge me-2"></i> Crear cliente
           </h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
             aria-label="Cerrar"></button>
         </div>
-        <div class="modal-body">
-          <form id="clienteForm">
+        <div class="modal-body clientes-modal-body">
+          <form id="clienteForm" class="clientes-modal-form">
             <input type="hidden" id="clienteId">
             <div class="text-danger mt-2 small" id="clienteModalError"></div>
-            <ul class="nav nav-tabs mb-3 sticky-top bg-light border-bottom" id="clienteTabs" role="tablist" style="z-index: 10;">
+            <ul class="nav nav-tabs mb-3 sticky-top bg-light border-bottom clientes-tabs" id="clienteTabs" role="tablist" style="z-index: 10;">
               <li class="nav-item" role="presentation">
                 <button class="nav-link active" id="tab-generales-tab" data-bs-toggle="tab" data-bs-target="#tab-generales" type="button" role="tab" aria-controls="tab-generales" aria-selected="true">
                   DATOS GENERALES
@@ -163,7 +156,7 @@
                   </div>
 
                   <div class="col-12" id="bloqueEmpresa">
-                    <div class="fw-semibold text-uppercase small text-muted mb-2">EMPRESA</div>
+                    <div class="fw-semibold text-uppercase small text-muted mb-2 clientes-section-title">EMPRESA</div>
                     <div class="row g-3">
                       <div class="col-md-4" id="cliRazonSocialGroup">
                         <label class="form-label small fw-semibold" id="cliRazonSocialLabel">Razón social / nombre</label>
@@ -174,7 +167,7 @@
                   </div>
 
                   <div class="col-12 d-none" id="bloqueRepresentante">
-                    <div class="fw-semibold text-uppercase small text-muted mb-2">DATOS DEL REPRESENTANTE</div>
+                    <div class="fw-semibold text-uppercase small text-muted mb-2 clientes-section-title">DATOS DEL REPRESENTANTE</div>
                     <div class="row g-3">
                       <div class="col-md-4">
                         <label class="form-label small fw-semibold">RUC representante (opcional)</label>
@@ -198,7 +191,7 @@
                   </div>
 
                   <div class="col-12" id="bloquePersona">
-                    <div class="fw-semibold text-uppercase small text-muted mb-2">PERSONA</div>
+                    <div class="fw-semibold text-uppercase small text-muted mb-2 clientes-section-title">PERSONA</div>
                     <div class="row g-3">
                       <div class="col-md-4">
                         <label class="form-label small fw-semibold">Apellido paterno *</label>
@@ -300,7 +293,7 @@
             </div>
           </form>
         </div>
-        <div class="modal-footer">
+        <div class="modal-footer clientes-modal-footer">
           <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
               class="bi bi-x-lg"></i> Cancelar</button>
           <button type="button" class="btn btn-warning btn-sm" onclick="guardarCliente()"><i

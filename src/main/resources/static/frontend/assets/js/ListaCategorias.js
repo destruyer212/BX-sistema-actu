@@ -48,29 +48,84 @@ function cargarCategorias() {
 }
 
 function renderTabla() {
+    const grid = document.getElementById("categoriasCardGrid");
     const tbody = document.getElementById("categoriasBody");
+    if (!grid && !tbody) return;
     const lista = getCategoriasFiltradas();
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay categorías</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="categorias-item-card categorias-item-card--empty text-muted text-center">No hay categorías</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay categorías</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = lista.map(c => `
-        <tr>
-            <td>${esc(c.nombre)}</td>
-            <td>${esc(c.detalle || "-")}</td>
-            <td><span class="badge estado-badge ${normalize(c.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(c.estado)}</span></td>
-            <td>${esc(fmt(c.fechaCreacion))}</td>
-            <td>${esc(fmt(c.fechaEdicion))}</td>
-            <td>${esc(fmt(c.fechaBaja))}</td>
-            <td class="d-flex bx-card-actions">
-              <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarCategoria(${c.id})">EDITAR</button>
-              <button class="btn btn-sm btn-toggle-estado ${c.estado === 'Activo' ? 'btn-danger' : 'btn-success'}"
-                      onclick="toggleCategoria(${c.id}, '${c.estado}')">
-                ${c.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
-              </button>
-            </td>
-        </tr>
-    `).join("");
+    if (grid) {
+        grid.innerHTML = lista.map(c => {
+            const estadoNormalizado = normalize(c.estado);
+            const estadoClase = estadoNormalizado === "activo" ? "categorias-badge--active" : "categorias-badge--inactive";
+            const detalle = c.detalle ? esc(c.detalle) : "-";
+            return `
+                <div class="categorias-item-card">
+                    <div class="categorias-item-header">
+                        <div>
+                            <div class="categorias-item-name">${esc(c.nombre || "-")}</div>
+                            <div class="categorias-item-subtitle">Catálogo</div>
+                        </div>
+                        <span class="categorias-badge ${estadoClase}">${esc(c.estado || "-")}</span>
+                    </div>
+                    <div class="categorias-item-meta">
+                        <div class="categorias-meta-row categorias-meta-row--full">
+                            <span class="categorias-meta-label">Detalle</span>
+                            <div class="categorias-meta-value">${detalle}</div>
+                        </div>
+                        <div class="categorias-meta-row">
+                            <span class="categorias-meta-label">Creación</span>
+                            <div class="categorias-meta-value">${esc(fmt(c.fechaCreacion))}</div>
+                            <div class="categorias-meta-sub">Registro</div>
+                        </div>
+                        <div class="categorias-meta-row">
+                            <span class="categorias-meta-label">Edición</span>
+                            <div class="categorias-meta-value">${esc(fmt(c.fechaEdicion))}</div>
+                            <div class="categorias-meta-sub">Último cambio</div>
+                        </div>
+                        <div class="categorias-meta-row">
+                            <span class="categorias-meta-label">Baja</span>
+                            <div class="categorias-meta-value">${esc(fmt(c.fechaBaja))}</div>
+                            <div class="categorias-meta-sub">Estado</div>
+                        </div>
+                    </div>
+                    <div class="categorias-item-actions">
+                        <button class="btn btn-sm btn-outline-info categorias-action-btn" onclick="editarCategoria(${c.id})">Editar</button>
+                        <button class="btn btn-sm categorias-action-btn ${c.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'}"
+                                onclick="toggleCategoria(${c.id}, '${c.estado}')">
+                            ${c.estado === 'Activo' ? 'Inactivar' : 'Activar'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = lista.map(c => `
+            <tr>
+                <td>${esc(c.nombre)}</td>
+                <td>${esc(c.detalle || "-")}</td>
+                <td><span class="badge estado-badge ${normalize(c.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(c.estado)}</span></td>
+                <td>${esc(fmt(c.fechaCreacion))}</td>
+                <td>${esc(fmt(c.fechaEdicion))}</td>
+                <td>${esc(fmt(c.fechaBaja))}</td>
+                <td class="d-flex bx-card-actions">
+                  <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarCategoria(${c.id})">EDITAR</button>
+                  <button class="btn btn-sm btn-toggle-estado ${c.estado === 'Activo' ? 'btn-danger' : 'btn-success'}"
+                          onclick="toggleCategoria(${c.id}, '${c.estado}')">
+                    ${c.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
+                  </button>
+                </td>
+            </tr>
+        `).join("");
+    }
 }
 
 function getCategoriasFiltradas() {
@@ -176,6 +231,11 @@ function toggleCategoria(id, estadoActual) {
 }
 
 function renderError(msg) {
+    const grid = document.getElementById("categoriasCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="categorias-item-card categorias-item-card--empty text-danger text-center">${msg || "Error al cargar"}</div>`;
+        return;
+    }
     const tbody = document.getElementById("categoriasBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;

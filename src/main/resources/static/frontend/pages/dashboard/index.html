@@ -9,62 +9,55 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
   <link rel="stylesheet" th:href="@{/frontend/assets/css/main.css}" href="/frontend/assets/css/main.css">
   <link rel="stylesheet" href="/frontend/assets/css/index.css">
-
-  <style>
-    .dashboard-kpi .kpi-value { font-size: 1.6rem; font-weight: 800; line-height: 1.1; }
-    .dashboard-kpi .kpi-title { font-weight: 600; }
-    .dashboard-kpi .kpi-subtext { font-size: 0.8rem; }
-    .dashboard-card { border-radius: 12px; }
-    .chart-status { font-size: 0.85rem; }
-  </style>
+  <link rel="stylesheet" href="/frontend/assets/css/dashboard.css">
 </head>
-<body class="bg-light">
-  <div th:replace="fragments/header :: header"></div>
+<body class="dashboard-page">
+  <div th:replace="fragments/header_v2 :: header"></div>
 
   <div class="d-flex bx-wrapper">
-    <div th:replace="fragments/sidebar :: sidebar"></div>
 
     <main class="bx-content flex-grow-1 p-4 p-md-4">
-      <div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-2">
-        <div>
-          <p class="text-muted mb-1">Panel Dinamico</p>
-          <h4 class="fw-bold mb-0 text-dark">Dashboard de Ventas y Operacion</h4>
+      <div class="dashboard-container">
+        <div class="dashboard-header d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-2">
+          <div>
+            <p class="text-muted mb-1">Panel dinamico</p>
+            <h4 class="fw-bold mb-0 text-dark">Dashboard de Ventas y Operacion</h4>
+          </div>
+          <div class="text-muted small" id="dashboardLastUpdated">Actualizando...</div>
         </div>
-        <div class="text-muted small" id="dashboardLastUpdated">Actualizando...</div>
-      </div>
 
-      <section class="card dashboard-card border-0 shadow-sm mb-4">
-        <div class="card-body">
-          <div class="row g-2 align-items-end">
-            <div class="col-sm-6 col-md-3">
-              <label class="form-label small fw-semibold">Desde</label>
-              <input type="date" class="form-control form-control-sm" id="dashboardFechaInicio">
-            </div>
-            <div class="col-sm-6 col-md-3">
-              <label class="form-label small fw-semibold">Hasta</label>
-              <input type="date" class="form-control form-control-sm" id="dashboardFechaFin">
-            </div>
-            <div class="col-sm-6 col-md-3">
-              <label class="form-label small fw-semibold">Vendedor</label>
-              <select class="form-select form-select-sm" id="dashboardVendedor">
-                <option value="">Todos</option>
-              </select>
-            </div>
-            <div class="col-sm-6 col-md-3">
-              <label class="form-label small fw-semibold">Almacen</label>
-              <select class="form-select form-select-sm" id="dashboardAlmacen">
-                <option value="">Todos</option>
-              </select>
-            </div>
-            <div class="col-12 d-flex gap-2 justify-content-end">
-              <button type="button" class="btn btn-outline-secondary btn-sm" id="dashboardLimpiar">Limpiar</button>
-              <button type="button" class="btn btn-primary btn-sm" id="dashboardAplicar">Aplicar</button>
+        <section class="card dashboard-card dashboard-filter-card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <div class="row g-2 align-items-end">
+              <div class="col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold">Desde</label>
+                <input type="date" class="form-control form-control-sm" id="dashboardFechaInicio">
+              </div>
+              <div class="col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold">Hasta</label>
+                <input type="date" class="form-control form-control-sm" id="dashboardFechaFin">
+              </div>
+              <div class="col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold">Vendedor</label>
+                <select class="form-select form-select-sm" id="dashboardVendedor">
+                  <option value="">Todos</option>
+                </select>
+              </div>
+              <div class="col-sm-6 col-md-3">
+                <label class="form-label small fw-semibold">Almacen</label>
+                <select class="form-select form-select-sm" id="dashboardAlmacen">
+                  <option value="">Todos</option>
+                </select>
+              </div>
+              <div class="col-12 d-flex gap-2 justify-content-end dashboard-actions">
+                <button type="button" class="btn btn-outline-secondary btn-sm dashboard-action-btn" id="dashboardLimpiar">Limpiar</button>
+                <button type="button" class="btn btn-primary btn-sm dashboard-action-btn" id="dashboardAplicar">Aplicar</button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="row g-3 mb-4" id="dashboardKpis">
+        <section class="row g-3 mb-4 dashboard-kpi-grid" id="dashboardKpis">
         <div class="col-xl-2 col-lg-4 col-md-6">
           <div class="card dashboard-card shadow-sm border-0 dashboard-kpi" data-kpi="kpi-1" data-metric="totalVentas">
             <div class="card-body">
@@ -74,7 +67,7 @@
                   <div class="kpi-value" data-kpi-value>--</div>
                   <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
                 </div>
-                <select class="form-select form-select-sm w-auto" data-kpi-select>
+                <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
                   <option value="totalVentas">Ventas (S/)</option>
                   <option value="cantidadNotas"># Notas</option>
                   <option value="ticketPromedio">Ticket Promedio</option>
@@ -95,7 +88,7 @@
                   <div class="kpi-value" data-kpi-value>--</div>
                   <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
                 </div>
-                <select class="form-select form-select-sm w-auto" data-kpi-select>
+                <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
                   <option value="totalVentas">Ventas (S/)</option>
                   <option value="cantidadNotas"># Notas</option>
                   <option value="ticketPromedio">Ticket Promedio</option>
@@ -116,7 +109,7 @@
                   <div class="kpi-value" data-kpi-value>--</div>
                   <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
                 </div>
-                <select class="form-select form-select-sm w-auto" data-kpi-select>
+                <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
                   <option value="totalVentas">Ventas (S/)</option>
                   <option value="cantidadNotas"># Notas</option>
                   <option value="ticketPromedio">Ticket Promedio</option>
@@ -137,7 +130,7 @@
                   <div class="kpi-value" data-kpi-value>--</div>
                   <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
                 </div>
-                <select class="form-select form-select-sm w-auto" data-kpi-select>
+                <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
                   <option value="totalVentas">Ventas (S/)</option>
                   <option value="cantidadNotas"># Notas</option>
                   <option value="ticketPromedio">Ticket Promedio</option>
@@ -158,7 +151,7 @@
                   <div class="kpi-value" data-kpi-value>--</div>
                   <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
                 </div>
-                <select class="form-select form-select-sm w-auto" data-kpi-select>
+                <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
                   <option value="totalVentas">Ventas (S/)</option>
                   <option value="cantidadNotas"># Notas</option>
                   <option value="ticketPromedio">Ticket Promedio</option>
@@ -179,7 +172,7 @@
                   <div class="kpi-value" data-kpi-value>--</div>
                   <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
                 </div>
-                <select class="form-select form-select-sm w-auto" data-kpi-select>
+                <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
                   <option value="totalVentas">Ventas (S/)</option>
                   <option value="cantidadNotas"># Notas</option>
                   <option value="ticketPromedio">Ticket Promedio</option>
@@ -193,21 +186,21 @@
         </div>
       </section>
 
-      <section class="row g-4">
+        <section class="row g-4">
         <div class="col-lg-7">
-          <div class="card dashboard-card shadow-sm border-0 h-100">
-            <div class="card-header bg-white border-0 pt-4 px-4">
+          <div class="card dashboard-card dashboard-chart-card shadow-sm border-0 h-100">
+            <div class="card-header bg-white border-0 pt-4 px-4 dashboard-chart-header">
               <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
                 <div>
                   <h5 class="fw-bold mb-1">Serie Temporal</h5>
                   <div class="text-muted chart-status" id="timeseriesStatus">Cargando...</div>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
-                  <select class="form-select form-select-sm" id="timeseriesMetric">
+                  <select class="form-select form-select-sm dashboard-chart-select" id="timeseriesMetric">
                     <option value="totalVentas">Ventas (S/)</option>
                     <option value="cantidadNotas"># Notas</option>
                   </select>
-                  <select class="form-select form-select-sm" id="timeseriesGroup">
+                  <select class="form-select form-select-sm dashboard-chart-select" id="timeseriesGroup">
                     <option value="day">Dia</option>
                     <option value="week">Semana</option>
                     <option value="month">Mes</option>
@@ -215,31 +208,31 @@
                 </div>
               </div>
             </div>
-            <div class="card-body px-4">
+            <div class="card-body px-4 dashboard-chart-body">
               <canvas id="timeseriesChart" height="260"></canvas>
             </div>
           </div>
         </div>
 
         <div class="col-lg-5">
-          <div class="card dashboard-card shadow-sm border-0 h-100">
-            <div class="card-header bg-white border-0 pt-4 px-4">
+          <div class="card dashboard-card dashboard-chart-card shadow-sm border-0 h-100">
+            <div class="card-header bg-white border-0 pt-4 px-4 dashboard-chart-header">
               <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
                 <div>
                   <h5 class="fw-bold mb-1">Ranking</h5>
                   <div class="text-muted chart-status" id="rankingStatus">Cargando...</div>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
-                  <select class="form-select form-select-sm" id="rankingDimension">
+                  <select class="form-select form-select-sm dashboard-chart-select" id="rankingDimension">
                     <option value="vendedores">Vendedores</option>
                     <option value="clientes">Clientes</option>
                     <option value="productos">Productos</option>
                   </select>
-                  <select class="form-select form-select-sm" id="rankingMetric">
+                  <select class="form-select form-select-sm dashboard-chart-select" id="rankingMetric">
                     <option value="totalVentas">Ventas (S/)</option>
                     <option value="cantidad">Cantidad</option>
                   </select>
-                  <select class="form-select form-select-sm" id="rankingTop">
+                  <select class="form-select form-select-sm dashboard-chart-select" id="rankingTop">
                     <option value="5">Top 5</option>
                     <option value="10" selected>Top 10</option>
                     <option value="20">Top 20</option>
@@ -247,22 +240,22 @@
                 </div>
               </div>
             </div>
-            <div class="card-body">
+            <div class="card-body dashboard-chart-body">
               <canvas id="rankingChart" height="320"></canvas>
             </div>
           </div>
         </div>
 
         <div class="col-lg-5">
-          <div class="card dashboard-card shadow-sm border-0">
-            <div class="card-header bg-white border-0 pt-4 px-4">
+          <div class="card dashboard-card dashboard-chart-card shadow-sm border-0">
+            <div class="card-header bg-white border-0 pt-4 px-4 dashboard-chart-header">
               <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
                 <div>
                   <h5 class="fw-bold mb-1">Distribucion</h5>
                   <div class="text-muted chart-status" id="distributionStatus">Cargando...</div>
                 </div>
                 <div>
-                  <select class="form-select form-select-sm" id="distributionType">
+                  <select class="form-select form-select-sm dashboard-chart-select" id="distributionType">
                     <option value="estado_nota">Estados de Nota</option>
                     <option value="notas_pendientes_vs_facturadas">Pendientes vs Facturadas</option>
                     <option value="contado_credito">Contado vs Credito</option>
@@ -271,12 +264,13 @@
                 </div>
               </div>
             </div>
-            <div class="card-body">
+            <div class="card-body dashboard-chart-body">
               <canvas id="distributionChart" height="280"></canvas>
             </div>
           </div>
         </div>
       </section>
+      </div>
     </main>
   </div>
 

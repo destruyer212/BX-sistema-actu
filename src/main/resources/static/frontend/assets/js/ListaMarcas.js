@@ -47,30 +47,84 @@ function cargarMarcas() {
 }
 
 function renderTablaMarcas() {
+    const grid = document.getElementById("marcasCardGrid");
     const tbody = document.getElementById("marcasBody");
-    if (!tbody) return;
+    if (!grid && !tbody) return;
     const lista = getMarcasFiltradas();
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay marcas</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="marcas-item-card marcas-item-card--empty text-muted text-center">No hay marcas</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay marcas</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = lista.map(m => `
-        <tr>
-            <td>${esc(m.nombre)}</td>
-            <td>${esc(m.detalle || "-")}</td>
-            <td><span class="badge estado-badge ${normalize(m.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(m.estado)}</span></td>
-            <td>${esc(fmt(m.fechaCreacion))}</td>
-            <td>${esc(fmt(m.fechaEdicion))}</td>
-            <td>${esc(fmt(m.fechaBaja))}</td>
-            <td class="d-flex bx-card-actions">
-              <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarMarca(${m.id})">EDITAR</button>
-              <button class="btn btn-sm btn-toggle-estado ${m.estado === 'Activo' ? 'btn-danger' : 'btn-success'}"
-                      onclick="toggleMarca(${m.id}, '${m.estado}')">
-                ${m.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
-              </button>
-            </td>
-        </tr>
-    `).join("");
+    if (grid) {
+        grid.innerHTML = lista.map(m => {
+            const estadoNormalizado = normalize(m.estado);
+            const estadoClase = estadoNormalizado === "activo" ? "marcas-badge--active" : "marcas-badge--inactive";
+            const detalle = m.detalle ? esc(m.detalle) : "-";
+            return `
+                <div class="marcas-item-card">
+                    <div class="marcas-item-header">
+                        <div>
+                            <div class="marcas-item-name">${esc(m.nombre || "-")}</div>
+                            <div class="marcas-item-subtitle">Catálogo</div>
+                        </div>
+                        <span class="marcas-badge ${estadoClase}">${esc(m.estado || "-")}</span>
+                    </div>
+                    <div class="marcas-item-meta">
+                        <div class="marcas-meta-row marcas-meta-row--full">
+                            <span class="marcas-meta-label">Detalle</span>
+                            <div class="marcas-meta-value">${detalle}</div>
+                        </div>
+                        <div class="marcas-meta-row">
+                            <span class="marcas-meta-label">Creación</span>
+                            <div class="marcas-meta-value">${esc(fmt(m.fechaCreacion))}</div>
+                            <div class="marcas-meta-sub">Registro</div>
+                        </div>
+                        <div class="marcas-meta-row">
+                            <span class="marcas-meta-label">Edición</span>
+                            <div class="marcas-meta-value">${esc(fmt(m.fechaEdicion))}</div>
+                            <div class="marcas-meta-sub">Último cambio</div>
+                        </div>
+                        <div class="marcas-meta-row">
+                            <span class="marcas-meta-label">Baja</span>
+                            <div class="marcas-meta-value">${esc(fmt(m.fechaBaja))}</div>
+                            <div class="marcas-meta-sub">Estado</div>
+                        </div>
+                    </div>
+                    <div class="marcas-item-actions">
+                        <button class="btn btn-sm btn-outline-info marcas-action-btn" onclick="editarMarca(${m.id})">Editar</button>
+                        <button class="btn btn-sm marcas-action-btn ${m.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'}"
+                                onclick="toggleMarca(${m.id}, '${m.estado}')">
+                            ${m.estado === 'Activo' ? 'Inactivar' : 'Activar'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = lista.map(m => `
+            <tr>
+                <td>${esc(m.nombre)}</td>
+                <td>${esc(m.detalle || "-")}</td>
+                <td><span class="badge estado-badge ${normalize(m.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(m.estado)}</span></td>
+                <td>${esc(fmt(m.fechaCreacion))}</td>
+                <td>${esc(fmt(m.fechaEdicion))}</td>
+                <td>${esc(fmt(m.fechaBaja))}</td>
+                <td class="d-flex bx-card-actions">
+                  <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarMarca(${m.id})">EDITAR</button>
+                  <button class="btn btn-sm btn-toggle-estado ${m.estado === 'Activo' ? 'btn-danger' : 'btn-success'}"
+                          onclick="toggleMarca(${m.id}, '${m.estado}')">
+                    ${m.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
+                  </button>
+                </td>
+            </tr>
+        `).join("");
+    }
 }
 
 function getMarcasFiltradas() {
@@ -304,6 +358,11 @@ function toggleMarca(id, estadoActual) {
 }
 
 function renderErrorMarcas(msg) {
+    const grid = document.getElementById("marcasCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="marcas-item-card marcas-item-card--empty text-danger text-center">${msg || "Error al cargar"}</div>`;
+        return;
+    }
     const tbody = document.getElementById("marcasBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;

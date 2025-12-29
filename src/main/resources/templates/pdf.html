@@ -1,259 +1,720 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
-<meta charset="UTF-8">
-<title>Representacion Impresa SUNAT</title>
-<style>
-  @page { size: A4; margin: 0; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
-  body { font-family: "Helvetica", "Arial", sans-serif; color: #000000; font-size: 10px; background: #f2f2f2; }
+    <meta charset="UTF-8">
+    <title>Representacion Impresa SUNAT</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 0;
+        }
 
-  .sheet {
-    width: 210mm;
-    min-height: 297mm;
-    background: #fff;
-    margin: 10mm auto;
-    box-shadow: 0 0 6mm rgba(0, 0, 0, 0.15);
-  }
+        * {
+            box-sizing: border-box;
+        }
 
-  .page { padding: 12mm; display: flex; flex-direction: column; min-height: 297mm; }
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+        }
 
-  @media print {
-    body { background: #fff; }
-    .sheet { margin: 0; box-shadow: none; }
-  }
+        body {
+            font-family: "Helvetica", "Arial", sans-serif;
+            color: #000000;
+            font-size: 10px;
+            background: #f2f2f2;
+        }
 
-  .header-table { width: 100%; border-collapse: collapse; }
-  .header-left { vertical-align: top; padding-right: 6mm; text-align: center; padding-top: 7mm; }
-  .header-right { width: 75mm; border: 1px solid #000; padding: 6mm 6mm 4mm; vertical-align: top; }
+        .sheet {
+            width: 210mm;
+            min-height: 297mm;
+            background: #fff;
+            margin: 10mm auto;
+            box-shadow: 0 0 6mm rgba(0, 0, 0, 0.15);
+        }
 
-  .emisor-nombre { font-size: 15px; font-weight: bold; margin-bottom: 2mm; letter-spacing: 0.2px; }
-  .emisor-dir { font-size: 9px; line-height: 1.3; margin-bottom: 3mm; white-space: pre-line; text-align: center; }
-  .emisor-contacto { font-size: 9px; line-height: 1.3; }
-  .emisor-contacto.correo { text-align: center; margin-bottom: 1mm; }
-  .emisor-contacto.celular { text-align: center; }
-  .header-right div { line-height: 1.35; }
-  .ruc-line, .tipo-line, .serie-line, .fecha-line { font-size: 12px; }
-  .tipo-line { font-weight: 700; }
-  .serie-line { margin-bottom: 6mm; }
+        .page {
+            padding: 12mm;
+            display: flex;
+            flex-direction: column;
+            min-height: 297mm;
+        }
 
-  .ruc-line { font-size: 10px; margin-bottom: 1mm; }
-  .tipo-line { font-size: 10px; font-weight: bold; margin-bottom: 1mm; }
-  .serie-line { font-size: 10px; margin-bottom: 3mm; }
-  .fecha-line { font-size: 10px; }
+        @media print {
+            body {
+                background: #fff;
+            }
 
-  .client-box { border: 1px solid #000; padding: 3mm 4mm; margin-top: 4mm; }
-  .client-box table { width: 100%; border-collapse: collapse; }
-  .client-box td { font-size: 9px; padding: 0.6mm 0; vertical-align: top; }
-  .client-box .label { width: 32mm; font-weight: bold; }
-  .client-box .value { white-space: pre-line; }
+            .sheet {
+                margin: 0;
+                box-shadow: none;
+            }
+        }
 
-  .items-table { width: 100%; border: 1px solid #000; border-collapse: collapse; table-layout: fixed; margin-top: 4mm; }
-  .items-table thead th { font-size: 9px; padding: 1mm 1mm; text-align: left; border-bottom: 1px solid #000; }
-  .items-table tbody td { font-size: 9px; padding: 0.6mm 1mm; border: 0; }
-  .items-table tbody tr { border: 0; }
-  .items-table tbody tr { height: 4.9mm; }
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
 
-  .col-cant { width: 12mm; }
-  .col-desc { width: 100mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-  .col-unit { width: 20mm; }
-  .col-dcto { width: 15mm; }
-  .col-total { width: 22mm; }
+        .header-left {
+            vertical-align: top;
+            padding-right: 6mm;
+            text-align: center;
+            padding-top: 7mm;
+        }
 
-  .text-right { text-align: right; }
-  .text-center { text-align: center; }
-  .items-table th:nth-child(1),
-  .items-table td:nth-child(1) { text-align: center; }
-  .items-table th:nth-child(2),
-  .items-table td:nth-child(2) { text-align: left; }
-  .items-table th:nth-child(3),
-  .items-table td:nth-child(3),
-  .items-table th:nth-child(4),
-  .items-table td:nth-child(4),
-  .items-table th:nth-child(5),
-  .items-table td:nth-child(5) { text-align: right; }
+        .header-right {
+            width: 75mm;
+            border: 1px solid #000;
+            padding: 6mm 6mm 4mm;
+            vertical-align: top;
+        }
 
-  .footer { margin-top: 4mm; }
-  .total-letras { border: 1px solid #000; margin-top: 4mm; height: 8mm; line-height: 8mm; padding: 0 2mm; font-size: 9px; }
+        .emisor-nombre {
+            font-size: 15px;
+            font-weight: bold;
+            margin-bottom: 2mm;
+            letter-spacing: 0.2px;
+        }
 
-  .footer-table { width: 100%; border-collapse: collapse; margin-top: 3mm; }
-  .footer-left { width: 45mm; vertical-align: top; }
-  .footer-center { vertical-align: top; text-align: center; font-size: 9px; padding-top: 1.5mm; }
-  .footer-center .emisor-nombre-footer,
-  .footer-center .cuentas-footer { font-weight: bold; }
-  .footer-center .cuentas-footer { white-space: pre-line; }
-  .footer-right { width: 55mm; vertical-align: top; }
+        .emisor-dir {
+            font-size: 9px;
+            line-height: 1.3;
+            margin-bottom: 3mm;
+            white-space: pre-line;
+            text-align: center;
+        }
 
-  .qr { width: 30mm; height: 30mm; }
-  .qr-placeholder {
-    width: 30mm;
-    height: 30mm;
-    border: 1px solid #000;
-    font-size: 7px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .hash { font-size: 7px; margin-top: 1mm; }
+        .emisor-contacto {
+            font-size: 9px;
+            line-height: 1.3;
+        }
 
-  .totals-box { border: 1px solid #000; padding: 1mm; font-size: 9px; }
-  .totals-box table { width: 100%; border-collapse: collapse; }
-  .totals-box td { padding: 0.3mm 0; }
+        .emisor-contacto.correo {
+            text-align: center;
+            margin-bottom: 1mm;
+        }
 
-  .footnote { font-size: 6px; margin-top: 2mm; text-align: center; }
-</style>
+        .emisor-contacto.celular {
+            text-align: center;
+        }
+
+        .header-right div {
+            line-height: 1.35;
+        }
+
+        .ruc-line,
+        .tipo-line,
+        .serie-line,
+        .fecha-line {
+            font-size: 12px;
+        }
+
+        .tipo-line {
+            font-weight: 700;
+        }
+
+        .serie-line {
+            margin-bottom: 6mm;
+        }
+
+        .ruc-line {
+            font-size: 10px;
+            margin-bottom: 1mm;
+        }
+
+        .tipo-line {
+            font-size: 10px;
+            font-weight: bold;
+            margin-bottom: 1mm;
+        }
+
+        .serie-line {
+            font-size: 10px;
+            margin-bottom: 3mm;
+        }
+
+        .fecha-line {
+            font-size: 10px;
+        }
+
+        .client-box {
+            border: 1px solid #000;
+            padding: 3mm 4mm;
+            margin-top: 4mm;
+        }
+
+        .client-box table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .client-box td {
+            font-size: 9px;
+            padding: 0.6mm 0;
+            vertical-align: top;
+        }
+
+        .client-box .label {
+            width: 32mm;
+            font-weight: bold;
+        }
+
+        .client-box .value {
+            white-space: pre-line;
+        }
+
+        .items-table {
+            width: 100%;
+            border: 1px solid #000;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-top: 4mm;
+        }
+
+        .items-table thead th {
+            font-size: 9px;
+            padding: 1mm 1mm;
+            text-align: left;
+            border-bottom: 1px solid #000;
+        }
+
+        .items-table tbody td {
+            font-size: 9px;
+            padding: 0.6mm 1mm;
+            border: 0;
+        }
+
+        .items-table tbody tr {
+            border: 0;
+        }
+
+        .items-table tbody tr {
+            height: 4.9mm;
+        }
+
+        .col-cant {
+            width: 12mm;
+        }
+
+        .col-desc {
+            width: 100mm;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-align: left;
+        }
+
+        .col-unit {
+            width: 20mm;
+        }
+
+        .col-dcto {
+            width: 15mm;
+        }
+
+        .col-total {
+            width: 22mm;
+        }
+
+        .text-right {
+            text-align: right;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .items-table th:nth-child(1),
+        .items-table td:nth-child(1) {
+            text-align: center;
+        }
+
+        .items-table th:nth-child(2),
+        .items-table td:nth-child(2) {
+            text-align: left;
+        }
+
+        .items-table th:nth-child(3),
+        .items-table td:nth-child(3),
+        .items-table th:nth-child(4),
+        .items-table td:nth-child(4),
+        .items-table th:nth-child(5),
+        .items-table td:nth-child(5) {
+            text-align: right;
+        }
+
+        .footer {
+            margin-top: 4mm;
+        }
+
+        .total-letras {
+            border: 1px solid #000;
+            margin-top: 4mm;
+            height: 8mm;
+            line-height: 8mm;
+            padding: 0 2mm;
+            font-size: 9px;
+        }
+
+        .footer-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 3mm;
+        }
+
+        .footer-left {
+            width: 45mm;
+            vertical-align: top;
+        }
+
+        .footer-center {
+            vertical-align: top;
+            text-align: center;
+            font-size: 9px;
+            padding-top: 1.5mm;
+        }
+
+        .footer-center .emisor-nombre-footer,
+        .footer-center .cuentas-footer {
+            font-weight: bold;
+        }
+
+        .footer-center .cuentas-footer {
+            white-space: pre-line;
+        }
+
+        .footer-right {
+            width: 55mm;
+            vertical-align: top;
+        }
+
+        .qr {
+            width: 30mm;
+            height: 30mm;
+        }
+
+        .qr-placeholder {
+            width: 30mm;
+            height: 30mm;
+            border: 1px solid #000;
+            font-size: 7px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .hash {
+            font-size: 7px;
+            margin-top: 1mm;
+        }
+
+        .totals-box {
+            border: 1px solid #000;
+            padding: 1mm;
+            font-size: 9px;
+        }
+
+        .totals-box table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .totals-box td {
+            padding: 0.3mm 0;
+        }
+
+        .footnote {
+            font-size: 6px;
+            margin-top: 2mm;
+            text-align: center;
+        }
+    </style>
 </head>
+
 <body>
-  <div class="sheet">
-    <div class="page">
-    <table class="header-table">
-      <tr>
-        <td class="header-left">
-          <div class="emisor-nombre">{{razonSocialEmisor}}</div>
-          <div class="emisor-dir">{{direccionEmisor}}</div>
-          <div class="emisor-contacto correo">Correo: {{correoEmisor}}</div>
-          <div class="emisor-contacto celular">Celular: {{celularEmisor}}</div>
-        </td>
-        <td class="header-right">
-          <div class="ruc-line">RUC {{rucEmisor}}</div>
-          <div class="tipo-line">{{tipoComprobanteTexto}}</div>
-          <div class="serie-line">{{serieCorrelativo}}</div>
-          <div class="fecha-line">FECHA: {{fechaEmision}}</div>
-        </td>
-      </tr>
-    </table>
+    <div class="sheet">
+        <div class="page">
+            <table class="header-table">
+                <tr>
+                    <td class="header-left">
+                        <div class="emisor-nombre">{{razonSocialEmisor}}</div>
+                        <div class="emisor-dir">{{direccionEmisor}}</div>
+                        <div class="emisor-contacto correo">Correo: {{correoEmisor}}</div>
+                        <div class="emisor-contacto celular">Celular: {{celularEmisor}}</div>
+                    </td>
+                    <td class="header-right">
+                        <div class="ruc-line">RUC {{rucEmisor}}</div>
+                        <div class="tipo-line">{{tipoComprobanteTexto}}</div>
+                        <div class="serie-line">{{serieCorrelativo}}</div>
+                        <div class="fecha-line">FECHA: {{fechaEmision}}</div>
+                    </td>
+                </tr>
+            </table>
 
-    <div class="client-box">
-      <table>
-        <tr>
-          <td class="label">{{docClienteLabel}}</td>
-          <td class="value">{{docClienteNumero}}</td>
-        </tr>
-        <tr>
-          <td class="label">R.SOCIAL</td>
-          <td class="value">{{razonSocialCliente}}</td>
-        </tr>
-        <tr>
-          <td class="label">DIRECCION</td>
-          <td class="value">{{direccionCliente}}</td>
-        </tr>
-        <tr>
-          <td class="label">FORMA DE PAGO</td>
-          <td class="value">{{formaPagoTexto}} / {{medioPagoTexto}}</td>
-        </tr>
-      </table>
-    </div>
+            <div class="client-box">
+                <table>
+                    <tr>
+                        <td class="label">{{docClienteLabel}}</td>
+                        <td class="value">{{docClienteNumero}}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">R.SOCIAL</td>
+                        <td class="value">{{razonSocialCliente}}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">DIRECCION</td>
+                        <td class="value">{{direccionCliente}}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">FORMA DE PAGO</td>
+                        <td class="value">{{formaPagoTexto}} / {{medioPagoTexto}}</td>
+                    </tr>
+                </table>
+            </div>
 
-    <table class="items-table">
-      <colgroup>
-        <col class="col-cant">
-        <col class="col-desc">
-        <col class="col-unit">
-        <col class="col-dcto">
-        <col class="col-total">
-      </colgroup>
-      <thead>
-        <tr>
-          <th class="text-center">CANT</th>
-          <th>DESCRIPCION</th>
-          <th class="text-right">P. UNIT</th>
-          <th class="text-right">DCTO</th>
-          <th class="text-right">TOTAL ITEM</th>
-        </tr>
-      </thead>
-      <tbody>
-        <!-- SAMPLE ROWS (35) FOR LAYOUT PREVIEW - replace with your items loop -->
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 01 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 02 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 03 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 04 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 05 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 06 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 07 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 08 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 09 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 10 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 11 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 12 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 13 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 14 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 15 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 16 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 17 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 18 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 19 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 20 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 21 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 22 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 23 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 24 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 25 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 26 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 27 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 28 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 29 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 30 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 31 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 32 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 33 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 34 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 35 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 36 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 37 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-        <tr class="item-row"><td class="text-center">1</td><td class="col-desc">ITEM 38 - DESCRIPCION DE PRODUCTO</td><td class="text-center">10.00</td><td class="text-center">0.00</td><td class="text-center">10.00</td></tr>
-       <!-- END SAMPLE ROWS -->
-        <!-- BEGIN items -->
-        <!-- <tr class="item-row">
+            <table class="items-table">
+                <colgroup>
+                    <col class="col-cant">
+                    <col class="col-desc">
+                    <col class="col-unit">
+                    <col class="col-dcto">
+                    <col class="col-total">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="text-center">CANT</th>
+                        <th>DESCRIPCION</th>
+                        <th class="text-right">P. UNIT</th>
+                        <th class="text-right">DCTO</th>
+                        <th class="text-right">TOTAL ITEM</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- SAMPLE ROWS (35) FOR LAYOUT PREVIEW - replace with your items loop -->
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 01 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 02 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 03 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 04 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 05 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 06 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 07 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 08 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 09 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 10 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 11 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 12 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 13 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 14 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 15 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 16 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 17 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 18 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 19 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 20 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 21 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 22 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 23 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 24 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 25 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 26 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 27 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 28 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 29 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 30 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 31 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 32 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 33 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 34 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 35 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 36 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 37 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <tr class="item-row">
+                        <td class="text-center">1</td>
+                        <td class="col-desc">ITEM 38 - DESCRIPCION DE PRODUCTO</td>
+                        <td class="text-center">10.00</td>
+                        <td class="text-center">0.00</td>
+                        <td class="text-center">10.00</td>
+                    </tr>
+                    <!-- END SAMPLE ROWS -->
+                    <!-- BEGIN items -->
+                    <!-- <tr class="item-row">
           <td class="text-center">{{cantidad}}</td>
           <td class="col-desc">{{descripcion}}</td>
           <td class="text-center">{{precioUnitario}}</td>
           <td class="text-center">{{descuento}}</td>
           <td class="text-center">{{totalItem}}</td>
         </tr> -->
-        <!-- END items -->
-      </tbody>
-    </table>
+                    <!-- END items -->
+                </tbody>
+            </table>
 
-    <div class="footer">
-      <div class="total-letras">SON: {{totalEnLetras}}</div>
+            <div class="footer">
+                <div class="total-letras">SON: {{totalEnLetras}}</div>
 
-      <table class="footer-table">
-        <tr>
-          <td class="footer-left">
-            <div class="qr-placeholder">QR</div>
-            <div class="hash">Hash: {{hashTexto}}</div>
-          </td>
-          <td class="footer-center">
-            <div class="emisor-nombre-footer">{{razonSocialEmisor}}</div>
-            <div class="cuentas-footer">{{cuentasPagoTexto}}</div>
-          </td>
-          <td class="footer-right">
-            <div class="totals-box">
-              <table>
-                <tr>
-                  <td>SUB-TOTAL:</td>
-                  <td class="text-right">S/.{{subtotal}}</td>
-                </tr>
-                <tr>
-                  <td>TOTAL IGV:</td>
-                  <td class="text-right">S/.{{igv}}</td>
-                </tr>
-                <tr>
-                  <td><strong>TOTAL</strong></td>
-                  <td class="text-right"><strong>S/.{{total}}</strong></td>
-                </tr>
-              </table>
+                <table class="footer-table">
+                    <tr>
+                        <td class="footer-left">
+                            <div class="qr-placeholder">QR</div>
+                            <div class="hash">Hash: {{hashTexto}}</div>
+                        </td>
+                        <td class="footer-center">
+                            <div class="emisor-nombre-footer">{{razonSocialEmisor}}</div>
+                            <div class="cuentas-footer">{{cuentasPagoTexto}}</div>
+                        </td>
+                        <td class="footer-right">
+                            <div class="totals-box">
+                                <table>
+                                    <tr>
+                                        <td>SUB-TOTAL:</td>
+                                        <td class="text-right">S/.{{subtotal}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>TOTAL IGV:</td>
+                                        <td class="text-right">S/.{{igv}}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>TOTAL</strong></td>
+                                        <td class="text-right"><strong>S/.{{total}}</strong></td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+
+                <div class="footnote">
+                    Autorizado para ser emisor electrónico mediante la Resolucion Superintendencia N. 155-2017/SUNAT.
+                    Representación impresa del Comprobante de Pago Electrónico. Consulte y/o descargue su
+                    comprobanteelectrónico en Sunat.gob.pe
+                </div>
             </div>
-          </td>
-        </tr>
-      </table>
-
-      <div class="footnote">
-        Autorizado para ser emisor electrónico mediante la Resolucion Superintendencia N. 155-2017/SUNAT. Representación impresa del Comprobante de Pago Electrónico. Consulte y/o descargue su comprobanteelectrónico en Sunat.gob.pe
-      </div>
+        </div>
     </div>
-    </div>
-  </div>
 </body>
+
 </html>

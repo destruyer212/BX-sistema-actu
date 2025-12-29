@@ -10,18 +10,22 @@
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
   <link rel="stylesheet" href="/frontend/assets/css/inventariov3/inventario.css">
 </head>
-<body class="bg-light">
+<body class="inventario-page">
 <div class="d-flex bx-wrapper">
   <main class="bx-content flex-grow-1 p-3 p-md-4">
+    <div class="inventario-container">
     <div class="inventario-header">
       <div>
         <h4 class="mb-1 fw-bold">Inventario (Inventariado)</h4>
         <p class="text-muted mb-0">Editar stock y guardar en pendiente.</p>
       </div>
       <div class="inventario-actions">
-        <div class="input-group input-group-sm">
+        <div class="input-group inventario-search-group">
+          <button class="btn inventario-clear-btn" type="button" id="inventarioSearchClear" aria-label="Limpiar busqueda">
+            <i class="bi bi-eraser"></i>
+          </button>
           <span class="input-group-text"><i class="bi bi-search"></i></span>
-          <input type="text" class="form-control" id="inventarioSearch" placeholder="Buscar por codigo o producto">
+          <input type="text" class="form-control inventario-search" id="inventarioSearch" placeholder="Buscar por codigo o producto" autocomplete="off" autocapitalize="off" spellcheck="false">
         </div>
       </div>
     </div>
@@ -91,7 +95,7 @@
       </div>
     </div>
 
-    <div class="table-responsive">
+    <div class="table-responsive inventario-table-wrapper">
       <table class="table table-sm align-middle inventario-table">
         <thead class="table-light" id="inventarioHead"></thead>
         <tbody id="inventarioBody">
@@ -100,6 +104,7 @@
         </tr>
         </tbody>
       </table>
+    </div>
     </div>
   </main>
 </div>

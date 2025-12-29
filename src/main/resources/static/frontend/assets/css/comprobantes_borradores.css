@@ -1,0 +1,52 @@
+.cv-tipo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cv-tipo-btn {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  border: 1px solid #cbd5f5;
+  background: #ffffff;
+  color: #334155;
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.cv-tipo-btn:hover {
+  transform: translateY(-1px);
+  background: #f8fafc;
+  border-color: #94a3b8;
+  box-shadow: 0 8px 16px rgba(15, 23, 42, 0.1);
+}
+
+.cv-tipo-btn.active {
+  background: linear-gradient(135deg, #dbeafe, #eff6ff);
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  box-shadow: 0 10px 18px -14px rgba(30, 64, 175, 0.45);
+}
+
+.cv-action-btn {
+  min-width: 190px;
+  justify-content: center;
+}
+
+.cv-borradores-cards {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .cv-borradores-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 992px) {
+  .cv-borradores-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

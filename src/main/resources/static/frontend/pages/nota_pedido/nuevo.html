@@ -9,144 +9,157 @@
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
   <link rel="stylesheet" href="/frontend/assets/css/nota_pedido_nuevo.css">
 </head>
-<body class="npn-body">
+<body class="npn-body npn-body-light npn-nuevo-page bg-slate-50 text-slate-900">
+    <div th:replace="fragments/header_v2 :: header"></div>
   <div class="d-flex bx-wrapper">
-    <div th:replace="fragments/header :: header"></div>
-    <div th:replace="fragments/sidebar :: sidebar"></div>
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div>
-          <div class="npn-pill text-uppercase mb-1">Flujo página</div>
-          <h2 class="npn-title mb-0">Nueva Nota de Pedido</h2>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
+      <div class="mx-auto w-full max-w-7xl space-y-6">
+        <div class="d-flex justify-content-end align-items-center flex-wrap gap-2 mb-3">
           <button id="npnCrearOtraNota" class="btn btn-outline-success d-none" type="button">➕ Crear otra Nota Pedido</button>
-          <a href="/nota-pedido" class="btn btn-outline-light" data-npn-exit="true" data-keep-enabled="true"><i class="bi bi-arrow-left me-2"></i>Volver al listado</a>
         </div>
-      </div>
 
-      <section class="card border-0 shadow-lg npn-panel">
-        <div id="npnPageLoader" class="npn-page-loader d-none">
-          <div class="npn-page-loader-card">
-            <div class="spinner-border text-info" role="status" aria-hidden="true"></div>
-            <div class="mt-3 fw-semibold">Cargando datos del pedido...</div>
-            <div id="npnPageLoaderError" class="text-danger small mt-2 d-none"></div>
-            <button id="npnPageRetryBtn" class="btn btn-outline-light btn-sm mt-3 d-none" type="button">Reintentar</button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="row g-3 mb-3">
-            <div class="col-md-3">
-              <label class="form-label small fw-semibold">Serie</label>
-              <input id="npnSerie" class="form-control form-control-sm" value="C001" readonly>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-semibold">Número</label>
-              <input id="npnNumero" class="form-control form-control-sm" readonly value="Pendiente">
-            </div>
-            <div class="col-md-3">
-              <label class="form-label small fw-semibold">Fecha</label>
-              <input id="npnFecha" class="form-control form-control-sm" type="date" readonly>
-            </div>
-            <div class="col-md-2 d-flex align-items-end">
-            </div>
-            <div class="col-md-6">
-              <label class="form-label small fw-semibold">Vendedor</label>
-              <select id="npnVendedor" class="form-select form-select-sm">
-                <option value="">Seleccione vendedor</option>
-              </select>
+        <section class="card border-0 shadow-sm npn-panel rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <div id="npnPageLoader" class="npn-page-loader d-none">
+            <div class="npn-page-loader-card">
+              <div class="spinner-border text-info" role="status" aria-hidden="true"></div>
+              <div class="mt-3 fw-semibold">Cargando datos del pedido...</div>
+              <div id="npnPageLoaderError" class="text-danger small mt-2 d-none"></div>
+              <button id="npnPageRetryBtn" class="btn btn-outline-light btn-sm mt-3 d-none" type="button">Reintentar</button>
             </div>
           </div>
-
-          <div class="npn-block mb-3">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-              <div>
-                <div class="npn-pill small text-uppercase">Cliente</div>
-                <h6 class="fw-bold mb-0">Selecciona o busca</h6>
-              </div>
-              <span class="text-muted small">Documento y dirección se autocompletan</span>
-            </div>
-            <div class="row g-3 align-items-end">
+          <div class="card-body space-y-6 bg-white">
+            <div class="row g-3">
               <div class="col-lg-6">
-                <label class="form-label small fw-semibold">Buscar cliente</label>
-                <div class="position-relative">
-                  <input type="hidden" id="npnClienteId">
-                  <input id="npnClienteBuscar" class="form-control form-control-sm" placeholder="Nombre, RUC o DNI">
-                  <div id="npnClienteResultados" class="npn-resultados list-group shadow"></div>
+                <div class="npn-block rounded-2xl border border-slate-200 bg-slate-50 h-100">
+                  <div class="d-flex align-items-center mb-2 flex-wrap gap-2">
+                    <div>
+                      <div class="npn-pill small text-uppercase">Datos del comprobante</div>
+                    </div>
+                  </div>
+                  <div class="row g-3">
+                    <div class="col-md-3">
+                      <label class="form-label small fw-semibold">Serie</label>
+                      <input id="npnSerie" class="form-control form-control-sm" value="C001" readonly>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label small fw-semibold">Número</label>
+                      <input id="npnNumero" class="form-control form-control-sm" readonly value="Pendiente">
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label small fw-semibold">Fecha</label>
+                      <input id="npnFecha" class="form-control form-control-sm" type="date" readonly>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small fw-semibold">Vendedor</label>
+                      <select id="npnVendedor" class="form-select form-select-sm">
+                        <option value="">Seleccione vendedor</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div class="col-lg-3 col-md-6">
-                <label class="form-label small fw-semibold">Documento</label>
-                <input id="npnClienteDocumento" class="form-control form-control-sm" readonly>
-              </div>
-              <div class="col-lg-3 col-md-6">
-                <label class="form-label small fw-semibold">Nombre/Razón social</label>
-                <input id="npnClienteNombre" class="form-control form-control-sm" readonly>
-              </div>
-              <div class="col-12">
-                <label class="form-label small fw-semibold">Dirección de entrega</label>
-                <input id="npnDireccion" class="form-control form-control-sm" placeholder="Dirección para este pedido">
+              <div class="col-lg-6">
+                <div class="npn-block rounded-2xl border border-slate-200 bg-slate-50 h-100">
+                  <div class="d-flex align-items-center mb-2 flex-wrap gap-2">
+                    <div>
+                      <div class="npn-pill small text-uppercase">Datos del cliente</div>
+                    </div>
+                  </div>
+                  <div class="row g-3 align-items-end">
+                    <div class="col-lg-5">
+                      <label class="form-label small fw-semibold">Buscar cliente</label>
+                      <div class="position-relative">
+                        <input type="hidden" id="npnClienteId">
+                        <input id="npnClienteBuscar" class="form-control form-control-sm" placeholder="Nombre, RUC o DNI">
+                        <div id="npnClienteResultados" class="npn-resultados list-group shadow"></div>
+                      </div>
+                    </div>
+                    <div class="col-lg-3 col-md-6">
+                      <label class="form-label small fw-semibold">Documento</label>
+                      <input id="npnClienteDocumento" class="form-control form-control-sm" readonly>
+                    </div>
+                    <div class="col-lg-4 col-md-6">
+                      <label class="form-label small fw-semibold text-nowrap">Nombre / Razón</label>
+                      <input id="npnClienteNombre" class="form-control form-control-sm" readonly>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-semibold">Dirección de entrega</label>
+                      <input id="npnDireccion" class="form-control form-control-sm" placeholder="Dirección para este pedido">
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <button id="npnAgregarProductos" class="btn btn-primary btn-sm" type="button"><i class="bi bi-bag-plus me-1"></i>Agregar productos</button>
-            <button id="npnDescuentoBtn" class="btn btn-outline-light btn-sm" type="button"><i class="bi bi-percent me-1"></i>Descuento</button>
-            <button id="npnIncrementoBtn" class="btn btn-outline-light btn-sm" type="button"><i class="bi bi-arrow-up-right-circle me-1"></i>Incremento</button>
-            <button id="npnQuitarAjuste" class="btn btn-outline-secondary btn-sm" type="button">Quitar ajuste</button>
-          </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div class="d-flex flex-wrap align-items-center gap-3 mb-3 npn-detail-actions">
+                <div class="d-flex align-items-center gap-2">
+                  <div class="npn-pill small text-uppercase">Detalle de productos</div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-auto justify-content-end npn-product-actions">
+                  <button id="npnAgregarProductos" class="btn btn-primary btn-sm npn-action-btn npn-action-primary" type="button"><i class="bi bi-bag-plus me-1"></i>Agregar productos</button>
+                  <button id="npnDescuentoBtn" class="btn btn-outline-light btn-sm npn-action-btn npn-action-soft" type="button"><i class="bi bi-percent me-1"></i>Descuento</button>
+                  <button id="npnIncrementoBtn" class="btn btn-outline-light btn-sm npn-action-btn npn-action-soft" type="button"><i class="bi bi-arrow-up-right-circle me-1"></i>Incremento</button>
+                  <button id="npnQuitarAjuste" class="btn btn-outline-secondary btn-sm npn-action-btn npn-action-neutral" type="button">Quitar ajuste</button>
+                </div>
+              </div>
 
-          <div class="row g-3">
-            <div class="col-lg-8">
-              <div class="table-responsive npn-table-wrapper">
-                <table class="table table-sm align-middle npn-table">
-                  <thead>
-                    <tr>
-                      <th style="width: 90px;">CANTIDAD</th>
-                      <th>Producto</th>
-                      <th style="width: 160px;" class="text-end">Precio unitario (con IGV)</th>
-                      <th style="width: 140px;" class="text-end" id="npnTotalItemHeader">Importe</th>
-                    </tr>
-                  </thead>
-                  <tbody id="npnCarritoBody">
-                    <tr><td colspan="4" class="text-center text-muted py-3">Agrega productos para continuar.</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div class="col-lg-4">
-              <div class="npn-summary">
-                <div id="npnAjusteInfo" class="mb-2 small text-warning d-none"></div>
-                <div class="d-flex justify-content-between mb-1">
-                  <span class="text-muted fw-semibold">Subtotal (sin IGV)</span>
-                  <span id="npnSubtotal" class="fw-semibold">S/ 0.00</span>
+              <div class="row g-3">
+                <div class="col-lg-8">
+                  <div id="npnCarritoCards" class="npn-carrito-cards d-lg-none"></div>
+                  <div class="table-responsive npn-table-wrapper npn-cart-table overflow-x-auto border border-slate-200 rounded-2xl bg-white d-none d-lg-block">
+                    <table class="table table-sm align-middle npn-table npn-table--detalle">
+                      <thead class="npn-table-head">
+                        <tr>
+                          <th style="width: 90px;">Cant.</th>
+                          <th>Producto</th>
+                          <th style="width: 160px;" class="text-end">Precio c/ IGV</th>
+                          <th style="width: 140px;" class="text-end" id="npnTotalItemHeader">Importe</th>
+                        </tr>
+                      </thead>
+                      <tbody id="npnCarritoBody">
+                        <tr><td colspan="4" class="text-center text-muted py-3">Agrega productos para continuar.</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-                <div class="d-flex justify-content-between mb-2">
-                  <span class="text-muted fw-semibold">IGV 18%</span>
-                  <span id="npnIgv" class="fw-semibold">S/ 0.00</span>
-                </div>
-                <div class="d-flex justify-content-between border-top pt-2">
-                  <span class="fw-bold">Total (con IGV)</span>
-                  <span id="npnTotal" class="fw-bold">S/ 0.00</span>
+                <div class="col-lg-4">
+                  <div class="npn-summary lg:sticky lg:top-24 rounded-2xl border border-slate-200 bg-slate-50 shadow-sm">
+                    <div id="npnAjusteInfo" class="mb-2 small text-warning d-none"></div>
+                    <div class="d-flex justify-content-between mb-1">
+                      <span class="text-muted fw-semibold">Subtotal (sin IGV)</span>
+                      <span id="npnSubtotal" class="fw-semibold">S/ 0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                      <span class="text-muted fw-semibold">IGV 18%</span>
+                      <span id="npnIgv" class="fw-semibold">S/ 0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between border-top pt-2">
+                      <span class="fw-bold">Total (con IGV)</span>
+                      <span id="npnTotal" class="fw-bold">S/ 0.00</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-        <div class="card-footer d-flex justify-content-center gap-2 flex-wrap">
-          <button id="npnGuardar" class="btn btn-warning fw-bold px-4" type="button">Guardar</button>
-          <button id="npnAprobar" class="btn btn-success fw-bold px-4 text-white btn-primary-action" data-primary="true" type="button">Aprobar</button>
-          <a id="npnCancelar" href="/nota-pedido" class="btn btn-outline-light px-4" data-keep-enabled="true">Cancelar</a>
-        </div>
-      </section>
+          <div class="card-footer d-flex justify-content-center gap-2 flex-wrap flex-column flex-sm-row sm:justify-end npn-footer-actions">
+            <button id="npnGuardar" class="btn btn-warning fw-bold px-4 npn-footer-btn npn-footer-primary" type="button">Guardar</button>
+            <button id="npnAprobar" class="btn btn-success fw-bold px-4 text-white btn-primary-action npn-footer-btn npn-footer-success" data-primary="true" type="button">Aprobar</button>
+            <a id="npnCancelar" href="/nota-pedido" class="btn btn-outline-light px-4 npn-footer-btn npn-footer-outline" data-keep-enabled="true">Cancelar</a>
+            <a href="/nota-pedido" class="btn btn-outline-light px-4 npn-footer-btn npn-footer-outline" data-npn-exit="true" data-keep-enabled="true"><i class="bi bi-arrow-left me-2"></i>Volver al listado</a>
+          </div>
+        </section>
+      </div>
     </main>
   </div>
 
   <!-- Modal catálogo -->
-  <div class="modal fade" id="npnCatalogModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal fade npn-modal npn-catalog-modal" id="npnCatalogModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
       <div class="modal-content">
         <div class="modal-header border-0">
           <div>
@@ -156,7 +169,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
         <div class="modal-body">
-          <div class="row g-2 align-items-end mb-3">
+          <div class="row g-2 align-items-end mb-3 npn-catalog-toolbar">
             <div class="col-md-8">
               <label class="form-label small fw-semibold">Buscar producto</label>
               <div class="input-group input-group-sm">
@@ -168,16 +181,17 @@
               <button id="npnCatalogReset" class="btn btn-outline-secondary btn-sm" type="button">Limpiar</button>
             </div>
           </div>
-          <div class="table-responsive">
+          <div id="npnCatalogCards" class="npn-catalog-cards d-lg-none"></div>
+          <div class="table-responsive d-none d-lg-block">
             <table class="table table-hover align-middle npn-table">
               <thead>
                 <tr>
                   <th>SKU</th>
                   <th>Producto</th>
-                  <th class="text-center">P. Unit</th>
-                  <th class="text-center">P. Mayor</th>
-                  <th class="text-center">P. Pref</th>
-                  <th class="text-center">P. Oferta</th>
+                  <th class="text-center npn-price-col">P. Unit</th>
+                  <th class="text-center npn-price-col">P. Mayor</th>
+                  <th class="text-center npn-price-col">P. Pref</th>
+                  <th class="text-center npn-price-col">P. Oferta</th>
                   <th class="text-center">Stock por almacén</th>
                   <th class="text-center" style="width: 140px;">Acciones</th>
                 </tr>
@@ -193,8 +207,8 @@
   </div>
 
   <!-- Modal precio/cantidad -->
-  <div class="modal fade" id="npnPriceModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+  <div class="modal fade npn-modal npn-price-modal" id="npnPriceModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
       <div class="modal-content">
         <div class="modal-header border-0">
           <div>
@@ -204,25 +218,31 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
         <div class="modal-body">
-          <div class="row g-3 mb-2">
-            <div class="col-md-4">
-              <label class="form-label small fw-semibold">Precio seleccionado</label>
+          <div class="npn-price-summary mb-3">
+            <div class="npn-price-card">
+              <span class="npn-price-label">Precio</span>
               <div class="input-group input-group-sm">
                 <span class="input-group-text">S/.</span>
                 <input id="npnPriceValor" type="number" class="form-control">
               </div>
             </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-semibold">Cantidad total</label>
+            <div class="npn-price-card">
+              <span class="npn-price-label">Cantidad</span>
               <input id="npnPriceCantidad" class="form-control form-control-sm" value="0" readonly>
             </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-semibold">Subtotal</label>
+            <div class="npn-price-card npn-price-card--wide">
+              <span class="npn-price-label">Subtotal</span>
               <input id="npnPriceSubtotal" class="form-control form-control-sm" value="S/ 0.00" readonly>
             </div>
           </div>
 
-          <div class="table-responsive mb-2">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <div class="fw-semibold">Retiro por almacén</div>
+            <span class="small text-muted">Define cantidades</span>
+          </div>
+
+          <div id="npnPriceRetirosCards" class="npn-retiros-cards d-lg-none mb-2"></div>
+          <div class="table-responsive mb-2 d-none d-lg-block">
             <table class="table table-sm align-middle npn-table">
               <thead>
                 <tr>
@@ -280,8 +300,8 @@
   </div>
 
   <!-- Modal traslado -->
-  <div class="modal fade npn-modal" id="npnTrasladoModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-md modal-dialog-centered">
+  <div class="modal fade npn-modal npn-traslado-modal" id="npnTrasladoModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-md modal-dialog-centered modal-fullscreen-sm-down">
       <div class="modal-content">
         <div class="modal-header border-0">
           <div>
@@ -291,7 +311,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
         <div class="modal-body">
-          <div class="row g-3">
+          <div class="row g-3 npn-traslado-grid">
             <div class="col-md-6">
               <label class="form-label small fw-semibold">Almacén origen</label>
               <select id="npnTrasladoOrigen" class="form-select form-select-sm"></select>
@@ -306,8 +326,8 @@
               <label class="form-label small fw-semibold">Cantidad a trasladar</label>
               <input id="npnTrasladoCantidad" type="number" class="form-control form-control-sm" min="1" value="1">
             </div>
-            <div class="col-md-6 d-flex align-items-end">
-              <div class="small">
+            <div class="col-12">
+              <div class="npn-traslado-summary">
                 <div>Final origen: <span id="npnTrasladoFinalOrigen">-</span></div>
                 <div>Final destino: <span id="npnTrasladoFinalDestino">-</span></div>
               </div>

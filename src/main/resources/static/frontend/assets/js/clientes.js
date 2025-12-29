@@ -245,50 +245,118 @@ function cargarClientes() {
 }
 
 function renderTabla() {
+    const grid = document.getElementById("clientesCardGrid");
     const tbody = document.getElementById("clientesBody");
-    if (!tbody) return;
+    if (!grid && !tbody) return;
     const lista = obtenerClientesFiltrados();
     if (!lista.length) {
         paginaActual = 1;
         renderPagination(0, 0);
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay clientes</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="clientes-item-card clientes-item-card--empty text-muted text-center">No hay clientes</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay clientes</td></tr>';
+        }
         return;
     }
     const pagina = aplicarPaginacion(lista);
     if (!pagina.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay clientes</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="clientes-item-card clientes-item-card--empty text-muted text-center">No hay clientes</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay clientes</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = pagina.map(cliente => `
-        <tr>
-            <td data-label="Cliente">
-                <div class="fw-semibold">${esc(cliente.razonSocial || `${cliente.nombres || ""} ${cliente.apellidoPaterno || ""} ${cliente.apellidoMaterno || ""}`.trim())}</div>
-                <div class="small text-muted">${esc(cliente.tipoClienteNombre || "")}</div>
-            </td>
-            <td data-label="Documento">
-                <div class="fw-semibold">${esc(cliente.numeroDocumento)}</div>
-                <div class="small text-muted">${esc(cliente.tipoDocumentoNombre || "")}</div>
-            </td>
-            <td data-label="RUC">${esc(cliente.ruc)}</td>
-            <td data-label="Sexo">${esc(cliente.sexo)}</td>
-            <td data-label="Nacimiento">${formatFecha(cliente.fechaNacimiento)}</td>
-            <td data-label="Estado">
-                <span class="badge ${normalize(cliente.estado) === "activo" ? "badge-estado-activo" : "badge-estado-inactivo"}">
-                    ${esc(cliente.estado)}
-                </span>
-            </td>
-            <td class="acciones-col d-flex gap-2" data-label="Acciones">
-                <button class="btn btn-sm btn-outline-info" type="button" onclick="editarCliente(${cliente.id})">
-                    EDITAR
-                </button>
-                <button class="btn btn-sm ${normalize(cliente.estado) === "activo" ? "btn-outline-danger" : "btn-outline-success"}"
-                        type="button"
-                        onclick="toggleClienteEstado(${cliente.id}, '${escAttr(cliente.estado)}')">
-                    ${normalize(cliente.estado) === "activo" ? "INACTIVAR" : "ACTIVAR"}
-                </button>
-            </td>
-        </tr>
-    `).join("");
+    if (grid) {
+        grid.innerHTML = pagina.map(cliente => {
+            const nombre = cliente.razonSocial || `${cliente.nombres || ""} ${cliente.apellidoPaterno || ""} ${cliente.apellidoMaterno || ""}`.trim();
+            const estadoNormalizado = normalize(cliente.estado);
+            const estadoClase = estadoNormalizado === "activo" ? "clientes-badge--active" : "clientes-badge--inactive";
+            const docNumero = cliente.numeroDocumento ? esc(cliente.numeroDocumento) : "--";
+            const docTipo = esc(cliente.tipoDocumentoNombre || "");
+            const rucTexto = cliente.ruc ? esc(cliente.ruc) : "--";
+            const sexoTexto = cliente.sexo ? esc(cliente.sexo) : "--";
+            const nacimientoTexto = formatFecha(cliente.fechaNacimiento) || "-";
+            return `
+                <div class="clientes-item-card">
+                    <div class="clientes-item-header">
+                        <div>
+                            <div class="clientes-item-name">${esc(nombre || "Sin nombre")}</div>
+                            <div class="clientes-item-subtitle">${esc(cliente.tipoClienteNombre || "Sin tipo")}</div>
+                        </div>
+                        <span class="clientes-badge ${estadoClase}">${esc(cliente.estado || "Sin estado")}</span>
+                    </div>
+                    <div class="clientes-item-meta">
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">Documento</span>
+                            <div class="clientes-meta-value">${docNumero}</div>
+                            <div class="clientes-meta-sub">${docTipo || "Sin tipo"}</div>
+                        </div>
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">RUC</span>
+                            <div class="clientes-meta-value">${rucTexto}</div>
+                            <div class="clientes-meta-sub">Fiscal</div>
+                        </div>
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">Sexo</span>
+                            <div class="clientes-meta-value">${sexoTexto}</div>
+                            <div class="clientes-meta-sub">Registro</div>
+                        </div>
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">Nacimiento</span>
+                            <div class="clientes-meta-value">${nacimientoTexto}</div>
+                            <div class="clientes-meta-sub">Fecha</div>
+                        </div>
+                    </div>
+                    <div class="clientes-item-actions">
+                        <button class="btn btn-sm btn-outline-info clientes-action-btn" type="button" onclick="editarCliente(${cliente.id})">
+                            Editar
+                        </button>
+                        <button class="btn btn-sm ${estadoNormalizado === "activo" ? "btn-outline-danger" : "btn-outline-success"} clientes-action-btn"
+                                type="button"
+                                onclick="toggleClienteEstado(${cliente.id}, '${escAttr(cliente.estado)}')">
+                            ${estadoNormalizado === "activo" ? "Inactivar" : "Activar"}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = pagina.map(cliente => `
+            <tr>
+                <td data-label="Cliente">
+                    <div class="fw-semibold">${esc(cliente.razonSocial || `${cliente.nombres || ""} ${cliente.apellidoPaterno || ""} ${cliente.apellidoMaterno || ""}`.trim())}</div>
+                    <div class="small text-muted">${esc(cliente.tipoClienteNombre || "")}</div>
+                </td>
+                <td data-label="Documento">
+                    <div class="fw-semibold">${esc(cliente.numeroDocumento)}</div>
+                    <div class="small text-muted">${esc(cliente.tipoDocumentoNombre || "")}</div>
+                </td>
+                <td data-label="RUC">${esc(cliente.ruc)}</td>
+                <td data-label="Sexo">${esc(cliente.sexo)}</td>
+                <td data-label="Nacimiento">${formatFecha(cliente.fechaNacimiento)}</td>
+                <td data-label="Estado">
+                    <span class="badge ${normalize(cliente.estado) === "activo" ? "badge-estado-activo" : "badge-estado-inactivo"}">
+                        ${esc(cliente.estado)}
+                    </span>
+                </td>
+                <td class="acciones-col d-flex gap-2" data-label="Acciones">
+                    <button class="btn btn-sm btn-outline-info" type="button" onclick="editarCliente(${cliente.id})">
+                        EDITAR
+                    </button>
+                    <button class="btn btn-sm ${normalize(cliente.estado) === "activo" ? "btn-outline-danger" : "btn-outline-success"}"
+                            type="button"
+                            onclick="toggleClienteEstado(${cliente.id}, '${escAttr(cliente.estado)}')">
+                        ${normalize(cliente.estado) === "activo" ? "INACTIVAR" : "ACTIVAR"}
+                    </button>
+                </td>
+            </tr>
+        `).join("");
+    }
     renderPagination(lista.length, PAGE_SIZE);
 }
 
@@ -1782,6 +1850,11 @@ function renderBackendErrors(error) {
 }
 
 function renderError(msg) {
+    const grid = document.getElementById("clientesCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="clientes-item-card clientes-item-card--empty text-danger text-center">${msg || "Error al cargar"}</div>`;
+        return;
+    }
     const tbody = document.getElementById("clientesBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;

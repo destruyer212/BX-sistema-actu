@@ -189,6 +189,7 @@ function programarCargaListado() {
 async function cargarListado(force = false) {
   const estadoTxt = document.getElementById("npnListadoEstado");
   const tbody = document.getElementById("npnListadoBody");
+  const cards = document.getElementById("npnListadoCards");
   if (!tbody) return;
   renderListadoSkeleton();
   if (estadoTxt) {
@@ -243,6 +244,9 @@ async function cargarListado(force = false) {
   } catch (e) {
     console.error("Error cargando notas", e?.response || e);
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">No se pudieron cargar las notas</td></tr>';
+    if (cards) {
+      cards.innerHTML = '<div class="npn-listado-card npn-listado-card--empty text-danger text-center">No se pudieron cargar las notas</div>';
+    }
     renderResumenListado({ totalElements: 0, numberOfElements: 0 });
     renderPaginacionListado({ totalPages: 0 });
     if (estadoTxt) {
@@ -257,7 +261,8 @@ async function cargarListado(force = false) {
 
 function renderListadoSkeleton(rows = 5) {
   const tbody = document.getElementById("npnListadoBody");
-  if (!tbody) return;
+  const cards = document.getElementById("npnListadoCards");
+  if (!tbody && !cards) return;
   const skeletonRow = `
     <tr>
       <td colspan="7" class="py-3">
@@ -279,20 +284,54 @@ function renderListadoSkeleton(rows = 5) {
       <td class="placeholder-glow text-center"><span class="placeholder col-6"></span></td>
     </tr>
   `).join("");
-  tbody.innerHTML = skeletonRow + filler;
+  if (tbody) {
+    tbody.innerHTML = skeletonRow + filler;
+  }
+  if (cards) {
+    renderListadoCardsSkeleton(rows);
+  }
+}
+
+function renderListadoCardsSkeleton(rows = 5) {
+  const cards = document.getElementById("npnListadoCards");
+  if (!cards) return;
+  const filler = Array.from({ length: Math.max(rows, 1) }).map(() => `
+    <div class="npn-listado-card npn-listado-card--skeleton">
+      <div class="placeholder-glow d-flex justify-content-between">
+        <span class="placeholder col-5"></span>
+        <span class="placeholder col-3"></span>
+      </div>
+      <div class="placeholder-glow mt-2">
+        <span class="placeholder col-4"></span>
+        <span class="placeholder col-7"></span>
+      </div>
+      <div class="placeholder-glow mt-2">
+        <span class="placeholder col-6"></span>
+      </div>
+    </div>
+  `).join("");
+  cards.innerHTML = filler;
 }
 
 function renderListado(lista) {
   const tbody = document.getElementById("npnListadoBody");
-  if (!tbody) return;
+  const cards = document.getElementById("npnListadoCards");
+  if (!tbody && !cards) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No se encontraron notas de pedido con los filtros aplicados</td></tr>';
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No se encontraron notas de pedido con los filtros aplicados</td></tr>';
+    }
+    if (cards) {
+      cards.innerHTML = '<div class="npn-listado-card npn-listado-card--empty text-muted text-center">No se encontraron notas de pedido con los filtros aplicados</div>';
+    }
     return;
   }
-    const rows = lista.map(n => {
-      const estado = n.estado || "";
-      const esPendiente = estado === "PENDIENTE";
-      const esConfirmada = estado === "CONFIRMADA";
+  const rows = [];
+  const cardsHtml = [];
+  lista.forEach(n => {
+    const estado = n.estado || "";
+    const esPendiente = estado === "PENDIENTE";
+    const esConfirmada = estado === "CONFIRMADA";
     const tieneEmitido = Boolean(n.tieneComprobante);
     const tieneBorrador = Boolean(n.comprobanteBorradorId);
     const comprobanteEstado = (n.comprobanteEstado || "").toUpperCase();
@@ -301,56 +340,108 @@ function renderListado(lista) {
       || comprobanteEstado === "ANULADO_POR_NC";
     const guiaId = n.guiaRemisionId || n.guiaId || null;
     const guiaNumero = n.guiaRemisionNumero || n.guiaNumero || "";
-    const acciones = [];
+    const accionesMain = [];
+    const accionesMeta = [];
+    const accionesDocs = [];
     if (cerrada) {
-      acciones.push(`<button class="btn btn-sm btn-outline-primary me-1 disabled" title="NP cerrada" aria-label="Editar" disabled><i class="bi bi-pencil"></i></button>`);
+      accionesMain.push(`<button class="btn btn-sm btn-outline-primary npn-action-btn disabled" title="NP cerrada" aria-label="Editar" disabled><i class="bi bi-pencil"></i></button>`);
     } else {
-      acciones.push(`<button class="btn btn-sm btn-outline-primary me-1" title="Editar" aria-label="Editar" onclick="editarNota(${n.id})"><i class="bi bi-pencil"></i></button>`);
+      accionesMain.push(`<button class="btn btn-sm btn-outline-primary npn-action-btn" title="Editar" aria-label="Editar" onclick="editarNota(${n.id})"><i class="bi bi-pencil"></i></button>`);
     }
     if (esPendiente && !cerrada) {
-      acciones.push(`<button class="btn btn-sm btn-success me-1" onclick="aprobarNota(${n.id})" title="Aprobar"><i class="bi bi-check2"></i></button>`);
+      accionesMain.push(`<button class="btn btn-sm btn-success npn-action-btn" onclick="aprobarNota(${n.id})" title="Aprobar"><i class="bi bi-check2"></i></button>`);
     }
     if (esConfirmada && !tieneEmitido && !tieneBorrador && !cerrada) {
-      acciones.push(`<button class="btn btn-sm btn-warning" onclick="abrirFacturacion(${n.id})">Facturar</button>`);
+      accionesMain.push(`<button class="btn btn-sm btn-warning npn-action-btn" onclick="abrirFacturacion(${n.id})" title="Facturar"><i class="bi bi-receipt"></i>Facturar</button>`);
     }
     if (esConfirmada && tieneBorrador) {
-      acciones.push(`<span class="badge text-bg-warning me-1">Facturada (BORRADOR)</span>`);
-      acciones.push(`<button class="btn btn-sm btn-outline-secondary" onclick="irBorrador(${n.comprobanteBorradorId})">Editar borrador</button>`);
+      accionesMeta.push(`<span class="badge text-bg-warning npn-action-badge">Facturada (BORRADOR)</span>`);
+      accionesMain.push(`<button class="btn btn-sm btn-outline-secondary npn-action-btn" onclick="irBorrador(${n.comprobanteBorradorId})"><i class="bi bi-pencil-square"></i>Editar borrador</button>`);
     }
     if (esConfirmada && cerrada) {
       const numero = n.comprobanteNumero ? ` ${esc(n.comprobanteNumero)}` : "";
       const esAnulado = comprobanteEstado === "ANULADO_POR_BAJA" || comprobanteEstado === "ANULADO_POR_NC";
       const badgeClass = esAnulado ? "text-bg-secondary" : "text-bg-success";
-      acciones.push(`<span class="badge ${badgeClass}">Cerrada (${comprobanteEstado || "EMITIDA"})${numero}</span>`);
+      accionesMeta.push(`<span class="badge ${badgeClass} npn-action-badge">Cerrada (${comprobanteEstado || "EMITIDA"})${numero}</span>`);
     }
     if (esConfirmada && guiaId) {
       const numeroGuia = guiaNumero ? ` ${esc(guiaNumero)}` : "";
-      acciones.push(`<button class="btn btn-sm btn-outline-info ms-1" onclick="verGuiaRemision(${guiaId})" title="Ver guía de remisión"><i class="bi bi-truck"></i>${numeroGuia}</button>`);
+      accionesDocs.push(`<button class="btn btn-sm btn-outline-info npn-action-btn" onclick="verGuiaRemision(${guiaId})" title="Ver guía de remisión"><i class="bi bi-truck"></i>Guía${numeroGuia}</button>`);
     } else if (esConfirmada && !guiaId) {
-      acciones.push(`<button class="btn btn-sm btn-outline-info ms-1" onclick="abrirGuiaDesdeNota(${n.id})" title="Crear guía de remisión"><i class="bi bi-truck"></i> Guía</button>`);
+      accionesDocs.push(`<button class="btn btn-sm btn-outline-info npn-action-btn" onclick="abrirGuiaDesdeNota(${n.id})" title="Crear guía de remisión"><i class="bi bi-truck"></i>Guía</button>`);
     }
     if (esPendiente || esConfirmada) {
-      acciones.push(`<button class="btn btn-sm btn-outline-danger ms-1" data-numero="${escAttr(n.numero || "")}" onclick="generarPdf(${n.id}, this.dataset.numero)" title="PDF"><i class="bi bi-file-earmark-pdf"></i></button>`);
+      accionesDocs.push(`<button class="btn btn-sm btn-outline-danger npn-action-btn" data-numero="${escAttr(n.numero || "")}" onclick="generarPdf(${n.id}, this.dataset.numero)" title="PDF"><i class="bi bi-file-earmark-pdf"></i>PDF</button>`);
     }
+    const acciones = `
+      <div class="npn-acciones">
+        ${accionesMeta.length ? `<div class="npn-acciones-row npn-acciones-row--meta">${accionesMeta.join("")}</div>` : ""}
+        ${accionesMain.length ? `<div class="npn-acciones-row npn-acciones-row--primary">${accionesMain.join("")}</div>` : ""}
+        ${accionesDocs.length ? `<div class="npn-acciones-row npn-acciones-row--secondary">${accionesDocs.join("")}</div>` : ""}
+      </div>
+    `;
     const fechaCreacion = n.fechaCreacion ? formatearFecha(n.fechaCreacion) : "-";
+    const estadoKey = (estado || "").toUpperCase();
+    const estadoClassMap = {
+      PENDIENTE: "npn-listado-estado--warning",
+      CONFIRMADA: "npn-listado-estado--success",
+      PERMITIDA: "npn-listado-estado--success",
+      CANCELADA: "npn-listado-estado--danger",
+      ANULADA: "npn-listado-estado--danger"
+    };
+    const estadoClass = estadoClassMap[estadoKey] || "";
     const mostrarAprobacion = (estado === "CONFIRMADA" || estado === "PERMITIDA") && n.fechaAprobacion;
     const fechaAprobacion = mostrarAprobacion ? formatearFechaHora(n.fechaAprobacion) : "";
     const aprobacionHtml = fechaAprobacion
-      ? `<div class="small"><strong>Aprobación:</strong> ${esc(fechaAprobacion)}</div>`
+      ? `<div class="npn-listado-sub">Aprobación: ${esc(fechaAprobacion)}</div>`
       : "";
-    return `
+    const numeroLabel = esc(n.numero || (estado === "PENDIENTE" ? "Pendiente" : "—"));
+    const cardHtml = `
+      <article class="npn-listado-card">
+        <div class="npn-listado-card-header">
+          <div>
+            <div class="npn-listado-title">${numeroLabel}</div>
+            <div class="npn-listado-status ${estadoClass}">${esc(estado || "—")}</div>
+          </div>
+          <div class="npn-listado-total">${formatearMoneda(n.total)}</div>
+        </div>
+        <div class="npn-listado-card-body">
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Fecha</span>
+            <span class="npn-listado-field-value">${fechaCreacion}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Cliente</span>
+            <span class="npn-listado-field-value">${esc(n.clienteNombre || "")}</span>
+          </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Vendedor</span>
+            <span class="npn-listado-field-value">${esc(n.vendedorNombre || "–")}</span>
+          </div>
+          ${aprobacionHtml ? `<div class="npn-listado-approval">${aprobacionHtml}</div>` : ""}
+        </div>
+        <div class="npn-listado-actions">${acciones}</div>
+      </article>
+    `;
+    const rowHtml = `
       <tr>
-        <td>${esc(n.numero || (estado === "PENDIENTE" ? "Pendiente" : "—"))}</td>
-        <td>${fechaCreacion}${aprobacionHtml}</td>
-        <td>${esc(n.clienteNombre || "")}</td>
-        <td>${esc(n.vendedorNombre || "–")}</td>
-        <td>${esc(estado)}</td>
-        <td class="text-end">${formatearMoneda(n.total)}</td>
-        <td class="text-center">${acciones.join("")}</td>
+        <td><div class="npn-listado-num">${numeroLabel}</div></td>
+        <td>
+          <div class="npn-listado-date">${fechaCreacion}</div>
+          ${aprobacionHtml}
+        </td>
+        <td><div class="npn-listado-main">${esc(n.clienteNombre || "")}</div></td>
+        <td><div class="npn-listado-main">${esc(n.vendedorNombre || "–")}</div></td>
+        <td><span class="npn-listado-estado ${estadoClass}">${esc(estado || "—")}</span></td>
+        <td class="text-end"><div class="npn-listado-total">${formatearMoneda(n.total)}</div></td>
+        <td class="text-center npn-acciones-col">${acciones}</td>
       </tr>
     `;
-  }).join("");
-  tbody.innerHTML = rows;
+    rows.push(rowHtml);
+    cardsHtml.push(cardHtml);
+  });
+  if (tbody) tbody.innerHTML = rows.join("");
+  if (cards) cards.innerHTML = cardsHtml.join("");
 }
 
 function renderResumenListado(pageData) {

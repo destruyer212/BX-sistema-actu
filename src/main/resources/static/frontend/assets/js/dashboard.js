@@ -66,26 +66,56 @@ function initCharts() {
   const tsCanvas = document.getElementById("timeseriesChart");
   const rankingCanvas = document.getElementById("rankingChart");
   const distCanvas = document.getElementById("distributionChart");
+  const gridStyle = {
+    color: "rgba(148, 163, 184, 0.25)",
+    drawBorder: false
+  };
+  const tickStyle = {
+    color: "#64748b",
+    font: { size: 11 }
+  };
 
   if (tsCanvas) {
     DashboardState.charts.timeseries = new Chart(tsCanvas, {
       type: "line",
       data: { labels: [], datasets: [{ label: "Ventas (S/)", data: [], borderColor: "#0d6efd", tension: 0.3, fill: true, backgroundColor: "rgba(13, 110, 253, 0.15)" }] },
-      options: { responsive: true, maintainAspectRatio: false }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: gridStyle, ticks: tickStyle },
+          y: { grid: gridStyle, ticks: tickStyle }
+        }
+      }
     });
   }
   if (rankingCanvas) {
     DashboardState.charts.ranking = new Chart(rankingCanvas, {
       type: "bar",
       data: { labels: [], datasets: [{ label: "Ventas (S/)", data: [], backgroundColor: "#198754" }] },
-      options: { responsive: true, maintainAspectRatio: false, indexAxis: "y" }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: "y",
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: gridStyle, ticks: tickStyle },
+          y: { grid: { display: false }, ticks: tickStyle }
+        }
+      }
     });
   }
   if (distCanvas) {
     DashboardState.charts.distribution = new Chart(distCanvas, {
       type: "doughnut",
       data: { labels: [], datasets: [{ data: [], backgroundColor: ["#0d6efd", "#20c997", "#ffc107", "#dc3545", "#6f42c1"] }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "62%",
+        plugins: { legend: { position: "bottom", labels: { color: "#64748b", boxWidth: 12 } } }
+      }
     });
   }
 

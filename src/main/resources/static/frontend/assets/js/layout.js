@@ -1,4 +1,33 @@
-const BX_LAYOUT_CACHE_VERSION = "2";
+const BX_LAYOUT_CACHE_VERSION = "3";
+
+function ensureTailwindCss() {
+  if (window.__bxTailwindLoading || window.__bxTailwindReady) return;
+  if (document.querySelector("script[data-bx-tailwind]")) return;
+
+  window.__bxTailwindLoading = true;
+  window.tailwind = window.tailwind || {};
+  window.tailwind.config = window.tailwind.config || {};
+  const corePlugins = window.tailwind.config.corePlugins || {};
+  if (corePlugins.preflight === undefined) {
+    corePlugins.preflight = false;
+  }
+  window.tailwind.config.corePlugins = corePlugins;
+
+  const script = document.createElement("script");
+  script.src = "https://cdn.tailwindcss.com";
+  script.async = true;
+  script.dataset.bxTailwind = "true";
+  script.onload = () => {
+    window.__bxTailwindReady = true;
+    window.__bxTailwindLoading = false;
+  };
+  script.onerror = () => {
+    window.__bxTailwindLoading = false;
+  };
+  document.head.appendChild(script);
+}
+
+ensureTailwindCss();
 
 (function initAuthGuard(global) {
   if (global.AuthGuard) {
@@ -337,6 +366,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ensureActiveMenuOpen();
       }
       initHeaderNotifications();
+      initHeaderV2();
     });
 });
 
@@ -431,29 +461,23 @@ async function loadLayoutFragments() {
   if (!document.querySelector(".bx-wrapper")) return;
 
   const headerExists = !!document.querySelector(".bx-navbar");
-  const sidebarExists = !!document.querySelector(".bx-sidebar");
-  if (headerExists && sidebarExists) return;
+  if (headerExists) return;
 
   const cached = getLayoutCache();
   if (cached) {
     if (cached.headerHtml && !headerExists) {
       document.body.insertAdjacentHTML("afterbegin", cached.headerHtml);
     }
-    if (cached.sidebarHtml && !sidebarExists) {
-      const layoutContainer = mainContent.parentElement || document.body;
-      layoutContainer.insertAdjacentHTML("afterbegin", cached.sidebarHtml);
-    }
     return;
   }
 
   try {
-    const [headerRes, sidebarRes] = await Promise.all([
-      authFetch("/layout/header", { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "include" }),
-      authFetch("/layout/sidebar", { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "include" }),
-    ]);
+    const headerRes = await authFetch("/layout/header", {
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      credentials: "include",
+    });
 
-    if (headerRes.redirected || sidebarRes.redirected
-      || headerRes.url.includes("/login") || sidebarRes.url.includes("/login")) {
+    if (headerRes.redirected || headerRes.url.includes("/login")) {
       if (window.AuthGuard) {
         AuthGuard.forceLogout();
         AuthGuard.redirectLogin();
@@ -463,31 +487,22 @@ async function loadLayoutFragments() {
       return;
     }
 
-    if (headerRes.status === 401 || headerRes.status === 403
-      || sidebarRes.status === 401 || sidebarRes.status === 403) {
+    if (headerRes.status === 401 || headerRes.status === 403) {
       return;
     }
 
-    if (!headerRes.ok || !sidebarRes.ok) {
+    if (!headerRes.ok) {
       console.error("No se pudieron cargar los fragmentos de layout.");
       return;
     }
 
-    const [headerHtml, sidebarHtml] = await Promise.all([
-      headerRes.text(),
-      sidebarRes.text(),
-    ]);
+    const headerHtml = await headerRes.text();
 
     if (headerHtml && !headerExists) {
       document.body.insertAdjacentHTML("afterbegin", headerHtml);
     }
 
-    if (sidebarHtml && !sidebarExists) {
-      const layoutContainer = mainContent.parentElement || document.body;
-      layoutContainer.insertAdjacentHTML("afterbegin", sidebarHtml);
-    }
-
-    setLayoutCache(headerHtml, sidebarHtml);
+    setLayoutCache(headerHtml, "");
   } catch (error) {
     console.error("Error cargando fragmentos del layout:", error);
   }
@@ -672,6 +687,197 @@ async function initHeaderNotifications() {
   cargarAlertasHeader();
   startHeaderAlertAutoRefresh();
   initMovimientoRapido();
+}
+
+function initHeaderV2() {
+  const header = document.querySelector("[data-bx-header-v2]");
+  if (!header || header.dataset.bxHeaderV2Init === "true") return;
+  header.dataset.bxHeaderV2Init = "true";
+
+  const dropdowns = Array.from(header.querySelectorAll("[data-bx-dropdown]"));
+
+  function getDropdownParts(dropdown) {
+    const trigger = dropdown.querySelector("[data-bx-dropdown-trigger]");
+    const menu = dropdown.querySelector("[data-bx-dropdown-menu]");
+    if (!trigger || !menu) return null;
+    return { trigger, menu };
+  }
+
+  function openDropdown(dropdown) {
+    const parts = getDropdownParts(dropdown);
+    if (!parts) return;
+    dropdown.dataset.open = "true";
+    parts.trigger.setAttribute("aria-expanded", "true");
+    parts.menu.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      parts.menu.classList.remove("opacity-0", "translate-y-1");
+    });
+  }
+
+  function closeDropdown(dropdown) {
+    const parts = getDropdownParts(dropdown);
+    if (!parts) return;
+    dropdown.dataset.open = "false";
+    parts.trigger.setAttribute("aria-expanded", "false");
+    parts.menu.classList.add("opacity-0", "translate-y-1");
+    window.setTimeout(() => {
+      if (dropdown.dataset.open === "false") {
+        parts.menu.classList.add("hidden");
+      }
+    }, 150);
+  }
+
+  function closeAllDropdowns(except) {
+    dropdowns.forEach((dropdown) => {
+      if (dropdown === except) return;
+      if (dropdown.dataset.open === "true") {
+        closeDropdown(dropdown);
+      }
+    });
+  }
+
+  dropdowns.forEach((dropdown) => {
+    const parts = getDropdownParts(dropdown);
+    if (!parts) return;
+
+    parts.trigger.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const isOpen = dropdown.dataset.open === "true";
+      if (isOpen) {
+        closeDropdown(dropdown);
+        return;
+      }
+      closeAllDropdowns(dropdown);
+      openDropdown(dropdown);
+    });
+
+    parts.trigger.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown") return;
+      event.preventDefault();
+      if (dropdown.dataset.open !== "true") {
+        closeAllDropdowns(dropdown);
+        openDropdown(dropdown);
+      }
+      const firstItem = parts.menu.querySelector("a, button");
+      if (firstItem) firstItem.focus();
+    });
+  });
+
+  let mobileOpen = false;
+  const mobileToggle = header.querySelector("[data-bx-mobile-toggle]");
+  const mobilePanel = header.querySelector("[data-bx-mobile-panel]");
+
+  function openMobilePanel() {
+    if (!mobileToggle || !mobilePanel || mobileOpen) return;
+    mobileOpen = true;
+    mobileToggle.setAttribute("aria-expanded", "true");
+    mobilePanel.classList.add("is-open");
+    mobilePanel.classList.remove("max-h-0", "opacity-0", "-translate-y-2", "pointer-events-none");
+  }
+
+  function closeMobilePanel() {
+    if (!mobileToggle || !mobilePanel || !mobileOpen) return;
+    mobileOpen = false;
+    mobileToggle.setAttribute("aria-expanded", "false");
+    mobilePanel.classList.remove("is-open");
+    mobilePanel.classList.add("max-h-0", "opacity-0", "-translate-y-2", "pointer-events-none");
+  }
+
+  if (mobileToggle && mobilePanel) {
+    mobileToggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (mobileOpen) {
+        closeMobilePanel();
+      } else {
+        closeAllDropdowns();
+        openMobilePanel();
+      }
+    });
+
+    mobilePanel.addEventListener("click", (event) => {
+      if (event.target.closest("a")) {
+        closeMobilePanel();
+      }
+    });
+  }
+
+  header.querySelectorAll("[data-bx-accordion-trigger]").forEach((trigger) => {
+    const panelId = trigger.getAttribute("aria-controls");
+    const panel = panelId ? header.querySelector(`#${panelId}`) : trigger.nextElementSibling;
+    if (!panel) return;
+
+    trigger.addEventListener("click", (event) => {
+      event.preventDefault();
+      const expanded = trigger.getAttribute("aria-expanded") === "true";
+      trigger.setAttribute("aria-expanded", expanded ? "false" : "true");
+      panel.classList.toggle("max-h-0", expanded);
+      panel.classList.toggle("opacity-0", expanded);
+      panel.classList.toggle("is-open", !expanded);
+    });
+  });
+
+  header.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (link) closeAllDropdowns();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (header.contains(event.target)) return;
+    closeAllDropdowns();
+    closeMobilePanel();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closeAllDropdowns();
+    closeMobilePanel();
+  });
+
+  applyActiveNav(header);
+}
+
+function applyActiveNav(header) {
+  if (!header || !window.location) return;
+  const path = window.location.pathname || "/";
+  const links = Array.from(header.querySelectorAll("a[data-bx-nav][href]"));
+  if (!links.length) return;
+
+  const candidates = links.map((link) => {
+    const rawHref = link.getAttribute("href");
+    if (!rawHref || rawHref.startsWith("#")) return null;
+    let linkPath = "";
+    try {
+      linkPath = new URL(rawHref, window.location.origin).pathname;
+    } catch (_) {
+      return null;
+    }
+    if (!linkPath) return null;
+    const matches = linkPath === "/"
+      ? path === "/"
+      : path === linkPath || path.startsWith(`${linkPath}/`);
+    if (!matches) return null;
+    return { link, linkPath, score: linkPath.length };
+  }).filter(Boolean);
+
+  if (!candidates.length) return;
+  const maxScore = Math.max(...candidates.map((item) => item.score));
+  const activePaths = new Set(
+    candidates.filter((item) => item.score === maxScore).map((item) => item.linkPath)
+  );
+  const activeClasses = ["bg-white/10", "text-white/90"];
+
+  candidates.forEach((item) => {
+    if (!activePaths.has(item.linkPath)) return;
+    activeClasses.forEach((cls) => item.link.classList.add(cls));
+    const dropdown = item.link.closest("[data-bx-dropdown]");
+    if (dropdown) {
+      const trigger = dropdown.querySelector("[data-bx-dropdown-trigger]");
+      if (trigger) {
+        activeClasses.forEach((cls) => trigger.classList.add(cls));
+      }
+    }
+  });
 }
 
 function startHeaderAlertAutoRefresh() {

@@ -7,55 +7,48 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
+  <link rel="stylesheet" href="/frontend/assets/css/conductores.css">
 </head>
-<body class="bg-light">
+<body class="conductores-page">
+  <div th:replace="fragments/header_v2 :: header"></div>
   <div class="d-flex bx-wrapper">
-    <div th:replace="fragments/header :: header"></div>
-    <div th:replace="fragments/sidebar :: sidebar"></div>
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
-      <section class="card border-0 shadow-sm">
-        <div class="card-body">
-          <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-            <div>
+      <div class="conductores-container">
+        <section class="card border-0 shadow-sm conductores-card">
+          <div class="card-header-conductores d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="conductores-title">
+              <span class="conductores-pill">Conductores</span>
               <h5 class="fw-bold mb-1">Conductores</h5>
               <p class="text-muted small mb-0">Administra conductores y licencias.</p>
             </div>
-            <button class="btn btn-success" id="btnNuevoConductor"><i class="bi bi-plus-lg me-1"></i>Nuevo Conductor</button>
+            <button class="btn btn-success conductores-btn conductores-btn-primary" id="btnNuevoConductor">
+              <i class="bi bi-plus-lg me-1"></i>Nuevo Conductor
+            </button>
           </div>
+          <div class="card-body p-3 p-md-4 conductores-card-body">
 
-          <div id="conductoresEstado" class="text-muted small mb-2">Cargando...</div>
-          <div class="table-responsive">
-            <table class="table table-hover align-middle">
-              <thead class="table-light">
-                <tr>
-                  <th>Documento</th>
-                  <th>Conductor</th>
-                  <th>Licencia</th>
-                  <th>Celular / Email</th>
-                  <th>Estado</th>
-                  <th class="text-center">Acciones</th>
-                </tr>
-              </thead>
-              <tbody id="conductoresBody">
-                <tr><td colspan="6" class="text-center text-muted py-3">Cargando...</td></tr>
-              </tbody>
-            </table>
+            <div id="conductoresEstado" class="text-muted small mb-2">Cargando...</div>
+            <div id="conductoresListScroll" class="conductores-list-scroll">
+              <div id="conductoresCardGrid" class="conductores-card-grid">
+                <div class="conductores-item-card conductores-item-card--empty text-muted text-center">Cargando...</div>
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
   </div>
 
   <div class="modal fade" id="conductorModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-      <div class="modal-content">
-        <div class="modal-header bg-primary text-white">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable conductores-modal-dialog">
+      <div class="modal-content conductores-modal-content">
+        <div class="modal-header bg-primary text-white conductores-modal-header">
           <h5 class="modal-title fw-bold" id="conductorModalTitle"><i class="bi bi-person-badge me-2"></i>Nuevo Conductor</h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
-        <div class="modal-body">
-          <form id="conductorForm">
+        <div class="modal-body conductores-modal-body">
+          <form id="conductorForm" class="conductores-modal-form">
             <input type="hidden" id="conductorId">
             <div class="row g-3">
               <div class="col-md-4">
@@ -149,7 +142,7 @@
             </div>
           </form>
         </div>
-        <div class="modal-footer">
+        <div class="modal-footer conductores-modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
           <button type="button" class="btn btn-primary" id="btnGuardarConductor" disabled>Guardar</button>
         </div>

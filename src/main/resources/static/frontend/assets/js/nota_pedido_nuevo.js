@@ -909,58 +909,119 @@ function abrirCatalogoModal() {
 
 function renderProductos(lista) {
   const tbody = document.getElementById("npnCatalogTbody");
-  if (!tbody) return;
+  const cards = document.getElementById("npnCatalogCards");
+  if (!tbody && !cards) return;
   if (!lista.length) {
     if (npnCatalogState.loading) {
-      tbody.innerHTML = renderCatalogoStatusRow("Buscando...");
+      if (tbody) tbody.innerHTML = renderCatalogoStatusRow("Buscando...");
+      if (cards) cards.innerHTML = renderCatalogoStatusCard("Buscando...");
       return;
     }
     if (npnCatalogState.error) {
-      tbody.innerHTML = renderCatalogoStatusRow(npnCatalogState.error, true);
+      if (tbody) tbody.innerHTML = renderCatalogoStatusRow(npnCatalogState.error, true);
+      if (cards) cards.innerHTML = renderCatalogoStatusCard(npnCatalogState.error, true);
       return;
     }
-    tbody.innerHTML = renderCatalogoStatusRow("Sin coincidencias.");
+    if (tbody) tbody.innerHTML = renderCatalogoStatusRow("Sin coincidencias.");
+    if (cards) cards.innerHTML = renderCatalogoStatusCard("Sin coincidencias.");
     return;
   }
   lista.forEach(p => npnState.productos.set(p.id, p));
   npnState.catalogLista = lista;
   const maxReached = maxProductosAlcanzado();
-  const rows = lista.map(p => {
+  const rows = [];
+  const cardsHtml = [];
+  lista.forEach(p => {
     const totalStock = obtenerStockTotalActivo(p);
     const sinStock = totalStock <= 0;
     const yaEnCarrito = productoEnCarrito(p.id);
     const bloqueado = maxReached && !yaEnCarrito;
     const bloqueoMsg = bloqueado ? `Máximo ${MAX_NP_PRODUCTOS} productos por Nota de Pedido` : "";
-    return `
+    const precioGrid = [
+      renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock, bloqueoMsg, "npn-price-btn--card"),
+      renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock, bloqueoMsg, "npn-price-btn--card"),
+      renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock, bloqueoMsg, "npn-price-btn--card"),
+      renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock, bloqueoMsg, "npn-price-btn--card")
+    ].join("");
+    const stockHtml = renderStockPills(p, totalStock);
+    rows.push(`
       <tr data-id="${p.id}">
         <td>${esc(p.codigoInventario || "")}</td>
         <td><div class="fw-semibold">${esc(p.nombre || "")}</div></td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock, bloqueoMsg)}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock, bloqueoMsg)}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock, bloqueoMsg)}</td>
-        <td class="text-center">${renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock, bloqueoMsg)}</td>
-        <td class="text-center">${renderStockPills(p, totalStock)}</td>
+        <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock, bloqueoMsg)}</td>
+        <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock, bloqueoMsg)}</td>
+        <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock, bloqueoMsg)}</td>
+        <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock, bloqueoMsg)}</td>
+        <td class="text-center">${stockHtml}</td>
         <td class="text-center npn-acciones-col">
           <button type="button"
                   class="btn btn-warning btn-sm text-dark fw-semibold w-100 npn-btn-trasladar"
-                  data-producto-id="${p.id}"
-                  onclick="abrirModalTraslado(this)">
+                  data-producto-id="${p.id}">
             Trasladar
           </button>
         </td>
       </tr>
-    `;
+    `);
+    cardsHtml.push(`
+      <article class="npn-catalog-card" data-id="${p.id}">
+        <div class="npn-catalog-card-header">
+          <div>
+            <div class="npn-catalog-title">${esc(p.nombre || "")}</div>
+            <div class="npn-catalog-sku">SKU: ${esc(p.codigoInventario || "—")}</div>
+          </div>
+          <div class="npn-catalog-stock-total">
+            <span class="npn-catalog-stock-label">Stock total</span>
+            <span class="npn-catalog-stock-value">${totalStock}</span>
+          </div>
+        </div>
+        <div class="npn-catalog-price-grid">
+          ${precioGrid}
+        </div>
+        <div class="npn-catalog-stock">
+          ${stockHtml}
+        </div>
+        <div class="npn-catalog-actions">
+          <button type="button"
+                  class="btn btn-warning btn-sm text-dark fw-semibold npn-btn-trasladar"
+                  data-producto-id="${p.id}">
+            Trasladar
+          </button>
+        </div>
+      </article>
+    `);
   });
   if (npnCatalogState.loading) {
     rows.push(renderCatalogoStatusRow("Cargando..."));
+    cardsHtml.push(renderCatalogoStatusCard("Cargando..."));
   } else if (npnCatalogState.error) {
     rows.push(renderCatalogoStatusRow(npnCatalogState.error, true));
+    cardsHtml.push(renderCatalogoStatusCard(npnCatalogState.error, true));
   } else if (!npnCatalogState.hasMore) {
     rows.push(renderCatalogoStatusRow("Fin de resultados"));
+    cardsHtml.push(renderCatalogoStatusCard("Fin de resultados"));
   }
-  tbody.innerHTML = rows.join("");
+  if (tbody) tbody.innerHTML = rows.join("");
+  if (cards) cards.innerHTML = cardsHtml.join("");
 
-  tbody.querySelectorAll(".npn-price-btn").forEach(btn => {
+  bindCatalogActions(tbody);
+  bindCatalogActions(cards);
+}
+
+function renderCatalogoStatusRow(message, isError = false) {
+  const cls = isError ? "text-danger" : "text-muted";
+  return `<tr class="npn-catalog-status">
+            <td colspan="8" class="text-center ${cls} py-3">${esc(message)}</td>
+          </tr>`;
+}
+
+function renderCatalogoStatusCard(message, isError = false) {
+  const cls = isError ? "text-danger" : "text-muted";
+  return `<div class="npn-catalog-card npn-catalog-card--status ${cls}">${esc(message)}</div>`;
+}
+
+function bindCatalogActions(container) {
+  if (!container) return;
+  container.querySelectorAll(".npn-price-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       const id = Number(btn.getAttribute("data-id"));
       const precio = parseFloat(btn.getAttribute("data-precio"));
@@ -969,22 +1030,14 @@ function renderProductos(lista) {
       openPriceModal(id, precio, { precioTipo: tipo });
     });
   });
-  tbody.querySelectorAll(".npn-btn-trasladar").forEach(btn => {
-    btn.addEventListener("click", (ev) => {
-      const row = ev.target.closest("tr");
-      const id = Number(row?.getAttribute("data-id"));
+  container.querySelectorAll(".npn-btn-trasladar").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = Number(btn.getAttribute("data-producto-id"));
       if (id) {
         openTrasladoModal(id);
       }
     });
   });
-}
-
-function renderCatalogoStatusRow(message, isError = false) {
-  const cls = isError ? "text-danger" : "text-muted";
-  return `<tr class="npn-catalog-status">
-            <td colspan="8" class="text-center ${cls} py-3">${esc(message)}</td>
-          </tr>`;
 }
 
 // expone función para onclick inline
@@ -995,7 +1048,7 @@ window.abrirModalTraslado = function (btn) {
   }
 };
 
-function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock, bloqueadoMsg) {
+function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock, bloqueadoMsg, extraClass = "") {
   const tienePrecio = precio != null && precio !== "";
   const valor = tienePrecio && Number.isFinite(Number(precio)) ? Number(precio).toFixed(2) : "";
   const texto = tienePrecio ? `S/. ${valor}` : "S/. -";
@@ -1010,8 +1063,25 @@ function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock, bloqueadoMs
     attrs.push("disabled");
     attrs.push(`title="${escAttr(bloqueadoMsg)}"`);
   }
-  return `<button type="button" class="npn-price-btn w-100" ${attrs.join(" ")}>
-            ${texto}<div class="npn-price-label">${etiqueta}</div>
+  const typeClassMap = {
+    UNITARIO: "npn-price--unit",
+    MAYOR: "npn-price--mayor",
+    PREFERENCIAL: "npn-price--pref",
+    OFERTA: "npn-price--oferta"
+  };
+  const iconMap = {
+    UNITARIO: "bi-tag",
+    MAYOR: "bi-boxes",
+    PREFERENCIAL: "bi-award",
+    OFERTA: "bi-star-fill"
+  };
+  const typeClass = typeClassMap[tipo] || "npn-price--unit";
+  const iconClass = iconMap[tipo] || "bi-tag";
+  const classList = ["npn-price-btn", "w-100", typeClass, extraClass].filter(Boolean).join(" ");
+  return `<button type="button" class="${classList}" ${attrs.join(" ")}>
+            <span class="npn-price-icon"><i class="bi ${iconClass}" aria-hidden="true"></i></span>
+            <span class="npn-price-value">${texto}</span>
+            <span class="npn-price-type">${etiqueta}</span>
           </button>`;
 }
 
@@ -1225,31 +1295,60 @@ function buscarNombreAlmacen(id) {
 
 function renderRetirosModal(producto, retiros) {
   const tbody = document.getElementById("npnPriceRetirosBody");
-  if (!tbody) return;
+  const cards = document.getElementById("npnPriceRetirosCards");
+  if (!tbody && !cards) return;
+  const canUseCards = Boolean(cards) && window.matchMedia && window.matchMedia("(max-width: 991.98px)").matches;
   if (!npnState.almacenes.length) {
-    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">No hay almacenes activos.</td></tr>';
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">No hay almacenes activos.</td></tr>';
+    }
+    if (cards) {
+      cards.innerHTML = '<div class="npn-retiro-card npn-retiro-card--empty text-muted text-center">No hay almacenes activos.</div>';
+    }
     return;
   }
   const retirosMap = new Map();
   (retiros || []).forEach(r => retirosMap.set(Number(r.almacenId), Number(r.cantidad)));
   let seeded = false;
   const stockMap = new Map((producto.stockPorAlmacen || []).map(s => [Number(s.almacenId), Number(s.stock) || 0]));
-  tbody.innerHTML = npnState.almacenes.map((alm) => {
+  const rows = [];
+  const cardsHtml = [];
+  npnState.almacenes.forEach((alm) => {
     const stock = stockMap.get(Number(alm.id)) ?? 0;
     let valor = retirosMap.has(Number(alm.id)) ? retirosMap.get(Number(alm.id)) : 0;
     if (!retiros && !seeded && stock > 0) {
       valor = 1;
       seeded = true;
     }
-    return `<tr data-almacen="${alm.id}">
-      <td>${esc(alm.nombre || `Almacén ${alm.id}`)}</td>
+    const nombre = esc(alm.nombre || `Almacén ${alm.id}`);
+    const inputHtml = `<input type="number" class="form-control form-control-sm npn-retiro" min="0" max="${stock}" value="${valor}" data-stock="${stock}">`;
+    rows.push(`<tr data-almacen="${alm.id}">
+      <td>${nombre}</td>
       <td class="text-center">${stock}</td>
-      <td class="text-center">
-        <input type="number" class="form-control form-control-sm npn-retiro" min="0" max="${stock}" value="${valor}" data-stock="${stock}">
-      </td>
-    </tr>`;
-  }).join("");
-  tbody.querySelectorAll(".npn-retiro").forEach(input => {
+      <td class="text-center">${inputHtml}</td>
+    </tr>`);
+    cardsHtml.push(`
+      <article class="npn-retiro-card" data-almacen="${alm.id}">
+        <div class="npn-retiro-header">
+          <div class="npn-retiro-name">${nombre}</div>
+          <div class="npn-retiro-stock">Stock: <strong>${stock}</strong></div>
+        </div>
+        <div class="npn-retiro-input">
+          <label class="form-label small fw-semibold">Retirar</label>
+          ${inputHtml}
+        </div>
+      </article>
+    `);
+  });
+  if (canUseCards) {
+    if (cards) cards.innerHTML = cardsHtml.join("");
+    if (tbody) tbody.innerHTML = "";
+  } else {
+    if (tbody) tbody.innerHTML = rows.join("");
+    if (cards) cards.innerHTML = "";
+  }
+  const scope = canUseCards ? cards : tbody;
+  scope?.querySelectorAll(".npn-retiro").forEach(input => {
     input.addEventListener("input", recalcularPrecioModal);
   });
 }
@@ -1415,14 +1514,22 @@ function fusionarRetiros(a, b) {
 
 function renderCarrito() {
   const tbody = document.getElementById("npnCarritoBody");
-  if (!tbody) return;
+  const cards = document.getElementById("npnCarritoCards");
+  if (!tbody && !cards) return;
   actualizarTotales();
   const colCount = 4;
   if (!npnState.cart.length) {
-    tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Agrega productos para continuar.</td></tr>`;
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Agrega productos para continuar.</td></tr>`;
+    }
+    if (cards) {
+      cards.innerHTML = `<div class="npn-carrito-card npn-carrito-card--empty text-muted text-center">Agrega productos para continuar.</div>`;
+    }
     return;
   }
-  tbody.innerHTML = npnState.cart.map(item => {
+  const rows = [];
+  const cardsHtml = [];
+  npnState.cart.forEach(item => {
     const importe = roundTo((item.cantidad || 0) * (item.precioUnitario || 0), 2);
     const accionesHtml = npnState.readOnly
       ? ""
@@ -1430,10 +1537,16 @@ function renderCarrito() {
           <button class="btn btn-outline-light npn-cart-edit">Editar</button>
           <button class="btn btn-outline-danger npn-cart-remove">✕</button>
         </div>`;
-    return `<tr data-id="${item.productoId}">
-      <td>
-        <div class="fw-bold">${item.cantidad}</div>
-        <div class="small text-muted">${renderResumenRetiros(item)}</div>
+    const accionesCard = npnState.readOnly
+      ? ""
+      : `<div class="npn-item-actions npn-carrito-actions">
+          <button class="btn btn-outline-light npn-cart-edit">Editar</button>
+          <button class="btn btn-outline-danger npn-cart-remove">Quitar</button>
+        </div>`;
+    rows.push(`<tr data-id="${item.productoId}">
+      <td class="npn-cantidad-cell">
+        <div class="npn-cantidad-value">${item.cantidad}</div>
+        ${renderResumenRetiros(item)}
       </td>
       <td>
         <div class="fw-semibold">${esc(item.nombre || "")}</div>
@@ -1442,55 +1555,88 @@ function renderCarrito() {
       </td>
       <td class="text-end">${formatMoney(item.precioUnitario)}</td>
       <td class="text-end fw-semibold">${formatMoney(importe)}</td>
-    </tr>`;
-  }).join("");
+    </tr>`);
+    cardsHtml.push(`
+      <article class="npn-carrito-card" data-id="${item.productoId}">
+        <div class="npn-carrito-header">
+          <div>
+            <div class="npn-carrito-title">${esc(item.nombre || "")}</div>
+            <div class="npn-carrito-sku">${esc(item.sku || "")}</div>
+          </div>
+          <div class="npn-carrito-total">${formatMoney(importe)}</div>
+        </div>
+        <div class="npn-carrito-meta">
+          <div class="npn-carrito-meta-row">
+            <span class="npn-carrito-meta-label">Cantidad</span>
+            <span class="npn-carrito-meta-value">${item.cantidad}</span>
+          </div>
+          <div class="npn-carrito-meta-row">
+            <span class="npn-carrito-meta-label">Precio</span>
+            <span class="npn-carrito-meta-value">${formatMoney(item.precioUnitario)}</span>
+          </div>
+          <div class="npn-carrito-meta-row">
+            <span class="npn-carrito-meta-label">Retiros</span>
+            <div class="npn-carrito-meta-value">${renderResumenRetiros(item)}</div>
+          </div>
+        </div>
+        ${accionesCard}
+      </article>
+    `);
+  });
+  if (tbody) tbody.innerHTML = rows.join("");
+  if (cards) cards.innerHTML = cardsHtml.join("");
 
   if (!npnState.readOnly) {
-    tbody.querySelectorAll(".npn-cart-remove").forEach(btn => {
-      btn.addEventListener("click", async (ev) => {
-        const row = ev.target.closest("tr");
-        const id = Number(row.dataset.id);
-        const item = npnState.cart.find(c => c.productoId === id);
-        // Antes: window.confirm(...) para eliminar item del carrito.
-        const ok = await uiConfirm({
-          title: "Eliminar producto",
-          message: `¿Eliminar ${item?.nombre || "este producto"} del carrito?`,
-          confirmText: "Eliminar",
-          cancelText: "Cancelar",
-          variant: "danger"
-        });
-        if (!ok) return;
-        const DEBUG = false;
-        if (DEBUG) {
-          console.log("carrito_remove", { id, notaId: npnState.notaId, countAntes: npnState.cart.length });
-        }
-        npnState.cart = npnState.cart.filter(c => c.productoId !== id);
-        markDirty();
-        renderCarrito();
-      });
-    });
-    tbody.querySelectorAll(".npn-cart-edit").forEach(btn => {
-      btn.addEventListener("click", (ev) => {
-        const row = ev.target.closest("tr");
-        const id = Number(row.dataset.id);
-        const item = npnState.cart.find(c => c.productoId === id);
-        if (!item) return;
-        const DEBUG = false;
-        if (DEBUG) {
-          console.log("carrito_edit", { id, notaId: npnState.notaId });
-        }
-        const productoActual = npnState.productos.get(id);
-        const fallback = productoActual || { id, nombre: item.nombre, codigoInventario: item.sku, stockPorAlmacen: productoActual?.stockPorAlmacen || [] };
-        openPriceModal(id, item.precioUnitario, {
-          editar: true,
-          retiros: item.retiros,
-          precioTipo: item.precioTipo,
-          precioBase: item.precioBase,
-          productoFallback: fallback
-        });
-      });
-    });
+    bindCarritoActions(tbody);
+    bindCarritoActions(cards);
   }
+}
+
+function bindCarritoActions(container) {
+  if (!container) return;
+  container.querySelectorAll(".npn-cart-remove").forEach(btn => {
+    btn.addEventListener("click", async (ev) => {
+      const row = ev.target.closest("[data-id]");
+      const id = Number(row?.dataset?.id);
+      const item = npnState.cart.find(c => c.productoId === id);
+      const ok = await uiConfirm({
+        title: "Eliminar producto",
+        message: `¿Eliminar ${item?.nombre || "este producto"} del carrito?`,
+        confirmText: "Eliminar",
+        cancelText: "Cancelar",
+        variant: "danger"
+      });
+      if (!ok) return;
+      const DEBUG = false;
+      if (DEBUG) {
+        console.log("carrito_remove", { id, notaId: npnState.notaId, countAntes: npnState.cart.length });
+      }
+      npnState.cart = npnState.cart.filter(c => c.productoId !== id);
+      markDirty();
+      renderCarrito();
+    });
+  });
+  container.querySelectorAll(".npn-cart-edit").forEach(btn => {
+    btn.addEventListener("click", (ev) => {
+      const row = ev.target.closest("[data-id]");
+      const id = Number(row?.dataset?.id);
+      const item = npnState.cart.find(c => c.productoId === id);
+      if (!item) return;
+      const DEBUG = false;
+      if (DEBUG) {
+        console.log("carrito_edit", { id, notaId: npnState.notaId });
+      }
+      const productoActual = npnState.productos.get(id);
+      const fallback = productoActual || { id, nombre: item.nombre, codigoInventario: item.sku, stockPorAlmacen: productoActual?.stockPorAlmacen || [] };
+      openPriceModal(id, item.precioUnitario, {
+        editar: true,
+        retiros: item.retiros,
+        precioTipo: item.precioTipo,
+        precioBase: item.precioBase,
+        productoFallback: fallback
+      });
+    });
+  });
 }
 
 function roundTo(valor, decimales) {
@@ -1501,12 +1647,17 @@ function roundTo(valor, decimales) {
 }
 
 function renderResumenRetiros(item) {
-  if (!item.retiros?.length) return "Sin retiros asignados";
-  return item.retiros.map(r => {
+  if (!item.retiros?.length) {
+    return '<div class="npn-retiro-summary"><span class="npn-retiro-empty">Sin retiro asignado</span></div>';
+  }
+  const chips = item.retiros.map(r => {
     const alm = npnState.almacenes.find(a => Number(a.id) === Number(r.almacenId));
-    const nombre = alm?.nombre || `Almacén ${r.almacenId}`;
-    return `${nombre}: ${r.cantidad}`;
-  }).join(" · ");
+    const nombreRaw = alm?.nombre || `Almacén ${r.almacenId}`;
+    const nombre = esc(String(nombreRaw).replace(/^Almac[eé]n\\s*/i, "Alm. "));
+    const cantidad = esc(r.cantidad ?? 0);
+    return `<span class="npn-retiro-chip"><span class="npn-retiro-chip-label">${nombre}</span><span class="npn-retiro-chip-value">${cantidad}</span></span>`;
+  }).join("");
+  return `<div class="npn-retiro-summary">${chips}</div>`;
 }
 
 function toggleAjuste(tipo) {

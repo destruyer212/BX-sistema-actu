@@ -150,50 +150,137 @@ function cargarProveedores() {
 }
 
 function renderTabla() {
+    const grid = document.getElementById("proveedoresCardGrid");
     const tbody = document.getElementById("proveedoresBody");
-    if (!tbody) return;
+    if (!grid && !tbody) return;
     const lista = obtenerProveedoresFiltrados();
     if (!lista.length) {
         paginaActual = 1;
         renderPagination(0, 0);
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay proveedores</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="proveedores-item-card proveedores-item-card--empty text-muted text-center">No hay proveedores</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay proveedores</td></tr>';
+        }
         return;
     }
     const pagina = aplicarPaginacion(lista);
     if (!pagina.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay proveedores</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="proveedores-item-card proveedores-item-card--empty text-muted text-center">No hay proveedores</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No hay proveedores</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = pagina.map(p => `
-        <tr>
-            <td data-label="Proveedor">
-                <div class="fw-semibold">${esc(p.nombre)}</div>
-                <div class="small text-muted">${esc(p.tipoProveedorNombre || "")}</div>
-            </td>
-            <td data-label="Documento">
-                <div class="fw-semibold">${esc(p.numeroDocumento)}</div>
-                <div class="small text-muted">${esc(p.tipoDocumentoNombre || "")}</div>
-            </td>
-            <td data-label="Dirección">
-                <div class="small text-muted">${esc(p.direccion)}</div>
-            </td>
-            <td data-label="Teléfono fijo">${esc(p.telefono)}</td>
-            <td data-label="Celular">${esc(p.celular)}</td>
-            <td data-label="Correo">${esc(p.correo)}</td>
-            <td data-label="Nro. cuenta">${renderCuentaNumero(p.cuentas)}</td>
-            <td data-label="CCI">${renderCuentaCci(p.cuentas)}</td>
-            <td class="acciones-col d-flex gap-2" data-label="Acciones">
-                <button class="btn btn-sm btn-outline-info" type="button" onclick="editarProveedor(${p.id})">
-                    EDITAR
-                </button>
-                <button class="btn btn-sm ${normalize(p.estado) === 'activo' ? 'btn-outline-danger' : 'btn-outline-success'}"
-                        type="button"
-                        onclick="toggleProveedorEstado(${p.id}, '${escAttr(p.estado)}')">
-                    ${normalize(p.estado) === 'activo' ? 'INACTIVAR' : 'ACTIVAR'}
-                </button>
-            </td>
-        </tr>
-    `).join("");
+    if (grid) {
+        grid.innerHTML = pagina.map(p => {
+            const estadoNormalizado = normalize(p.estado);
+            const estadoClase = estadoNormalizado === "activo" ? "proveedores-badge--active" : "proveedores-badge--inactive";
+            const documento = p.numeroDocumento ? esc(p.numeroDocumento) : "--";
+            const tipoDocumento = esc(p.tipoDocumentoNombre || "");
+            const direccion = p.direccion ? esc(p.direccion) : "--";
+            const telefono = p.telefono ? esc(p.telefono) : "--";
+            const celular = p.celular ? esc(p.celular) : "--";
+            const correo = p.correo ? esc(p.correo) : "--";
+            const responsable = p.responsable ? esc(p.responsable) : "--";
+            return `
+                <div class="proveedores-item-card">
+                    <div class="proveedores-item-header">
+                        <div>
+                            <div class="proveedores-item-name">${esc(p.nombre || "Sin nombre")}</div>
+                            <div class="proveedores-item-subtitle">${esc(p.tipoProveedorNombre || "Sin tipo")}</div>
+                        </div>
+                        <span class="proveedores-badge ${estadoClase}">${esc(p.estado || "Sin estado")}</span>
+                    </div>
+                    <div class="proveedores-item-meta">
+                        <div class="proveedores-meta-row">
+                            <span class="proveedores-meta-label">Documento</span>
+                            <div class="proveedores-meta-value">${documento}</div>
+                            <div class="proveedores-meta-sub">${tipoDocumento || "Sin tipo"}</div>
+                        </div>
+                        <div class="proveedores-meta-row">
+                            <span class="proveedores-meta-label">Responsable</span>
+                            <div class="proveedores-meta-value">${responsable}</div>
+                            <div class="proveedores-meta-sub">Contacto</div>
+                        </div>
+                        <div class="proveedores-meta-row proveedores-meta-row--full">
+                            <span class="proveedores-meta-label">Dirección</span>
+                            <div class="proveedores-meta-value">${direccion}</div>
+                        </div>
+                        <div class="proveedores-meta-row">
+                            <span class="proveedores-meta-label">Teléfono</span>
+                            <div class="proveedores-meta-value">${telefono}</div>
+                            <div class="proveedores-meta-sub">Fijo</div>
+                        </div>
+                        <div class="proveedores-meta-row">
+                            <span class="proveedores-meta-label">Celular</span>
+                            <div class="proveedores-meta-value">${celular}</div>
+                            <div class="proveedores-meta-sub">Móvil</div>
+                        </div>
+                        <div class="proveedores-meta-row proveedores-meta-row--full">
+                            <span class="proveedores-meta-label">Correo</span>
+                            <div class="proveedores-meta-value">${correo}</div>
+                        </div>
+                    </div>
+                    <div class="proveedores-item-accounts">
+                        <div class="proveedores-account">
+                            <span class="proveedores-meta-label">Cuenta</span>
+                            <div class="proveedores-account-control">${renderCuentaNumero(p.cuentas)}</div>
+                        </div>
+                        <div class="proveedores-account">
+                            <span class="proveedores-meta-label">CCI</span>
+                            <div class="proveedores-account-control">${renderCuentaCci(p.cuentas)}</div>
+                        </div>
+                    </div>
+                    <div class="proveedores-item-actions">
+                        <button class="btn btn-sm btn-outline-info proveedores-action-btn" type="button" onclick="editarProveedor(${p.id})">
+                            Editar
+                        </button>
+                        <button class="btn btn-sm ${estadoNormalizado === 'activo' ? 'btn-outline-danger' : 'btn-outline-success'} proveedores-action-btn"
+                                type="button"
+                                onclick="toggleProveedorEstado(${p.id}, '${escAttr(p.estado)}')">
+                            ${estadoNormalizado === 'activo' ? 'Inactivar' : 'Activar'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = pagina.map(p => `
+            <tr>
+                <td data-label="Proveedor">
+                    <div class="fw-semibold">${esc(p.nombre)}</div>
+                    <div class="small text-muted">${esc(p.tipoProveedorNombre || "")}</div>
+                </td>
+                <td data-label="Documento">
+                    <div class="fw-semibold">${esc(p.numeroDocumento)}</div>
+                    <div class="small text-muted">${esc(p.tipoDocumentoNombre || "")}</div>
+                </td>
+                <td data-label="Dirección">
+                    <div class="small text-muted">${esc(p.direccion)}</div>
+                </td>
+                <td data-label="Teléfono fijo">${esc(p.telefono)}</td>
+                <td data-label="Celular">${esc(p.celular)}</td>
+                <td data-label="Correo">${esc(p.correo)}</td>
+                <td data-label="Nro. cuenta">${renderCuentaNumero(p.cuentas)}</td>
+                <td data-label="CCI">${renderCuentaCci(p.cuentas)}</td>
+                <td class="acciones-col d-flex gap-2" data-label="Acciones">
+                    <button class="btn btn-sm btn-outline-info" type="button" onclick="editarProveedor(${p.id})">
+                        EDITAR
+                    </button>
+                    <button class="btn btn-sm ${normalize(p.estado) === 'activo' ? 'btn-outline-danger' : 'btn-outline-success'}"
+                            type="button"
+                            onclick="toggleProveedorEstado(${p.id}, '${escAttr(p.estado)}')">
+                        ${normalize(p.estado) === 'activo' ? 'INACTIVAR' : 'ACTIVAR'}
+                    </button>
+                </td>
+            </tr>
+        `).join("");
+    }
 }
 
 function renderCuentaNumero(cuentas) {
@@ -1052,6 +1139,11 @@ function normalize(value) {
 }
 
 function renderError(msg) {
+    const grid = document.getElementById("proveedoresCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="proveedores-item-card proveedores-item-card--empty text-danger text-center">${msg || "Error al cargar"}</div>`;
+        return;
+    }
     const tbody = document.getElementById("proveedoresBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;
