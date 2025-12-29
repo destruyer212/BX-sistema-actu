@@ -28,7 +28,7 @@ function cargarBajoStock() {
 
     // Estado de carga inicial
     Object.values(bodies).forEach(b => {
-        if (b) b.innerHTML = '<tr><td colspan="3" class="text-center text-muted">Cargando...</td></tr>';
+        if (b) b.innerHTML = '<div class="bajo-stock-item bajo-stock-item--empty text-muted">Cargando...</div>';
     });
 
     http.get("/api/inventario/productos")
@@ -46,13 +46,13 @@ function cargarBajoStock() {
         })
         .catch(() => {
             Object.values(bodies).forEach(b => {
-                if (b) b.innerHTML = '<tr><td colspan="3" class="text-center text-danger">No se pudo cargar</td></tr>';
+                if (b) b.innerHTML = '<div class="bajo-stock-item bajo-stock-item--empty text-danger">No se pudo cargar</div>';
             });
         });
 }
 
 /**
- * Filtra los productos globalmente y actualiza las tablas
+ * Filtra los productos globalmente y actualiza los paneles
  */
 function aplicarFiltro(termino) {
     const filtrados = PRODUCTOS_DATA.filter(p => {
@@ -67,30 +67,32 @@ function aplicarFiltro(termino) {
 }
 
 /**
- * Dibuja las filas en la tabla correspondiente
+ * Dibuja las tarjetas en el panel correspondiente
  */
 function renderAlmacen(productos, tbodyId, stockKey) {
-    const tbody = document.getElementById(tbodyId);
-    if (!tbody) return;
+    const contenedor = document.getElementById(tbodyId);
+    if (!contenedor) return;
 
     // Solo mostramos los que están bajo el umbral dentro del set (filtrado o total)
     const itemsBajoStock = productos.filter(p => Number(p[stockKey] || 0) < UMBRAL_STOCK);
 
     if (!itemsBajoStock.length) {
-        tbody.innerHTML = '<tr><td colspan="3" class="text-center text-success small">Sin productos bajo stock</td></tr>';
+        contenedor.innerHTML = '<div class="bajo-stock-item bajo-stock-item--empty text-success">Sin productos bajo stock</div>';
         return;
     }
 
-    tbody.innerHTML = itemsBajoStock.map(p => {
+    contenedor.innerHTML = itemsBajoStock.map(p => {
         const stock = Number(p[stockKey] || 0);
+        const codigo = esc(p.codigoInventario || p.codInventario || "-");
+        const nombre = esc(p.nombre || "-");
         return `
-            <tr class="low-stock-row">
-                <td>${esc(p.codigoInventario || p.codInventario || "-")}</td>
-                <td>${esc(p.nombre || "-")}</td>
-                <td class="stock-col fw-bold text-danger text-center">
-                    <span class="stock-pill">${fmt(stock)} uds</span>
-                </td>
-            </tr>
+            <div class="bajo-stock-item">
+                <div class="bajo-stock-item-info">
+                    <span class="bajo-stock-item-code">${codigo}</span>
+                    <span class="bajo-stock-item-name">${nombre}</span>
+                </div>
+                <span class="bajo-stock-stock-pill">${fmt(stock)} uds</span>
+            </div>
         `;
     }).join("");
 }

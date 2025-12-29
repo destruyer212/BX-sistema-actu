@@ -15,75 +15,71 @@
     <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
 </head>
 
-<body class="bg-light">
+<body class="modelos-page">
 
-        <div th:replace="fragments/header_tailwind :: header"></div>
+    <div th:replace="fragments/header_tailwind :: header"></div>
     <div class="d-flex bx-wrapper">
 
         <main class="bx-content flex-grow-1 p-3 p-md-4">
 
-            <div class="card shadow-lg border-0">
+            <div class="modelos-container">
+                <div class="card shadow-sm border-0 modelos-card">
 
-                <div class="card-header-modelos d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <h5 class="mb-0 fw-bold">Lista de Modelos</h5>
-                </div>
-
-                <div class="card-body p-4">
-
-                    <div class="row g-3 mb-3 align-items-end small">
-                        <div class="col-12 col-md-4">
-                            <label class="form-label small fw-semibold mb-1">Nombre / Detalle:</label>
-                            <input type="text" id="filtroNombre" class="form-control form-control-sm"
-                                placeholder="Buscar por nombre o detalle">
-                        </div>
-                        <div class="col-12 col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Marca:</label>
-                            <select class="form-select form-select-sm" id="filtroMarca">
-                                <option value="">Todas</option>
-                            </select>
-                        </div>
-                        <div class="col-12 col-md-3 col-lg-2">
-                            <label class="form-label small fw-semibold mb-1">Estado:</label>
-                            <select class="form-select form-select-sm" id="filtroEstado">
-                                <option value="">Todos</option>
-                                <option value="Activo">Activo</option>
-                                <option value="Inactivo">Inactivo</option>
-                            </select>
+                    <div class="card-header-modelos d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="modelos-title">
+                            <span class="modelos-pill">Modelos</span>
+                            <h5 class="mb-1 fw-bold">Lista de Modelos</h5>
+                            <p class="small text-muted mb-0">Organiza y controla los modelos por marca.</p>
                         </div>
                     </div>
 
-                    <div class="d-flex flex-wrap gap-2 mb-3">
-                        <button class="btn btn-success btn-sm fw-bold" onclick="openModeloModal()"><i
-                                class="bi bi-plus-lg"></i> NUEVO</button>
-                        <button class="btn btn-secondary btn-sm" id="btnLimpiar"><i class="bi bi-eraser"></i>
-                            LIMPIAR</button>
-                        <button class="btn btn-danger btn-sm" id="btnPdf"><i class="bi bi-file-pdf"></i> PDF</button>
-                        <button class="btn btn-success btn-sm" id="btnExcelWin"><i class="bi bi-file-earmark-excel"></i>
-                            EXCEL (Windows)</button>
-                    </div>
+                    <div class="card-body p-3 p-md-4 modelos-card-body">
 
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover table-sm align-middle style-modelos">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>MARCA</th>
-                                    <th>MODELO</th>
-                                    <th>DETALLE</th>
-                                    <th style="width: 110px;">ESTADO</th>
-                                    <th style="width: 150px;">F. CREACIÓN</th>
-                                    <th style="width: 150px;">F. EDICIÓN</th>
-                                    <th style="width: 150px;">F. BAJA</th>
-                                    <th style="width: 170px;">ACCIONES</th>
-                                </tr>
-                            </thead>
-                            <tbody id="modelosBody">
-                                <tr>
-                                    <td colspan="8" class="text-center text-muted">Cargando modelos...</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
+                        <div class="modelos-filtros-panel mb-3">
+                            <div class="row g-3 align-items-end small modelos-filtros-row">
+                                <div class="col-12 col-lg-5">
+                                    <label class="form-label small fw-semibold mb-1">Nombre / Detalle</label>
+                                    <input type="text" id="filtroNombre" class="form-control form-control-sm"
+                                        placeholder="Buscar por nombre o detalle">
+                                </div>
+                                <div class="col-12 col-md-4 col-lg-3">
+                                    <label class="form-label small fw-semibold mb-1">Marca</label>
+                                    <select class="form-select form-select-sm" id="filtroMarca">
+                                        <option value="">Todas</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-4 col-lg-2">
+                                    <label class="form-label small fw-semibold mb-1">Estado</label>
+                                    <select class="form-select form-select-sm" id="filtroEstado">
+                                        <option value="">Todos</option>
+                                        <option value="Activo">Activo</option>
+                                        <option value="Inactivo">Inactivo</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
 
+                        <div class="modelos-controls d-flex flex-wrap gap-2 mb-3 align-items-center">
+                            <div class="modelos-controls-primary d-flex flex-wrap gap-2">
+                                <button class="btn btn-success btn-sm fw-bold modelos-btn modelos-btn-primary" onclick="openModeloModal()"><i
+                                        class="bi bi-plus-lg"></i> NUEVO</button>
+                                <button class="btn btn-secondary btn-sm modelos-btn modelos-btn-secondary" id="btnLimpiar"><i class="bi bi-eraser"></i>
+                                    LIMPIAR</button>
+                            </div>
+                            <div class="modelos-controls-secondary d-flex flex-wrap gap-2 ms-auto">
+                                <button class="btn btn-danger btn-sm modelos-btn modelos-btn-danger" id="btnPdf"><i class="bi bi-file-pdf"></i> PDF</button>
+                                <button class="btn btn-success btn-sm modelos-btn modelos-btn-success" id="btnExcelWin"><i class="bi bi-file-earmark-excel"></i>
+                                    EXCEL (Windows)</button>
+                            </div>
+                        </div>
+
+                        <div id="modelosListScroll" class="modelos-list-scroll">
+                            <div id="modelosCardGrid" class="modelos-card-grid">
+                                <div class="modelos-item-card modelos-item-card--empty text-muted text-center">Cargando modelos...</div>
+                            </div>
+                        </div>
+
+                    </div>
                 </div>
             </div>
 
@@ -91,16 +87,16 @@
     </div>
 
     <div class="modal fade" id="modeloModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-primary text-white">
+        <div class="modal-dialog modal-lg modal-dialog-centered modelos-modal-dialog">
+            <div class="modal-content modelos-modal-content">
+                <div class="modal-header bg-primary text-white modelos-modal-header">
                     <h5 class="modal-title fw-bold" id="modeloModalTitle"><i class="bi bi-puzzle me-2"></i>Crear
                         Modelo</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
                         aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
-                    <form id="modeloForm" class="row g-3">
+                <div class="modal-body modelos-modal-body">
+                    <form id="modeloForm" class="row g-3 modelos-modal-form">
                         <input type="hidden" id="modeloId">
 
                         <div class="col-md-6">
@@ -124,7 +120,7 @@
                         </div>
                     </form>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer modelos-modal-footer">
                     <div class="text-danger me-auto small" id="modeloModalError"></div>
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i
                             class="bi bi-x-lg"></i> CANCELAR</button>

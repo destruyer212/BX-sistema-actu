@@ -80,49 +80,126 @@ function actualizarSiguienteNumero() {
 }
 
 function renderTabla() {
+    const grid = document.getElementById("almacenesCardGrid");
     const tbody = document.getElementById("almacenesBody");
-    if (!tbody) return;
+    if (!grid && !tbody) return;
     const lista = getAlmacenesFiltrados();
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay almacenes</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="almacenes-item-card almacenes-item-card--empty text-muted text-center">No hay almacenes</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay almacenes</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = lista.map(a => {
-        const stockDisponible = Number(a.totalStock || 0);
-        const tieneStock = Number.isFinite(stockDisponible) && stockDisponible > 0;
-        const btnEstadoActivo = normalize(a.estado) === 'activo';
-        const toggleDisabled = btnEstadoActivo && tieneStock;
-        const toggleLabel = btnEstadoActivo ? 'INACTIVAR' : 'ACTIVAR';
-        const toggleClass = btnEstadoActivo ? 'btn-danger' : 'btn-success';
-        const toggleTitle = toggleDisabled
-            ? `Hay ${esc(stockDisponible)} producto(s) en este almacén; no se puede desactivar`
-            : "";
-        const disabledAttr = toggleDisabled ? 'disabled' : '';
-        const toggleButton = `
-              <button class="btn btn-sm btn-toggle-estado ${toggleClass}"
+    if (grid) {
+        grid.innerHTML = lista.map(a => {
+            const stockDisponible = Number(a.totalStock || 0);
+            const tieneStock = Number.isFinite(stockDisponible) && stockDisponible > 0;
+            const estadoNormalizado = normalize(a.estado);
+            const btnEstadoActivo = estadoNormalizado === "activo";
+            const estadoClase = btnEstadoActivo ? "almacenes-badge--active" : "almacenes-badge--inactive";
+            const toggleDisabled = btnEstadoActivo && tieneStock;
+            const toggleLabel = btnEstadoActivo ? "Inactivar" : "Activar";
+            const toggleTitle = toggleDisabled
+                ? `Hay ${esc(stockDisponible)} producto(s) en este almacén; no se puede desactivar`
+                : "";
+            const disabledAttr = toggleDisabled ? "disabled" : "";
+            const toggleButton = `
+                <button class="btn btn-sm almacenes-action-btn ${btnEstadoActivo ? "btn-outline-danger" : "btn-outline-success"}"
+                        type="button"
+                        onclick="toggleAlmacen(${a.id}, '${a.estado}')" ${disabledAttr}>
+                    ${toggleLabel}
+                </button>`;
+            const toggleWrapper = toggleDisabled ? `
+                <span class="almacenes-action-wrapper" data-bs-toggle="tooltip" data-bs-placement="top" title="${toggleTitle}">
+                    ${toggleButton}
+                </span>` : toggleButton;
+            const numeroTexto = esc(a.numero ?? "-");
+            const nombreTexto = esc(a.nombre || "-");
+            const ubicacionTexto = esc(a.ubicacion || "-");
+            const creacionTexto = esc(fmt(a.fechaCreacion));
+            const bajaTexto = esc(fmt(a.fechaBaja));
+            const stockTexto = Number.isFinite(stockDisponible) ? esc(stockDisponible) : "-";
+            return `
+                <div class="almacenes-item-card">
+                    <div class="almacenes-item-header">
+                        <div>
+                            <div class="almacenes-item-name">${nombreTexto}</div>
+                            <div class="almacenes-item-subtitle">Almacén #${numeroTexto}</div>
+                        </div>
+                        <span class="almacenes-badge ${estadoClase}">${esc(a.estado || "-")}</span>
+                    </div>
+                    <div class="almacenes-item-meta">
+                        <div class="almacenes-meta-row">
+                            <span class="almacenes-meta-label">Ubicación</span>
+                            <div class="almacenes-meta-value">${ubicacionTexto}</div>
+                            <div class="almacenes-meta-sub">Dirección</div>
+                        </div>
+                        <div class="almacenes-meta-row">
+                            <span class="almacenes-meta-label">Stock</span>
+                            <div class="almacenes-meta-value">${stockTexto}</div>
+                            <div class="almacenes-meta-sub">Disponible</div>
+                        </div>
+                        <div class="almacenes-meta-row">
+                            <span class="almacenes-meta-label">Creación</span>
+                            <div class="almacenes-meta-value">${creacionTexto}</div>
+                            <div class="almacenes-meta-sub">Registro</div>
+                        </div>
+                        <div class="almacenes-meta-row">
+                            <span class="almacenes-meta-label">Baja</span>
+                            <div class="almacenes-meta-value">${bajaTexto}</div>
+                            <div class="almacenes-meta-sub">Estado</div>
+                        </div>
+                    </div>
+                    <div class="almacenes-item-actions">
+                        <button class="btn btn-sm btn-outline-info almacenes-action-btn" type="button"
+                                onclick="openEditarAlmacenModal(${a.id})">Editar</button>
+                        ${toggleWrapper}
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = lista.map(a => {
+            const stockDisponible = Number(a.totalStock || 0);
+            const tieneStock = Number.isFinite(stockDisponible) && stockDisponible > 0;
+            const btnEstadoActivo = normalize(a.estado) === "activo";
+            const estadoClase = btnEstadoActivo ? "almacenes-badge--active" : "almacenes-badge--inactive";
+            const toggleDisabled = btnEstadoActivo && tieneStock;
+            const toggleLabel = btnEstadoActivo ? "INACTIVAR" : "ACTIVAR";
+            const toggleTitle = toggleDisabled
+                ? `Hay ${esc(stockDisponible)} producto(s) en este almacén; no se puede desactivar`
+                : "";
+            const disabledAttr = toggleDisabled ? "disabled" : "";
+            const toggleButton = `
+              <button class="btn btn-sm almacenes-action-btn ${btnEstadoActivo ? "btn-outline-danger" : "btn-outline-success"}"
+                      type="button"
                       onclick="toggleAlmacen(${a.id}, '${a.estado}')" ${disabledAttr}>
                 ${toggleLabel}
               </button>`;
-        const toggleWrapper = toggleDisabled ? `
-              <span class="d-inline-block" data-bs-toggle="tooltip" data-bs-placement="top" title="${toggleTitle}">
+            const toggleWrapper = toggleDisabled ? `
+              <span class="almacenes-action-wrapper" data-bs-toggle="tooltip" data-bs-placement="top" title="${toggleTitle}">
                 ${toggleButton}
               </span>` : toggleButton;
-
-        return `
-        <tr>
-            <td>${esc(a.numero)}</td>
-            <td>${esc(a.nombre)}</td>
-            <td>${esc(a.ubicacion || "-")}</td>
-            <td>${esc(fmt(a.fechaCreacion))}</td>
-            <td><span class="badge estado-badge ${normalize(a.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(a.estado)}</span></td>
-            <td>${esc(fmt(a.fechaBaja))}</td>
-            <td class="d-flex bx-card-actions">
-              <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="openEditarAlmacenModal(${a.id})">EDITAR</button>
-              ${toggleWrapper}
-            </td>
-        </tr>
-        `;
-    }).join("");
+            return `
+            <tr>
+                <td>${esc(a.numero)}</td>
+                <td>${esc(a.nombre)}</td>
+                <td>${esc(a.ubicacion || "-")}</td>
+                <td>${esc(fmt(a.fechaCreacion))}</td>
+                <td><span class="almacenes-badge ${estadoClase}">${esc(a.estado)}</span></td>
+                <td>${esc(fmt(a.fechaBaja))}</td>
+                <td class="d-flex bx-card-actions">
+                  <button class="btn btn-sm btn-outline-info almacenes-action-btn" onclick="openEditarAlmacenModal(${a.id})">EDITAR</button>
+                  ${toggleWrapper}
+                </td>
+            </tr>
+            `;
+        }).join("");
+    }
     inicializarTooltips();
 }
 
@@ -272,6 +349,11 @@ function toggleAlmacen(id, estadoActual) {
 }
 
 function renderError(msg) {
+    const grid = document.getElementById("almacenesCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="almacenes-item-card almacenes-item-card--empty text-danger text-center">${esc(msg || "Error al cargar")}</div>`;
+        return;
+    }
     const tbody = document.getElementById("almacenesBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${esc(msg || "Error al cargar")}</td></tr>`;

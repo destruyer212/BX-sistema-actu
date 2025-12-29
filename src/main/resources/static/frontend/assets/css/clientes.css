@@ -1,5 +1,8 @@
 .clientes-page {
   background: #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
 }
 
 .clientes-page .bx-wrapper {
@@ -12,6 +15,12 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+@media (min-width: 992px) {
+  .clientes-page {
+    overflow: hidden;
+  }
 }
 
 .clientes-container {
@@ -128,6 +137,14 @@
 
 .clientes-pagination-nav .page-item {
   margin: 0 1px;
+}
+
+.clientes-list-scroll {
+  max-height: clamp(280px, 60vh, 640px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 0.35rem;
+  scrollbar-gutter: stable;
 }
 
 .clientes-card-grid {

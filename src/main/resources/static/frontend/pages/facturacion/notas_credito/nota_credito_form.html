@@ -10,153 +10,159 @@
   <link rel="stylesheet" href="/frontend/pages/facturacion/notas_credito/nota_credito_form.css">
   <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
 </head>
-<body class="npn-body">
+<body class="nota-credito-page">
     <div th:replace="fragments/header_tailwind :: header"></div>
   <div class="d-flex bx-wrapper">
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
-      <section class="card border-0 shadow-sm mb-4">
-        <div class="card-body">
-          <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
-            <div>
-              <h4 class="fw-bold mb-1 text-danger">Nota de Crédito</h4>
-              <p class="text-muted mb-0 small">Registrar nota de crédito con catálogos SUNAT.</p>
+      <div class="nota-credito-container">
+        <div class="card shadow-sm border-0 nota-credito-card">
+          <div class="card-header-nota-credito d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="nota-credito-title">
+              <span class="nota-credito-pill">Nota de crédito</span>
+              <h5 class="mb-1 fw-bold">Nota de crédito</h5>
+              <p class="small text-muted mb-0">Registrar nota de crédito con catálogos SUNAT.</p>
             </div>
-            <div>
-              <span id="notaCreditoEstado" class="badge text-bg-secondary d-none"></span>
+            <div class="nota-credito-status">
+              <span id="notaCreditoEstado" class="badge text-bg-secondary d-none nota-credito-status-badge"></span>
             </div>
           </div>
-        </div>
-      </section>
 
-      <section class="card border-0 shadow-sm">
-        <div class="card-body">
-          <div id="notaCreditoLoader" class="text-center text-muted py-4">Cargando formulario...</div>
-          <div id="notaCreditoForm" class="d-none">
-            <div class="row g-3 mb-4">
-              <div class="col-md-4 nota-comprobante-wrapper">
-                <label class="form-label fw-semibold">Buscar comprobante</label>
-                <div class="input-group">
-                  <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="Correlativo" inputmode="numeric" autocomplete="off">
-                  <button type="button" class="btn btn-outline-secondary d-none" id="notaComprobanteClear" title="Limpiar comprobante" aria-label="Limpiar comprobante">
-                    <i class="bi bi-x-lg" aria-hidden="true"></i>
-                  </button>
+          <div class="card-body p-3 p-md-4 nota-credito-card-body">
+            <div id="notaCreditoLoader" class="text-center text-muted py-4">Cargando formulario...</div>
+            <div id="notaCreditoForm" class="d-none">
+
+              <div class="nota-credito-panel mb-3">
+                <div class="row g-3">
+                  <div class="col-md-4 nota-comprobante-wrapper">
+                    <label class="form-label fw-semibold">Buscar comprobante</label>
+                    <div class="input-group">
+                      <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="Correlativo" inputmode="numeric" autocomplete="off">
+                      <button type="button" class="btn btn-outline-secondary d-none" id="notaComprobanteClear" title="Limpiar comprobante" aria-label="Limpiar comprobante">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                    <div id="notaComprobanteDropdown" class="nota-comprobante-dropdown d-none"></div>
+                    <div class="form-text" id="notaComprobanteStatus">Cargando comprobantes...</div>
+                    <button type="button" class="btn btn-sm btn-outline-danger mt-2 d-none nota-credito-btn nota-credito-btn-outline-danger" id="notaComprobanteRetry">
+                      Reintentar
+                    </button>
+                  </div>
+                  <select class="form-select d-none" id="notaComprobanteId"></select>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">Cliente</label>
+                    <input type="text" class="form-control" id="notaCliente" readonly>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-semibold">Fecha emisión</label>
+                    <input type="text" class="form-control" id="notaFechaFactura" readonly>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-semibold">Total original</label>
+                    <input type="text" class="form-control" id="notaTotalFactura" readonly>
+                  </div>
                 </div>
-                <div id="notaComprobanteDropdown" class="nota-comprobante-dropdown d-none"></div>
-                <div class="form-text" id="notaComprobanteStatus">Cargando comprobantes...</div>
-                <button type="button" class="btn btn-sm btn-outline-danger mt-2 d-none" id="notaComprobanteRetry">
-                  Reintentar
+              </div>
+
+              <div class="nota-credito-panel mb-3">
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold">Motivo (Catálogo 09)</label>
+                    <select class="form-select" id="notaMotivoCodigo">
+                      <option value="">Seleccione motivo</option>
+                      <option value="01">01 - Anulación de la operación</option>
+                      <option value="02">02 - Anulación por error en el RUC</option>
+                      <option value="03">03 - Corrección por error en la descripción</option>
+                      <option value="04">04 - Descuento global</option>
+                      <option value="05">05 - Descuento por ítem</option>
+                      <option value="06">06 - Devolución total</option>
+                      <option value="07">07 - Devolución por ítem</option>
+                      <option value="08">08 - Notificación</option>
+                      <option value="09">09 - Disminución en el valor</option>
+                    </select>
+                  </div>
+                  <div class="col-md-8">
+                    <label class="form-label fw-semibold">Descripción del motivo</label>
+                    <input type="text" class="form-control" id="notaMotivoDescripcion" placeholder="Detalle del motivo">
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold">Aplicación</label>
+                    <div class="form-control-plaintext" id="notaAplicacionInfo">Calculado por el sistema</div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold">Stock</label>
+                    <div class="form-control-plaintext" id="notaStockInfo">Calculado por el sistema</div>
+                  </div>
+                  <div class="col-md-4" id="notaAlmacenWrapper">
+                    <label class="form-label fw-semibold">Almacén</label>
+                    <select class="form-select" id="notaAlmacenId"></select>
+                  </div>
+                  <div class="col-md-4 d-none" id="notaDescuentoGlobalWrapper">
+                    <label class="form-label fw-semibold">Monto total descuento (con IGV)</label>
+                    <input type="number" class="form-control" id="notaDescuentoGlobal" min="0" step="0.01" placeholder="0.00">
+                  </div>
+                </div>
+              </div>
+
+              <div id="notaMotivo01Alert" class="alert alert-warning d-none" role="alert">
+                Motivo 01: Anulación total. No editable. El stock se revertirá al aceptar SUNAT.
+              </div>
+
+              <div class="nota-credito-section-header mb-2">
+                <h6 class="mb-0">Detalle</h6>
+                <button type="button" class="btn btn-outline-danger btn-sm nota-credito-btn nota-credito-btn-outline-danger" id="notaAgregarFila">
+                  <i class="bi bi-plus-circle me-1"></i>Agregar fila
                 </button>
               </div>
-              <select class="form-select d-none" id="notaComprobanteId"></select>
-              <div class="col-md-6">
-                <label class="form-label fw-semibold">Cliente</label>
-                <input type="text" class="form-control" id="notaCliente" readonly>
-              </div>
-              <div class="col-md-3">
-                <label class="form-label fw-semibold">Fecha emisión</label>
-                <input type="text" class="form-control" id="notaFechaFactura" readonly>
-              </div>
-              <div class="col-md-3">
-                <label class="form-label fw-semibold">Total original</label>
-                <input type="text" class="form-control" id="notaTotalFactura" readonly>
-              </div>
-            </div>
 
-            <div class="row g-3 mb-4">
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Motivo (Catálogo 09)</label>
-                <select class="form-select" id="notaMotivoCodigo">
-                  <option value="">Seleccione motivo</option>
-                  <option value="01">01 - Anulación de la operación</option>
-                  <option value="02">02 - Anulación por error en el RUC</option>
-                  <option value="03">03 - Corrección por error en la descripción</option>
-                  <option value="04">04 - Descuento global</option>
-                  <option value="05">05 - Descuento por ítem</option>
-                  <option value="06">06 - Devolución total</option>
-                  <option value="07">07 - Devolución por ítem</option>
-                  <option value="08">08 - Notificacion</option>
-                  <option value="09">09 - Disminución en el valor</option>
-                </select>
-              </div>
-              <div class="col-md-8">
-                <label class="form-label fw-semibold">Descripción del motivo</label>
-                <input type="text" class="form-control" id="notaMotivoDescripcion" placeholder="Detalle del motivo">
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Aplicación</label>
-                <div class="form-control-plaintext" id="notaAplicacionInfo">Calculado por el sistema</div>
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Stock</label>
-                <div class="form-control-plaintext" id="notaStockInfo">Calculado por el sistema</div>
-              </div>
-              <div class="col-md-4" id="notaAlmacenWrapper">
-                <label class="form-label fw-semibold">Almacén</label>
-                <select class="form-select" id="notaAlmacenId"></select>
-              </div>
-              <div class="col-md-4 d-none" id="notaDescuentoGlobalWrapper">
-                <label class="form-label fw-semibold">Monto total descuento (con IGV)</label>
-                <input type="number" class="form-control" id="notaDescuentoGlobal" min="0" step="0.01" placeholder="0.00">
-              </div>
-            </div>
-
-            <div id="notaMotivo01Alert" class="alert alert-warning d-none" role="alert">
-              Motivo 01: Anulación total. No editable. El stock se revertirá al aceptar SUNAT.
-            </div>
-
-            <div class="mb-3 d-flex justify-content-between align-items-center">
-              <h6 class="mb-0">Detalle</h6>
-              <button type="button" class="btn btn-outline-danger btn-sm" id="notaAgregarFila">
-                <i class="bi bi-plus-circle me-1"></i>Agregar fila
-              </button>
-            </div>
-
-            <div class="table-responsive mb-4">
-              <table class="table table-bordered align-middle">
-                <thead class="table-light">
-                  <tr>
-                    <th style="width: 220px;">Producto / Descripción</th>
-                    <th id="notaCantidadHeader" style="width: 120px;">Cantidad</th>
-                    <th id="notaStockReducirHeader" class="nota-stock-reducir-col d-none" style="width: 160px;">Stock a reducir</th>
-                    <th class="nota-resultado-col d-none" style="width: 160px;">Cantidad resultante</th>
-                    <th style="width: 160px;">Precio unitario</th>
-                    <th id="notaDescuentoHeader" class="nota-descuento-col d-none" style="width: 180px;">Descuento (con IGV)</th>
-                    <th id="notaTotalHeader" style="width: 160px;">Total</th>
-                    <th style="width: 60px;"></th>
-                  </tr>
-                </thead>
-                <tbody id="notaDetalleBody"></tbody>
-              </table>
-            </div>
-
-            <div class="row justify-content-end">
-              <div class="col-md-4">
-                <table class="table table-sm">
-                  <tr>
-                    <td>Subtotal</td>
-                    <td class="text-end text-danger" id="notaSubtotal">S/ 0.00</td>
-                  </tr>
-                  <tr>
-                    <td>IGV</td>
-                    <td class="text-end text-danger" id="notaIgv">S/ 0.00</td>
-                  </tr>
-                  <tr class="table-danger">
-                    <th>Total</th>
-                    <th class="text-end" id="notaTotal">S/ 0.00</th>
-                  </tr>
+              <div class="nota-credito-table-wrapper table-responsive mb-4">
+                <table class="table table-bordered align-middle nota-credito-table">
+                  <thead class="table-light">
+                    <tr>
+                      <th style="width: 220px;">Producto / Descripción</th>
+                      <th id="notaCantidadHeader" style="width: 120px;">Cantidad</th>
+                      <th id="notaStockReducirHeader" class="nota-stock-reducir-col d-none" style="width: 160px;">Stock a reducir</th>
+                      <th class="nota-resultado-col d-none" style="width: 160px;">Cantidad resultante</th>
+                      <th style="width: 160px;">Precio unitario</th>
+                      <th id="notaDescuentoHeader" class="nota-descuento-col d-none" style="width: 180px;">Descuento (con IGV)</th>
+                      <th id="notaTotalHeader" style="width: 160px;">Total</th>
+                      <th style="width: 60px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="notaDetalleBody"></tbody>
                 </table>
               </div>
-            </div>
 
-            <div class="d-flex justify-content-end gap-2 mt-3">
-              <button class="btn btn-outline-secondary" id="notaCancelarBtn" type="button">Cancelar</button>
-              <button class="btn btn-outline-danger" id="notaGuardarBtn" type="button">Guardar borrador</button>
-              <button class="btn btn-danger" id="notaEmitirBtn" type="button">Emitir nota</button>
+              <div class="row justify-content-end">
+                <div class="col-md-4">
+                  <div class="nota-credito-totals-card">
+                    <table class="table table-sm">
+                      <tr>
+                        <td>Subtotal</td>
+                        <td class="text-end text-danger" id="notaSubtotal">S/ 0.00</td>
+                      </tr>
+                      <tr>
+                        <td>IGV</td>
+                        <td class="text-end text-danger" id="notaIgv">S/ 0.00</td>
+                      </tr>
+                      <tr class="table-danger">
+                        <th>Total</th>
+                        <th class="text-end" id="notaTotal">S/ 0.00</th>
+                      </tr>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div class="nota-credito-actions d-flex justify-content-end gap-2 mt-3">
+                <button class="btn btn-outline-secondary nota-credito-btn nota-credito-btn-outline-secondary" id="notaCancelarBtn" type="button">Cancelar</button>
+                <button class="btn btn-outline-danger nota-credito-btn nota-credito-btn-outline-danger" id="notaGuardarBtn" type="button">Guardar borrador</button>
+                <button class="btn btn-danger nota-credito-btn nota-credito-btn-danger" id="notaEmitirBtn" type="button">Emitir nota</button>
+              </div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
     </main>
   </div>
 

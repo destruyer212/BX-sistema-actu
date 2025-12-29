@@ -13,9 +13,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async function cargarNotasCredito() {
   const estado = document.getElementById("notasCreditoEstado");
-  const tbody = document.getElementById("notasCreditoBody");
-  if (!tbody) return;
+  const grid = document.getElementById("notasCreditoCardGrid");
+  if (!grid) return;
   estado.textContent = "Cargando...";
+  grid.innerHTML = '<div class="notas-credito-item-card notas-credito-item-card--empty text-muted text-center">Cargando...</div>';
   try {
     const params = construirFiltros();
     const query = params.toString();
@@ -25,7 +26,7 @@ async function cargarNotasCredito() {
     estado.textContent = "";
   } catch (e) {
     console.error("Error cargando notas de crédito", e?.response || e);
-    tbody.innerHTML = '<tr><td colspan="12" class="text-center text-danger py-4">No se pudieron cargar las notas</td></tr>';
+    grid.innerHTML = '<div class="notas-credito-item-card notas-credito-item-card--empty text-danger text-center">No se pudieron cargar las notas</div>';
     estado.textContent = "Error al cargar notas";
   }
 }
@@ -60,13 +61,13 @@ function limpiarFiltros() {
 }
 
 function renderNotas(lista) {
-  const tbody = document.getElementById("notasCreditoBody");
-  if (!tbody) return;
+  const grid = document.getElementById("notasCreditoCardGrid");
+  if (!grid) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Sin notas registradas</td></tr>';
+    grid.innerHTML = '<div class="notas-credito-item-card notas-credito-item-card--empty text-muted text-center">Sin notas registradas</div>';
     return;
   }
-  tbody.innerHTML = lista.map((nota) => {
+  grid.innerHTML = lista.map((nota) => {
     const numero = nota.numero || formatearNumero(nota.serie, nota.correlativo);
     const cliente = `${nota.clienteDocumento || "-"} / ${nota.clienteNombre || "-"}`;
     const estadoBadge = renderEstado(nota.estado);
@@ -74,30 +75,59 @@ function renderNotas(lista) {
     const envioBadge = renderEstadoEnvio(nota);
     const total = formatearMonto(nota.total);
     const motivo = `${nota.motivoCodigo || ""}${nota.motivoDescripcion ? ` - ${nota.motivoDescripcion}` : ""}`;
+    const motivoText = motivo || "-";
+    const fechaEmision = formatearFecha(nota.fechaEmision);
+    const comprobante = nota.comprobanteNumero || "-";
     return `
-      <tr>
-        <td>${esc(numero || "-")}</td>
-        <td>${formatearFecha(nota.fechaEmision)}</td>
-        <td>${esc(cliente)}</td>
-        <td>${esc(nota.comprobanteNumero || "-")}</td>
-        <td>${esc(motivo || "-")}</td>
-        <td class="text-end nota-monto">${formatearMonto(nota.subtotal)}</td>
-        <td class="text-end nota-monto">${formatearMonto(nota.igv)}</td>
-        <td class="text-end nota-monto">${total}</td>
-        <td>${estadoBadge}</td>
-        <td>${envioBadge}</td>
-        <td>${sunatBadge}</td>
-        <td class="text-nowrap">
-          <button class="btn btn-sm btn-outline-secondary me-1" onclick="verDetalle(${nota.id})">
+      <div class="notas-credito-item-card">
+        <div class="notas-credito-item-header">
+          <div class="notas-credito-item-heading">
+            <div class="notas-credito-item-number">${esc(numero || "-")}</div>
+            <div class="notas-credito-item-subtitle">${esc(fechaEmision)}</div>
+          </div>
+          <div class="notas-credito-item-badges">
+            ${estadoBadge}
+            ${envioBadge}
+            ${sunatBadge}
+          </div>
+        </div>
+        <div class="notas-credito-item-meta">
+          <div class="notas-credito-meta-row notas-credito-meta-row--full">
+            <span class="notas-credito-meta-label">Cliente</span>
+            <div class="notas-credito-meta-value" title="${esc(cliente)}">${esc(cliente)}</div>
+          </div>
+          <div class="notas-credito-meta-row notas-credito-meta-row--full">
+            <span class="notas-credito-meta-label">Motivo</span>
+            <div class="notas-credito-meta-value" title="${esc(motivoText)}">${esc(motivoText)}</div>
+          </div>
+          <div class="notas-credito-meta-row">
+            <span class="notas-credito-meta-label">Comprobante</span>
+            <div class="notas-credito-meta-value">${esc(comprobante)}</div>
+          </div>
+          <div class="notas-credito-meta-row">
+            <span class="notas-credito-meta-label">Subtotal</span>
+            <div class="notas-credito-meta-value nota-monto">${formatearMonto(nota.subtotal)}</div>
+          </div>
+          <div class="notas-credito-meta-row">
+            <span class="notas-credito-meta-label">IGV</span>
+            <div class="notas-credito-meta-value nota-monto">${formatearMonto(nota.igv)}</div>
+          </div>
+          <div class="notas-credito-meta-row">
+            <span class="notas-credito-meta-label">Total</span>
+            <div class="notas-credito-meta-value nota-monto">${total}</div>
+          </div>
+        </div>
+        <div class="notas-credito-item-actions">
+          <button class="btn btn-sm btn-outline-secondary notas-credito-action-btn" onclick="verDetalle(${nota.id})">
             Ver detalle
           </button>
           ${nota.estado === "BORRADOR" ? `
-            <button class="btn btn-sm btn-outline-danger" onclick="editarNota(${nota.id})">
+            <button class="btn btn-sm btn-outline-danger notas-credito-action-btn" onclick="editarNota(${nota.id})">
               Editar
             </button>
           ` : ""}
-        </td>
-      </tr>
+        </div>
+      </div>
     `;
   }).join("");
 }

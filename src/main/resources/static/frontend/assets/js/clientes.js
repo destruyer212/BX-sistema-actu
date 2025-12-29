@@ -21,8 +21,9 @@ const MESES_ANIO_ANTERIOR = 80;
 let clientes = [];
 let catalogos = {};
 let filtros = { termino: "", estado: "" };
-let paginaActual = 1;
 const PAGE_SIZE = 8;
+let clientesVisibleCount = PAGE_SIZE;
+let clientesScrollEl = null;
 let clienteModal;
 let guardarClienteBtn;
 let catalogosPromise;
@@ -83,8 +84,8 @@ document.addEventListener("DOMContentLoaded", () => {
     inicializarSelectNacimiento();
     cargarClientes();
     actualizarEstadoGuardar();
-    const paginationEl = document.getElementById("clientesPagination");
-    paginationEl?.addEventListener("click", handlePaginationClick);
+    clientesScrollEl = document.getElementById("clientesListScroll");
+    clientesScrollEl?.addEventListener("scroll", handleClientesScroll);
 
     document.getElementById("cliTipoDocumento")?.addEventListener("change", () => {
         const tipoId = document.getElementById("cliTipoDocumento")?.value;
@@ -166,12 +167,12 @@ function inicializarFiltros() {
 
     inputTermino?.addEventListener("input", () => {
         filtros.termino = (inputTermino.value || "").trim().toLowerCase();
-        paginaActual = 1;
+        resetClientesScroll();
         renderTabla();
     });
     selectEstado?.addEventListener("change", () => {
         filtros.estado = (selectEstado.value || "").trim().toLowerCase();
-        paginaActual = 1;
+        resetClientesScroll();
         renderTabla();
     });
     btnNuevo?.addEventListener("click", () => openClienteModal());
@@ -194,7 +195,7 @@ function limpiarFiltros() {
         selectEstado.value = "";
         filtros.estado = "";
     }
-    paginaActual = 1;
+    resetClientesScroll();
     renderTabla();
 }
 
@@ -236,7 +237,7 @@ function cargarClientes() {
     http.get("/api/clientes")
         .then(res => {
             clientes = res?.data || [];
-            paginaActual = 1;
+            resetClientesScroll();
             renderTabla();
         })
         .catch(() => {
@@ -244,14 +245,14 @@ function cargarClientes() {
         });
 }
 
-function renderTabla() {
+function renderTabla(mantenerScroll = false) {
     const grid = document.getElementById("clientesCardGrid");
     const tbody = document.getElementById("clientesBody");
     if (!grid && !tbody) return;
     const lista = obtenerClientesFiltrados();
+    const scrollTop = mantenerScroll && clientesScrollEl ? clientesScrollEl.scrollTop : 0;
     if (!lista.length) {
-        paginaActual = 1;
-        renderPagination(0, 0);
+        clientesVisibleCount = PAGE_SIZE;
         if (grid) {
             grid.innerHTML = '<div class="clientes-item-card clientes-item-card--empty text-muted text-center">No hay clientes</div>';
         }
@@ -260,7 +261,7 @@ function renderTabla() {
         }
         return;
     }
-    const pagina = aplicarPaginacion(lista);
+    const pagina = obtenerClientesVisibles(lista);
     if (!pagina.length) {
         if (grid) {
             grid.innerHTML = '<div class="clientes-item-card clientes-item-card--empty text-muted text-center">No hay clientes</div>';
@@ -273,6 +274,7 @@ function renderTabla() {
     if (grid) {
         grid.innerHTML = pagina.map(cliente => {
             const nombre = cliente.razonSocial || `${cliente.nombres || ""} ${cliente.apellidoPaterno || ""} ${cliente.apellidoMaterno || ""}`.trim();
+            const esJuridica = esClienteJuridica(cliente);
             const estadoNormalizado = normalize(cliente.estado);
             const estadoClase = estadoNormalizado === "activo" ? "clientes-badge--active" : "clientes-badge--inactive";
             const docNumero = cliente.numeroDocumento ? esc(cliente.numeroDocumento) : "--";
@@ -280,12 +282,31 @@ function renderTabla() {
             const rucTexto = cliente.ruc ? esc(cliente.ruc) : "--";
             const sexoTexto = cliente.sexo ? esc(cliente.sexo) : "--";
             const nacimientoTexto = formatFecha(cliente.fechaNacimiento) || "-";
+            const departamentoTexto = cliente.departamentoNombre ? esc(cliente.departamentoNombre) : "--";
+            const provinciaTexto = cliente.provinciaNombre ? esc(cliente.provinciaNombre) : "--";
+            const distritoTexto = cliente.distritoNombre ? esc(cliente.distritoNombre) : "--";
+            const direccionTexto = cliente.direccion ? esc(cliente.direccion) : "--";
+            const rucRow = esJuridica ? "" : `
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">RUC</span>
+                            <div class="clientes-meta-value">${rucTexto}</div>
+                            <div class="clientes-meta-sub">Fiscal</div>
+                        </div>
+            `;
+            const nacimientoRow = esJuridica ? "" : `
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">Nacimiento</span>
+                            <div class="clientes-meta-value">${nacimientoTexto}</div>
+                            <div class="clientes-meta-sub">Fecha</div>
+                        </div>
+            `;
             return `
                 <div class="clientes-item-card">
                     <div class="clientes-item-header">
                         <div>
                             <div class="clientes-item-name">${esc(nombre || "Sin nombre")}</div>
-                            <div class="clientes-item-subtitle">${esc(cliente.tipoClienteNombre || "Sin tipo")}</div>
+                            <div class="clientes-item-subtitle">Tipo cliente: ${esc(cliente.tipoClienteNombre || "Sin tipo")}</div>
+                            <div class="clientes-item-subtitle">Tipo persona: ${esc(cliente.tipoPersonaNombre || "Sin tipo persona")}</div>
                         </div>
                         <span class="clientes-badge ${estadoClase}">${esc(cliente.estado || "Sin estado")}</span>
                     </div>
@@ -295,20 +316,32 @@ function renderTabla() {
                             <div class="clientes-meta-value">${docNumero}</div>
                             <div class="clientes-meta-sub">${docTipo || "Sin tipo"}</div>
                         </div>
-                        <div class="clientes-meta-row">
-                            <span class="clientes-meta-label">RUC</span>
-                            <div class="clientes-meta-value">${rucTexto}</div>
-                            <div class="clientes-meta-sub">Fiscal</div>
-                        </div>
+                        ${rucRow}
                         <div class="clientes-meta-row">
                             <span class="clientes-meta-label">Sexo</span>
                             <div class="clientes-meta-value">${sexoTexto}</div>
                             <div class="clientes-meta-sub">Registro</div>
                         </div>
+                        ${nacimientoRow}
                         <div class="clientes-meta-row">
-                            <span class="clientes-meta-label">Nacimiento</span>
-                            <div class="clientes-meta-value">${nacimientoTexto}</div>
-                            <div class="clientes-meta-sub">Fecha</div>
+                            <span class="clientes-meta-label">Departamento</span>
+                            <div class="clientes-meta-value">${departamentoTexto}</div>
+                            <div class="clientes-meta-sub">Ubigeo</div>
+                        </div>
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">Provincia</span>
+                            <div class="clientes-meta-value">${provinciaTexto}</div>
+                            <div class="clientes-meta-sub">Ubigeo</div>
+                        </div>
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">Distrito</span>
+                            <div class="clientes-meta-value">${distritoTexto}</div>
+                            <div class="clientes-meta-sub">Ubigeo</div>
+                        </div>
+                        <div class="clientes-meta-row">
+                            <span class="clientes-meta-label">Dirección</span>
+                            <div class="clientes-meta-value">${direccionTexto}</div>
+                            <div class="clientes-meta-sub">Ubicación</div>
                         </div>
                     </div>
                     <div class="clientes-item-actions">
@@ -330,7 +363,8 @@ function renderTabla() {
             <tr>
                 <td data-label="Cliente">
                     <div class="fw-semibold">${esc(cliente.razonSocial || `${cliente.nombres || ""} ${cliente.apellidoPaterno || ""} ${cliente.apellidoMaterno || ""}`.trim())}</div>
-                    <div class="small text-muted">${esc(cliente.tipoClienteNombre || "")}</div>
+                    <div class="small text-muted">Tipo cliente: ${esc(cliente.tipoClienteNombre || "Sin tipo")}</div>
+                    <div class="small text-muted">Tipo persona: ${esc(cliente.tipoPersonaNombre || "Sin tipo persona")}</div>
                 </td>
                 <td data-label="Documento">
                     <div class="fw-semibold">${esc(cliente.numeroDocumento)}</div>
@@ -357,7 +391,9 @@ function renderTabla() {
             </tr>
         `).join("");
     }
-    renderPagination(lista.length, PAGE_SIZE);
+    if (mantenerScroll && clientesScrollEl) {
+        clientesScrollEl.scrollTop = scrollTop;
+    }
 }
 
 function obtenerClientesFiltrados() {
@@ -373,37 +409,26 @@ function obtenerClientesFiltrados() {
     });
 }
 
-function aplicarPaginacion(lista) {
-    const inicio = (paginaActual - 1) * PAGE_SIZE;
-    return lista.slice(inicio, inicio + PAGE_SIZE);
+function obtenerClientesVisibles(lista) {
+    return lista.slice(0, clientesVisibleCount);
 }
 
-function renderPagination(totalItems, pageSize) {
-    const pagination = document.getElementById("clientesPagination");
-    if (!pagination) return;
-    const totalPaginas = pageSize ? Math.ceil(totalItems / pageSize) : 0;
-    if (!totalPaginas) {
-        pagination.innerHTML = "";
-        return;
+function resetClientesScroll() {
+    clientesVisibleCount = PAGE_SIZE;
+    if (clientesScrollEl) {
+        clientesScrollEl.scrollTop = 0;
     }
-    const paginas = [];
-    for (let i = 1; i <= totalPaginas; i++) {
-        paginas.push(`
-            <li class="page-item ${paginaActual === i ? "active" : ""}">
-                <button class="page-link" type="button" data-page="${i}">${i}</button>
-            </li>
-        `);
-    }
-    pagination.innerHTML = paginas.join("");
 }
 
-function handlePaginationClick(event) {
-    const button = event.target.closest("button[data-page]");
-    if (!button) return;
-    const page = Number(button.getAttribute("data-page"));
-    if (!page || page === paginaActual) return;
-    paginaActual = page;
-    renderTabla();
+function handleClientesScroll() {
+    if (!clientesScrollEl) return;
+    const offset = 140;
+    const restante = clientesScrollEl.scrollHeight - clientesScrollEl.scrollTop - clientesScrollEl.clientHeight;
+    if (restante > offset) return;
+    const total = obtenerClientesFiltrados().length;
+    if (clientesVisibleCount >= total) return;
+    clientesVisibleCount = Math.min(clientesVisibleCount + PAGE_SIZE, total);
+    renderTabla(true);
 }
 
 async function openClienteModal(cliente = null) {
@@ -1796,6 +1821,27 @@ function escapeHtml(value) {
 
 function normalize(value) {
     return (value || "").toString().trim().toLowerCase();
+}
+
+function esClienteJuridica(cliente) {
+    const personaCodigo = (cliente?.tipoPersonaCodigo || "").toString().toUpperCase();
+    if (personaCodigo === "JURIDICA") {
+        return true;
+    }
+    const personaNombre = (cliente?.tipoPersonaNombre || "")
+        .toString()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase();
+    if (personaNombre.includes("JURIDICA")) {
+        return true;
+    }
+    const tipoClienteNombre = (cliente?.tipoClienteNombre || "")
+        .toString()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase();
+    return tipoClienteNombre.includes("JURIDICA");
 }
 
 function getErrorMessage(error) {

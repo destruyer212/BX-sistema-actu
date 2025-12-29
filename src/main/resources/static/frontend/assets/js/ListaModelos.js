@@ -77,31 +77,87 @@ function cargarModelos() {
 }
 
 function renderTablaModelos() {
+    const grid = document.getElementById("modelosCardGrid");
     const tbody = document.getElementById("modelosBody");
-    if (!tbody) return;
+    if (!grid && !tbody) return;
     const lista = getModelosFiltrados();
     if (!lista.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No hay modelos</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div class="modelos-item-card modelos-item-card--empty text-muted text-center">No hay modelos</div>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No hay modelos</td></tr>';
+        }
         return;
     }
-    tbody.innerHTML = lista.map(m => `
-        <tr>
-            <td>${esc(m.marcaNombre || "-")}</td>
-            <td>${esc(m.nombre)}</td>
-            <td>${esc(m.detalle || "-")}</td>
-            <td><span class="badge estado-badge ${normalize(m.estado) === 'activo' ? 'estado-activo' : 'estado-inactivo'}">${esc(m.estado)}</span></td>
-            <td>${esc(fmt(m.fechaCreacion))}</td>
-            <td>${esc(fmt(m.fechaEdicion))}</td>
-            <td>${esc(fmt(m.fechaBaja))}</td>
-            <td class="d-flex bx-card-actions">
-              <button class="btn btn-sm btn-outline-info btn-accion-table" onclick="editarModelo(${m.id})">EDITAR</button>
-              <button class="btn btn-sm btn-toggle-estado ${m.estado === 'Activo' ? 'btn-danger' : 'btn-success'}"
-                      onclick="toggleModelo(${m.id}, '${m.estado}')">
-                ${m.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
-              </button>
-            </td>
-        </tr>
-    `).join("");
+    if (grid) {
+        grid.innerHTML = lista.map(m => {
+            const estadoNormalizado = normalize(m.estado);
+            const estadoClase = estadoNormalizado === "activo" ? "modelos-badge--active" : "modelos-badge--inactive";
+            const marcaTexto = esc(m.marcaNombre || "Sin marca");
+            const detalleTexto = m.detalle ? esc(m.detalle) : "-";
+            const nombreTexto = esc(m.nombre || "-");
+            return `
+                <div class="modelos-item-card">
+                    <div class="modelos-item-header">
+                        <div>
+                            <div class="modelos-item-name">${nombreTexto}</div>
+                            <div class="modelos-item-subtitle">Marca: ${marcaTexto}</div>
+                        </div>
+                        <span class="modelos-badge ${estadoClase}">${esc(m.estado || "-")}</span>
+                    </div>
+                    <div class="modelos-item-meta">
+                        <div class="modelos-meta-row modelos-meta-row--full">
+                            <span class="modelos-meta-label">Detalle</span>
+                            <div class="modelos-meta-value">${detalleTexto}</div>
+                        </div>
+                        <div class="modelos-meta-row">
+                            <span class="modelos-meta-label">Creación</span>
+                            <div class="modelos-meta-value">${esc(fmt(m.fechaCreacion))}</div>
+                            <div class="modelos-meta-sub">Registro</div>
+                        </div>
+                        <div class="modelos-meta-row">
+                            <span class="modelos-meta-label">Edición</span>
+                            <div class="modelos-meta-value">${esc(fmt(m.fechaEdicion))}</div>
+                            <div class="modelos-meta-sub">Último cambio</div>
+                        </div>
+                        <div class="modelos-meta-row">
+                            <span class="modelos-meta-label">Baja</span>
+                            <div class="modelos-meta-value">${esc(fmt(m.fechaBaja))}</div>
+                            <div class="modelos-meta-sub">Estado</div>
+                        </div>
+                    </div>
+                    <div class="modelos-item-actions">
+                        <button class="btn btn-sm btn-outline-info modelos-action-btn" onclick="editarModelo(${m.id})">Editar</button>
+                        <button class="btn btn-sm modelos-action-btn ${m.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'}"
+                                onclick="toggleModelo(${m.id}, '${m.estado}')">
+                            ${m.estado === 'Activo' ? 'Inactivar' : 'Activar'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+    if (tbody) {
+        tbody.innerHTML = lista.map(m => `
+            <tr>
+                <td>${esc(m.marcaNombre || "-")}</td>
+                <td>${esc(m.nombre || "-")}</td>
+                <td>${esc(m.detalle || "-")}</td>
+                <td><span class="modelos-badge ${normalize(m.estado) === 'activo' ? 'modelos-badge--active' : 'modelos-badge--inactive'}">${esc(m.estado)}</span></td>
+                <td>${esc(fmt(m.fechaCreacion))}</td>
+                <td>${esc(fmt(m.fechaEdicion))}</td>
+                <td>${esc(fmt(m.fechaBaja))}</td>
+                <td class="d-flex bx-card-actions">
+                  <button class="btn btn-sm btn-outline-info modelos-action-btn" onclick="editarModelo(${m.id})">EDITAR</button>
+                  <button class="btn btn-sm modelos-action-btn ${m.estado === 'Activo' ? 'btn-outline-danger' : 'btn-outline-success'}"
+                          onclick="toggleModelo(${m.id}, '${m.estado}')">
+                    ${m.estado === 'Activo' ? 'INACTIVAR' : 'ACTIVAR'}
+                  </button>
+                </td>
+            </tr>
+        `).join("");
+    }
 }
 
 function getModelosFiltrados() {
@@ -200,6 +256,11 @@ function toggleModelo(id, estadoActual) {
 }
 
 function renderErrorModelos(msg) {
+    const grid = document.getElementById("modelosCardGrid");
+    if (grid) {
+        grid.innerHTML = `<div class="modelos-item-card modelos-item-card--empty text-danger text-center">${esc(msg || "Error al cargar")}</div>`;
+        return;
+    }
     const tbody = document.getElementById("modelosBody");
     if (tbody) {
         tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger">${msg || "Error al cargar"}</td></tr>`;

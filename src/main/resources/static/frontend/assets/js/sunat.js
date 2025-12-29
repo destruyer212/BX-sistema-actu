@@ -30,9 +30,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async function cargarSunat() {
   const estadoEl = document.getElementById("sunatEstado");
-  const tbody = document.getElementById("sunatBody");
-  if (!tbody) return;
+  const grid = document.getElementById("sunatCardGrid");
+  if (!grid) return;
   estadoEl.textContent = "Cargando documentos SUNAT...";
+  grid.innerHTML = '<div class="sunat-item-card sunat-item-card--empty text-muted text-center">Cargando...</div>';
   try {
     const [compResult, ncResult, ndResult] = await Promise.allSettled([
       window.http.get("/api/comprobantes"),
@@ -61,7 +62,7 @@ async function cargarSunat() {
   } catch (e) {
     console.error("Error cargando SUNAT", e?.response || e);
     estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar los documentos";
-    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    grid.innerHTML = '<div class="sunat-item-card sunat-item-card--empty text-danger text-center">Error al cargar</div>';
   }
 }
 
@@ -132,10 +133,10 @@ function buildKey(id, tipoDocumento) {
 }
 
 function renderSunatTabla(lista) {
-  const tbody = document.getElementById("sunatBody");
-  if (!tbody) return;
+  const grid = document.getElementById("sunatCardGrid");
+  if (!grid) return;
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">Sin comprobantes</td></tr>';
+    grid.innerHTML = '<div class="sunat-item-card sunat-item-card--empty text-muted text-center">Sin comprobantes</div>';
     return;
   }
   sunatCache.clear();
@@ -144,7 +145,7 @@ function renderSunatTabla(lista) {
       sunatCache.set(item.key, item);
     }
   });
-  tbody.innerHTML = lista.map(item => {
+  grid.innerHTML = lista.map(item => {
     const numero = obtenerNumeroDisplay(item);
     const fechaEmision = formatearFechaHora(item.fechaEmisionReal || item.fechaEmision);
     const estado = renderSunatEstado(item.sunatEstado);
@@ -155,20 +156,43 @@ function renderSunatTabla(lista) {
     const respuesta = formatearFechaHora(item.fechaRespuestaSunat);
     const accion = renderAccionSunat(item);
     const cliente = renderClienteSunat(item);
+    const tipo = esc(item.tipoDocumento || item.tipo || "-");
     return `
-      <tr data-key="${item.key}">
-        <td>${esc(numero)}</td>
-        <td>${fechaEmision}</td>
-        <td>${esc(item.tipoDocumento || item.tipo) || "-"}</td>
-        <td>${cliente}</td>
-        <td>${estado}</td>
-        <td>${estadoEnvio}</td>
-        <td>${baja}</td>
-        <td title="${esc(mensaje.full)}">${esc(mensaje.short)}</td>
-        <td>${envio}</td>
-        <td>${respuesta}</td>
-        <td>${accion}</td>
-      </tr>
+      <div class="sunat-item-card" data-key="${item.key}">
+        <div class="sunat-item-header">
+          <div class="sunat-item-heading">
+            <div class="sunat-item-number">${esc(numero)}</div>
+            <div class="sunat-item-subtitle">${tipo} · ${esc(fechaEmision)}</div>
+          </div>
+          <div class="sunat-item-badges">
+            <div data-sunat-field="estado">${estado}</div>
+            <div data-sunat-field="estado-envio">${estadoEnvio}</div>
+          </div>
+        </div>
+        <div class="sunat-item-meta">
+          <div class="sunat-meta-row sunat-meta-row--full">
+            <span class="sunat-meta-label">Cliente</span>
+            <div class="sunat-meta-value">${cliente}</div>
+          </div>
+          <div class="sunat-meta-row sunat-meta-row--full">
+            <span class="sunat-meta-label">Baja SUNAT</span>
+            <div class="sunat-meta-value sunat-meta-rich" data-sunat-field="baja">${baja}</div>
+          </div>
+          <div class="sunat-meta-row sunat-meta-row--full">
+            <span class="sunat-meta-label">Mensaje SUNAT</span>
+            <div class="sunat-meta-value sunat-meta-message" data-sunat-field="mensaje" title="${esc(mensaje.full)}">${esc(mensaje.short)}</div>
+          </div>
+          <div class="sunat-meta-row">
+            <span class="sunat-meta-label">Fecha envío</span>
+            <div class="sunat-meta-value" data-sunat-field="fecha-envio">${esc(envio)}</div>
+          </div>
+          <div class="sunat-meta-row">
+            <span class="sunat-meta-label">Fecha respuesta</span>
+            <div class="sunat-meta-value" data-sunat-field="fecha-respuesta">${esc(respuesta)}</div>
+          </div>
+        </div>
+        <div class="sunat-item-actions" data-sunat-field="acciones">${accion}</div>
+      </div>
     `;
   }).join("");
 }
@@ -314,21 +338,21 @@ async function enviarSunat(key, tipoDocumento, id, btn) {
 }
 
 function actualizarFilaSunat(key, data) {
-  const row = document.querySelector(`tr[data-key="${key}"]`);
-  if (!row) {
+  const card = document.querySelector(`.sunat-item-card[data-key="${key}"]`);
+  if (!card) {
     cargarSunat();
     return;
   }
   const existente = sunatCache.get(key) || {};
   const merged = { ...existente, ...data, key };
   sunatCache.set(key, merged);
-  const estadoCell = row.children[4];
-  const estadoEnvioCell = row.children[5];
-  const bajaCell = row.children[6];
-  const mensajeCell = row.children[7];
-  const envioCell = row.children[8];
-  const respuestaCell = row.children[9];
-  const accionCell = row.children[10];
+  const estadoCell = card.querySelector('[data-sunat-field="estado"]');
+  const estadoEnvioCell = card.querySelector('[data-sunat-field="estado-envio"]');
+  const bajaCell = card.querySelector('[data-sunat-field="baja"]');
+  const mensajeCell = card.querySelector('[data-sunat-field="mensaje"]');
+  const envioCell = card.querySelector('[data-sunat-field="fecha-envio"]');
+  const respuestaCell = card.querySelector('[data-sunat-field="fecha-respuesta"]');
+  const accionCell = card.querySelector('[data-sunat-field="acciones"]');
 
   if (estadoCell) estadoCell.innerHTML = renderSunatEstado(merged.sunatEstado);
   if (estadoEnvioCell) estadoEnvioCell.innerHTML = renderEstadoEnvio(merged);
@@ -579,14 +603,14 @@ function normalizarRespuestaBaja(data) {
 
 function setRowLoading(key, loading) {
   if (!key) return;
-  const row = document.querySelector(`tr[data-key="${key}"]`);
-  if (!row) return;
+  const card = document.querySelector(`.sunat-item-card[data-key="${key}"]`);
+  if (!card) return;
   if (loading) {
     sunatRowLoading.add(key);
   } else {
     sunatRowLoading.delete(key);
   }
-  row.querySelectorAll("button").forEach(button => {
+  card.querySelectorAll("button").forEach(button => {
     button.disabled = loading;
   });
 }
