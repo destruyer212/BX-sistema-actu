@@ -1,33 +1,4 @@
-const BX_LAYOUT_CACHE_VERSION = "3";
-
-function ensureTailwindCss() {
-  if (window.__bxTailwindLoading || window.__bxTailwindReady) return;
-  if (document.querySelector("script[data-bx-tailwind]")) return;
-
-  window.__bxTailwindLoading = true;
-  window.tailwind = window.tailwind || {};
-  window.tailwind.config = window.tailwind.config || {};
-  const corePlugins = window.tailwind.config.corePlugins || {};
-  if (corePlugins.preflight === undefined) {
-    corePlugins.preflight = false;
-  }
-  window.tailwind.config.corePlugins = corePlugins;
-
-  const script = document.createElement("script");
-  script.src = "https://cdn.tailwindcss.com";
-  script.async = true;
-  script.dataset.bxTailwind = "true";
-  script.onload = () => {
-    window.__bxTailwindReady = true;
-    window.__bxTailwindLoading = false;
-  };
-  script.onerror = () => {
-    window.__bxTailwindLoading = false;
-  };
-  document.head.appendChild(script);
-}
-
-ensureTailwindCss();
+const BX_LAYOUT_CACHE_VERSION = "4";
 
 (function initAuthGuard(global) {
   if (global.AuthGuard) {
@@ -460,7 +431,7 @@ async function loadLayoutFragments() {
   if (!mainContent) return;
   if (!document.querySelector(".bx-wrapper")) return;
 
-  const headerExists = !!document.querySelector(".bx-navbar");
+  const headerExists = !!document.querySelector("[data-bx-header], .bx-navbar");
   if (headerExists) return;
 
   const cached = getLayoutCache();
@@ -865,16 +836,20 @@ function applyActiveNav(header) {
   const activePaths = new Set(
     candidates.filter((item) => item.score === maxScore).map((item) => item.linkPath)
   );
-  const activeClasses = ["bg-white/10", "text-white/90"];
+  const activeClassAttr = header.getAttribute("data-bx-active-classes") || "";
+  const activeClasses = activeClassAttr.split(/\s+/).filter(Boolean);
+  const finalActiveClasses = activeClasses.length
+    ? activeClasses
+    : ["bg-white/10", "text-white/90"];
 
   candidates.forEach((item) => {
     if (!activePaths.has(item.linkPath)) return;
-    activeClasses.forEach((cls) => item.link.classList.add(cls));
+    finalActiveClasses.forEach((cls) => item.link.classList.add(cls));
     const dropdown = item.link.closest("[data-bx-dropdown]");
     if (dropdown) {
       const trigger = dropdown.querySelector("[data-bx-dropdown-trigger]");
       if (trigger) {
-        activeClasses.forEach((cls) => trigger.classList.add(cls));
+        finalActiveClasses.forEach((cls) => trigger.classList.add(cls));
       }
     }
   });
@@ -905,7 +880,7 @@ async function cargarAlertasHeader(forceRefresh = false) {
 
     if (!mostrarAlertas.length) {
       badge.style.display = "none";
-      list.innerHTML = '<li class="p-3 text-center text-muted">No hay stock bajo</li>';
+      list.innerHTML = '<li class="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-center text-sm text-slate-500">No hay stock bajo</li>';
       return;
     }
 
@@ -914,33 +889,38 @@ async function cargarAlertasHeader(forceRefresh = false) {
 
     const items = mostrarAlertas.slice(0, MAX_ALERTAS_HEADER).map((a) => `
       <li>
-        <button type="button" class="dropdown-item p-3 border-bottom d-flex align-items-center gap-3 bx-alert-item"
+        <button type="button"
+          class="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-left text-sm text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           data-product-id="${bxEscAttr(a.id)}">
-          <div class="bg-danger text-white rounded px-2 py-1">
-            <i class="bi bi-exclamation-triangle-fill"></i>
-          </div>
-          <div>
-            <span class="fw-bold d-block text-truncate" style="max-width: 200px;">${bxEsc(a.nombre)}</span>
-            <small class="text-muted d-block">SKU: ${bxEsc(a.codigo)}</small>
+          <span class="flex h-9 w-9 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M8.257 3.099c.765-1.36 2.721-1.36 3.486 0l6.516 11.59c.75 1.334-.213 2.99-1.742 2.99H3.483c-1.529 0-2.492-1.656-1.742-2.99L8.257 3.1zM11 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm-.25-6.75a.75.75 0 0 0-1.5 0v4a.75.75 0 0 0 1.5 0v-4z"
+                clip-rule="evenodd" />
+            </svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block max-w-[12rem] truncate font-semibold text-slate-900">${bxEsc(a.nombre)}</span>
+            <span class="block text-xs text-slate-500">SKU: ${bxEsc(a.codigo)}</span>
             ${a.almacenes.map((alm) => `
-              <span class="${alm.bajo ? "text-danger" : "text-muted"} small fw-bold d-block">
+              <span class="block text-xs font-semibold ${alm.bajo ? "text-rose-600" : "text-slate-500"}">
                 ${bxEsc(alm.label)}: ${bxFmtStock(alm.stock)} unidades
               </span>
             `).join("")}
-          </div>
+          </span>
         </button>
       </li>
     `).join("");
 
     const extra = mostrarAlertas.length > MAX_ALERTAS_HEADER
-      ? `<li class="p-2 text-center text-muted small">+ ${mostrarAlertas.length - MAX_ALERTAS_HEADER} más...</li>`
+      ? `<li class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-semibold text-slate-500">+ ${mostrarAlertas.length - MAX_ALERTAS_HEADER} más...</li>`
       : "";
 
     list.innerHTML = items + extra;
     bindAlertasHeader(list);
   } catch (error) {
     badge.style.display = "none";
-    list.innerHTML = '<li class="p-3 text-center text-muted">No se pudieron cargar alertas</li>';
+    list.innerHTML = '<li class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-center text-sm text-rose-600">No se pudieron cargar alertas</li>';
     console.error("Error cargando alertas de stock:", error);
   }
 }
