@@ -28,6 +28,7 @@ import com.factura.sistemafactura.entity.enums.MotivoNotaCredito;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
+import com.factura.sistemafactura.repository.catalogos.TipoMovimientoRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoDetalleRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
@@ -77,12 +78,21 @@ public class NotaCreditoService {
     private static final BigDecimal IGV_PORCENTAJE = new BigDecimal("18.00");
     private static final String MOTIVO_ANULACION_OPERACION = "01";
     private static final String MOTIVO_ANULACION_RUC = "02";
+    private static final String MOTIVO_CORRECCION_DESCRIPCION = "03";
+    private static final String MOTIVO_DESCUENTO_GLOBAL = "04";
+    private static final String MOTIVO_DESCUENTO_ITEM = "05";
+    private static final String MOTIVO_DEVOLUCION_TOTAL = "06";
+    private static final String MOTIVO_NOTIFICACION = "08";
+    private static final String MOTIVO_DISMINUCION_VALOR = "09";
+    private static final int MAX_NOTIFICACION_LEN = 250;
+    private static final String DESCRIPCION_DESCUENTO_GLOBAL = "DESCUENTO GLOBAL";
     private static final Set<String> MOTIVOS_ANULACION_TOTAL = Set.of(
             MOTIVO_ANULACION_OPERACION, MOTIVO_ANULACION_RUC);
-    private static final Set<String> MOTIVOS_MODO_GLOBAL = Set.of("01", "02", "04", "06");
-    private static final Set<String> MOTIVOS_MODO_ITEM = Set.of("03", "05", "07", "08", "09");
+    private static final Set<String> MOTIVOS_MODO_GLOBAL = Set.of("01", "02", "04", "06", "08");
+    private static final Set<String> MOTIVOS_MODO_ITEM = Set.of("03", "05", "07", "09");
     private static final Set<String> MOTIVOS_STOCK = Set.of("06", "07", "10");
     private static final int MAX_REINTENTOS_NUMERO = 3;
+    private static final Long TIPO_MOVIMIENTO_SALIDA_VENTA_ID = 5L;
     private static final Long TIPO_MOVIMIENTO_ANULACION_VENTA_ID = 6L;
     private static final List<EstadoComprobanteNota> ESTADOS_NC_ANULACION_BLOQUEO = List.of(
             EstadoComprobanteNota.BORRADOR, EstadoComprobanteNota.EMITIDA);
@@ -97,6 +107,7 @@ public class NotaCreditoService {
     private static final String MSG_BAJA_EN_PROCESO = "No se puede generar nota de crédito: el comprobante tiene baja en proceso/aceptada.";
     private static final String MSG_NC01_OTRA_NC = "No se puede emitir NC01: ya existe otra NC emitida/aceptada para este comprobante.";
     private static final String MSG_NC02_OTRA_NC = "No se puede emitir NC02: ya existe otra NC emitida/aceptada para este comprobante.";
+    private static final String MSG_NC_SOLO_FACTURAS = "Solo se permite Nota de Crédito para FACTURAS";
 
     private final NotaCreditoRepository notaCreditoRepository;
     private final ComprobanteVentaRepository comprobanteVentaRepository;
@@ -105,6 +116,7 @@ public class NotaCreditoService {
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
     private final NotaCreditoDetalleRepository notaCreditoDetalleRepository;
+    private final TipoMovimientoRepository tipoMovimientoRepository;
     private final UsuarioRepository usuarioRepository;
     private final AlmacenRepository almacenRepository;
     private final NotaSunatService notaSunatService;
@@ -116,6 +128,7 @@ public class NotaCreditoService {
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
             NotaCreditoDetalleRepository notaCreditoDetalleRepository,
+            TipoMovimientoRepository tipoMovimientoRepository,
             UsuarioRepository usuarioRepository,
             AlmacenRepository almacenRepository,
             NotaSunatService notaSunatService) {
@@ -126,6 +139,7 @@ public class NotaCreditoService {
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
         this.notaCreditoDetalleRepository = notaCreditoDetalleRepository;
+        this.tipoMovimientoRepository = tipoMovimientoRepository;
         this.usuarioRepository = usuarioRepository;
         this.almacenRepository = almacenRepository;
         this.notaSunatService = notaSunatService;
@@ -395,6 +409,7 @@ public class NotaCreditoService {
         }
         ComprobanteVenta comprobante = lockComprobanteVenta(nota.getComprobanteVenta());
         validarBlindajeNcAnulacion(comprobante, nota.getId());
+        validarNotaCreditoSoloFactura(comprobante);
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             throw new IllegalStateException("Solo se permiten notas sobre comprobantes emitidos");
         }
@@ -402,7 +417,7 @@ public class NotaCreditoService {
             throw new IllegalStateException("Solo se permiten notas sobre comprobantes aceptados por SUNAT");
         }
         aplicarDerivadosNota(nota, comprobante);
-        if (isMotivoAnulacionTotal(nota.getMotivoCodigo())) {
+        if (isMotivoAnulacionODevolucionTotal(nota.getMotivoCodigo())) {
             validarAnulacionTotal(nota.getMotivoCodigo(), comprobante,
                     nota.getSubtotal(), nota.getIgv(), nota.getTotal());
         }
@@ -447,7 +462,7 @@ public class NotaCreditoService {
         validarBlindajeNcAnulacion(comprobante, nota.getId());
         SunatEstado estadoAnterior = nota.getSunatEstado();
         aplicarDerivadosNota(nota, comprobante);
-        if (isMotivoAnulacionTotal(nota.getMotivoCodigo())) {
+        if (isMotivoAnulacionODevolucionTotal(nota.getMotivoCodigo())) {
             validarAnulacionTotal(nota.getMotivoCodigo(), comprobante,
                     nota.getSubtotal(), nota.getIgv(), nota.getTotal());
         }
@@ -461,11 +476,12 @@ public class NotaCreditoService {
         nota.setFechaRespuestaSunat(resultado.getFechaRespuesta());
         NotaCredito guardada = notaCreditoRepository.save(nota);
         log.info("[NC_SUNAT_RESULT] notaId={} sunatEstado={}", guardada.getId(), guardada.getSunatEstado());
-        boolean motivoAnulacion = isMotivoAnulacionTotal(guardada.getMotivoCodigo());
+        boolean esAnulacionSunat = isMotivoAnulacionODevolucionTotal(guardada.getMotivoCodigo());
+        boolean esDevolucionItem = "07".equals(guardada.getMotivoCodigo());
         boolean transicionAceptada = estadoAnterior != SunatEstado.ACEPTADA
                 && guardada.getSunatEstado() == SunatEstado.ACEPTADA;
         boolean aplicaAnulacion = transicionAceptada
-                && motivoAnulacion
+                && esAnulacionSunat
                 && guardada.getEstado() == EstadoComprobanteNota.EMITIDA;
         if (aplicaAnulacion) {
             if (comprobante.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA) {
@@ -504,11 +520,15 @@ public class NotaCreditoService {
                 log.info("[NC02_SUNAT_ACEPTADA] notaId={} comprobanteId={}",
                         guardada.getId(), comprobante.getId());
             }
+        } else if (transicionAceptada
+                && esDevolucionItem
+                && guardada.getEstado() == EstadoComprobanteNota.EMITIDA) {
+            registrarMovimientosStock(guardada);
         } else {
             String reason;
             if (!transicionAceptada) {
                 reason = "sin_transicion_aceptada";
-            } else if (!motivoAnulacion) {
+            } else if (!esAnulacionSunat) {
                 reason = "motivo_no_anulacion";
             } else {
                 reason = "estado_nc_no_emitida";
@@ -532,6 +552,7 @@ public class NotaCreditoService {
         }
         ComprobanteVenta comprobante = comprobanteVentaRepository.findWithDetallesById(comprobanteId)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        validarNotaCreditoSoloFactura(comprobante);
         if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
             return List.of();
         }
@@ -582,12 +603,40 @@ public class NotaCreditoService {
             throw new IllegalArgumentException("Debe ingresar la descripción del motivo");
         }
         boolean esAnulacion = isMotivoAnulacionTotal(motivo.getCodigo());
-        if (!esAnulacion && (request.getDetalles() == null || request.getDetalles().isEmpty())) {
+        boolean esDevolucionTotal = MOTIVO_DEVOLUCION_TOTAL.equals(motivo.getCodigo());
+        boolean esCorreccionDescripcion = MOTIVO_CORRECCION_DESCRIPCION.equals(motivo.getCodigo());
+        boolean esDescuentoGlobal = MOTIVO_DESCUENTO_GLOBAL.equals(motivo.getCodigo());
+        boolean esDescuentoItem = MOTIVO_DESCUENTO_ITEM.equals(motivo.getCodigo());
+        boolean esNotificacion = MOTIVO_NOTIFICACION.equals(motivo.getCodigo());
+        boolean esDisminucionValor = MOTIVO_DISMINUCION_VALOR.equals(motivo.getCodigo());
+        if (esNotificacion) {
+            validarDescripcionNotificacion(request.getMotivoDescripcion());
+            validarDetallesNotificacion(request.getDetalles());
+        }
+        if (!esAnulacion && !esDevolucionTotal && !esNotificacion
+                && (request.getDetalles() == null || request.getDetalles().isEmpty())) {
             throw new IllegalArgumentException("La nota requiere al menos un detalle");
         }
-        ModoNota modo = esAnulacion ? ModoNota.GLOBAL : deriveModo(motivo.getCodigo(), request.getDetalles());
-        if (!esAnulacion) {
+        ModoNota modo = (esAnulacion || esDevolucionTotal)
+                ? ModoNota.GLOBAL
+                : deriveModo(motivo.getCodigo(), request.getDetalles());
+        if (!esAnulacion && !esDevolucionTotal) {
             validarModoDerivado(motivo.getCodigo(), modo, request.getDetalles());
+        }
+        if (esCorreccionDescripcion && modo != ModoNota.ITEM) {
+            throw new IllegalArgumentException("Motivo 03 requiere aplicación por ítem");
+        }
+        if (esDescuentoGlobal) {
+            modo = ModoNota.GLOBAL;
+        }
+        if (esDescuentoItem) {
+            modo = ModoNota.ITEM;
+        }
+        if (esDisminucionValor) {
+            modo = ModoNota.ITEM;
+        }
+        if (esNotificacion) {
+            modo = ModoNota.GLOBAL;
         }
         ComprobanteVenta comprobante = comprobanteVentaRepository.findWithDetallesByIdForUpdate(request.getComprobanteId())
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
@@ -602,9 +651,17 @@ public class NotaCreditoService {
             throw new IllegalArgumentException("Tipo de comprobante no válido para nota de crédito");
         }
         validarNotaCreditoSoloFactura(comprobante);
-        boolean afectaStock = esAnulacion ? true : deriveAfectaStock(motivo.getCodigo(), modo, request.getDetalles());
+        boolean afectaStock = (esAnulacion || esDevolucionTotal)
+                ? true
+                : deriveAfectaStock(motivo.getCodigo(), modo, request.getDetalles());
+        if (esCorreccionDescripcion || esDescuentoGlobal || esDescuentoItem || esDisminucionValor || esNotificacion) {
+            afectaStock = false;
+            if (request.getAlmacenId() != null) {
+                throw new IllegalArgumentException("No se requiere almacén para este motivo");
+            }
+        }
         Almacen almacen = null;
-        if (!esAnulacion && afectaStock) {
+        if (!esAnulacion && !esDevolucionTotal && afectaStock) {
             boolean requiereAlmacen = !("07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM);
             if (request.getAlmacenId() != null) {
                 almacen = almacenRepository.findById(request.getAlmacenId())
@@ -618,6 +675,7 @@ public class NotaCreditoService {
         }
         boolean esDevolucionItem = !esAnulacion && "07".equals(motivo.getCodigo()) && modo == ModoNota.ITEM;
         Map<Long, Integer> vendidosPorProducto = new HashMap<>();
+        Map<Long, ComprobanteVentaDetalle> detalleOriginalNc07PorProducto = new HashMap<>();
         if (esDevolucionItem) {
             if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
                 throw new IllegalStateException("El comprobante no tiene detalles para devolución por ítem");
@@ -629,6 +687,7 @@ public class NotaCreditoService {
                 Long productoId = det.getProducto().getId();
                 int qty = det.getCantidad() != null ? det.getCantidad() : 0;
                 vendidosPorProducto.merge(productoId, qty, Integer::sum);
+                detalleOriginalNc07PorProducto.putIfAbsent(productoId, det);
             }
             for (NotaDetalleRequest detReq : request.getDetalles()) {
                 if (detReq.getProductoId() == null) {
@@ -637,6 +696,10 @@ public class NotaCreditoService {
                 int vendida = vendidosPorProducto.getOrDefault(detReq.getProductoId(), 0);
                 if (detReq.getCantidad() != null && detReq.getCantidad() > vendida) {
                     throw new IllegalArgumentException("Cantidad devuelta supera la cantidad vendida para el producto " + detReq.getProductoId());
+                }
+                ComprobanteVentaDetalle detVenta = detalleOriginalNc07PorProducto.get(detReq.getProductoId());
+                if (detVenta == null || detVenta.getPrecioUnitario() == null) {
+                    throw new IllegalArgumentException("Precio unitario original inválido para el producto " + detReq.getProductoId());
                 }
             }
             validarDisponibilidadDevolucionItem(request.getDetalles(), vendidosPorProducto,
@@ -680,7 +743,7 @@ public class NotaCreditoService {
         }
 
         nota.getDetalles().clear();
-        if (esAnulacion) {
+        if (esAnulacion || esDevolucionTotal) {
             List<NotaCreditoDetalle> detalles = buildDetallesDesdeComprobante(comprobante);
             for (NotaCreditoDetalle det : detalles) {
                 det.setNotaCredito(nota);
@@ -691,6 +754,186 @@ public class NotaCreditoService {
             nota.setTotal(scale2(comprobante.getTotal()));
             Totales detalleTotales = calcularTotalesDesdeDetalles(nota.getDetalles());
             validarTotalesDetalleAnulacion(motivo.getCodigo(), nota, detalleTotales);
+        } else if (esCorreccionDescripcion) {
+            Map<Long, ComprobanteVentaDetalle> detalleOriginalPorProducto = new HashMap<>();
+            if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
+                throw new IllegalStateException("El comprobante no tiene detalles para la corrección de descripción");
+            }
+            for (ComprobanteVentaDetalle detVenta : comprobante.getDetalles()) {
+                if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+                    continue;
+                }
+                detalleOriginalPorProducto.putIfAbsent(detVenta.getProducto().getId(), detVenta);
+            }
+            if (detalleOriginalPorProducto.isEmpty()) {
+                throw new IllegalStateException("El comprobante no tiene productos válidos para la corrección de descripción");
+            }
+            java.util.Set<Long> productosProcesados = new java.util.HashSet<>();
+            for (NotaDetalleRequest detReq : request.getDetalles()) {
+                if (detReq == null || detReq.getProductoId() == null) {
+                    throw new IllegalArgumentException("Detalle inválido: falta producto");
+                }
+                if (!productosProcesados.add(detReq.getProductoId())) {
+                    throw new IllegalArgumentException("Producto duplicado en el detalle de la nota");
+                }
+                ComprobanteVentaDetalle detVenta = detalleOriginalPorProducto.get(detReq.getProductoId());
+                if (detVenta == null) {
+                    throw new IllegalArgumentException("Producto no pertenece al comprobante: " + detReq.getProductoId());
+                }
+                NotaCreditoDetalle det = buildDetalleCorreccionDescripcion(detReq, detVenta);
+                if (det == null) {
+                    continue;
+                }
+                det.setNotaCredito(nota);
+                nota.getDetalles().add(det);
+            }
+            if (nota.getDetalles().isEmpty()) {
+                throw new IllegalArgumentException("Debe modificar al menos una descripción.");
+            }
+            Totales totales = calcularTotalesDesdeDetalles(nota.getDetalles());
+            if (totales.subtotal.compareTo(BigDecimal.ZERO) != 0
+                    || totales.igv.compareTo(BigDecimal.ZERO) != 0
+                    || totales.total.compareTo(BigDecimal.ZERO) != 0) {
+                throw new IllegalStateException("Motivo 03 requiere totales en cero");
+            }
+            nota.setSubtotal(scale2(BigDecimal.ZERO));
+            nota.setIgv(scale2(BigDecimal.ZERO));
+            nota.setTotal(scale2(BigDecimal.ZERO));
+        } else if (esDescuentoGlobal) {
+            if (request.getDetalles().size() != 1) {
+                throw new IllegalArgumentException("El descuento global requiere un único detalle");
+            }
+            NotaDetalleRequest detReq = request.getDetalles().get(0);
+            BigDecimal descuentoTotal = detReq != null ? detReq.getPrecioUnitario() : null;
+            validarDetalleDescuentoGlobal(detReq);
+            validarDescuentoGlobal(descuentoTotal, comprobante);
+            BigDecimal igvPorcentaje = resolveIgvPorcentajeComprobante(comprobante);
+            DescuentoTotales totales = calcularTotalesDescuentoGlobal(descuentoTotal, igvPorcentaje);
+            NotaCreditoDetalle det = buildDetalleDescuentoGlobal(totales, igvPorcentaje);
+            det.setNotaCredito(nota);
+            nota.getDetalles().add(det);
+            nota.setSubtotal(scale2(totales.subtotal));
+            nota.setIgv(scale2(totales.igv));
+            nota.setTotal(scale2(totales.total));
+        } else if (esDescuentoItem) {
+            if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
+                throw new IllegalStateException("El comprobante no tiene detalles para el descuento por ítem");
+            }
+            Map<Long, List<ComprobanteVentaDetalle>> detalleOriginalPorProducto = new HashMap<>();
+            for (ComprobanteVentaDetalle detVenta : comprobante.getDetalles()) {
+                if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+                    continue;
+                }
+                detalleOriginalPorProducto
+                        .computeIfAbsent(detVenta.getProducto().getId(), key -> new ArrayList<>())
+                        .add(detVenta);
+            }
+            if (detalleOriginalPorProducto.isEmpty()) {
+                throw new IllegalStateException("El comprobante no tiene productos válidos para el descuento por ítem");
+            }
+            Map<Long, Integer> detalleIndex = new HashMap<>();
+            int descuentosAplicados = 0;
+            for (NotaDetalleRequest detReq : request.getDetalles()) {
+                if (detReq == null || detReq.getProductoId() == null) {
+                    throw new IllegalArgumentException("Detalle inválido: falta producto");
+                }
+                List<ComprobanteVentaDetalle> originales = detalleOriginalPorProducto.get(detReq.getProductoId());
+                if (originales == null || originales.isEmpty()) {
+                    throw new IllegalArgumentException("Producto no pertenece al comprobante: " + detReq.getProductoId());
+                }
+                int idx = detalleIndex.getOrDefault(detReq.getProductoId(), 0);
+                if (idx >= originales.size()) {
+                    throw new IllegalArgumentException("Producto duplicado en el detalle de la nota");
+                }
+                detalleIndex.put(detReq.getProductoId(), idx + 1);
+                ComprobanteVentaDetalle detVenta = originales.get(idx);
+                NotaCreditoDetalle det = buildDetalleDescuentoItem(detReq, detVenta);
+                if (det == null) {
+                    continue;
+                }
+                descuentosAplicados++;
+                det.setNotaCredito(nota);
+                nota.getDetalles().add(det);
+            }
+            if (descuentosAplicados <= 0) {
+                throw new IllegalArgumentException("Debe ingresar al menos un descuento por ítem.");
+            }
+            Totales totales = calcularTotalesDesdeDetalles(nota.getDetalles());
+            nota.setSubtotal(totales.subtotal);
+            nota.setIgv(totales.igv);
+            nota.setTotal(totales.total);
+        } else if (esDisminucionValor) {
+            if (comprobante.getDetalles() == null || comprobante.getDetalles().isEmpty()) {
+                throw new IllegalStateException("El comprobante no tiene detalles para la disminucion de valor");
+            }
+            Map<Long, List<ComprobanteVentaDetalle>> detalleOriginalPorProducto = new HashMap<>();
+            for (ComprobanteVentaDetalle detVenta : comprobante.getDetalles()) {
+                if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+                    continue;
+                }
+                detalleOriginalPorProducto
+                        .computeIfAbsent(detVenta.getProducto().getId(), key -> new ArrayList<>())
+                        .add(detVenta);
+            }
+            if (detalleOriginalPorProducto.isEmpty()) {
+                throw new IllegalStateException("El comprobante no tiene productos validos para la disminucion de valor");
+            }
+            Map<Long, Integer> detalleIndex = new HashMap<>();
+            int disminucionesAplicadas = 0;
+            for (NotaDetalleRequest detReq : request.getDetalles()) {
+                if (detReq == null || detReq.getProductoId() == null) {
+                    throw new IllegalArgumentException("Detalle inválido: falta producto");
+                }
+                List<ComprobanteVentaDetalle> originales = detalleOriginalPorProducto.get(detReq.getProductoId());
+                if (originales == null || originales.isEmpty()) {
+                    throw new IllegalArgumentException("Producto no pertenece al comprobante: " + detReq.getProductoId());
+                }
+                int idx = detalleIndex.getOrDefault(detReq.getProductoId(), 0);
+                if (idx >= originales.size()) {
+                    throw new IllegalArgumentException("Producto duplicado en el detalle de la nota");
+                }
+                detalleIndex.put(detReq.getProductoId(), idx + 1);
+                ComprobanteVentaDetalle detVenta = originales.get(idx);
+                NotaCreditoDetalle det = buildDetalleDisminucionValor(detReq, detVenta);
+                if (det == null) {
+                    continue;
+                }
+                disminucionesAplicadas++;
+                det.setNotaCredito(nota);
+                nota.getDetalles().add(det);
+            }
+            if (disminucionesAplicadas <= 0) {
+                throw new IllegalArgumentException("Debe ingresar al menos una disminucion de valor por item.");
+            }
+            Totales totales = calcularTotalesDesdeDetalles(nota.getDetalles());
+            nota.setSubtotal(totales.subtotal);
+            nota.setIgv(totales.igv);
+            nota.setTotal(totales.total);
+        } else if (esNotificacion) {
+            NotaCreditoDetalle det = buildDetalleNotificacion(nota.getMotivoDescripcion());
+            det.setNotaCredito(nota);
+            nota.getDetalles().add(det);
+            BigDecimal cero = new BigDecimal("0.00");
+            nota.setSubtotal(cero);
+            nota.setIgv(cero);
+            nota.setTotal(cero);
+        } else if (esDevolucionItem) {
+            for (NotaDetalleRequest detReq : request.getDetalles()) {
+                if (detReq == null || detReq.getProductoId() == null) {
+                    throw new IllegalArgumentException("Detalle inválido: falta producto para devolución por ítem");
+                }
+                ComprobanteVentaDetalle detVenta = detalleOriginalNc07PorProducto.get(detReq.getProductoId());
+                if (detVenta == null) {
+                    throw new IllegalArgumentException("Producto no pertenece al comprobante: " + detReq.getProductoId());
+                }
+                NotaCreditoDetalle det = buildDetalleDevolucionItem(detReq, detVenta);
+                det.setNotaCredito(nota);
+                nota.getDetalles().add(det);
+            }
+            Totales totales = calcularTotalesDesdeDetalles(nota.getDetalles());
+            nota.setSubtotal(totales.subtotal);
+            nota.setIgv(totales.igv);
+            nota.setTotal(totales.total);
         } else {
             for (NotaDetalleRequest detReq : request.getDetalles()) {
                 NotaCreditoDetalle det = buildDetalle(detReq, modo, null);
@@ -712,6 +955,9 @@ public class NotaCreditoService {
                 log.info("[NC02_GUARDAR] comprobanteId={} notaId={} emitir={}",
                         comprobante.getId(), nota.getId(), emitir);
             }
+        } else if (esDevolucionTotal) {
+            validarAnulacionTotal(motivo.getCodigo(), comprobante,
+                    nota.getSubtotal(), nota.getIgv(), nota.getTotal());
         }
         if (emitir) {
             validarEmisionNcAnulacion(comprobante, nota);
@@ -797,6 +1043,38 @@ public class NotaCreditoService {
         }
     }
 
+    private void validarDescripcionNotificacion(String mensaje) {
+        if (mensaje == null || mensaje.trim().isEmpty()) {
+            throw new IllegalArgumentException("Debe ingresar el mensaje de notificacion");
+        }
+        int len = mensaje.trim().length();
+        if (len > MAX_NOTIFICACION_LEN) {
+            throw new IllegalArgumentException("El mensaje de notificacion supera " + MAX_NOTIFICACION_LEN + " caracteres");
+        }
+    }
+
+    private void validarDetallesNotificacion(List<NotaDetalleRequest> detalles) {
+        if (detalles == null || detalles.isEmpty()) {
+            return;
+        }
+        if (detalles.size() > 1) {
+            throw new IllegalArgumentException("La notificacion solo admite una linea informativa");
+        }
+        NotaDetalleRequest det = detalles.get(0);
+        if (det == null) {
+            return;
+        }
+        if (det.getProductoId() != null) {
+            throw new IllegalArgumentException("No se permite producto en una notificacion");
+        }
+        if (det.getCantidad() != null && det.getCantidad() != 1) {
+            throw new IllegalArgumentException("La cantidad debe ser 1 en una notificacion");
+        }
+        if (det.getPrecioUnitario() != null && det.getPrecioUnitario().compareTo(BigDecimal.ZERO) != 0) {
+            throw new IllegalArgumentException("El precio unitario debe ser 0 en una notificacion");
+        }
+    }
+
     private NotaCreditoDetalle buildDetalle(NotaDetalleRequest detReq, ModoNota modo, BigDecimal precioUnitarioOverride) {
         if (detReq == null) {
             throw new IllegalArgumentException("Detalle inválido");
@@ -842,6 +1120,366 @@ public class NotaCreditoService {
 
     private NotaCreditoDetalle buildDetalle(NotaDetalleRequest detReq, ModoNota modo) {
         return buildDetalle(detReq, modo, null);
+    }
+
+    private NotaCreditoDetalle buildDetalleDevolucionItem(NotaDetalleRequest detReq, ComprobanteVentaDetalle detVenta) {
+        if (detReq == null) {
+            throw new IllegalArgumentException("Detalle inválido");
+        }
+        if (detReq.getCantidad() == null || detReq.getCantidad() < 1) {
+            throw new IllegalArgumentException("La cantidad debe ser mayor a cero");
+        }
+        if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+            throw new IllegalArgumentException("Detalle inválido: producto no pertenece al comprobante");
+        }
+        Integer cantidadOriginal = detVenta.getCantidad();
+        if (cantidadOriginal == null || cantidadOriginal <= 0) {
+            throw new IllegalArgumentException("Cantidad original inválida para el producto " + detVenta.getProducto().getId());
+        }
+        if (detReq.getCantidad() > cantidadOriginal) {
+            throw new IllegalArgumentException("Cantidad devuelta supera la cantidad vendida para el producto " + detVenta.getProducto().getId());
+        }
+        BigDecimal precioUnitarioOriginal = detVenta.getPrecioUnitario();
+        if (precioUnitarioOriginal == null) {
+            throw new IllegalArgumentException("Precio unitario original inválido para el producto " + detVenta.getProducto().getId());
+        }
+        BigDecimal igvPorcentaje = detVenta.getIgvPorcentaje();
+        if (igvPorcentaje == null) {
+            igvPorcentaje = resolveIgvPorcentaje(detVenta.getProducto());
+        }
+        boolean incluyeIgv = Boolean.TRUE.equals(detVenta.getPrecioIncluyeIgv());
+
+        NotaCreditoDetalle det = new NotaCreditoDetalle();
+        det.setProducto(detVenta.getProducto());
+        String descripcion = detReq.getDescripcion();
+        if (descripcion == null || descripcion.isBlank()) {
+            descripcion = detVenta.getProducto().getNombre();
+        }
+        det.setDescripcion(descripcion != null ? descripcion.trim() : null);
+        det.setCantidad(detReq.getCantidad());
+        det.setPrecioUnitario(precioUnitarioOriginal);
+        LineaTotales linea = calcularLinea(precioUnitarioOriginal, detReq.getCantidad(), igvPorcentaje, incluyeIgv);
+        det.setSubtotalItem(linea.subtotalItem);
+        det.setIgvItem(linea.igvItem);
+        det.setTotalItem(linea.totalItem);
+        det.setIgvPorcentaje(linea.igvPorcentaje);
+        det.setPrecioIncluyeIgv(linea.precioIncluyeIgv);
+        det.setTotal(linea.subtotalItem);
+        return det;
+    }
+
+    private NotaCreditoDetalle buildDetalleNotificacion(String mensaje) {
+        NotaCreditoDetalle det = new NotaCreditoDetalle();
+        BigDecimal cero = new BigDecimal("0.00");
+        det.setProducto(null);
+        det.setDescripcion(resolveDescripcionNotificacion(mensaje));
+        det.setCantidad(1);
+        det.setPrecioUnitario(cero);
+        det.setSubtotalItem(cero);
+        det.setIgvItem(cero);
+        det.setTotalItem(cero);
+        det.setIgvPorcentaje(BigDecimal.ZERO);
+        det.setPrecioIncluyeIgv(Boolean.FALSE);
+        det.setTotal(cero);
+        return det;
+    }
+
+    private NotaCreditoDetalle buildDetalleCorreccionDescripcion(NotaDetalleRequest detReq, ComprobanteVentaDetalle detVenta) {
+        if (detReq == null) {
+            throw new IllegalArgumentException("Detalle inválido");
+        }
+        Long productoId = detReq.getProductoId();
+        if (productoId == null) {
+            throw new IllegalArgumentException("Detalle inválido: falta producto");
+        }
+        if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+            throw new IllegalArgumentException("Detalle inválido: producto no pertenece al comprobante");
+        }
+        Integer cantidadOriginal = detVenta.getCantidad();
+        if (cantidadOriginal == null || cantidadOriginal <= 0) {
+            throw new IllegalArgumentException("Cantidad original inválida para el producto " + productoId);
+        }
+        if (detReq.getCantidad() != null && !detReq.getCantidad().equals(cantidadOriginal)) {
+            throw new IllegalArgumentException("No se permite modificar la cantidad del producto " + productoId);
+        }
+        BigDecimal precioOriginal = detVenta.getPrecioUnitario();
+        if (precioOriginal == null) {
+            throw new IllegalArgumentException("Precio unitario original inválido para el producto " + productoId);
+        }
+        if (detReq.getPrecioUnitario() != null && !equalsWithTolerance(precioOriginal, detReq.getPrecioUnitario())) {
+            throw new IllegalArgumentException("No se permite modificar el precio unitario del producto " + productoId);
+        }
+
+        String descripcionNueva = detReq.getDescripcion() != null ? detReq.getDescripcion().trim() : "";
+        String descripcionOriginal = resolveDescripcionOriginal(detVenta);
+        if (descripcionNueva.isBlank()
+                || (descripcionOriginal != null && !descripcionOriginal.isBlank()
+                && descripcionOriginal.trim().equalsIgnoreCase(descripcionNueva))) {
+            return null;
+        }
+
+        NotaCreditoDetalle det = new NotaCreditoDetalle();
+        det.setProducto(detVenta.getProducto());
+        det.setDescripcion(descripcionNueva);
+        det.setCantidad(cantidadOriginal);
+        det.setPrecioUnitario(precioOriginal);
+        BigDecimal cero = new BigDecimal("0.00");
+        det.setSubtotalItem(cero);
+        det.setIgvItem(cero);
+        det.setTotalItem(cero);
+        BigDecimal igvPorcentaje = detVenta.getIgvPorcentaje();
+        if (igvPorcentaje == null) {
+            igvPorcentaje = resolveIgvPorcentaje(detVenta.getProducto());
+        }
+        det.setIgvPorcentaje(igvPorcentaje);
+        Boolean precioIncluyeIgv = detVenta.getPrecioIncluyeIgv();
+        det.setPrecioIncluyeIgv(precioIncluyeIgv != null ? precioIncluyeIgv : Boolean.FALSE);
+        det.setTotal(cero);
+        return det;
+    }
+
+    private NotaCreditoDetalle buildDetalleDescuentoItem(NotaDetalleRequest detReq, ComprobanteVentaDetalle detVenta) {
+        if (detReq == null) {
+            throw new IllegalArgumentException("Detalle inválido");
+        }
+        if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+            throw new IllegalArgumentException("Detalle inválido: producto no pertenece al comprobante");
+        }
+        Long productoId = detVenta.getProducto().getId();
+        Integer cantidadOriginal = detVenta.getCantidad();
+        if (cantidadOriginal == null || cantidadOriginal <= 0) {
+            throw new IllegalArgumentException("Cantidad original inválida para el producto " + productoId);
+        }
+        if (detReq.getCantidad() != null && !detReq.getCantidad().equals(cantidadOriginal)) {
+            throw new IllegalArgumentException("No se permite modificar la cantidad del producto " + productoId);
+        }
+        BigDecimal totalOriginal = resolveTotalOriginalLinea(detVenta);
+        if (totalOriginal == null || totalOriginal.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Total original inválido para el producto " + productoId);
+        }
+        BigDecimal descuento = detReq.getPrecioUnitario() != null ? detReq.getPrecioUnitario() : BigDecimal.ZERO;
+        if (descuento.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El descuento por ítem no puede ser negativo");
+        }
+        BigDecimal descuentoScaled = scale2(descuento);
+        BigDecimal diff = descuentoScaled.subtract(totalOriginal);
+        if (diff.compareTo(new BigDecimal("0.01")) > 0) {
+            throw new IllegalArgumentException("El descuento supera el total original del producto " + productoId);
+        }
+        if (descuentoScaled.compareTo(BigDecimal.ZERO) == 0) {
+            return null;
+        }
+        BigDecimal igvPorcentaje = detVenta.getIgvPorcentaje();
+        if (igvPorcentaje == null) {
+            igvPorcentaje = resolveIgvPorcentaje(detVenta.getProducto());
+        }
+        BigDecimal subtotalDescuento;
+        BigDecimal igvDescuento;
+        if (igvPorcentaje.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal factor = BigDecimal.ONE.add(igvPorcentaje.divide(new BigDecimal("100.00"), 4, RoundingMode.HALF_UP));
+            subtotalDescuento = descuentoScaled.divide(factor, 2, RoundingMode.HALF_UP);
+            igvDescuento = descuentoScaled.subtract(subtotalDescuento).setScale(2, RoundingMode.HALF_UP);
+        } else {
+            subtotalDescuento = descuentoScaled;
+            igvDescuento = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal precioUnitarioNuevo = subtotalDescuento
+                .divide(BigDecimal.valueOf(cantidadOriginal), 2, RoundingMode.HALF_UP);
+
+        NotaCreditoDetalle det = new NotaCreditoDetalle();
+        det.setProducto(detVenta.getProducto());
+        String descripcion = detVenta.getProducto().getNombre();
+        det.setDescripcion(descripcion != null ? descripcion.trim() : null);
+        det.setCantidad(cantidadOriginal);
+        det.setPrecioUnitario(precioUnitarioNuevo);
+        det.setSubtotalItem(subtotalDescuento);
+        det.setIgvItem(igvDescuento);
+        det.setTotalItem(descuentoScaled);
+        det.setIgvPorcentaje(igvPorcentaje.setScale(2, RoundingMode.HALF_UP));
+        det.setPrecioIncluyeIgv(false);
+        det.setTotal(descuentoScaled);
+        return det;
+    }
+
+    private NotaCreditoDetalle buildDetalleDisminucionValor(NotaDetalleRequest detReq, ComprobanteVentaDetalle detVenta) {
+        if (detReq == null) {
+            throw new IllegalArgumentException("Detalle inválido");
+        }
+        if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+            throw new IllegalArgumentException("Detalle inválido: producto no pertenece al comprobante");
+        }
+        Long productoId = detVenta.getProducto().getId();
+        Integer cantidadOriginal = detVenta.getCantidad();
+        if (cantidadOriginal == null || cantidadOriginal <= 0) {
+            throw new IllegalArgumentException("Cantidad original inválida para el producto " + productoId);
+        }
+        if (detReq.getCantidad() != null && !detReq.getCantidad().equals(cantidadOriginal)) {
+            throw new IllegalArgumentException("No se permite modificar la cantidad del producto " + productoId);
+        }
+        BigDecimal totalOriginal = resolveTotalOriginalLinea(detVenta);
+        if (totalOriginal == null || totalOriginal.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Total original inválido para el producto " + productoId);
+        }
+        BigDecimal disminucion = detReq.getPrecioUnitario() != null ? detReq.getPrecioUnitario() : BigDecimal.ZERO;
+        if (disminucion.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("La disminucion de valor no puede ser negativa");
+        }
+        BigDecimal disminucionScaled = scale2(disminucion);
+        BigDecimal diff = disminucionScaled.subtract(totalOriginal);
+        if (diff.compareTo(new BigDecimal("0.01")) > 0) {
+            throw new IllegalArgumentException("La disminucion supera el total original del producto " + productoId);
+        }
+        if (disminucionScaled.compareTo(BigDecimal.ZERO) == 0) {
+            return null;
+        }
+        BigDecimal igvPorcentaje = detVenta.getIgvPorcentaje();
+        if (igvPorcentaje == null) {
+            igvPorcentaje = resolveIgvPorcentaje(detVenta.getProducto());
+        }
+        BigDecimal subtotalDisminucion;
+        BigDecimal igvDisminucion;
+        if (igvPorcentaje.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal factor = BigDecimal.ONE.add(igvPorcentaje.divide(new BigDecimal("100.00"), 4, RoundingMode.HALF_UP));
+            subtotalDisminucion = disminucionScaled.divide(factor, 2, RoundingMode.HALF_UP);
+            igvDisminucion = disminucionScaled.subtract(subtotalDisminucion).setScale(2, RoundingMode.HALF_UP);
+        } else {
+            subtotalDisminucion = disminucionScaled;
+            igvDisminucion = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal precioUnitarioNuevo = subtotalDisminucion
+                .divide(BigDecimal.valueOf(cantidadOriginal), 2, RoundingMode.HALF_UP);
+
+        NotaCreditoDetalle det = new NotaCreditoDetalle();
+        det.setProducto(detVenta.getProducto());
+        String descripcion = detVenta.getProducto().getNombre();
+        det.setDescripcion(descripcion != null ? descripcion.trim() : null);
+        det.setCantidad(cantidadOriginal);
+        det.setPrecioUnitario(precioUnitarioNuevo);
+        det.setSubtotalItem(subtotalDisminucion);
+        det.setIgvItem(igvDisminucion);
+        det.setTotalItem(disminucionScaled);
+        det.setIgvPorcentaje(igvPorcentaje.setScale(2, RoundingMode.HALF_UP));
+        det.setPrecioIncluyeIgv(false);
+        det.setTotal(disminucionScaled);
+        return det;
+    }
+
+    private BigDecimal resolveTotalOriginalLinea(ComprobanteVentaDetalle detVenta) {
+        if (detVenta == null) {
+            return null;
+        }
+        if (detVenta.getTotalItem() != null) {
+            return scale2(detVenta.getTotalItem());
+        }
+        BigDecimal subtotal = detVenta.getSubtotalItem();
+        BigDecimal igv = detVenta.getIgvItem();
+        if (subtotal != null && igv != null) {
+            return scale2(subtotal.add(igv));
+        }
+        if (detVenta.getPrecioUnitario() != null && detVenta.getCantidad() != null) {
+            LineaTotales linea = calcularLinea(detVenta.getPrecioUnitario(), detVenta.getCantidad(), detVenta.getProducto());
+            return scale2(linea.totalItem);
+        }
+        return null;
+    }
+    private String resolveDescripcionOriginal(ComprobanteVentaDetalle detVenta) {
+        if (detVenta == null) {
+            return null;
+        }
+        Producto producto = detVenta.getProducto();
+        if (producto != null && producto.getNombre() != null) {
+            return producto.getNombre().trim();
+        }
+        return null;
+    }
+
+    private String resolveDescripcionNotificacion(String mensaje) {
+        if (mensaje == null) {
+            return "NOTIFICACION";
+        }
+        String trimmed = mensaje.trim();
+        return trimmed.isEmpty() ? "NOTIFICACION" : trimmed;
+    }
+
+    private void validarDetalleDescuentoGlobal(NotaDetalleRequest detReq) {
+        if (detReq == null) {
+            throw new IllegalArgumentException("Debe ingresar el monto de descuento");
+        }
+        if (detReq.getProductoId() != null) {
+            throw new IllegalArgumentException("No se permite producto en descuento global");
+        }
+        if (detReq.getCantidad() != null && detReq.getCantidad() != 1) {
+            throw new IllegalArgumentException("Cantidad inválida para descuento global");
+        }
+        if (detReq.getPrecioUnitario() == null) {
+            throw new IllegalArgumentException("Debe ingresar el monto de descuento");
+        }
+    }
+
+    private void validarDescuentoGlobal(BigDecimal descuentoTotal, ComprobanteVenta comprobante) {
+        if (descuentoTotal == null) {
+            throw new IllegalArgumentException("Debe ingresar el monto de descuento");
+        }
+        BigDecimal descuento = scale2(descuentoTotal);
+        if (descuento == null || descuento.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El descuento debe ser mayor a cero");
+        }
+        BigDecimal totalComp = comprobante != null ? scale2(comprobante.getTotal()) : null;
+        if (totalComp == null) {
+            throw new IllegalArgumentException("No se pudo validar el total del comprobante");
+        }
+        BigDecimal diff = descuento.subtract(totalComp);
+        if (diff.compareTo(new BigDecimal("0.01")) > 0) {
+            throw new IllegalArgumentException("El descuento no puede superar el total del comprobante");
+        }
+    }
+
+    private BigDecimal resolveIgvPorcentajeComprobante(ComprobanteVenta comprobante) {
+        if (comprobante == null || comprobante.getDetalles() == null) {
+            return IGV_PORCENTAJE;
+        }
+        for (ComprobanteVentaDetalle det : comprobante.getDetalles()) {
+            if (det == null) {
+                continue;
+            }
+            BigDecimal porcentaje = det.getIgvPorcentaje();
+            if (porcentaje != null) {
+                return porcentaje;
+            }
+        }
+        return IGV_PORCENTAJE;
+    }
+
+    private DescuentoTotales calcularTotalesDescuentoGlobal(BigDecimal totalDescuento, BigDecimal igvPorcentaje) {
+        BigDecimal total = scale2(totalDescuento);
+        BigDecimal porcentaje = igvPorcentaje != null ? igvPorcentaje : IGV_PORCENTAJE;
+        if (total == null) {
+            return new DescuentoTotales(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+        if (porcentaje.compareTo(BigDecimal.ZERO) <= 0) {
+            return new DescuentoTotales(total, BigDecimal.ZERO, total);
+        }
+        BigDecimal factor = BigDecimal.ONE.add(porcentaje.divide(new BigDecimal("100.00"), 4, RoundingMode.HALF_UP));
+        BigDecimal subtotal = total.divide(factor, 2, RoundingMode.HALF_UP);
+        BigDecimal igv = total.subtract(subtotal).setScale(2, RoundingMode.HALF_UP);
+        return new DescuentoTotales(subtotal, igv, total);
+    }
+
+    private NotaCreditoDetalle buildDetalleDescuentoGlobal(DescuentoTotales totales, BigDecimal igvPorcentaje) {
+        NotaCreditoDetalle det = new NotaCreditoDetalle();
+        det.setProducto(null);
+        det.setDescripcion(DESCRIPCION_DESCUENTO_GLOBAL);
+        det.setCantidad(1);
+        BigDecimal total = totales != null ? totales.total : BigDecimal.ZERO;
+        det.setPrecioUnitario(scale2(total));
+        det.setSubtotalItem(totales != null ? totales.subtotal : BigDecimal.ZERO);
+        det.setIgvItem(totales != null ? totales.igv : BigDecimal.ZERO);
+        det.setTotalItem(scale2(total));
+        BigDecimal porcentaje = igvPorcentaje != null ? igvPorcentaje : IGV_PORCENTAJE;
+        det.setIgvPorcentaje(porcentaje.setScale(2, RoundingMode.HALF_UP));
+        det.setPrecioIncluyeIgv(true);
+        det.setTotal(totales != null ? totales.subtotal : BigDecimal.ZERO);
+        return det;
     }
 
     private List<NotaCreditoDetalle> buildDetallesDesdeComprobante(ComprobanteVenta comprobante) {
@@ -905,8 +1543,13 @@ public class NotaCreditoService {
     }
 
     private LineaTotales calcularLinea(BigDecimal precioUnitario, Integer cantidad, Producto producto) {
-        boolean incluyeIgv = false;
         BigDecimal porcentaje = resolveIgvPorcentaje(producto);
+        return calcularLinea(precioUnitario, cantidad, porcentaje, false);
+    }
+
+    private LineaTotales calcularLinea(BigDecimal precioUnitario, Integer cantidad,
+                                       BigDecimal igvPorcentaje, boolean incluyeIgv) {
+        BigDecimal porcentaje = igvPorcentaje != null ? igvPorcentaje : IGV_PORCENTAJE;
         BigDecimal base = precioUnitario.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
         BigDecimal subtotalItem;
         BigDecimal igvItem;
@@ -918,7 +1561,11 @@ public class NotaCreditoService {
             totalItem = base;
         } else {
             subtotalItem = base;
-            igvItem = base.multiply(porcentaje).divide(new BigDecimal("100.00"), 2, RoundingMode.HALF_UP);
+            if (porcentaje.compareTo(BigDecimal.ZERO) > 0) {
+                igvItem = base.multiply(porcentaje).divide(new BigDecimal("100.00"), 2, RoundingMode.HALF_UP);
+            } else {
+                igvItem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
             totalItem = subtotalItem.add(igvItem).setScale(2, RoundingMode.HALF_UP);
         }
         return new LineaTotales(subtotalItem, igvItem, totalItem, porcentaje, incluyeIgv);
@@ -945,16 +1592,19 @@ public class NotaCreditoService {
         if (nota == null || nota.getId() == null) {
             return;
         }
-        if (!isMotivoAnulacionTotal(nota.getMotivoCodigo())) {
+        String motivoCodigo = normalizarMotivoCodigo(nota.getMotivoCodigo());
+        boolean esDevolucionItem = "07".equals(motivoCodigo) && nota.getModo() == ModoNota.ITEM;
+        if (!isMotivoAnulacionODevolucionTotal(motivoCodigo) && !esDevolucionItem) {
             return;
         }
         if (!Boolean.TRUE.equals(nota.getAfectaStock())) {
             return;
         }
+        validarTiposMovimientoStock();
         Long comprobanteId = nota.getComprobanteVenta() != null ? nota.getComprobanteVenta().getId() : null;
         boolean existePorNota = movimientoStockRepository.existsByNotaCreditoIdAndTipoMovimientoId(
                 nota.getId(), TIPO_MOVIMIENTO_ANULACION_VENTA_ID);
-        boolean existePorComp = comprobanteId != null && movimientoStockRepository
+        boolean existePorComp = !esDevolucionItem && comprobanteId != null && movimientoStockRepository
                 .existsByComprobanteVentaIdAndTipoMovimientoId(comprobanteId, TIPO_MOVIMIENTO_ANULACION_VENTA_ID);
         if (existePorNota || existePorComp) {
             log.warn("[NC_STOCK] Movimiento ya registrado notaId={} compId={} tipoMov={}",
@@ -964,8 +1614,7 @@ public class NotaCreditoService {
         if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
             return;
         }
-        boolean esDevolucionItem = "07".equals(nota.getMotivoCodigo()) && nota.getModo() == ModoNota.ITEM;
-        boolean usarAlmacenPorProducto = esDevolucionItem || isMotivoAnulacionTotal(nota.getMotivoCodigo());
+        boolean usarAlmacenPorProducto = esDevolucionItem || isMotivoAnulacionODevolucionTotal(motivoCodigo);
         Long almacenFallbackId = nota.getAlmacen() != null ? nota.getAlmacen().getId() : null;
         if (almacenFallbackId == null && nota.getComprobanteVenta() != null && nota.getComprobanteVenta().getAlmacen() != null) {
             almacenFallbackId = nota.getComprobanteVenta().getAlmacen().getId();
@@ -978,7 +1627,8 @@ public class NotaCreditoService {
                 : List.of();
         List<com.factura.sistemafactura.entity.almacen.MovimientoStock> salidasVenta = movimientosVenta.stream()
                 .filter(mov -> mov.getEstado() == EstadoMovimiento.APROBADO)
-                .filter(mov -> mov.getTipoMovimiento() != null && Long.valueOf(5L).equals(mov.getTipoMovimiento().getId()))
+                .filter(mov -> mov.getTipoMovimiento() != null
+                        && TIPO_MOVIMIENTO_SALIDA_VENTA_ID.equals(mov.getTipoMovimiento().getId()))
                 .sorted((a, b) -> {
                     int cmp = b.getFechaMovimiento().compareTo(a.getFechaMovimiento());
                     if (cmp != 0) return cmp;
@@ -1020,6 +1670,12 @@ public class NotaCreditoService {
                 almacenId = almacenFallbackId;
             }
             if (almacenId == null) {
+                if (isMotivoDevolucionTotal(motivoCodigo)) {
+                    throw new IllegalStateException("No se pudo inferir almacén para devolución total (NC06): comprobante sin movimiento de venta aprobado y sin almacén.");
+                }
+                if (esDevolucionItem) {
+                    throw new IllegalStateException("No se pudo inferir almacén para devolución por ítem (NC07): comprobante sin movimiento de venta aprobado y sin almacén.");
+                }
                 throw new IllegalStateException("No se pudo determinar almacén para el retorno físico");
             }
             com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest movimiento = new com.factura.sistemafactura.dto.almacen.stock.MovimientoRequest();
@@ -1088,6 +1744,15 @@ public class NotaCreditoService {
 
     private Long resolveTipoMovimientoDevolucion() {
         return TIPO_MOVIMIENTO_ANULACION_VENTA_ID;
+    }
+
+    private void validarTiposMovimientoStock() {
+        if (!tipoMovimientoRepository.existsById(TIPO_MOVIMIENTO_SALIDA_VENTA_ID)) {
+            throw new IllegalStateException("Tipo de movimiento de salida no existe (id=5). Revise el catálogo.");
+        }
+        if (!tipoMovimientoRepository.existsById(TIPO_MOVIMIENTO_ANULACION_VENTA_ID)) {
+            throw new IllegalStateException("Tipo de movimiento de devolución no existe (id=6). Revise el catálogo.");
+        }
     }
 
     private com.factura.sistemafactura.dto.common.NumeroDocumento siguienteNumeroNotaCredito() {
@@ -1188,6 +1853,9 @@ public class NotaCreditoService {
                     d.setCantidad(det.getCantidad());
                     d.setPrecioUnitario(det.getPrecioUnitario());
                     d.setTotal(det.getTotal());
+                    d.setTotalItem(det.getTotalItem());
+                    d.setIgvPorcentaje(det.getIgvPorcentaje());
+                    d.setPrecioIncluyeIgv(det.getPrecioIncluyeIgv());
                     return d;
                 }).collect(Collectors.toList());
         resp.setDetalles(dets);
@@ -1363,7 +2031,7 @@ public class NotaCreditoService {
 
     private void validarNotaCreditoSoloFactura(ComprobanteVenta comprobante) {
         if (comprobante != null && comprobante.getTipo() == TipoComprobanteVenta.BOLETA) {
-            throw new IllegalStateException("SUNAT no acepta Nota de Crédito para Boleta en este flujo. Solo FACTURA.");
+            throw new IllegalStateException(MSG_NC_SOLO_FACTURAS);
         }
     }
 
@@ -1423,7 +2091,7 @@ public class NotaCreditoService {
             return;
         }
         boolean requiereAlmacen = !("07".equals(nota.getMotivoCodigo()) && modo == ModoNota.ITEM)
-                && !isMotivoAnulacionTotal(nota.getMotivoCodigo());
+                && !isMotivoAnulacionODevolucionTotal(nota.getMotivoCodigo());
         if (nota.getAlmacen() == null && comprobante != null && comprobante.getAlmacen() != null) {
             nota.setAlmacen(comprobante.getAlmacen());
         }
@@ -1490,8 +2158,28 @@ public class NotaCreditoService {
             throw new IllegalArgumentException("El motivo seleccionado requiere aplicación global; no se permiten detalles por ítem");
         }
         if (modo == ModoNota.ITEM) {
-            boolean tieneCambio = detalles.stream().anyMatch(det -> det != null && det.getCantidad() != null && det.getCantidad() > 0);
+            String codigo = normalizarMotivoCodigo(motivoCodigo);
+            boolean tieneCambio;
+            if (MOTIVO_CORRECCION_DESCRIPCION.equals(codigo)) {
+                tieneCambio = detalles.stream().anyMatch(det -> det != null
+                        && det.getProductoId() != null
+                        && det.getDescripcion() != null
+                        && !det.getDescripcion().trim().isEmpty());
+            } else if (MOTIVO_DESCUENTO_ITEM.equals(codigo) || MOTIVO_DISMINUCION_VALOR.equals(codigo)) {
+                tieneCambio = detalles.stream().anyMatch(det -> det != null
+                        && det.getProductoId() != null
+                        && det.getPrecioUnitario() != null
+                        && det.getPrecioUnitario().compareTo(BigDecimal.ZERO) > 0);
+            } else {
+                tieneCambio = detalles.stream().anyMatch(det -> det != null && det.getCantidad() != null && det.getCantidad() > 0);
+            }
             if (!tieneCambio) {
+                if (MOTIVO_DESCUENTO_ITEM.equals(codigo)) {
+                    throw new IllegalArgumentException("Debe ingresar al menos un descuento por ítem.");
+                }
+                if (MOTIVO_DISMINUCION_VALOR.equals(codigo)) {
+                    throw new IllegalArgumentException("Debe ingresar al menos una disminucion de valor por item.");
+                }
                 throw new IllegalArgumentException("Debe indicar al menos una línea con cambio para la nota de crédito");
             }
         }
@@ -1504,6 +2192,15 @@ public class NotaCreditoService {
     private boolean isMotivoAnulacionTotal(String motivoCodigo) {
         String codigo = normalizarMotivoCodigo(motivoCodigo);
         return MOTIVOS_ANULACION_TOTAL.contains(codigo);
+    }
+
+    private boolean isMotivoDevolucionTotal(String motivoCodigo) {
+        String codigo = normalizarMotivoCodigo(motivoCodigo);
+        return MOTIVO_DEVOLUCION_TOTAL.equals(codigo);
+    }
+
+    private boolean isMotivoAnulacionODevolucionTotal(String motivoCodigo) {
+        return isMotivoAnulacionTotal(motivoCodigo) || isMotivoDevolucionTotal(motivoCodigo);
     }
 
     private String resolveMsgOtraNc(String motivoCodigo) {
@@ -1581,6 +2278,18 @@ public class NotaCreditoService {
         private final BigDecimal total;
 
         private Totales(BigDecimal subtotal, BigDecimal igv, BigDecimal total) {
+            this.subtotal = subtotal;
+            this.igv = igv;
+            this.total = total;
+        }
+    }
+
+    private static final class DescuentoTotales {
+        private final BigDecimal subtotal;
+        private final BigDecimal igv;
+        private final BigDecimal total;
+
+        private DescuentoTotales(BigDecimal subtotal, BigDecimal igv, BigDecimal total) {
             this.subtotal = subtotal;
             this.igv = igv;
             this.total = total;

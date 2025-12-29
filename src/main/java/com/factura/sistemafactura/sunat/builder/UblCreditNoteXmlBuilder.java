@@ -2,6 +2,7 @@ package com.factura.sistemafactura.sunat.builder;
 
 import com.factura.sistemafactura.config.properties.EmisorProperties;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
+import com.factura.sistemafactura.entity.facturacion.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.facturacion.NotaCredito;
 import com.factura.sistemafactura.entity.facturacion.NotaCreditoDetalle;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
@@ -16,6 +17,8 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
@@ -23,11 +26,15 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class UblCreditNoteXmlBuilder {
 
+    private static final Logger log = LoggerFactory.getLogger(UblCreditNoteXmlBuilder.class);
     private static final String NS_CREDIT_NOTE = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
     private static final String NS_CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
     private static final String NS_CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
@@ -67,7 +74,7 @@ public class UblCreditNoteXmlBuilder {
             appendSupplier(doc, creditNote, emisorProperties);
             appendCustomer(doc, creditNote, nota.getComprobanteVenta(), receptorAddress);
             appendTaxTotal(doc, creditNote, nota);
-            appendLegalTotals(doc, creditNote, nota.getSubtotal(), nota.getTotal());
+            appendLegalTotals(doc, creditNote, nota);
             appendLines(doc, creditNote, nota);
 
             return serialize(doc);
@@ -108,6 +115,9 @@ public class UblCreditNoteXmlBuilder {
 
     private BigDecimal resolveLineExtensionTotal(NotaCredito nota) {
         if (nota == null) {
+            return BigDecimal.ZERO;
+        }
+        if (isNoMonetario(nota)) {
             return BigDecimal.ZERO;
         }
         if (nota.getSubtotal() != null) {
@@ -232,8 +242,14 @@ public class UblCreditNoteXmlBuilder {
 
     private void appendTaxTotal(Document doc, Element root, NotaCredito nota) {
         BigDecimal igv = nota.getIgv() != null ? nota.getIgv() : BigDecimal.ZERO;
+        if (isNoMonetario(nota)) {
+            igv = BigDecimal.ZERO;
+        }
         IgvUblInfo info = resolveIgvInfo(nota);
         String porcentaje = info.gravado ? "18.00" : "0.00";
+        if (isNoMonetario(nota)) {
+            porcentaje = "0.00";
+        }
         Element taxTotal = doc.createElementNS(NS_CAC, "cac:TaxTotal");
         root.appendChild(taxTotal);
         Element taxAmount = appendText(doc, taxTotal, NS_CBC, "TaxAmount", formatAmount(igv));
@@ -241,6 +257,9 @@ public class UblCreditNoteXmlBuilder {
         Element subtotal = doc.createElementNS(NS_CAC, "cac:TaxSubtotal");
         taxTotal.appendChild(subtotal);
         BigDecimal taxable = resolveLineExtensionTotal(nota);
+        if (isNoMonetario(nota)) {
+            taxable = BigDecimal.ZERO;
+        }
         Element taxableAmount = appendText(doc, subtotal, NS_CBC, "TaxableAmount", formatAmount(taxable));
         taxableAmount.setAttribute("currencyID", "PEN");
         Element taxAmountLine = appendText(doc, subtotal, NS_CBC, "TaxAmount", formatAmount(igv));
@@ -257,7 +276,13 @@ public class UblCreditNoteXmlBuilder {
         appendText(doc, taxScheme, NS_CBC, "TaxTypeCode", "VAT");
     }
 
-    private void appendLegalTotals(Document doc, Element root, BigDecimal subtotal, BigDecimal total) {
+    private void appendLegalTotals(Document doc, Element root, NotaCredito nota) {
+        BigDecimal subtotal = nota != null ? nota.getSubtotal() : BigDecimal.ZERO;
+        BigDecimal total = nota != null ? nota.getTotal() : BigDecimal.ZERO;
+        if (isNoMonetario(nota)) {
+            subtotal = BigDecimal.ZERO;
+            total = BigDecimal.ZERO;
+        }
         Element legal = doc.createElementNS(NS_CAC, "cac:LegalMonetaryTotal");
         root.appendChild(legal);
         Element lineExt = appendText(doc, legal, NS_CBC, "LineExtensionAmount", formatAmount(subtotal));
@@ -273,6 +298,22 @@ public class UblCreditNoteXmlBuilder {
         if (nota.getDetalles() == null) {
             return;
         }
+        boolean noMonetario = isNoMonetario(nota);
+        boolean descuentoGlobal = nota != null && "04".equals(nota.getMotivoCodigo());
+        boolean descuentoItem = nota != null
+                && ("05".equals(nota.getMotivoCodigo()) || "09".equals(nota.getMotivoCodigo()));
+        Map<Long, List<ComprobanteVentaDetalle>> originalesPorProducto = new HashMap<>();
+        Map<Long, Integer> originalIndex = new HashMap<>();
+        if (descuentoItem && nota != null && nota.getComprobanteVenta() != null
+                && nota.getComprobanteVenta().getDetalles() != null) {
+            for (ComprobanteVentaDetalle detVenta : nota.getComprobanteVenta().getDetalles()) {
+                if (detVenta == null || detVenta.getProducto() == null || detVenta.getProducto().getId() == null) {
+                    continue;
+                }
+                Long productoId = detVenta.getProducto().getId();
+                originalesPorProducto.computeIfAbsent(productoId, key -> new ArrayList<>()).add(detVenta);
+            }
+        }
         for (NotaCreditoDetalle det : nota.getDetalles()) {
             IgvUblInfo info = resolveIgvInfo(det);
             Element lineEl = doc.createElementNS(NS_CAC, "cac:CreditNoteLine");
@@ -283,7 +324,48 @@ public class UblCreditNoteXmlBuilder {
             BigDecimal lineSubtotal = det.getSubtotalItem() != null ? det.getSubtotalItem() : BigDecimal.ZERO;
             BigDecimal igvLinea = det.getIgvItem() != null ? det.getIgvItem() : BigDecimal.ZERO;
             BigDecimal precioUnitarioXml = det.getPrecioUnitario() != null ? det.getPrecioUnitario() : BigDecimal.ZERO;
-            BigDecimal valorUnitario = resolveValorUnitario(lineSubtotal, det.getCantidad());
+            if (noMonetario) {
+                lineSubtotal = BigDecimal.ZERO;
+                igvLinea = BigDecimal.ZERO;
+                precioUnitarioXml = BigDecimal.ZERO;
+            }
+            if (descuentoGlobal && !noMonetario) {
+                precioUnitarioXml = lineSubtotal;
+            }
+            BigDecimal valorUnitario = noMonetario ? BigDecimal.ZERO : resolveValorUnitario(lineSubtotal, det.getCantidad());
+            if (descuentoGlobal && !noMonetario) {
+                BigDecimal subtotalDescuento = nota != null ? nota.getSubtotal() : null;
+                BigDecimal totalDescuento = nota != null ? nota.getTotal() : null;
+                if (totalDescuento != null) {
+                    precioUnitarioXml = totalDescuento;
+                } else {
+                    log.warn("[UBL_NC04] total null; usando base como AlternativeConditionPrice (notaId={}, numero={})",
+                            nota != null ? nota.getId() : null,
+                            buildNumero(nota));
+                }
+                if (subtotalDescuento != null) {
+                    valorUnitario = subtotalDescuento;
+                } else {
+                    log.warn("[UBL_NC04] subtotal null; usando base de detalle como Price (notaId={}, numero={})",
+                            nota != null ? nota.getId() : null,
+                            buildNumero(nota));
+                }
+            }
+            if (descuentoItem && !noMonetario) {
+                BigDecimal totalOriginalLinea = resolveTotalOriginalLinea(det, originalesPorProducto, originalIndex);
+                if (totalOriginalLinea != null) {
+                    precioUnitarioXml = totalOriginalLinea;
+                } else {
+                    BigDecimal fallbackTotal = lineSubtotal.add(igvLinea).setScale(2, RoundingMode.HALF_UP);
+                    precioUnitarioXml = fallbackTotal;
+                    log.warn("[UBL_NC05] no se pudo resolver total original; usando total descontado (notaId={}, productoId={})",
+                            nota != null ? nota.getId() : null,
+                            det != null && det.getProducto() != null ? det.getProducto().getId() : null);
+                }
+                if (det != null && det.getPrecioUnitario() != null) {
+                    valorUnitario = det.getPrecioUnitario();
+                }
+            }
             Element lineExt = appendText(doc, lineEl, NS_CBC, "LineExtensionAmount", formatAmount(lineSubtotal));
             lineExt.setAttribute("currencyID", "PEN");
 
@@ -310,6 +392,9 @@ public class UblCreditNoteXmlBuilder {
             appendText(doc, taxCategory, NS_CBC, "ID", info.category);
             BigDecimal porcentaje = det.getIgvPorcentaje();
             String porcentajeTexto = porcentaje != null ? porcentaje.setScale(2, RoundingMode.HALF_UP).toPlainString() : (info.gravado ? "18.00" : "0.00");
+            if (noMonetario) {
+                porcentajeTexto = "0.00";
+            }
             appendText(doc, taxCategory, NS_CBC, "Percent", porcentajeTexto);
             appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
             Element taxScheme = doc.createElementNS(NS_CAC, "cac:TaxScheme");
@@ -321,6 +406,7 @@ public class UblCreditNoteXmlBuilder {
             Element item = doc.createElementNS(NS_CAC, "cac:Item");
             lineEl.appendChild(item);
             appendText(doc, item, NS_CBC, "Description", resolveDescripcion(det));
+            appendSellersItemIdentification(doc, item, det);
 
             Element price = doc.createElementNS(NS_CAC, "cac:Price");
             lineEl.appendChild(price);
@@ -334,6 +420,60 @@ public class UblCreditNoteXmlBuilder {
             return BigDecimal.ZERO;
         }
         return lineSubtotal.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal resolveTotalOriginalLinea(NotaCreditoDetalle det,
+            Map<Long, List<ComprobanteVentaDetalle>> originalesPorProducto,
+            Map<Long, Integer> originalIndex) {
+        if (det == null || det.getProducto() == null || det.getProducto().getId() == null) {
+            return null;
+        }
+        Long productoId = det.getProducto().getId();
+        List<ComprobanteVentaDetalle> originales = originalesPorProducto.get(productoId);
+        if (originales == null || originales.isEmpty()) {
+            return null;
+        }
+        int idx = originalIndex.getOrDefault(productoId, 0);
+        if (idx >= originales.size()) {
+            return null;
+        }
+        originalIndex.put(productoId, idx + 1);
+        ComprobanteVentaDetalle detVenta = originales.get(idx);
+        if (detVenta.getTotalItem() != null) {
+            return detVenta.getTotalItem().setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal subtotal = detVenta.getSubtotalItem();
+        BigDecimal igv = detVenta.getIgvItem();
+        if (subtotal != null && igv != null) {
+            return subtotal.add(igv).setScale(2, RoundingMode.HALF_UP);
+        }
+        if (detVenta.getPrecioUnitario() != null && detVenta.getCantidad() != null) {
+            BigDecimal base = detVenta.getPrecioUnitario()
+                    .multiply(BigDecimal.valueOf(detVenta.getCantidad()))
+                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal porcentaje = detVenta.getIgvPorcentaje() != null
+                    ? detVenta.getIgvPorcentaje()
+                    : (isGravado(detVenta.getProducto()) ? new BigDecimal("18.00") : BigDecimal.ZERO);
+            if (porcentaje.compareTo(BigDecimal.ZERO) <= 0) {
+                return base;
+            }
+            BigDecimal igvCalc = base.multiply(porcentaje)
+                    .divide(new BigDecimal("100.00"), 2, RoundingMode.HALF_UP);
+            return base.add(igvCalc).setScale(2, RoundingMode.HALF_UP);
+        }
+        return null;
+    }
+
+    private boolean isGravado(com.factura.sistemafactura.entity.almacen.Producto producto) {
+        if (producto == null) {
+            return false;
+        }
+        TipoIgv tipo = producto.getTipoIgv();
+        if (tipo == TipoIgv.INAFECTO || tipo == TipoIgv.EXONERADO) {
+            return false;
+        }
+        Boolean afecto = producto.getAfectoIgv();
+        return afecto == null || afecto;
     }
 
     private IgvUblInfo resolveIgvInfo(NotaCredito nota) {
@@ -439,6 +579,23 @@ public class UblCreditNoteXmlBuilder {
         return "ITEM";
     }
 
+    private void appendSellersItemIdentification(Document doc, Element item, NotaCreditoDetalle det) {
+        if (doc == null || item == null || det == null || det.getProducto() == null) {
+            return;
+        }
+        String codigo = det.getProducto().getCodigoInventario();
+        if (codigo == null) {
+            return;
+        }
+        String trimmed = codigo.trim();
+        if (trimmed.isBlank()) {
+            return;
+        }
+        Element sellers = doc.createElementNS(NS_CAC, "cac:SellersItemIdentification");
+        item.appendChild(sellers);
+        appendText(doc, sellers, NS_CBC, "ID", trimmed);
+    }
+
     private String resolveLocalAnexo(EmisorProperties emisor) {
         if (emisor == null) {
             return "0000";
@@ -465,6 +622,10 @@ public class UblCreditNoteXmlBuilder {
             return issueDateTime.toLocalDate();
         }
         return LocalDate.now();
+    }
+
+    private boolean isNoMonetario(NotaCredito nota) {
+        return nota != null && ("03".equals(nota.getMotivoCodigo()) || "08".equals(nota.getMotivoCodigo()));
     }
 
     private String serialize(Document doc) throws Exception {

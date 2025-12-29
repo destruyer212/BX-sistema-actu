@@ -1,6 +1,8 @@
 package com.factura.sistemafactura.entity.facturacion;
 
+import com.factura.sistemafactura.entity.enums.CodigoPagoBancoFuente;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
+import com.factura.sistemafactura.entity.enums.OrigenDeuda;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import javax.persistence.Column;
 import javax.persistence.Entity;
@@ -46,8 +48,37 @@ public class ComprobanteCuota {
     @Column(length = 10)
     private EstadoComprobanteCuota estado;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origen_deuda", nullable = false, length = 10)
+    private OrigenDeuda origenDeuda;
+
+    @Column(name = "origen_override", nullable = false)
+    private Boolean origenOverride;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origen_real", length = 10)
+    private OrigenDeuda origenReal;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "origen_override_usuario_id")
+    private Usuario origenOverrideUsuario;
+
+    @Column(name = "origen_override_fecha")
+    private LocalDateTime origenOverrideFecha;
+
     @Column(name = "codigo_pago_banco", length = 60)
     private String codigoPagoBanco;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "codigo_pago_banco_fuente", length = 30)
+    private CodigoPagoBancoFuente codigoPagoBancoFuente;
+
+    @Column(name = "codigo_pago_banco_fecha")
+    private LocalDateTime codigoPagoBancoFecha;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "codigo_pago_banco_usuario_id")
+    private Usuario codigoPagoBancoUsuario;
 
     @Column(name = "monto_pagado", nullable = false, precision = 12, scale = 2)
     private BigDecimal montoPagado;
@@ -72,6 +103,12 @@ public class ComprobanteCuota {
     public void prePersist() {
         if (estado == null) {
             estado = EstadoComprobanteCuota.PENDIENTE;
+        }
+        if (origenDeuda == null) {
+            origenDeuda = OrigenDeuda.LETRAS;
+        }
+        if (origenOverride == null) {
+            origenOverride = Boolean.FALSE;
         }
         if (montoPagado == null) {
             montoPagado = BigDecimal.ZERO;
@@ -129,12 +166,76 @@ public class ComprobanteCuota {
         this.estado = estado;
     }
 
+    public OrigenDeuda getOrigenDeuda() {
+        return origenDeuda;
+    }
+
+    public void setOrigenDeuda(OrigenDeuda origenDeuda) {
+        this.origenDeuda = origenDeuda;
+    }
+
+    public Boolean getOrigenOverride() {
+        return origenOverride;
+    }
+
+    public void setOrigenOverride(Boolean origenOverride) {
+        this.origenOverride = origenOverride;
+    }
+
+    public OrigenDeuda getOrigenReal() {
+        return origenReal;
+    }
+
+    public void setOrigenReal(OrigenDeuda origenReal) {
+        this.origenReal = origenReal;
+    }
+
+    public Usuario getOrigenOverrideUsuario() {
+        return origenOverrideUsuario;
+    }
+
+    public void setOrigenOverrideUsuario(Usuario origenOverrideUsuario) {
+        this.origenOverrideUsuario = origenOverrideUsuario;
+    }
+
+    public LocalDateTime getOrigenOverrideFecha() {
+        return origenOverrideFecha;
+    }
+
+    public void setOrigenOverrideFecha(LocalDateTime origenOverrideFecha) {
+        this.origenOverrideFecha = origenOverrideFecha;
+    }
+
     public String getCodigoPagoBanco() {
         return codigoPagoBanco;
     }
 
     public void setCodigoPagoBanco(String codigoPagoBanco) {
         this.codigoPagoBanco = codigoPagoBanco;
+    }
+
+    public CodigoPagoBancoFuente getCodigoPagoBancoFuente() {
+        return codigoPagoBancoFuente;
+    }
+
+    public void setCodigoPagoBancoFuente(CodigoPagoBancoFuente codigoPagoBancoFuente) {
+        this.codigoPagoBancoFuente = codigoPagoBancoFuente;
+    }
+
+    public LocalDateTime getCodigoPagoBancoFecha() {
+        return codigoPagoBancoFecha;
+    }
+
+    public void setCodigoPagoBancoFecha(LocalDateTime codigoPagoBancoFecha) {
+        this.codigoPagoBancoFecha = codigoPagoBancoFecha;
+    }
+
+    public Usuario getCodigoPagoBancoUsuario() {
+        return codigoPagoBancoUsuario;
+    }
+
+    public void setCodigoPagoBancoUsuario(Usuario codigoPagoBancoUsuario) {
+        this.codigoPagoBancoUsuario = codigoPagoBancoUsuario;
     }
 
     public BigDecimal getMontoPagado() {

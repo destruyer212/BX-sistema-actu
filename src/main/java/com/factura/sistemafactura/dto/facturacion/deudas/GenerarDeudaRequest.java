@@ -13,6 +13,8 @@ public class GenerarDeudaRequest {
     private LocalDate fechaPrimerVencimiento;
     private BigDecimal montoCuota;
     private String tipoDeuda;
+    private String origenDeuda;
+    private Boolean confirmOverride;
 
     public Integer getNroCuotas() {
         return nroCuotas;
@@ -52,5 +54,21 @@ public class GenerarDeudaRequest {
 
     public void setTipoDeuda(String tipoDeuda) {
         this.tipoDeuda = tipoDeuda;
+    }
+
+    public String getOrigenDeuda() {
+        return origenDeuda;
+    }
+
+    public void setOrigenDeuda(String origenDeuda) {
+        this.origenDeuda = origenDeuda;
+    }
+
+    public Boolean getConfirmOverride() {
+        return confirmOverride;
+    }
+
+    public void setConfirmOverride(Boolean confirmOverride) {
+        this.confirmOverride = confirmOverride;
     }
 }

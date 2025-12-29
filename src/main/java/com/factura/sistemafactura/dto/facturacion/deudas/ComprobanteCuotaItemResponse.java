@@ -2,6 +2,7 @@ package com.factura.sistemafactura.dto.facturacion.deudas;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 public class ComprobanteCuotaItemResponse {
 
@@ -14,6 +15,9 @@ public class ComprobanteCuotaItemResponse {
     private String estado;
     private LocalDate fechaPago;
     private String referenciaPago;
+    private String codigoPagoBanco;
+    private String codigoPagoBancoFuente;
+    private LocalDateTime codigoPagoBancoFecha;
 
     public Long getCuotaId() {
         return cuotaId;
@@ -85,5 +89,29 @@ public class ComprobanteCuotaItemResponse {
 
     public void setReferenciaPago(String referenciaPago) {
         this.referenciaPago = referenciaPago;
+    }
+
+    public String getCodigoPagoBanco() {
+        return codigoPagoBanco;
+    }
+
+    public void setCodigoPagoBanco(String codigoPagoBanco) {
+        this.codigoPagoBanco = codigoPagoBanco;
+    }
+
+    public String getCodigoPagoBancoFuente() {
+        return codigoPagoBancoFuente;
+    }
+
+    public void setCodigoPagoBancoFuente(String codigoPagoBancoFuente) {
+        this.codigoPagoBancoFuente = codigoPagoBancoFuente;
+    }
+
+    public LocalDateTime getCodigoPagoBancoFecha() {
+        return codigoPagoBancoFecha;
+    }
+
+    public void setCodigoPagoBancoFecha(LocalDateTime codigoPagoBancoFecha) {
+        this.codigoPagoBancoFecha = codigoPagoBancoFecha;
     }
 }

@@ -33,6 +33,10 @@
         <div class="card-body">
           <form id="notasDebitoFiltros" class="row g-3 align-items-end">
             <div class="col-md-3">
+              <label class="form-label fw-semibold">Numero</label>
+              <input type="text" class="form-control" id="filtroTexto" placeholder="Serie - correlativo">
+            </div>
+            <div class="col-md-3">
               <label class="form-label fw-semibold">Cliente</label>
               <input type="text" class="form-control" id="filtroCliente" placeholder="RUC o razón social">
             </div>
@@ -53,13 +57,24 @@
                 <option value="RECHAZADA">RECHAZADA</option>
               </select>
             </div>
+            <div class="col-md-2">
+              <label class="form-label fw-semibold">Estado envio</label>
+              <select class="form-select" id="filtroEstadoEnvio">
+                <option value="">Todos</option>
+                <option value="BORRADOR">BORRADOR</option>
+                <option value="LISTA_PARA_ENVIAR">LISTA PARA ENVIAR</option>
+                <option value="ENVIADA">ENVIADA</option>
+                <option value="ACEPTADA">ACEPTADA</option>
+                <option value="RECHAZADA">RECHAZADA</option>
+                <option value="ANULADA">ANULADA</option>
+              </select>
+            </div>
             <div class="col-md-3">
               <label class="form-label fw-semibold">Motivo</label>
               <select class="form-select" id="filtroMotivoCodigo">
                 <option value="">Todos</option>
                 <option value="01">01 - Intereses por mora</option>
                 <option value="02">02 - Aumento en el valor</option>
-                <option value="03">03 - Penalidades / otros conceptos</option>
               </select>
             </div>
             <div class="col-12 d-flex gap-2">
@@ -90,13 +105,17 @@
                   <th class="text-end">IGV</th>
                   <th class="text-end">Total</th>
                   <th>Estado</th>
+                  <th>Estado envio</th>
                   <th>SUNAT</th>
+                  <th>Mensaje SUNAT</th>
+                  <th>Envio SUNAT</th>
+                  <th>Respuesta SUNAT</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
               <tbody id="notasDebitoBody">
                 <tr>
-                  <td colspan="11" class="text-center text-muted py-4">Cargando...</td>
+                  <td colspan="15" class="text-center text-muted py-4">Cargando...</td>
                 </tr>
               </tbody>
             </table>

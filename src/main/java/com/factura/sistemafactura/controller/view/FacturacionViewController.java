@@ -99,6 +99,16 @@ public class FacturacionViewController {
         return "forward:/frontend/pages/facturacion/notas_credito_aceptadas_sunat/json.html";
     }
 
+    @GetMapping("/notas-debito/{id}/xml")
+    public String notasDebitoXml(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/notas_debito/xml.html";
+    }
+
+    @GetMapping("/notas-debito/{id}/json")
+    public String notasDebitoJson(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/notas_debito/json.html";
+    }
+
     @GetMapping("/borradores/editar")
     public String editarBorrador() {
         return "forward:/frontend/pages/facturacion/borradores/editar.html";

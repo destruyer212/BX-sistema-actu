@@ -96,12 +96,13 @@ public class UblDebitNoteXmlBuilder {
         if (content == null) {
             return;
         }
-        Element info = doc.createElementNS(NS_SAC, "sac:AdditionalInformation");
-        content.appendChild(info);
+        Element infoEl = doc.createElementNS(NS_SAC, "sac:AdditionalInformation");
+        content.appendChild(infoEl);
 
+        IgvUblInfo igvInfo = resolveIgvInfo(nota);
         Element total = doc.createElementNS(NS_SAC, "sac:AdditionalMonetaryTotal");
-        info.appendChild(total);
-        appendText(doc, total, NS_CBC, "ID", "1001");
+        infoEl.appendChild(total);
+        appendText(doc, total, NS_CBC, "ID", resolveAdditionalMonetaryTotalId(igvInfo));
         Element amount = appendText(doc, total, NS_CBC, "PayableAmount", formatAmount(resolveLineExtensionTotal(nota)));
         amount.setAttribute("currencyID", "PEN");
     }
@@ -221,9 +222,9 @@ public class UblDebitNoteXmlBuilder {
         appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
         Element taxScheme = doc.createElementNS(NS_CAC, "cac:TaxScheme");
         taxCategory.appendChild(taxScheme);
-        appendText(doc, taxScheme, NS_CBC, "ID", "1000");
-        appendText(doc, taxScheme, NS_CBC, "Name", "IGV");
-        appendText(doc, taxScheme, NS_CBC, "TaxTypeCode", "VAT");
+        appendText(doc, taxScheme, NS_CBC, "ID", info.schemeId);
+        appendText(doc, taxScheme, NS_CBC, "Name", info.schemeName);
+        appendText(doc, taxScheme, NS_CBC, "TaxTypeCode", info.schemeCode);
     }
 
     private void appendLegalTotals(Document doc, Element root, BigDecimal subtotal, BigDecimal total) {
@@ -283,9 +284,9 @@ public class UblDebitNoteXmlBuilder {
             appendText(doc, taxCategory, NS_CBC, "TaxExemptionReasonCode", info.reasonCode);
             Element taxScheme = doc.createElementNS(NS_CAC, "cac:TaxScheme");
             taxCategory.appendChild(taxScheme);
-            appendText(doc, taxScheme, NS_CBC, "ID", "1000");
-            appendText(doc, taxScheme, NS_CBC, "Name", "IGV");
-            appendText(doc, taxScheme, NS_CBC, "TaxTypeCode", "VAT");
+            appendText(doc, taxScheme, NS_CBC, "ID", info.schemeId);
+            appendText(doc, taxScheme, NS_CBC, "Name", info.schemeName);
+            appendText(doc, taxScheme, NS_CBC, "TaxTypeCode", info.schemeCode);
 
             Element item = doc.createElementNS(NS_CAC, "cac:Item");
             lineEl.appendChild(item);
@@ -360,7 +361,14 @@ public class UblDebitNoteXmlBuilder {
     }
 
     private IgvUblInfo resolveIgvInfo(NotaDebitoDetalle det) {
-        if (det == null || det.getProducto() == null) {
+        if (det == null) {
+            return IgvUblInfo.gravado();
+        }
+        if (det.getProducto() == null) {
+            BigDecimal porcentaje = det.getIgvPorcentaje();
+            if (porcentaje == null || porcentaje.compareTo(BigDecimal.ZERO) <= 0) {
+                return IgvUblInfo.inafecto();
+            }
             return IgvUblInfo.gravado();
         }
         Boolean afecto = det.getProducto().getAfectoIgv();
@@ -375,6 +383,19 @@ public class UblDebitNoteXmlBuilder {
             return IgvUblInfo.exonerado();
         }
         return IgvUblInfo.gravado();
+    }
+
+    private String resolveAdditionalMonetaryTotalId(IgvUblInfo info) {
+        if (info == null) {
+            return "1001";
+        }
+        if ("O".equals(info.category)) {
+            return "1002";
+        }
+        if ("E".equals(info.category)) {
+            return "1003";
+        }
+        return "1001";
     }
 
     private Element appendText(Document doc, Element parent, String ns, String localName, String value) {
@@ -483,23 +504,30 @@ public class UblDebitNoteXmlBuilder {
         private final String category;
         private final String reasonCode;
         private final boolean gravado;
+        private final String schemeId;
+        private final String schemeName;
+        private final String schemeCode;
 
-        private IgvUblInfo(String category, String reasonCode, boolean gravado) {
+        private IgvUblInfo(String category, String reasonCode, boolean gravado,
+                String schemeId, String schemeName, String schemeCode) {
             this.category = category;
             this.reasonCode = reasonCode;
             this.gravado = gravado;
+            this.schemeId = schemeId;
+            this.schemeName = schemeName;
+            this.schemeCode = schemeCode;
         }
 
         private static IgvUblInfo gravado() {
-            return new IgvUblInfo("S", "10", true);
+            return new IgvUblInfo("S", "10", true, "1000", "IGV", "VAT");
         }
 
         private static IgvUblInfo exonerado() {
-            return new IgvUblInfo("E", "20", false);
+            return new IgvUblInfo("E", "20", false, "9997", "EXO", "VAT");
         }
 
         private static IgvUblInfo inafecto() {
-            return new IgvUblInfo("O", "30", false);
+            return new IgvUblInfo("O", "30", false, "9998", "INA", "FRE");
         }
     }
 }

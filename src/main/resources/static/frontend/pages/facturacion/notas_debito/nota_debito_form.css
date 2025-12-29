@@ -10,3 +10,42 @@
   opacity: 0.7;
   pointer-events: none;
 }
+
+.nota-comprobante-wrapper {
+  position: relative;
+}
+
+.nota-comprobante-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 10;
+}
+
+.nota-comprobante-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.nota-comprobante-item small {
+  color: #6b7280;
+}
+
+.nota-comprobante-item.active,
+.nota-comprobante-item:hover {
+  background: #f3f4f6;
+}
+
+.nota-comprobante-empty {
+  padding: 10px 12px;
+  color: #6b7280;
+  font-size: 0.85rem;
+}

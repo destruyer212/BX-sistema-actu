@@ -8,7 +8,20 @@ let deudasState = {
   seleccionCuotas: new Map(),
   evidencias: [],
   deudaResumen: null,
-  guardandoPago: false
+  guardandoPago: false,
+  cuotaCodigoBanco: null,
+  guardandoCodigoBanco: false,
+  origenConfirmTimer: null,
+  origenConfirmSeconds: 0,
+  origenConfirmReal: null,
+  origenConfirmDeuda: null,
+  origenConfirmCallback: null,
+  deudaOrigenReal: null,
+  deudaOrigenConocido: false,
+  deudaOrigenMismatch: false,
+  deudaOrigenSeleccionado: null,
+  deudaOrigenTimer: null,
+  deudaOrigenSeconds: 0
 };
 
 const POR_VENCER_DIAS = 7;
@@ -16,6 +29,7 @@ const MAX_EVIDENCIAS = 5;
 const MAX_EVIDENCIA_BYTES = 5 * 1024 * 1024;
 const EVIDENCIA_UPLOAD_ENDPOINT = "/api/upload/evidencia";
 const EVIDENCIA_UPLOAD_FOLDER = "deudas/evidencias";
+const EVIDENCIA_PRESIGN_ENDPOINT = "/api/deudas/pagos";
 const EVIDENCIA_MIME_PERMITIDO = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 let evidenciaSeq = 0;
 
@@ -28,9 +42,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const evidenciaUploadBtn = document.getElementById("evidenciaUploadBtn");
   const guardarPagoBtn = document.getElementById("guardarPagoBtn");
   const guardarDeudaBtn = document.getElementById("guardarDeudaBtn");
+  const guardarCodigoBancoBtn = document.getElementById("guardarCodigoBancoBtn");
+  const origenConfirmBtn = document.getElementById("origenConfirmBtn");
+  const origenConfirmModalEl = document.getElementById("origenConfirmModal");
   const bancoSelect = document.getElementById("pagoBanco");
   const pagoModalEl = document.getElementById("pagoModal");
   const deudaModalEl = document.getElementById("deudaModal");
+  const codigoBancoModalEl = document.getElementById("codigoBancoModal");
   const deudaTipo = document.getElementById("deudaTipo");
   const deudaCuotas = document.getElementById("deudaCuotas");
   const deudaFrecuencia = document.getElementById("deudaFrecuencia");
@@ -44,13 +62,21 @@ document.addEventListener("DOMContentLoaded", () => {
   evidenciaInput?.addEventListener("change", manejarEvidenciasSeleccionadas);
   guardarPagoBtn?.addEventListener("click", registrarPago);
   guardarDeudaBtn?.addEventListener("click", registrarDeuda);
+  guardarCodigoBancoBtn?.addEventListener("click", guardarCodigoBanco);
+  origenConfirmBtn?.addEventListener("click", confirmarCambioOrigenDeuda);
   bancoSelect?.addEventListener("change", toggleBancoOtro);
   pagoModalEl?.addEventListener("hidden.bs.modal", limpiarEvidenciasPreview);
   deudaModalEl?.addEventListener("hidden.bs.modal", limpiarFormularioDeuda);
-  deudaTipo?.addEventListener("change", renderPreviewDeuda);
+  codigoBancoModalEl?.addEventListener("hidden.bs.modal", limpiarModalCodigoBanco);
+  origenConfirmModalEl?.addEventListener("hidden.bs.modal", limpiarConfirmacionOrigenModal);
+  deudaTipo?.addEventListener("change", () => {
+    renderPreviewDeuda();
+    actualizarOrigenRegistro();
+  });
   deudaCuotas?.addEventListener("input", renderPreviewDeuda);
   deudaFrecuencia?.addEventListener("input", renderPreviewDeuda);
   deudaFecha?.addEventListener("change", renderPreviewDeuda);
+  document.addEventListener("click", manejarClickEvidencia);
 
   cargarClientes();
 });
@@ -206,6 +232,9 @@ function renderComprobantes() {
         <span>Saldo: ${formatMoney(comp.saldo)}</span>
         <span>${renderEstado(comp.estado)}</span>
       </div>
+      <div class="deudas-meta mt-1">
+        <span>Origen: <strong class="origen-deuda-tag">${renderOrigenDeudaBadge(comp.origenDeuda, comp.origenOverride)}</strong></span>
+      </div>
     `;
     card.addEventListener("click", () => seleccionarComprobante(comp));
     list.appendChild(card);
@@ -228,7 +257,7 @@ async function seleccionarComprobante(comprobante) {
 async function cargarCuotas(comprobanteId) {
   const tbody = document.getElementById("cuotasTable");
   if (tbody) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Cargando abonos...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">Cargando abonos...</td></tr>';
   }
   try {
     const http = await getHttp();
@@ -241,7 +270,7 @@ async function cargarCuotas(comprobanteId) {
   } catch (error) {
     showError(error, "No se pudieron cargar los abonos");
     if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Error al cargar abonos</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">Error al cargar abonos</td></tr>';
     }
   }
 }
@@ -271,7 +300,7 @@ function renderCuotas() {
   const comprobante = deudasState.comprobanteSeleccionado;
   if (!comprobante) {
     label.textContent = "Selecciona un comprobante";
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Sin comprobante seleccionado</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted">Sin comprobante seleccionado</td></tr>';
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
     if (abrirDeudaBtn) abrirDeudaBtn.disabled = true;
     actualizarResumen(null);
@@ -288,7 +317,7 @@ function renderCuotas() {
     const mensajeVacio = comprobante.estado === "PENDIENTE_DEUDA"
       ? "Sin deuda generada"
       : "Sin abonos registrados";
-    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">${mensajeVacio}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted">${mensajeVacio}</td></tr>`;
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
     if (abrirDeudaBtn) {
       const puedeGenerar = comprobante.estado === "PENDIENTE_DEUDA";
@@ -308,6 +337,10 @@ function renderCuotas() {
     const estaSeleccionada = deudasState.seleccionCuotas.has(cuota.cuotaId);
     const nroCuota = Number(cuota.nroCuota || 0);
     const bloqueada = primeraPendiente != null && nroCuota > primeraPendiente;
+    const codigoBanco = cuota.codigoPagoBanco ? escapeHtml(cuota.codigoPagoBanco) : "-";
+    const fuenteBadge = renderCodigoPagoBancoFuenteBadge(cuota.codigoPagoBancoFuente);
+    const fechaCodigo = cuota.codigoPagoBancoFecha ? formatDateTime(cuota.codigoPagoBancoFecha) : "-";
+    const puedeEditarCodigo = true;
     if (bloqueada && estaSeleccionada) {
       deudasState.seleccionCuotas.delete(cuota.cuotaId);
     }
@@ -329,6 +362,12 @@ function renderCuotas() {
       <td>${formatMoney(cuota.montoPagado)}</td>
       <td>${formatMoney(cuota.saldo)}</td>
       <td>${estadoPill(cuota.estado)}</td>
+      <td class="codigo-banco-cell">${codigoBanco}</td>
+      <td>${fuenteBadge}</td>
+      <td class="text-nowrap">${fechaCodigo}</td>
+      <td>
+        <button type="button" class="btn btn-outline-secondary btn-sm btn-edit-codigo" ${puedeEditarCodigo ? "" : "disabled"}>Editar</button>
+      </td>
     `;
     const checkbox = tr.querySelector("input");
     if (checkbox) {
@@ -340,6 +379,10 @@ function renderCuotas() {
         }
         renderCuotas();
       });
+    }
+    const editarBtn = tr.querySelector(".btn-edit-codigo");
+    if (editarBtn) {
+      editarBtn.addEventListener("click", () => abrirModalCodigoBanco(cuota));
     }
     tbody.appendChild(tr);
   });
@@ -360,6 +403,421 @@ function renderCuotas() {
       secuenciaInfo.classList.add("d-none");
     }
   }
+}
+
+function renderCodigoPagoBancoFuenteBadge(fuente) {
+  const label = resolveCodigoPagoBancoFuenteLabel(fuente);
+  let clase = "codigo-banco-legacy";
+  if (fuente === "MANUAL_CUOTA") {
+    clase = "codigo-banco-manual";
+  } else if (fuente === "AUTOCOMPLETADO_PAGO") {
+    clase = "codigo-banco-auto";
+  }
+  return `<span class="codigo-banco-badge ${clase}">${label}</span>`;
+}
+
+function resolveCodigoPagoBancoFuenteLabel(fuente) {
+  if (fuente === "MANUAL_CUOTA") {
+    return "Manual cuota";
+  }
+  if (fuente === "AUTOCOMPLETADO_PAGO") {
+    return "Auto pago";
+  }
+  return "Sin fuente";
+}
+
+async function abrirModalCodigoBanco(cuota) {
+  const modalEl = document.getElementById("codigoBancoModal");
+  if (!modalEl || !window.bootstrap?.Modal) return;
+  if (!cuota?.cuotaId) return;
+
+  limpiarModalCodigoBanco();
+  const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modal.show();
+  setCodigoBancoLoadingState(true, "Cargando...");
+
+  try {
+    const http = await getHttp();
+    const url = `/api/cuotas/${cuota.cuotaId}/detalle`;
+    const response = http ? await http.get(url) : await fetchJson(url);
+    const data = response?.data || response || null;
+    if (!data) {
+      showToastLocal("No se encontro el detalle de la cuota", "warning");
+      return;
+    }
+    deudasState.cuotaCodigoBanco = data;
+    renderDetalleCodigoBanco(data);
+    setCodigoBancoLoadingState(false);
+  } catch (error) {
+    showError(error, "No se pudo cargar el detalle de la cuota");
+    setCodigoBancoLoadingState(false);
+  }
+}
+
+function renderDetalleCodigoBanco(detalle) {
+  if (!detalle) return;
+  const label = document.getElementById("codigoBancoModalLabel");
+  if (label) {
+    label.textContent = `Abono ${detalle.nroCuota || "-"}`;
+  }
+  const comprobante = document.getElementById("codigoBancoComprobante");
+  if (comprobante) {
+    const tipo = detalle.comprobanteTipo ? detalle.comprobanteTipo.replace("_", " ") : "-";
+    const numero = detalle.comprobanteNumero || "-";
+    comprobante.textContent = `${tipo} ${numero}`;
+  }
+  const cliente = document.getElementById("codigoBancoCliente");
+  if (cliente) {
+    const partes = [detalle.clienteNombre, detalle.clienteDocumento].filter(Boolean);
+    cliente.textContent = partes.length ? partes.join(" | ") : "-";
+  }
+  const nroCuota = document.getElementById("codigoBancoNroCuota");
+  if (nroCuota) {
+    nroCuota.value = detalle.nroCuota != null ? String(detalle.nroCuota) : "-";
+  }
+  const estadoBadge = document.getElementById("codigoBancoEstadoBadge");
+  if (estadoBadge) {
+    estadoBadge.innerHTML = estadoPill(detalle.estado);
+  }
+  const fechaVenc = document.getElementById("codigoBancoFechaVencimiento");
+  if (fechaVenc) {
+    fechaVenc.value = formatDate(detalle.fechaVencimiento);
+  }
+  const monto = document.getElementById("codigoBancoMonto");
+  if (monto) {
+    monto.value = formatMoney(detalle.monto);
+  }
+  const fechaPago = document.getElementById("codigoBancoFechaPago");
+  if (fechaPago) {
+    fechaPago.value = formatDate(detalle.fechaPago);
+  }
+  const observacion = document.getElementById("codigoBancoObservacion");
+  if (observacion) {
+    observacion.value = detalle.observacion || "-";
+  }
+  const input = document.getElementById("codigoBancoInput");
+  if (input) {
+    input.value = detalle.codigoPagoBanco || "";
+  }
+  const fuenteEl = document.getElementById("codigoBancoFuenteActual");
+  if (fuenteEl) {
+    fuenteEl.textContent = resolveCodigoPagoBancoFuenteLabel(detalle.codigoPagoBancoFuente);
+  }
+  const fechaEl = document.getElementById("codigoBancoFechaActual");
+  if (fechaEl) {
+    fechaEl.textContent = detalle.codigoPagoBancoFecha ? formatDateTime(detalle.codigoPagoBancoFecha) : "-";
+  }
+  const usuarioEl = document.getElementById("codigoBancoUsuarioActual");
+  if (usuarioEl) {
+    const nombre = detalle.codigoPagoBancoUsuarioNombre;
+    const id = detalle.codigoPagoBancoUsuarioId;
+    usuarioEl.textContent = nombre && id ? `${nombre} (ID ${id})` : (nombre || (id ? `ID ${id}` : "-"));
+  }
+
+  const origenActualEl = document.getElementById("codigoBancoOrigenActual");
+  if (origenActualEl) {
+    origenActualEl.textContent = detalle.origenDeuda || "-";
+  }
+  const origenRealEl = document.getElementById("codigoBancoOrigenReal");
+  if (origenRealEl) {
+    origenRealEl.textContent = detalle.origenReal || "-";
+  }
+  const origenSelect = document.getElementById("codigoBancoOrigenSelect");
+  if (origenSelect) {
+    origenSelect.value = detalle.origenDeuda || "LETRAS";
+  }
+
+  const estadoUpper = String(detalle.estado || "").toUpperCase();
+  const esAnulada = estadoUpper === "ANULADA";
+  toggleCodigoBancoEdicion(!esAnulada);
+  toggleOrigenDeudaEdicion(!esAnulada);
+  limpiarConfirmacionOrigenModal();
+  if (!esAnulada) {
+    input?.focus();
+  }
+}
+
+function mostrarConfirmacionOrigen(origenReal, origenDeuda, onConfirm) {
+  const modalEl = document.getElementById("origenConfirmModal");
+  if (!modalEl || !window.bootstrap?.Modal) {
+    onConfirm?.();
+    return;
+  }
+  limpiarConfirmacionOrigenModal();
+  deudasState.origenConfirmReal = origenReal;
+  deudasState.origenConfirmDeuda = origenDeuda;
+  deudasState.origenConfirmCallback = onConfirm;
+  deudasState.origenConfirmSeconds = 5;
+  actualizarModalConfirmacionOrigen();
+
+  const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modal.show();
+
+  deudasState.origenConfirmTimer = window.setInterval(() => {
+    deudasState.origenConfirmSeconds -= 1;
+    if (deudasState.origenConfirmSeconds <= 0) {
+      deudasState.origenConfirmSeconds = 0;
+      window.clearInterval(deudasState.origenConfirmTimer);
+      deudasState.origenConfirmTimer = null;
+    }
+    actualizarModalConfirmacionOrigen();
+  }, 1000);
+}
+
+function actualizarModalConfirmacionOrigen() {
+  const mensaje = document.getElementById("origenConfirmMensaje");
+  const btn = document.getElementById("origenConfirmBtn");
+  if (!mensaje || !btn) return;
+  const origenReal = deudasState.origenConfirmReal || "-";
+  const origenDeuda = deudasState.origenConfirmDeuda || "-";
+  mensaje.textContent = `Esta deuda nacio como ${origenReal} segun el comprobante original. ` +
+    `Estas intentando registrarla como ${origenDeuda}. ¿Deseas continuar?`;
+  if (deudasState.origenConfirmSeconds > 0) {
+    btn.disabled = true;
+    btn.textContent = `Confirmar (${deudasState.origenConfirmSeconds})`;
+  } else {
+    btn.disabled = false;
+    btn.textContent = "Confirmar";
+  }
+}
+
+function confirmarCambioOrigenDeuda() {
+  if (deudasState.origenConfirmSeconds > 0) {
+    return;
+  }
+  const callback = deudasState.origenConfirmCallback;
+  limpiarConfirmacionOrigenModal();
+  if (typeof callback === "function") {
+    callback();
+  }
+  const modalEl = document.getElementById("origenConfirmModal");
+  if (modalEl && window.bootstrap?.Modal) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+  }
+}
+
+function limpiarConfirmacionOrigenModal() {
+  if (deudasState.origenConfirmTimer) {
+    window.clearInterval(deudasState.origenConfirmTimer);
+  }
+  deudasState.origenConfirmTimer = null;
+  deudasState.origenConfirmSeconds = 0;
+  deudasState.origenConfirmReal = null;
+  deudasState.origenConfirmDeuda = null;
+  deudasState.origenConfirmCallback = null;
+  const mensaje = document.getElementById("origenConfirmMensaje");
+  if (mensaje) {
+    mensaje.textContent = "";
+  }
+  const btn = document.getElementById("origenConfirmBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Confirmar (5)";
+  }
+}
+
+function toggleOrigenDeudaEdicion(enabled) {
+  const select = document.getElementById("codigoBancoOrigenSelect");
+  const noEditable = document.getElementById("codigoBancoOrigenNoEditable");
+  if (select) {
+    select.disabled = !enabled;
+  }
+  if (noEditable) {
+    noEditable.classList.toggle("d-none", enabled);
+  }
+}
+
+function toggleCodigoBancoEdicion(enabled) {
+  const input = document.getElementById("codigoBancoInput");
+  if (input) {
+    input.readOnly = !enabled;
+  }
+  actualizarEstadoGuardarCodigoBanco();
+}
+
+function limpiarModalCodigoBanco() {
+  deudasState.cuotaCodigoBanco = null;
+  const fields = [
+    "codigoBancoComprobante",
+    "codigoBancoCliente"
+  ];
+  fields.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = "-";
+  });
+  const label = document.getElementById("codigoBancoModalLabel");
+  if (label) {
+    label.textContent = "Abono -";
+  }
+  const inputFields = [
+    "codigoBancoNroCuota",
+    "codigoBancoFechaVencimiento",
+    "codigoBancoMonto",
+    "codigoBancoFechaPago"
+  ];
+  inputFields.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "-";
+  });
+  const observacion = document.getElementById("codigoBancoObservacion");
+  if (observacion) {
+    observacion.value = "-";
+  }
+  const estadoBadge = document.getElementById("codigoBancoEstadoBadge");
+  if (estadoBadge) {
+    estadoBadge.innerHTML = "-";
+  }
+  const input = document.getElementById("codigoBancoInput");
+  if (input) {
+    input.value = "";
+    input.readOnly = true;
+  }
+  const fuenteEl = document.getElementById("codigoBancoFuenteActual");
+  if (fuenteEl) {
+    fuenteEl.textContent = "-";
+  }
+  const fechaEl = document.getElementById("codigoBancoFechaActual");
+  if (fechaEl) {
+    fechaEl.textContent = "-";
+  }
+  const usuarioEl = document.getElementById("codigoBancoUsuarioActual");
+  if (usuarioEl) {
+    usuarioEl.textContent = "-";
+  }
+  const origenActual = document.getElementById("codigoBancoOrigenActual");
+  if (origenActual) {
+    origenActual.textContent = "-";
+  }
+  const origenReal = document.getElementById("codigoBancoOrigenReal");
+  if (origenReal) {
+    origenReal.textContent = "-";
+  }
+  const origenSelect = document.getElementById("codigoBancoOrigenSelect");
+  if (origenSelect) {
+    origenSelect.value = "LETRAS";
+    origenSelect.disabled = true;
+  }
+  const noEditable = document.getElementById("codigoBancoOrigenNoEditable");
+  if (noEditable) {
+    noEditable.classList.add("d-none");
+  }
+  limpiarConfirmacionOrigenModal();
+  setCodigoBancoLoadingState(false);
+}
+
+async function guardarCodigoBanco() {
+  if (deudasState.guardandoCodigoBanco) return;
+  const cuota = deudasState.cuotaCodigoBanco;
+  if (!cuota || !cuota.cuotaId) return;
+  if (String(cuota.estado || "").toUpperCase() === "ANULADA") return;
+
+  const input = document.getElementById("codigoBancoInput");
+  const codigo = input?.value?.trim() || "";
+  const codigoActual = (cuota.codigoPagoBanco || "").trim();
+  const cambioCodigo = codigo !== codigoActual;
+
+  const origenSelect = document.getElementById("codigoBancoOrigenSelect");
+  const origenNuevo = origenSelect?.value || "";
+  const origenActual = cuota.origenDeuda || "";
+  const cambioOrigen = origenNuevo && origenActual && origenNuevo !== origenActual;
+
+  if (!cambioCodigo && !cambioOrigen) {
+    showToastLocal("No hay cambios para guardar", "info");
+    return;
+  }
+
+  const origenReal = cuota.origenReal || "";
+  const requiereConfirmacion = cambioOrigen && origenReal && origenNuevo !== origenReal;
+
+  const ejecutar = () => ejecutarGuardarCambiosCuota({
+    cuotaId: cuota.cuotaId,
+    codigo,
+    cambioCodigo,
+    origenNuevo,
+    cambioOrigen
+  });
+
+  if (requiereConfirmacion) {
+    mostrarConfirmacionOrigen(origenReal, origenNuevo, ejecutar);
+    return;
+  }
+  ejecutar();
+}
+
+async function ejecutarGuardarCambiosCuota(payload) {
+  setCodigoBancoLoadingState(true, "Guardando...");
+  try {
+    const http = await getHttp();
+    let detalleActualizado = deudasState.cuotaCodigoBanco;
+    if (payload.cambioOrigen) {
+      const urlOrigen = `/api/cuotas/${payload.cuotaId}/origen-deuda`;
+      const payloadOrigen = { origenDeuda: payload.origenNuevo };
+      const respOrigen = http ? await http.put(urlOrigen, payloadOrigen)
+        : await fetchJson(urlOrigen, "PUT", payloadOrigen);
+      detalleActualizado = respOrigen?.data || respOrigen || detalleActualizado;
+      deudasState.cuotaCodigoBanco = detalleActualizado;
+      if (deudasState.clienteSeleccionado?.clienteId) {
+        await cargarComprobantes(deudasState.clienteSeleccionado.clienteId);
+      }
+    }
+    if (payload.cambioCodigo) {
+      const urlCodigo = `/api/cuotas/${payload.cuotaId}/codigo-banco`;
+      const payloadCodigo = { codigoPagoBanco: payload.codigo || null };
+      const respCodigo = http ? await http.put(urlCodigo, payloadCodigo)
+        : await fetchJson(urlCodigo, "PUT", payloadCodigo);
+      detalleActualizado = respCodigo?.data || respCodigo || detalleActualizado;
+      deudasState.cuotaCodigoBanco = detalleActualizado;
+    }
+
+    actualizarCuotaEstado(detalleActualizado);
+    renderCuotas();
+    renderDetalleCodigoBanco(detalleActualizado);
+    showToastLocal("Cambios guardados", "success");
+  } catch (error) {
+    showError(error, "No se pudo guardar los cambios");
+  } finally {
+    setCodigoBancoLoadingState(false);
+  }
+}
+
+function actualizarCuotaEstado(cuotaActualizada) {
+  if (!cuotaActualizada || !cuotaActualizada.cuotaId) return;
+  const idx = (deudasState.cuotas || []).findIndex((c) => c.cuotaId === cuotaActualizada.cuotaId);
+  if (idx >= 0) {
+    deudasState.cuotas[idx] = { ...deudasState.cuotas[idx], ...cuotaActualizada };
+  }
+  if (deudasState.seleccionCuotas.has(cuotaActualizada.cuotaId)) {
+    const actual = deudasState.seleccionCuotas.get(cuotaActualizada.cuotaId) || {};
+    deudasState.seleccionCuotas.set(cuotaActualizada.cuotaId, { ...actual, ...cuotaActualizada });
+  }
+}
+
+function setCodigoBancoLoadingState(isLoading, label) {
+  deudasState.guardandoCodigoBanco = isLoading;
+  const btn = document.getElementById("guardarCodigoBancoBtn");
+  if (!btn) return;
+  if (isLoading) {
+    if (!btn.dataset.originalLabel) {
+      btn.dataset.originalLabel = btn.innerHTML;
+    }
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${label || "Guardando..."}`;
+    return;
+  }
+  actualizarEstadoGuardarCodigoBanco();
+  if (btn.dataset.originalLabel) {
+    btn.innerHTML = btn.dataset.originalLabel;
+    delete btn.dataset.originalLabel;
+  }
+}
+
+function actualizarEstadoGuardarCodigoBanco() {
+  const btn = document.getElementById("guardarCodigoBancoBtn");
+  if (!btn || deudasState.guardandoCodigoBanco) return;
+  const detalle = deudasState.cuotaCodigoBanco;
+  const esAnulada = String(detalle?.estado || "").toUpperCase() === "ANULADA";
+  const tieneDetalle = Boolean(detalle?.cuotaId);
+  btn.disabled = esAnulada || !tieneDetalle;
 }
 
 function actualizarResumen(resumen) {
@@ -401,6 +859,8 @@ function actualizarResumenDeuda(resumen) {
     alerta.classList.add("d-none");
     guardarBtn.disabled = true;
     toggleInputsDeuda(true);
+    deudasState.deudaOrigenReal = null;
+    actualizarOrigenRegistro();
     return;
   }
 
@@ -424,6 +884,8 @@ function actualizarResumenDeuda(resumen) {
     guardarBtn.disabled = false;
     toggleInputsDeuda(false);
   }
+  deudasState.deudaOrigenReal = resumen.origenReal || "DESCONOCIDO";
+  actualizarOrigenRegistro();
 }
 
 function toggleInputsDeuda(disabled) {
@@ -435,6 +897,107 @@ function toggleInputsDeuda(disabled) {
   if (cuotas) cuotas.disabled = disabled;
   if (dias) dias.disabled = disabled;
   if (fecha) fecha.disabled = disabled;
+  actualizarBotonGuardarDeuda();
+}
+
+function actualizarOrigenRegistro() {
+  const origenRealEl = document.getElementById("deudaOrigenReal");
+  const origenInfoEl = document.getElementById("deudaOrigenInfo");
+  const origenSelect = document.getElementById("deudaTipo");
+
+  const origenReal = deudasState.deudaOrigenReal || "DESCONOCIDO";
+  const conocido = origenReal !== "DESCONOCIDO";
+  deudasState.deudaOrigenConocido = conocido;
+
+  if (origenRealEl) {
+    origenRealEl.textContent = origenReal;
+  }
+  if (origenInfoEl) {
+    if (!conocido) {
+      origenInfoEl.textContent = "El comprobante no tiene tipo de pago definido.";
+      origenInfoEl.classList.remove("d-none");
+    } else {
+      origenInfoEl.textContent = "";
+      origenInfoEl.classList.add("d-none");
+    }
+  }
+
+  const origenSeleccionado = (origenSelect?.value || "LETRAS").trim().toUpperCase();
+  const mismatch = conocido && origenSeleccionado && origenSeleccionado !== origenReal;
+
+  actualizarAdvertenciaOrigenRegistro(mismatch, origenReal, origenSeleccionado);
+  if (mismatch) {
+    if (!deudasState.deudaOrigenMismatch || deudasState.deudaOrigenSeleccionado !== origenSeleccionado) {
+      iniciarConfirmacionOrigenRegistro();
+    }
+  } else {
+    limpiarConfirmacionOrigenRegistro();
+  }
+  deudasState.deudaOrigenMismatch = mismatch;
+  deudasState.deudaOrigenSeleccionado = origenSeleccionado;
+  actualizarBotonGuardarDeuda();
+}
+
+function actualizarAdvertenciaOrigenRegistro(mismatch, origenReal, origenSeleccionado) {
+  const alerta = document.getElementById("deudaOrigenWarning");
+  if (!alerta) return;
+  if (!mismatch) {
+    alerta.textContent = "";
+    alerta.classList.add("d-none");
+    return;
+  }
+  alerta.textContent = `⚠️ El comprobante indica origen ${origenReal}. ` +
+    `Vas a registrar la deuda como ${origenSeleccionado}.`;
+  alerta.classList.remove("d-none");
+}
+
+function iniciarConfirmacionOrigenRegistro() {
+  if (deudasState.deudaOrigenTimer) {
+    window.clearInterval(deudasState.deudaOrigenTimer);
+  }
+  deudasState.deudaOrigenSeconds = 5;
+  actualizarBotonGuardarDeuda();
+  deudasState.deudaOrigenTimer = window.setInterval(() => {
+    deudasState.deudaOrigenSeconds -= 1;
+    if (deudasState.deudaOrigenSeconds <= 0) {
+      deudasState.deudaOrigenSeconds = 0;
+      window.clearInterval(deudasState.deudaOrigenTimer);
+      deudasState.deudaOrigenTimer = null;
+    }
+    actualizarBotonGuardarDeuda();
+  }, 1000);
+}
+
+function limpiarConfirmacionOrigenRegistro() {
+  if (deudasState.deudaOrigenTimer) {
+    window.clearInterval(deudasState.deudaOrigenTimer);
+  }
+  deudasState.deudaOrigenTimer = null;
+  deudasState.deudaOrigenSeconds = 0;
+  actualizarBotonGuardarDeuda();
+}
+
+function actualizarBotonGuardarDeuda() {
+  const btn = document.getElementById("guardarDeudaBtn");
+  if (!btn) return;
+  const bloqueado = !deudasState.deudaResumen || deudasState.deudaResumen.tieneDeudaGenerada;
+  if (bloqueado) {
+    btn.disabled = true;
+    btn.textContent = "Guardar";
+    return;
+  }
+  if (deudasState.deudaOrigenMismatch) {
+    if (deudasState.deudaOrigenSeconds > 0) {
+      btn.disabled = true;
+      btn.textContent = `Confirmar (${deudasState.deudaOrigenSeconds})`;
+    } else {
+      btn.disabled = false;
+      btn.textContent = "Confirmar y registrar";
+    }
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "Guardar";
 }
 
 async function cargarPagos(comprobanteId) {
@@ -476,7 +1039,7 @@ function renderPagos() {
   pagos.forEach((pago) => {
     const card = document.createElement("div");
     card.className = "pago-card";
-    const evidenciasHtml = renderEvidencias(pago.evidencias || []);
+    const evidenciasHtml = renderEvidencias(pago.evidencias || [], pago.pagoId);
     const detalleHtml = (pago.detalle || []).map((det) => {
       return `<li>Abono ${det.nroCuota}: ${formatMoney(det.montoAplicado)}</li>`;
     }).join("");
@@ -580,11 +1143,12 @@ function abrirModalDeuda() {
   cargarResumenDeuda(comprobante.comprobanteId)
     .then(() => {
       const fechaDefault = resolverFechaBaseResumen(deudasState.deudaResumen);
-      document.getElementById("deudaTipo").value = "ABONOS";
+      document.getElementById("deudaTipo").value = "LETRAS";
       document.getElementById("deudaCuotas").value = "";
       document.getElementById("deudaFrecuencia").value = "";
       document.getElementById("deudaFechaPrimerVencimiento").value = fechaDefault || "";
       renderPreviewDeuda();
+      actualizarOrigenRegistro();
 
       const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
       modal.show();
@@ -720,7 +1284,7 @@ async function registrarDeuda() {
     return;
   }
 
-  const tipoDeuda = (document.getElementById("deudaTipo").value || "ABONOS").trim();
+  const origenDeuda = (document.getElementById("deudaTipo").value || "LETRAS").trim().toUpperCase();
   const cuotas = parseInt(document.getElementById("deudaCuotas").value || "0", 10);
   const dias = parseInt(document.getElementById("deudaFrecuencia").value || "0", 10);
   if (!cuotas || cuotas < 1) {
@@ -732,13 +1296,23 @@ async function registrarDeuda() {
     return;
   }
 
+  const origenReal = deudasState.deudaOrigenReal || "DESCONOCIDO";
+  const origenRealConocido = origenReal !== "DESCONOCIDO";
+  const mismatch = origenRealConocido && origenDeuda && origenDeuda !== origenReal;
+  if (mismatch && deudasState.deudaOrigenSeconds > 0) {
+    showToastLocal("Confirma el origen antes de registrar la deuda", "warning");
+    return;
+  }
+  const confirmOverride = mismatch && deudasState.deudaOrigenSeconds === 0;
+
   let fechaPrimerVencimiento = document.getElementById("deudaFechaPrimerVencimiento").value;
   if (!fechaPrimerVencimiento) {
     fechaPrimerVencimiento = resolverFechaBaseResumen(deudasState.deudaResumen);
   }
 
   const payload = {
-    tipoDeuda,
+    origenDeuda,
+    confirmOverride,
     cuotas,
     diasEntreCuotas: dias,
     fechaPrimerVencimiento: fechaPrimerVencimiento || null
@@ -944,18 +1518,64 @@ function limpiarEvidenciasPreview() {
   renderEvidenciasPreview();
 }
 
-function renderEvidencias(evidencias) {
+function renderEvidencias(evidencias, pagoId) {
   if (!evidencias || evidencias.length === 0) {
     return "";
   }
   return evidencias.map((ev) => {
     const label = ev.nombre || ev.url || "Evidencia";
-    const url = ev.url || "#";
+    const indice = ev.indice != null ? ev.indice : "";
+    const url = ev.url || "";
     const meta = [ev.mime, formatDateTime(ev.fecha)].filter(Boolean).join(" | ");
     const metaHtml = meta ? `<small class="text-muted ms-1">${escapeHtml(meta)}</small>` : "";
-    return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener">` +
+    const safePagoId = pagoId != null ? String(pagoId) : "";
+    const indiceAttr = indice !== "" ? String(indice) : "";
+    const dataAttrs = `data-pago-id="${escapeAttr(safePagoId)}" data-evidencia-index="${escapeAttr(indiceAttr)}" data-evidencia-url="${escapeAttr(url)}"`;
+    return `<a href="#" class="pago-evidencia-link" ${dataAttrs}>` +
       `<i class="bi bi-paperclip"></i>${escapeHtml(label)}</a>${metaHtml}`;
   }).join(" ");
+}
+
+async function manejarClickEvidencia(event) {
+  const link = event.target.closest(".pago-evidencia-link");
+  if (!link) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const pagoId = link.dataset.pagoId;
+  const indice = link.dataset.evidenciaIndex;
+  const rawUrl = link.dataset.evidenciaUrl;
+  if (!pagoId || indice === "" || indice == null) {
+    if (rawUrl) {
+      const win = window.open(rawUrl, "_blank");
+      if (win) win.opener = null;
+    }
+    return;
+  }
+  try {
+    const presigned = await fetchEvidenciaPresign(pagoId, indice);
+    console.log("PRESIGNED:", presigned);
+    const win = window.open(presigned, "_blank");
+    if (win) win.opener = null;
+  } catch (error) {
+    showToastLocal(error?.message || "No se pudo abrir la evidencia", "danger");
+  }
+}
+
+async function fetchEvidenciaPresign(pagoId, indice) {
+  const resp = await authFetch(`${EVIDENCIA_PRESIGN_ENDPOINT}/${pagoId}/evidencias/${indice}/presign`, {
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+    credentials: "include"
+  });
+  if (!resp.ok) {
+    const detail = await resp.json().catch(() => ({}));
+    const msg = detail?.message || "No se pudo obtener la evidencia";
+    throw new Error(msg);
+  }
+  const data = await resp.json().catch(() => ({}));
+  if (!data?.url) {
+    throw new Error("No se pudo obtener la evidencia");
+  }
+  return data.url;
 }
 
 function estadoPill(estado) {
@@ -973,6 +1593,20 @@ function renderEstado(estado) {
   return estado.replace("_", " ");
 }
 
+function renderOrigenDeuda(origen) {
+  if (!origen) return "-";
+  return origen === "MIXTO" ? "MIXTO" : origen;
+}
+
+function renderOrigenDeudaBadge(origen, override) {
+  const label = renderOrigenDeuda(origen);
+  if (!label || label === "-") return "-";
+  const icon = override
+    ? ' <span class="origen-deuda-alert" title="origen modificado manualmente">⚠️</span>'
+    : "";
+  return `${label}${icon}`;
+}
+
 function limpiarFormularioDeuda() {
   const tipo = document.getElementById("deudaTipo");
   const cuotas = document.getElementById("deudaCuotas");
@@ -980,7 +1614,7 @@ function limpiarFormularioDeuda() {
   const fecha = document.getElementById("deudaFechaPrimerVencimiento");
   const previewBody = document.getElementById("deudaPreviewBody");
   const alerta = document.getElementById("deudaResumenAlerta");
-  if (tipo) tipo.value = "ABONOS";
+  if (tipo) tipo.value = "LETRAS";
   if (cuotas) cuotas.value = "";
   if (dias) dias.value = "";
   if (fecha) fecha.value = "";
@@ -989,6 +1623,12 @@ function limpiarFormularioDeuda() {
   if (previewBody) {
     previewBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted" id="deudaPreviewEmpty">Complete los datos</td></tr>';
   }
+  deudasState.deudaOrigenReal = null;
+  deudasState.deudaOrigenConocido = false;
+  deudasState.deudaOrigenMismatch = false;
+  deudasState.deudaOrigenSeleccionado = null;
+  limpiarConfirmacionOrigenRegistro();
+  actualizarOrigenRegistro();
 }
 
 function resolverFechaBaseResumen(resumen) {

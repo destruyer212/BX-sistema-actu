@@ -486,6 +486,9 @@ public class NotaSunatService {
         actual.getDetalles().size();
         if (actual.getComprobanteVenta() != null) {
             actual.getComprobanteVenta().getId();
+            if ("05".equals(actual.getMotivoCodigo()) && actual.getComprobanteVenta().getDetalles() != null) {
+                actual.getComprobanteVenta().getDetalles().size();
+            }
         }
         return actual;
     }
@@ -513,6 +516,7 @@ public class NotaSunatService {
         validarMotivoCredito(nota.getMotivoCodigo(), nota.getMotivoDescripcion());
         validarTotalesNota(nota.getId(), nota.getSubtotal(), nota.getIgv(), nota.getTotal());
         validarDetallesCredito(nota);
+        validarNotaCreditoNoMonetaria(nota);
         validarAfectaStockCredito(nota);
     }
 
@@ -617,6 +621,10 @@ public class NotaSunatService {
         if (MotivoNotaCredito.fromCodigo(codigo).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Motivo SUNAT inválido");
         }
+        String trimmedCodigo = codigo.trim();
+        if ("08".equals(trimmedCodigo) && descripcion.trim().length() > 250) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "El mensaje de notificacion supera 250 caracteres");
+        }
     }
 
     private void validarMotivoDebito(String codigo, String descripcion) {
@@ -656,7 +664,49 @@ public class NotaSunatService {
         if (nota.getModo() == ModoNota.ITEM && detalles.stream().anyMatch(d -> d.getProducto() == null)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Detalle sin producto en modo ITEM");
         }
-        validarDetallesTotales(nota.getId(), detalles, nota.getSubtotal(), nota.getIgv(), nota.getTotal());
+        String motivoCodigo = nota.getMotivoCodigo();
+        boolean permitirCero = "03".equals(motivoCodigo) || "08".equals(motivoCodigo);
+        validarDetallesTotales(nota.getId(), detalles, nota.getSubtotal(), nota.getIgv(), nota.getTotal(), permitirCero);
+    }
+
+    private void validarNotaCreditoNoMonetaria(NotaCredito nota) {
+        if (nota == null) {
+            return;
+        }
+        String codigo = nota.getMotivoCodigo();
+        if (!"03".equals(codigo) && !"08".equals(codigo)) {
+            return;
+        }
+        BigDecimal subtotal = nota.getSubtotal();
+        BigDecimal igv = nota.getIgv();
+        BigDecimal total = nota.getTotal();
+        if (subtotal == null || igv == null || total == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Totales incompletos");
+        }
+        if (subtotal.compareTo(BigDecimal.ZERO) != 0
+                || igv.compareTo(BigDecimal.ZERO) != 0
+                || total.compareTo(BigDecimal.ZERO) != 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Motivo " + codigo + " requiere totales en cero");
+        }
+        List<NotaCreditoDetalle> detalles = nota.getDetalles();
+        if (detalles == null) {
+            return;
+        }
+        for (NotaCreditoDetalle det : detalles) {
+            if (det == null) {
+                continue;
+            }
+            if (det.getSubtotalItem() == null || det.getIgvItem() == null || det.getTotalItem() == null) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Detalle con totales incompletos");
+            }
+            if (det.getSubtotalItem().compareTo(BigDecimal.ZERO) != 0
+                    || det.getIgvItem().compareTo(BigDecimal.ZERO) != 0
+                    || det.getTotalItem().compareTo(BigDecimal.ZERO) != 0) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Motivo " + codigo + " requiere detalles en cero");
+            }
+        }
     }
 
     private void validarDetallesDebito(NotaDebito nota) {
@@ -675,24 +725,24 @@ public class NotaSunatService {
         if (nota.getModo() == ModoNota.ITEM && detalles.stream().anyMatch(d -> d.getProducto() == null)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Detalle sin producto en modo ITEM");
         }
-        validarDetallesTotales(nota.getId(), detalles, nota.getSubtotal(), nota.getIgv(), nota.getTotal());
+        validarDetallesTotales(nota.getId(), detalles, nota.getSubtotal(), nota.getIgv(), nota.getTotal(), false);
     }
 
     private void validarDetallesTotales(Long notaId, List<? extends Object> detalles,
-            BigDecimal subtotal, BigDecimal igv, BigDecimal total) {
+            BigDecimal subtotal, BigDecimal igv, BigDecimal total, boolean permitirCero) {
         BigDecimal sumaSubtotal = BigDecimal.ZERO;
         BigDecimal sumaIgv = BigDecimal.ZERO;
         BigDecimal sumaTotal = BigDecimal.ZERO;
         for (Object item : detalles) {
             if (item instanceof NotaCreditoDetalle) {
                 NotaCreditoDetalle det = (NotaCreditoDetalle) item;
-                validarDetalleMontos(notaId, det.getSubtotalItem(), det.getIgvItem(), det.getTotalItem());
+                validarDetalleMontos(notaId, det.getSubtotalItem(), det.getIgvItem(), det.getTotalItem(), permitirCero);
                 sumaSubtotal = sumaSubtotal.add(det.getSubtotalItem());
                 sumaIgv = sumaIgv.add(det.getIgvItem());
                 sumaTotal = sumaTotal.add(det.getTotalItem());
             } else if (item instanceof NotaDebitoDetalle) {
                 NotaDebitoDetalle det = (NotaDebitoDetalle) item;
-                validarDetalleMontos(notaId, det.getSubtotalItem(), det.getIgvItem(), det.getTotalItem());
+                validarDetalleMontos(notaId, det.getSubtotalItem(), det.getIgvItem(), det.getTotalItem(), permitirCero);
                 sumaSubtotal = sumaSubtotal.add(det.getSubtotalItem());
                 sumaIgv = sumaIgv.add(det.getIgvItem());
                 sumaTotal = sumaTotal.add(det.getTotalItem());
@@ -708,14 +758,15 @@ public class NotaSunatService {
         }
     }
 
-    private void validarDetalleMontos(Long notaId, BigDecimal subtotalItem, BigDecimal igvItem, BigDecimal totalItem) {
+    private void validarDetalleMontos(Long notaId, BigDecimal subtotalItem, BigDecimal igvItem, BigDecimal totalItem,
+            boolean permitirCero) {
         if (subtotalItem == null || igvItem == null || totalItem == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Detalle con totales incompletos");
         }
         validarMontoNoNegativo(notaId, "detalle.subtotal_item", subtotalItem);
         validarMontoNoNegativo(notaId, "detalle.igv_item", igvItem);
         validarMontoNoNegativo(notaId, "detalle.total_item", totalItem);
-        if (subtotalItem.compareTo(BigDecimal.ZERO) <= 0 || totalItem.compareTo(BigDecimal.ZERO) <= 0) {
+        if (!permitirCero && (subtotalItem.compareTo(BigDecimal.ZERO) <= 0 || totalItem.compareTo(BigDecimal.ZERO) <= 0)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Detalle con total inválido");
         }
         if (!equalWithTolerance(subtotalItem.add(igvItem), totalItem)) {

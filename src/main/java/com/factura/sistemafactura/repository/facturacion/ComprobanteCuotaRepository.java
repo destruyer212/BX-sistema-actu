@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import javax.persistence.LockModeType;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 public interface ComprobanteCuotaRepository extends JpaRepository<ComprobanteCuota, Long> {
@@ -30,4 +32,31 @@ public interface ComprobanteCuotaRepository extends JpaRepository<ComprobanteCuo
             + "where cv.formaPago = :formaPago and cc.monto > cc.montoPagado and cc.estado <> :estadoAnulada")
     List<ComprobanteCuota> findConSaldoByFormaPago(@Param("formaPago") FormaPagoComprobante formaPago,
                                                    @Param("estadoAnulada") EstadoComprobanteCuota estadoAnulada);
+
+    @Query("select count(cc) from ComprobanteCuota cc "
+            + "where cc.comprobante.id = :comprobanteId "
+            + "and cc.fechaVencimiento < :fecha "
+            + "and cc.estado in :estados "
+            + "and (cc.monto - cc.montoPagado) > 0")
+    long countVencidasConSaldo(@Param("comprobanteId") Long comprobanteId,
+                               @Param("fecha") LocalDate fecha,
+                               @Param("estados") List<EstadoComprobanteCuota> estados);
+
+    @Query("select coalesce(sum(cc.monto - cc.montoPagado), 0) from ComprobanteCuota cc "
+            + "where cc.comprobante.id = :comprobanteId "
+            + "and cc.fechaVencimiento < :fecha "
+            + "and cc.estado in :estados "
+            + "and (cc.monto - cc.montoPagado) > 0")
+    BigDecimal sumSaldoVencido(@Param("comprobanteId") Long comprobanteId,
+                               @Param("fecha") LocalDate fecha,
+                               @Param("estados") List<EstadoComprobanteCuota> estados);
+
+    @Query("select count(cc) from ComprobanteCuota cc "
+            + "where cc.codigoPagoBanco is null or trim(cc.codigoPagoBanco) = ''")
+    long countSinCodigoPagoBanco();
+
+    @Query("select count(cc) from ComprobanteCuota cc "
+            + "where cc.codigoPagoBanco is not null and trim(cc.codigoPagoBanco) <> '' "
+            + "and cc.codigoPagoBancoFuente is null")
+    long countConCodigoPagoBancoSinFuente();
 }

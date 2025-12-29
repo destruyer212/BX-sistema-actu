@@ -30,12 +30,15 @@ public class NotaDebitoController {
 
     @GetMapping
     public ResponseEntity<List<NotaListResponse>> listar(
+            @RequestParam(value = "texto", required = false) String texto,
             @RequestParam(value = "cliente", required = false) String cliente,
             @RequestParam(value = "fechaInicio", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
             @RequestParam(value = "fechaFin", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             @RequestParam(value = "sunatEstado", required = false) String sunatEstado,
-            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo) {
-        return ResponseEntity.ok(notaDebitoService.listar(cliente, fechaInicio, fechaFin, sunatEstado, motivoCodigo));
+            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo,
+            @RequestParam(value = "estadoEnvio", required = false) String estadoEnvio) {
+        return ResponseEntity.ok(notaDebitoService.listar(texto, cliente, fechaInicio, fechaFin,
+                sunatEstado, motivoCodigo, estadoEnvio));
     }
 
     @GetMapping("/{id}")

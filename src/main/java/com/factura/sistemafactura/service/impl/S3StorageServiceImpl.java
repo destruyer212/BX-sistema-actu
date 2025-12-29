@@ -13,9 +13,11 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetUrlRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
@@ -108,6 +110,23 @@ public class S3StorageServiceImpl implements StorageService {
         } catch (Exception ex) {
             log.error("[S3_PRESIGN] Error generando URL firmada key={}", key, ex);
             throw new RuntimeException("No se pudo generar URL firmada para la imagen", ex);
+        }
+    }
+
+    @Override
+    public void headObject(String key) {
+        if (!StringUtils.hasText(key)) {
+            throw new IllegalArgumentException("Key inválida para head");
+        }
+        try {
+            s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(key)
+                    .build());
+        } catch (S3Exception ex) {
+            String code = ex.awsErrorDetails() != null ? ex.awsErrorDetails().errorCode() : null;
+            log.warn("[S3_HEAD] Error head key={} status={} code={}", key, ex.statusCode(), code);
+            throw ex;
         }
     }
 

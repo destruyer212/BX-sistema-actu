@@ -1,13 +1,17 @@
 package com.factura.sistemafactura.service;
 
 import com.factura.sistemafactura.config.security.CustomUserDetails;
+import com.factura.sistemafactura.dto.facturacion.deudas.ActualizarOrigenDeudaRequest;
+import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteCuotaDetalleResponse;
 import com.factura.sistemafactura.dto.facturacion.deudas.GenerarDeudaRequest;
 import com.factura.sistemafactura.dto.facturacion.pagos.PagoAplicacionRequest;
 import com.factura.sistemafactura.dto.facturacion.pagos.RegistrarPagoRequest;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.OrigenDeuda;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
+import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteCuota;
 import com.factura.sistemafactura.entity.facturacion.ComprobantePago;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
@@ -21,6 +25,7 @@ import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaReposit
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.facturacion.DeudasService;
+import com.factura.sistemafactura.service.storage.StorageService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,12 +38,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 class DeudasServiceTest {
@@ -49,6 +54,7 @@ class DeudasServiceTest {
     private ClienteRepository clienteRepository;
     private ComprobanteVentaRepository comprobanteVentaRepository;
     private UsuarioRepository usuarioRepository;
+    private StorageService storageService;
     private DeudasService service;
 
     @BeforeEach
@@ -59,6 +65,7 @@ class DeudasServiceTest {
         clienteRepository = mock(ClienteRepository.class);
         comprobanteVentaRepository = mock(ComprobanteVentaRepository.class);
         usuarioRepository = mock(UsuarioRepository.class);
+        storageService = mock(StorageService.class);
 
         service = new DeudasService(
                 comprobanteCuotaRepository,
@@ -67,6 +74,7 @@ class DeudasServiceTest {
                 clienteRepository,
                 comprobanteVentaRepository,
                 usuarioRepository,
+                storageService,
                 new ObjectMapper());
 
         Usuario usuario = new Usuario();
@@ -132,6 +140,117 @@ class DeudasServiceTest {
     }
 
     @Test
+    void generarDeudaOrigenIgualNoRequiereConfirm() {
+        ComprobanteVenta comprobante = buildComprobante(12L, new BigDecimal("90.00"));
+        comprobante.setTipoPago(TipoPagoComprobante.ABONOS);
+        when(comprobanteVentaRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(comprobante));
+        when(comprobanteCuotaRepository.existsByComprobanteId(12L)).thenReturn(false);
+        AtomicReference<List<ComprobanteCuota>> capturadas = new AtomicReference<>();
+        when(comprobanteCuotaRepository.saveAll(any())).thenAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            List<ComprobanteCuota> cuotas = invocation.getArgument(0);
+            capturadas.set(cuotas);
+            long id = 1L;
+            for (ComprobanteCuota cuota : cuotas) {
+                cuota.setId(id++);
+            }
+            return cuotas;
+        });
+
+        GenerarDeudaRequest request = new GenerarDeudaRequest();
+        request.setNroCuotas(2);
+        request.setFrecuenciaDias(30);
+        request.setFechaPrimerVencimiento(LocalDate.now().plusDays(30));
+        request.setOrigenDeuda("ABONOS");
+
+        service.generarDeuda(12L, request);
+
+        List<ComprobanteCuota> cuotas = capturadas.get();
+        assertNotNull(cuotas);
+        assertEquals(OrigenDeuda.ABONOS, cuotas.get(0).getOrigenDeuda());
+        assertEquals(Boolean.FALSE, cuotas.get(0).getOrigenOverride());
+    }
+
+    @Test
+    void generarDeudaOrigenDistintoSinConfirmBloquea() {
+        ComprobanteVenta comprobante = buildComprobante(13L, new BigDecimal("90.00"));
+        comprobante.setTipoPago(TipoPagoComprobante.ABONOS);
+        when(comprobanteVentaRepository.findByIdForUpdate(13L)).thenReturn(Optional.of(comprobante));
+        when(comprobanteCuotaRepository.existsByComprobanteId(13L)).thenReturn(false);
+
+        GenerarDeudaRequest request = new GenerarDeudaRequest();
+        request.setNroCuotas(2);
+        request.setFrecuenciaDias(30);
+        request.setFechaPrimerVencimiento(LocalDate.now().plusDays(30));
+        request.setOrigenDeuda("LETRAS");
+
+        assertThrows(IllegalArgumentException.class, () -> service.generarDeuda(13L, request));
+        verify(comprobanteCuotaRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void generarDeudaOrigenDistintoConConfirmAudita() {
+        ComprobanteVenta comprobante = buildComprobante(14L, new BigDecimal("90.00"));
+        comprobante.setTipoPago(TipoPagoComprobante.ABONOS);
+        when(comprobanteVentaRepository.findByIdForUpdate(14L)).thenReturn(Optional.of(comprobante));
+        when(comprobanteCuotaRepository.existsByComprobanteId(14L)).thenReturn(false);
+        AtomicReference<List<ComprobanteCuota>> capturadas = new AtomicReference<>();
+        when(comprobanteCuotaRepository.saveAll(any())).thenAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            List<ComprobanteCuota> cuotas = invocation.getArgument(0);
+            capturadas.set(cuotas);
+            long id = 1L;
+            for (ComprobanteCuota cuota : cuotas) {
+                cuota.setId(id++);
+            }
+            return cuotas;
+        });
+
+        GenerarDeudaRequest request = new GenerarDeudaRequest();
+        request.setNroCuotas(2);
+        request.setFrecuenciaDias(30);
+        request.setFechaPrimerVencimiento(LocalDate.now().plusDays(30));
+        request.setOrigenDeuda("LETRAS");
+        request.setConfirmOverride(true);
+
+        service.generarDeuda(14L, request);
+
+        List<ComprobanteCuota> cuotas = capturadas.get();
+        assertNotNull(cuotas);
+        assertEquals(Boolean.TRUE, cuotas.get(0).getOrigenOverride());
+        assertEquals(OrigenDeuda.ABONOS, cuotas.get(0).getOrigenReal());
+        assertNotNull(cuotas.get(0).getOrigenOverrideFecha());
+        assertNotNull(cuotas.get(0).getOrigenOverrideUsuario());
+    }
+
+    @Test
+    void generarDeudaTipoPagoNullNoRequiereConfirm() {
+        ComprobanteVenta comprobante = buildComprobante(15L, new BigDecimal("90.00"));
+        when(comprobanteVentaRepository.findByIdForUpdate(15L)).thenReturn(Optional.of(comprobante));
+        when(comprobanteCuotaRepository.existsByComprobanteId(15L)).thenReturn(false);
+        AtomicReference<List<ComprobanteCuota>> capturadas = new AtomicReference<>();
+        when(comprobanteCuotaRepository.saveAll(any())).thenAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            List<ComprobanteCuota> cuotas = invocation.getArgument(0);
+            capturadas.set(cuotas);
+            return cuotas;
+        });
+
+        GenerarDeudaRequest request = new GenerarDeudaRequest();
+        request.setNroCuotas(1);
+        request.setFrecuenciaDias(30);
+        request.setFechaPrimerVencimiento(LocalDate.now().plusDays(30));
+        request.setOrigenDeuda("ABONOS");
+
+        service.generarDeuda(15L, request);
+
+        List<ComprobanteCuota> cuotas = capturadas.get();
+        assertNotNull(cuotas);
+        assertEquals(Boolean.FALSE, cuotas.get(0).getOrigenOverride());
+        assertEquals(OrigenDeuda.ABONOS, cuotas.get(0).getOrigenDeuda());
+    }
+
+    @Test
     void registrarPagoActualizaMontoPagadoYEstado() {
         Cliente cliente = new Cliente();
         cliente.setId(5L);
@@ -176,6 +295,93 @@ class DeudasServiceTest {
         ComprobanteCuota actualizada = captor.getValue().get(0);
         assertEquals(new BigDecimal("50.00"), actualizada.getMontoPagado().setScale(2));
         assertEquals(EstadoComprobanteCuota.PAGADA, actualizada.getEstado());
+    }
+
+    @Test
+    void actualizarOrigenDeudaPermiteCambioSinOverride() {
+        ComprobanteVenta comprobante = buildComprobante(30L, new BigDecimal("80.00"));
+        comprobante.setTipoPago(TipoPagoComprobante.ABONOS);
+
+        ComprobanteCuota cuota = new ComprobanteCuota();
+        cuota.setId(30L);
+        cuota.setEstado(EstadoComprobanteCuota.PENDIENTE);
+        cuota.setOrigenDeuda(OrigenDeuda.LETRAS);
+        cuota.setComprobante(comprobante);
+
+        when(comprobanteCuotaRepository.findById(30L)).thenReturn(Optional.of(cuota));
+        when(comprobanteCuotaRepository.save(any(ComprobanteCuota.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ActualizarOrigenDeudaRequest request = new ActualizarOrigenDeudaRequest();
+        request.setOrigenDeuda("ABONOS");
+
+        ComprobanteCuotaDetalleResponse response = service.actualizarOrigenDeuda(30L, request);
+
+        assertEquals("ABONOS", response.getOrigenDeuda());
+        assertEquals(OrigenDeuda.ABONOS, cuota.getOrigenDeuda());
+        assertEquals(Boolean.FALSE, cuota.getOrigenOverride());
+    }
+
+    @Test
+    void actualizarOrigenDeudaRegistraOverride() {
+        ComprobanteVenta comprobante = buildComprobante(31L, new BigDecimal("80.00"));
+        comprobante.setTipoPago(TipoPagoComprobante.ABONOS);
+
+        ComprobanteCuota cuota = new ComprobanteCuota();
+        cuota.setId(31L);
+        cuota.setEstado(EstadoComprobanteCuota.PENDIENTE);
+        cuota.setOrigenDeuda(OrigenDeuda.ABONOS);
+        cuota.setComprobante(comprobante);
+
+        when(comprobanteCuotaRepository.findById(31L)).thenReturn(Optional.of(cuota));
+        when(comprobanteCuotaRepository.save(any(ComprobanteCuota.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ActualizarOrigenDeudaRequest request = new ActualizarOrigenDeudaRequest();
+        request.setOrigenDeuda("LETRAS");
+
+        ComprobanteCuotaDetalleResponse response = service.actualizarOrigenDeuda(31L, request);
+
+        assertEquals("LETRAS", response.getOrigenDeuda());
+        assertEquals(Boolean.TRUE, cuota.getOrigenOverride());
+        assertEquals(OrigenDeuda.ABONOS, cuota.getOrigenReal());
+        assertNotNull(cuota.getOrigenOverrideFecha());
+        assertNotNull(cuota.getOrigenOverrideUsuario());
+    }
+
+    @Test
+    void actualizarOrigenDeudaBloqueaAnulada() {
+        ComprobanteCuota cuota = new ComprobanteCuota();
+        cuota.setId(31L);
+        cuota.setEstado(EstadoComprobanteCuota.ANULADA);
+        cuota.setOrigenDeuda(OrigenDeuda.LETRAS);
+
+        when(comprobanteCuotaRepository.findById(31L)).thenReturn(Optional.of(cuota));
+
+        ActualizarOrigenDeudaRequest request = new ActualizarOrigenDeudaRequest();
+        request.setOrigenDeuda("ABONOS");
+
+        assertThrows(ConflictException.class, () -> service.actualizarOrigenDeuda(31L, request));
+        verify(comprobanteCuotaRepository, never()).save(any());
+    }
+
+    @Test
+    void obtenerDetalleCuotaIncluyeOrigenReal() {
+        ComprobanteVenta comprobante = buildComprobante(40L, new BigDecimal("120.00"));
+        comprobante.setTipoPago(TipoPagoComprobante.ABONOS);
+
+        ComprobanteCuota cuota = new ComprobanteCuota();
+        cuota.setId(40L);
+        cuota.setEstado(EstadoComprobanteCuota.PENDIENTE);
+        cuota.setOrigenDeuda(OrigenDeuda.LETRAS);
+        cuota.setComprobante(comprobante);
+
+        when(comprobanteCuotaRepository.findById(40L)).thenReturn(Optional.of(cuota));
+
+        ComprobanteCuotaDetalleResponse response = service.obtenerDetalleCuota(40L);
+
+        assertEquals("LETRAS", response.getOrigenDeuda());
+        assertEquals("ABONOS", response.getOrigenReal());
     }
 
     private ComprobanteVenta buildComprobante(Long id, BigDecimal total) {

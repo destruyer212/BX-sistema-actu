@@ -10,6 +10,9 @@ public class NotaDetalleResponse {
     private Integer cantidad;
     private BigDecimal precioUnitario;
     private BigDecimal total;
+    private BigDecimal totalItem;
+    private BigDecimal igvPorcentaje;
+    private Boolean precioIncluyeIgv;
 
     public Long getProductoId() {
         return productoId;
@@ -57,5 +60,29 @@ public class NotaDetalleResponse {
 
     public void setTotal(BigDecimal total) {
         this.total = total;
+    }
+
+    public BigDecimal getTotalItem() {
+        return totalItem;
+    }
+
+    public void setTotalItem(BigDecimal totalItem) {
+        this.totalItem = totalItem;
+    }
+
+    public BigDecimal getIgvPorcentaje() {
+        return igvPorcentaje;
+    }
+
+    public void setIgvPorcentaje(BigDecimal igvPorcentaje) {
+        this.igvPorcentaje = igvPorcentaje;
+    }
+
+    public Boolean getPrecioIncluyeIgv() {
+        return precioIncluyeIgv;
+    }
+
+    public void setPrecioIncluyeIgv(Boolean precioIncluyeIgv) {
+        this.precioIncluyeIgv = precioIncluyeIgv;
     }
 }

@@ -44,6 +44,15 @@ public class ComprobanteVentaAccionController {
         }
     }
 
+    @GetMapping("/{id}/nd01-resumen")
+    public ResponseEntity<?> obtenerResumenNd01(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(comprobanteVentaService.obtenerResumenNd01(id));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
     @GetMapping("/{id}/nota-credito-prefill")
     public ResponseEntity<?> obtenerNotaCreditoPrefill(@PathVariable Long id) {
         try {

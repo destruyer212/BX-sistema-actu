@@ -1,7 +1,14 @@
-const MOTIVOS_MODO_GLOBAL = new Set(["01", "02", "04", "06"]);
-const MOTIVOS_MODO_ITEM = new Set(["03", "05", "07", "08", "09"]);
+const MOTIVOS_MODO_GLOBAL = new Set(["01", "02", "04", "06", "08"]);
+const MOTIVOS_MODO_ITEM = new Set(["03", "05", "07", "09"]);
 const MOTIVOS_ANULACION_TOTAL = new Set(["01", "02"]);
 const MOTIVOS_STOCK_BASE = new Set(["01", "02", "06", "07"]);
+const MOTIVO_CORRECCION_DESCRIPCION = "03";
+const MOTIVO_DESCUENTO_GLOBAL = "04";
+const MOTIVO_DESCUENTO_ITEM = "05";
+const MOTIVO_DEVOLUCION_TOTAL = "06";
+const MOTIVO_NOTIFICACION = "08";
+const MOTIVO_DISMINUCION_VALOR = "09";
+const MAX_NOTIFICACION_LEN = 250;
 const MOTIVOS_SUGERIDOS = {
   "01": "Anulación de la operación",
   "02": "Anulación por error en el RUC",
@@ -10,9 +17,8 @@ const MOTIVOS_SUGERIDOS = {
   "05": "Descuento por ítem",
   "06": "Devolución total",
   "07": "Devolución por ítem",
-  "08": "Bonificación",
+  "08": "Notificacion",
   "09": "Disminución en el valor",
-  "10": "Otros conceptos",
   "OTROS": ""
 };
 const PREFILL_DEBUG = new URLSearchParams(window.location.search).has("debugPrefill");
@@ -64,7 +70,7 @@ function inicializarFormulario() {
   document.getElementById("notaComprobanteFiltro")?.addEventListener("focus", () => {
     if (!notaState.comprobantes.length) return;
     const input = document.getElementById("notaComprobanteFiltro");
-    const filtro = normalizarTexto(input?.value || "");
+    const filtro = normalizarCorrelativoInput(input?.value || "");
     const resultados = filtrarComprobantesLocal(filtro);
     notaState.dropdownItems = resultados;
     notaState.dropdownIndex = -1;
@@ -75,6 +81,12 @@ function inicializarFormulario() {
   document.getElementById("notaMotivoCodigo")?.addEventListener("change", () => {
     actualizarMotivoDescripcion();
     renderDetalle();
+  });
+  document.getElementById("notaDescuentoGlobal")?.addEventListener("input", () => {
+    const motivo = document.getElementById("notaMotivoCodigo")?.value;
+    if (esMotivoDescuentoGlobal(motivo)) {
+      renderDetalleDescuentoGlobal();
+    }
   });
 
   Promise.all([cargarComprobantes(), cargarAlmacenes()])
@@ -113,12 +125,9 @@ async function cargarComprobantes(force) {
     dropdown.innerHTML = "";
   }
   try {
-    const resp = await window.http.get("/api/comprobantes?estado=EMITIDA");
+    const resp = await window.http.get("/api/comprobantes?estado=EMITIDA&tipo=FACTURA&sunatEstado=ACEPTADA");
     const lista = Array.isArray(resp.data) ? resp.data : [];
-    notaState.comprobantes = lista.filter(item =>
-      (item.tipo === "FACTURA" || item.tipo === "BOLETA")
-      && String(item.sunatEstado || "").toUpperCase() === "ACEPTADA"
-    );
+    notaState.comprobantes = lista;
     renderComprobantes(notaState.comprobantes);
     notaState.comprobantesLoaded = true;
     notaState.dropdownItems = filtrarComprobantesLocal("");
@@ -170,8 +179,8 @@ async function cargarComprobanteParaNotaCredito(id, source) {
       select.value = String(id);
     }
     if (input) {
-      const numero = data.comprobanteNumero || formatearNumero(data.comprobanteSerie, data.comprobanteCorrelativo);
-      input.value = buildComprobanteLabel(numero, data.clienteNombre);
+      const correlativo = data.comprobanteCorrelativo != null ? String(data.comprobanteCorrelativo) : "";
+      input.value = correlativo;
     }
     const fecha = resolverFechaReferencia(data);
     document.getElementById("notaCliente").value = data.clienteDocumento
@@ -187,10 +196,19 @@ async function cargarComprobanteParaNotaCredito(id, source) {
       productoNombre: det.productoNombre,
       descripcion: det.descripcion || det.productoNombre || "",
       cantidad: det.cantidad,
-      precioUnitario: det.precioUnitario
+      precioUnitario: det.precioUnitario,
+      igvPorcentaje: det.igvPorcentaje,
+      precioIncluyeIgv: det.precioIncluyeIgv
     })));
     actualizarMotivoDescripcion();
-    if (esMotivoDevolucionItem()) {
+    const motivoActual = document.getElementById("notaMotivoCodigo")?.value;
+    if (esMotivoDescuentoGlobal(motivoActual)) {
+      actualizarTotalesDescuentoGlobal(obtenerMontoDescuentoGlobal());
+    } else if (esMotivoDescuentoItem(motivoActual)) {
+      actualizarTotalesDescuentoItem();
+    } else if (esMotivoCorreccionDescripcion(motivoActual)) {
+      actualizarTotalesCorreccionDescripcion();
+    } else if (esMotivoDevolucionItem()) {
       recalcularTotalesDevolucionItem();
     } else {
       actualizarTotalesDesdeNota(data);
@@ -213,6 +231,13 @@ function actualizarMotivoDescripcion() {
     input.value = "";
     input.placeholder = "Describe el motivo";
     input.removeAttribute("readonly");
+    return;
+  }
+  if (codigo === MOTIVO_NOTIFICACION) {
+    input.value = "";
+    input.placeholder = "Mensaje de notificacion";
+    input.removeAttribute("readonly");
+    input.maxLength = String(MAX_NOTIFICACION_LEN);
     return;
   }
   const sugerido = MOTIVOS_SUGERIDOS[codigo] || "";
@@ -245,11 +270,12 @@ function renderAlmacenes() {
 function renderComprobantes(lista) {
   const select = document.getElementById("notaComprobanteId");
   if (!select) return;
-  if (!lista.length) {
+  const facturas = (lista || []).filter(item => String(item?.tipo || "").toUpperCase() === "FACTURA");
+  if (!facturas.length) {
     select.innerHTML = '<option value="">Sin comprobantes emitidos</option>';
     return;
   }
-  select.innerHTML = '<option value="">Seleccione comprobante</option>' + lista.map(comp => {
+  select.innerHTML = '<option value="">Seleccione comprobante</option>' + facturas.map(comp => {
     const numero = comp.numero || formatearNumero(comp.serie, comp.correlativo);
     const label = buildComprobanteLabel(numero, comp.clienteNombre);
     return `<option value="${comp.id}">${esc(label)}</option>`;
@@ -298,7 +324,7 @@ function actualizarEstadoComprobantes(mostrados, errorMsg) {
     status.textContent = "No hay comprobantes aceptados.";
     return;
   }
-  status.textContent = `Mostrando ${mostrados} de ${total} resultados. Escribe para filtrar.`;
+  status.textContent = `Mostrando ${mostrados} de ${total} resultados. Escribe un correlativo para filtrar.`;
 }
 
 function filtrarComprobantes() {
@@ -307,17 +333,19 @@ function filtrarComprobantes() {
   if (!input || !dropdown) return;
   const select = document.getElementById("notaComprobanteId");
   const selectedId = select?.value;
+  const raw = input.value || "";
+  const digits = normalizarCorrelativoRaw(raw);
+  if (raw !== digits) {
+    input.value = digits;
+  }
+  const filtro = normalizarCorrelativoInput(digits);
   if (selectedId) {
     const selected = obtenerComprobanteSeleccionado(selectedId);
-    const numero = selected?.numero || formatearNumero(selected?.serie, selected?.correlativo);
-    const label = buildComprobanteLabel(numero, selected?.clienteNombre || "");
-    const inputNorm = normalizarTexto(input.value || "");
-    const labelNorm = normalizarTexto(label || "");
-    if (!inputNorm || inputNorm !== labelNorm) {
+    const selectedCorrelativo = normalizarCorrelativoInput(selected?.correlativo);
+    if (!filtro || filtro !== selectedCorrelativo) {
       limpiarComprobanteSeleccionado({ keepInput: true });
     }
   }
-  const filtro = normalizarTexto(input.value || "");
   const resultados = filtrarComprobantesLocal(filtro);
   notaState.dropdownItems = resultados;
   notaState.dropdownIndex = -1;
@@ -325,33 +353,35 @@ function filtrarComprobantes() {
   actualizarEstadoComprobantes(resultados.length);
 }
 
-function normalizarTexto(texto) {
-  return String(texto || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
+function normalizarCorrelativoRaw(valor) {
+  return String(valor || "").replace(/\D/g, "");
+}
+
+function normalizarCorrelativoInput(valor) {
+  const digits = normalizarCorrelativoRaw(valor);
+  if (!digits) return "";
+  const parsed = parseInt(digits, 10);
+  return Number.isNaN(parsed) ? "" : String(parsed);
 }
 
 function filtrarComprobantesLocal(filtro) {
   if (!filtro) return notaState.comprobantes.slice(0, MAX_COMPROBANTES);
-  return notaState.comprobantes.filter(comp => {
-    const numero = normalizarTexto(comp.numero || formatearNumero(comp.serie, comp.correlativo));
-    const cliente = normalizarTexto(comp.clienteNombre || "");
-    const doc = normalizarTexto(comp.clienteDocumento || "");
-    return numero.includes(filtro) || cliente.includes(filtro) || doc.includes(filtro);
-  }).slice(0, MAX_COMPROBANTES);
+  const filtroNum = parseInt(filtro, 10);
+  if (Number.isNaN(filtroNum)) return notaState.comprobantes.slice(0, MAX_COMPROBANTES);
+  return notaState.comprobantes.filter(comp => Number(comp.correlativo) === filtroNum)
+    .slice(0, MAX_COMPROBANTES);
 }
 
 function renderDropdown(lista) {
   const dropdown = document.getElementById("notaComprobanteDropdown");
   if (!dropdown) return;
-  if (!lista.length) {
+  const facturas = (lista || []).filter(item => String(item?.tipo || "").toUpperCase() === "FACTURA");
+  if (!facturas.length) {
     dropdown.innerHTML = '<div class="nota-comprobante-empty">Sin resultados</div>';
     dropdown.classList.remove("d-none");
     return;
   }
-  dropdown.innerHTML = lista.map((item, idx) => {
+  dropdown.innerHTML = facturas.map((item, idx) => {
     const numero = item.numero || formatearNumero(item.serie, item.correlativo);
     const cliente = `${item.clienteDocumento || "-"} / ${item.clienteNombre || "-"}`.trim();
     const active = idx === notaState.dropdownIndex ? " active" : "";
@@ -366,7 +396,7 @@ function renderDropdown(lista) {
   dropdown.querySelectorAll(".nota-comprobante-item").forEach(item => {
     item.addEventListener("click", () => {
       const index = Number(item.dataset.index);
-      const selected = notaState.dropdownItems[index];
+      const selected = facturas[index];
       if (selected) seleccionarComprobante(selected);
     });
   });
@@ -402,11 +432,15 @@ function manejarTeclasComprobante(e) {
 }
 
 function seleccionarComprobante(comp) {
+  if (String(comp?.tipo || "").toUpperCase() !== "FACTURA") {
+    return;
+  }
   const input = document.getElementById("notaComprobanteFiltro");
   const select = document.getElementById("notaComprobanteId");
+  const correlativo = comp?.correlativo != null ? String(comp.correlativo) : "";
   const numero = comp.numero || formatearNumero(comp.serie, comp.correlativo);
   const label = buildComprobanteLabel(numero, comp.clienteNombre);
-  if (input) input.value = label;
+  if (input) input.value = correlativo;
   if (select) {
     if (!Array.from(select.options).some(opt => String(opt.value) === String(comp.id))) {
       const option = document.createElement("option");
@@ -475,10 +509,26 @@ function renderNota(nota) {
 
   actualizarIndicadores(notaState.modo, afectaStock);
   actualizarAlmacenVisible(nota.motivoCodigo, notaState.modo, afectaStock);
+  actualizarDescuentoGlobalVisible(nota.motivoCodigo);
   actualizarComprobanteInfo(true);
+  if (esMotivoDescuentoGlobal(nota.motivoCodigo)) {
+    const input = document.getElementById("notaDescuentoGlobal");
+    const valor = nota.total ?? (nota.detalles && nota.detalles[0]?.precioUnitario) ?? 0;
+    if (input) {
+      input.value = String(valor ?? "");
+    }
+  }
   renderDetalle(nota.detalles || []);
   actualizarTotalesDesdeNota(nota);
-  if (esMotivoDevolucionItem()) {
+  if (esMotivoDescuentoGlobal(nota.motivoCodigo)) {
+    actualizarTotalesDescuentoGlobal(obtenerMontoDescuentoGlobal(nota.detalles || []));
+  } else if (esMotivoDescuentoItem(nota.motivoCodigo)) {
+    if (!notaState.viewMode) {
+      actualizarTotalesDescuentoItem();
+    }
+  } else if (esMotivoCorreccionDescripcion(nota.motivoCodigo)) {
+    actualizarTotalesCorreccionDescripcion();
+  } else if (esMotivoDevolucionItem()) {
     recalcularTotalesDevolucionItem();
     validarDevolucionItem();
   }
@@ -504,20 +554,50 @@ function esMotivoAnulacionCodigo(motivoCodigo) {
   return MOTIVOS_ANULACION_TOTAL.has(String(motivoCodigo || "").trim());
 }
 
+function esMotivoCorreccionDescripcion(motivoCodigo) {
+  return String(motivoCodigo || "").trim() === MOTIVO_CORRECCION_DESCRIPCION;
+}
+
+function esMotivoDescuentoGlobal(motivoCodigo) {
+  return String(motivoCodigo || "").trim() === MOTIVO_DESCUENTO_GLOBAL;
+}
+
+function esMotivoDescuentoItem(motivoCodigo) {
+  const codigo = String(motivoCodigo || "").trim();
+  return codigo === MOTIVO_DESCUENTO_ITEM || codigo === MOTIVO_DISMINUCION_VALOR;
+}
+
+function esMotivoDevolucionTotal(motivoCodigo) {
+  return String(motivoCodigo || "").trim() === MOTIVO_DEVOLUCION_TOTAL;
+}
+
+function esMotivoNotificacion(motivoCodigo) {
+  return String(motivoCodigo || "").trim() === MOTIVO_NOTIFICACION;
+}
+
+function esMotivoDisminucionValor(motivoCodigo) {
+  return String(motivoCodigo || "").trim() === MOTIVO_DISMINUCION_VALOR;
+}
+
 function actualizarAnulacionAlert(motivoCodigo) {
   const alert = document.getElementById("notaMotivo01Alert");
   if (!alert) return;
-  if (!esMotivoAnulacionCodigo(motivoCodigo)) {
-    alert.classList.add("d-none");
+  const codigo = String(motivoCodigo || "").trim();
+  if (esMotivoAnulacionCodigo(codigo)) {
+    if (codigo === "02") {
+      alert.textContent = "Motivo 02: Anulación total por error en RUC. No editable. El stock se revertirá al aceptar SUNAT.";
+    } else {
+      alert.textContent = "Motivo 01: Anulación total. No editable. El stock se revertirá al aceptar SUNAT.";
+    }
+    alert.classList.remove("d-none");
     return;
   }
-  const codigo = String(motivoCodigo || "").trim();
-  if (codigo === "02") {
-    alert.textContent = "Motivo 02: Anulación total por error en RUC. No editable. El stock se revertirá al aceptar SUNAT.";
-  } else {
-    alert.textContent = "Motivo 01: Anulación total. No editable. El stock se revertirá al aceptar SUNAT.";
+  if (esMotivoDevolucionTotal(codigo)) {
+    alert.textContent = "Motivo 06: Devolución total. No editable. El stock se revertirá al aceptar SUNAT.";
+    alert.classList.remove("d-none");
+    return;
   }
-  alert.classList.remove("d-none");
+  alert.classList.add("d-none");
 }
 
 function applyNcAnulacionReadOnly(isAnulacion) {
@@ -641,6 +721,11 @@ function actualizarAlmacenVisible(motivo, modo, afectaStock) {
     if (select) select.value = "";
     return;
   }
+  if (esMotivoDevolucionTotal(motivo)) {
+    wrapper.classList.add("d-none");
+    if (select) select.value = "";
+    return;
+  }
   if (MOTIVOS_ANULACION_TOTAL.has(String(motivo || "").trim())) {
     wrapper.classList.add("d-none");
     if (select) select.value = "";
@@ -649,17 +734,28 @@ function actualizarAlmacenVisible(motivo, modo, afectaStock) {
   wrapper.classList.remove("d-none");
 }
 
+function actualizarDescuentoGlobalVisible(motivo) {
+  const wrapper = document.getElementById("notaDescuentoGlobalWrapper");
+  const input = document.getElementById("notaDescuentoGlobal");
+  if (!wrapper || !input) return;
+  const visible = esMotivoDescuentoGlobal(motivo);
+  wrapper.classList.toggle("d-none", !visible);
+  if (!visible) {
+    input.value = "";
+  }
+}
+
 function renderDetalleAnulacion(detalles = []) {
   const tbody = document.getElementById("notaDetalleBody");
   if (!tbody) return;
   actualizarAnulacionAlert(document.getElementById("notaMotivoCodigo")?.value);
   aplicarReglasMotivo(detalles);
-  actualizarHeaderDetalle(false);
+  actualizarHeaderDetalle(false, false);
   const addBtn = document.getElementById("notaAgregarFila");
   if (addBtn) addBtn.disabled = true;
 
   tbody.innerHTML = "";
-  const colCount = 5;
+  const colCount = 6;
   const source = detalles.length ? detalles : obtenerDetallesDesdeComprobante();
   if (!source.length) {
     tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Selecciona un comprobante para cargar el detalle.</td></tr>`;
@@ -674,27 +770,241 @@ function renderDetalleAnulacion(detalles = []) {
   }, true, false, true));
 }
 
+function renderDetalleDescuentoGlobal(detalles = []) {
+  const tbody = document.getElementById("notaDetalleBody");
+  if (!tbody) return;
+  renderDetalleProductosReferencia(detalles);
+  const monto = obtenerMontoDescuentoGlobal(detalles);
+  actualizarTotalesDescuentoGlobal(monto);
+}
+
+function renderDetalleProductosReferencia(detalles = []) {
+  const tbody = document.getElementById("notaDetalleBody");
+  if (!tbody) return;
+  aplicarReglasMotivo(detalles);
+  actualizarHeaderDetalle(false, false);
+  const addBtn = document.getElementById("notaAgregarFila");
+  if (addBtn) addBtn.disabled = true;
+  tbody.innerHTML = "";
+
+  const compId = document.getElementById("notaComprobanteId").value;
+  const items = notaState.comprobanteDetalles.get(compId) || [];
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Selecciona un comprobante para cargar el detalle.</td></tr>`;
+    return;
+  }
+  items.forEach(item => agregarFilaReferencia({
+    descripcion: item.descripcion || item.productoNombre || "",
+    cantidad: Number(item.cantidad || 0),
+    precioUnitario: Number(item.precioUnitario || 0),
+    total: Number(item.total || 0)
+  }));
+}
+
+function agregarFilaReferencia(data = {}) {
+  const tbody = document.getElementById("notaDetalleBody");
+  if (!tbody) return;
+  const tr = document.createElement("tr");
+  const descripcion = escAttr(data.descripcion || "");
+  const cantidad = Number(data.cantidad || 0);
+  const precioUnitario = Number(data.precioUnitario || 0);
+  const total = Number.isFinite(data.total) ? data.total : calcularImporte(cantidad, precioUnitario);
+  tr.innerHTML = `
+    <td>
+      <input type="text" class="form-control form-control-sm nota-desc-input" value="${descripcion}" readonly disabled>
+    </td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${cantidad}" readonly disabled></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${precioUnitario}" readonly disabled></td>
+    <td class="nota-descuento-col d-none"></td>
+    <td><input type="text" class="form-control form-control-sm nota-row-input" value="${formatearMonto(total)}" readonly disabled></td>
+    <td class="text-center">
+      <button type="button" class="btn btn-sm btn-outline-danger" disabled>X</button>
+    </td>
+  `;
+  tbody.appendChild(tr);
+}
+
+function renderDetalleDescuentoItem(detalles = []) {
+  const tbody = document.getElementById("notaDetalleBody");
+  if (!tbody) return;
+  const viewMode = notaState.viewMode;
+  aplicarReglasMotivo(detalles);
+  actualizarHeaderDetalle(false, true);
+  const addBtn = document.getElementById("notaAgregarFila");
+  if (addBtn) addBtn.disabled = true;
+
+  const compId = document.getElementById("notaComprobanteId").value;
+  const items = notaState.comprobanteDetalles.get(compId) || [];
+  const colCount = 6;
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Selecciona un comprobante para cargar el detalle.</td></tr>`;
+    actualizarTotalesDescuentoItem();
+    return;
+  }
+  const notasPorProducto = new Map();
+  detalles.forEach(det => {
+    if (det?.productoId == null) return;
+    const key = String(det.productoId);
+    const lista = notasPorProducto.get(key) || [];
+    lista.push(det);
+    notasPorProducto.set(key, lista);
+  });
+  const indexPorProducto = new Map();
+  tbody.innerHTML = "";
+  items.forEach(item => {
+    const productoId = item.productoId ?? null;
+    const cantidadOriginal = Number(item.cantidad || 0);
+    const precioUnitarioOriginal = Number(item.precioUnitario || 0);
+    const totalOriginal = Number(item.total != null ? item.total : (calcularImporte(cantidadOriginal, precioUnitarioOriginal) || 0));
+    let descuentoInicial = 0;
+    if (productoId != null) {
+      const key = String(productoId);
+      const lista = notasPorProducto.get(key) || [];
+      const idx = indexPorProducto.get(key) || 0;
+      const detNota = lista[idx];
+      if (detNota) {
+        indexPorProducto.set(key, idx + 1);
+        if (viewMode) {
+          const totalPersistido = Number(detNota.totalItem ?? detNota.total ?? 0);
+          if (Number.isFinite(totalPersistido) && totalPersistido > 0) {
+            descuentoInicial = Number(totalPersistido.toFixed(2));
+          } else {
+            descuentoInicial = 0;
+          }
+        } else {
+          const totalNota = Number(detNota.total || 0);
+          if (Number.isFinite(totalNota) && totalNota > 0) {
+            descuentoInicial = Number(totalNota.toFixed(2));
+          } else {
+            const subtotalNota = Number(detNota.precioUnitario || 0) * Number(detNota.cantidad || 0);
+            descuentoInicial = Math.max(0, Number((subtotalNota * (1 + IGV_RATE)).toFixed(2)));
+          }
+        }
+      }
+    }
+    const tr = document.createElement("tr");
+    tr.dataset.productoId = productoId != null ? String(productoId) : "";
+    tr.dataset.totalOriginal = String(totalOriginal);
+    tr.dataset.cantidadOriginal = String(cantidadOriginal);
+    tr.innerHTML = `
+      <td>
+        <input type="text" class="form-control form-control-sm nota-desc-input" value="${escAttr(item.descripcion || item.productoNombre || "")}" readonly>
+      </td>
+      <td><input type="number" class="form-control form-control-sm nota-row-input" value="${cantidadOriginal}" readonly></td>
+      <td><input type="number" class="form-control form-control-sm nota-row-input" value="${precioUnitarioOriginal}" readonly></td>
+      <td class="nota-descuento-col">
+        <input type="number" class="form-control form-control-sm nota-descuento-input" min="0" step="0.01" value="${descuentoInicial}">
+        <div class="nota-row-error text-danger small mt-1 d-none"></div>
+      </td>
+      <td>
+        <input type="text" class="form-control form-control-sm nota-row-input nota-total-input" readonly>
+        <div class="text-muted small mt-1">Original: ${formatearMonto(totalOriginal)}</div>
+      </td>
+      <td class="text-center">
+        <button type="button" class="btn btn-sm btn-outline-danger" disabled>X</button>
+      </td>
+    `;
+    const descuentoInput = tr.querySelector(".nota-descuento-input");
+    if (viewMode) {
+      if (descuentoInput) {
+        descuentoInput.value = Number.isFinite(descuentoInicial) ? descuentoInicial.toFixed(2) : "0.00";
+      }
+      const totalInput = tr.querySelector(".nota-total-input");
+      if (totalInput) {
+        totalInput.value = formatearMonto(descuentoInicial);
+      }
+    } else if (descuentoInput) {
+      descuentoInput.addEventListener("input", () => {
+        actualizarTotalesDescuentoItem();
+      });
+    }
+    tbody.appendChild(tr);
+  });
+  if (!viewMode) {
+    actualizarTotalesDescuentoItem();
+  }
+}
+
+function renderDetalleNotificacion(detalles = []) {
+  renderDetalleProductosReferencia(detalles);
+  actualizarTotalesCorreccionDescripcion();
+}
+
+function resolveDescripcionNotificacion(detalles = []) {
+  if (Array.isArray(detalles) && detalles.length) {
+    const descripcion = String(detalles[0]?.descripcion || "").trim();
+    if (descripcion) {
+      return descripcion;
+    }
+  }
+  const motivoDescripcion = String(document.getElementById("notaMotivoDescripcion")?.value || "").trim();
+  if (motivoDescripcion) {
+    return motivoDescripcion;
+  }
+  return "NOTIFICACION";
+}
+
+function agregarFilaNotificacion(descripcion) {
+  const tbody = document.getElementById("notaDetalleBody");
+  if (!tbody) return;
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td>
+      <input type="text" class="form-control form-control-sm nota-desc-input" value="${escAttr(descripcion)}" readonly>
+    </td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="1" readonly></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="0" readonly></td>
+    <td class="nota-descuento-col d-none"></td>
+    <td><input type="text" class="form-control form-control-sm nota-row-input" value="${formatearMonto(0)}" readonly></td>
+    <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger" disabled>X</button></td>
+  `;
+  tbody.appendChild(tr);
+}
+
 function renderDetalle(detalles = []) {
   const tbody = document.getElementById("notaDetalleBody");
   if (!tbody) return;
   tbody.innerHTML = "";
 
   const motivo = document.getElementById("notaMotivoCodigo")?.value;
+  const esCorreccionDescripcion = esMotivoCorreccionDescripcion(motivo);
+  const esDescuentoGlobal = esMotivoDescuentoGlobal(motivo);
+  const esDescuentoItem = esMotivoDescuentoItem(motivo);
+  actualizarDescuentoGlobalVisible(motivo);
   if (esMotivoAnulacionCodigo(motivo)) {
     renderDetalleAnulacion(detalles);
     applyNcAnulacionReadOnly(true);
     return;
   }
+  if (esMotivoDevolucionTotal(motivo)) {
+    renderDetalleAnulacion(detalles);
+    applyNcAnulacionReadOnly(true);
+    return;
+  }
+  if (esMotivoNotificacion(motivo)) {
+    actualizarAnulacionAlert(motivo);
+    applyNcAnulacionReadOnly(false);
+    renderDetalleNotificacion(detalles);
+    return;
+  }
   actualizarAnulacionAlert(motivo);
   applyNcAnulacionReadOnly(false);
+  if (esDescuentoGlobal) {
+    renderDetalleDescuentoGlobal(detalles);
+    return;
+  }
+  if (esDescuentoItem) {
+    renderDetalleDescuentoItem(detalles);
+    return;
+  }
   aplicarReglasMotivo(detalles);
   const modo = notaState.modo;
   const esDevolucionItem = esMotivoDevolucionItem(detalles);
-  actualizarHeaderDetalle(esDevolucionItem);
+  actualizarHeaderDetalle(esDevolucionItem, false);
 
   const addBtn = document.getElementById("notaAgregarFila");
   if (addBtn) addBtn.disabled = modo === "ITEM";
-  const colCount = esDevolucionItem ? 7 : 5;
+  const colCount = esDevolucionItem ? 8 : 6;
 
   if (modo === "GLOBAL") {
     tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Modo global: no se edita por ítem.</td></tr>`;
@@ -709,6 +1019,11 @@ function renderDetalle(detalles = []) {
   const compId = document.getElementById("notaComprobanteId").value;
   const items = notaState.comprobanteDetalles.get(compId) || [];
   if (!items.length && !detalles.length) {
+    if (esCorreccionDescripcion) {
+      tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Selecciona un comprobante para cargar el detalle.</td></tr>`;
+      actualizarTotalesCorreccionDescripcion();
+      return;
+    }
     if (esDevolucionItem) {
       tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted py-3">Selecciona un comprobante para cargar el detalle.</td></tr>`;
       recalcularTotalesDevolucionItem();
@@ -720,53 +1035,112 @@ function renderDetalle(detalles = []) {
   }
   const originalByProducto = new Map();
   const precioByProducto = new Map();
+  const descripcionByProducto = new Map();
+  const igvPorcentajeByProducto = new Map();
+  const precioIncluyeIgvByProducto = new Map();
   items.forEach(item => {
     if (item.productoId != null) {
       originalByProducto.set(String(item.productoId), item.cantidad);
       if (item.precioUnitario != null) {
         precioByProducto.set(String(item.productoId), item.precioUnitario);
       }
+      if (item.igvPorcentaje != null) {
+        igvPorcentajeByProducto.set(String(item.productoId), item.igvPorcentaje);
+      }
+      if (item.precioIncluyeIgv != null) {
+        precioIncluyeIgvByProducto.set(String(item.productoId), item.precioIncluyeIgv);
+      }
+      descripcionByProducto.set(String(item.productoId), item.productoNombre || "");
     }
   });
-  const source = detalles.length
-    ? detalles.map(det => ({
-      productoId: det.productoId,
-      productoNombre: det.productoNombre,
-      descripcion: det.descripcion || det.productoNombre || "",
-      cantidadOriginal: originalByProducto.get(String(det.productoId)) ?? det.cantidad,
-      stockReducir: det.cantidad,
-      cantidad: det.cantidad,
-      precioUnitario: det.precioUnitario ?? precioByProducto.get(String(det.productoId)) ?? 0
-    }))
-    : items.map(item => ({
-      productoId: item.productoId,
-      productoNombre: item.productoNombre,
-      descripcion: item.productoNombre || "",
-      cantidadOriginal: item.cantidad,
-      stockReducir: 0,
-      cantidad: item.cantidad,
-      precioUnitario: item.precioUnitario
-    }));
-  source.forEach(det => agregarFilaItem(det, modo === "ITEM", esDevolucionItem));
+  let source;
+  if (esCorreccionDescripcion) {
+    if (!items.length) {
+      source = detalles.map(det => ({
+        productoId: det.productoId,
+        productoNombre: det.productoNombre,
+        descripcion: det.descripcion || det.productoNombre || "",
+        descripcionOriginal: det.productoNombre || "",
+        cantidadOriginal: det.cantidad,
+        stockReducir: 0,
+        cantidad: det.cantidad,
+        precioUnitario: det.precioUnitario ?? 0
+      }));
+    } else {
+      const cambiosPorProducto = new Map();
+      detalles.forEach(det => {
+        if (det?.productoId != null && det.descripcion != null) {
+          cambiosPorProducto.set(String(det.productoId), det.descripcion);
+        }
+      });
+      source = items.map(item => ({
+        productoId: item.productoId,
+        productoNombre: item.productoNombre,
+        descripcion: cambiosPorProducto.get(String(item.productoId)) ?? item.productoNombre ?? "",
+        descripcionOriginal: item.productoNombre || "",
+        cantidadOriginal: item.cantidad,
+        stockReducir: 0,
+        cantidad: item.cantidad,
+        precioUnitario: item.precioUnitario
+      }));
+    }
+  } else {
+    source = detalles.length
+      ? detalles.map(det => ({
+        productoId: det.productoId,
+        productoNombre: det.productoNombre,
+        descripcion: det.descripcion || det.productoNombre || "",
+        descripcionOriginal: descripcionByProducto.get(String(det.productoId)) ?? det.productoNombre ?? "",
+        cantidadOriginal: originalByProducto.get(String(det.productoId)) ?? det.cantidad,
+        stockReducir: det.cantidad,
+        cantidad: det.cantidad,
+        precioUnitario: det.precioUnitario ?? precioByProducto.get(String(det.productoId)) ?? 0,
+        igvPorcentaje: det.igvPorcentaje ?? igvPorcentajeByProducto.get(String(det.productoId)),
+        precioIncluyeIgv: det.precioIncluyeIgv ?? precioIncluyeIgvByProducto.get(String(det.productoId))
+      }))
+      : items.map(item => ({
+        productoId: item.productoId,
+        productoNombre: item.productoNombre,
+        descripcion: item.productoNombre || "",
+        descripcionOriginal: item.productoNombre || "",
+        cantidadOriginal: item.cantidad,
+        stockReducir: 0,
+        cantidad: item.cantidad,
+        precioUnitario: item.precioUnitario,
+        igvPorcentaje: item.igvPorcentaje,
+        precioIncluyeIgv: item.precioIncluyeIgv
+      }));
+  }
+  source.forEach(det => agregarFilaItem(det, modo === "ITEM", esDevolucionItem, false, esCorreccionDescripcion));
   if (esDevolucionItem) {
     recalcularTotalesDevolucionItem();
   }
   validarDevolucionItem();
+  if (esCorreccionDescripcion) {
+    actualizarTotalesCorreccionDescripcion();
+  }
 }
 
-function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
+function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly, soloDescripcion) {
   const tbody = document.getElementById("notaDetalleBody");
   if (!tbody) return;
   const tr = document.createElement("tr");
   tr.dataset.productoId = data.productoId || "";
   const descripcion = escAttr(data.descripcion || data.productoNombre || "");
+  const descripcionOriginal = String(data.descripcionOriginal || data.productoNombre || data.descripcion || "").trim();
   const cantidadOriginal = Number(data.cantidadOriginal ?? data.cantidad ?? 0);
   const stockReducir = Number(data.stockReducir ?? 0);
   const precioUnitario = Number(data.precioUnitario ?? 0);
+  const igvPorcentaje = Number(data.igvPorcentaje);
+  const precioIncluyeIgv = data.precioIncluyeIgv === true || data.precioIncluyeIgv === "true";
   const readOnlyAttr = readOnly ? "readonly disabled" : "";
+  const numericReadOnlyAttr = (readOnly || soloDescripcion) ? "readonly disabled" : "";
   const removeDisabled = disableRemove || readOnly;
   tr.dataset.originalQty = String(cantidadOriginal);
   tr.dataset.precioUnitario = String(precioUnitario);
+  tr.dataset.originalDescripcion = descripcionOriginal;
+  tr.dataset.igvPorcentaje = Number.isFinite(igvPorcentaje) ? String(igvPorcentaje) : "";
+  tr.dataset.precioIncluyeIgv = precioIncluyeIgv ? "true" : "false";
 
   if (esDevolucionItem) {
     tr.innerHTML = `
@@ -782,7 +1156,11 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
         <input type="number" class="form-control form-control-sm nota-result-qty-input" readonly>
       </td>
       <td><input type="number" class="form-control form-control-sm nota-row-input" value="${precioUnitario}" readonly></td>
-      <td><input type="text" class="form-control form-control-sm nota-row-input nota-total-input" readonly></td>
+      <td class="nota-descuento-col d-none"></td>
+      <td>
+        <input type="text" class="form-control form-control-sm nota-row-input nota-total-input" readonly>
+        <div class="nota-igv-hint text-muted small mt-1"></div>
+      </td>
       <td class="text-center">
         <button type="button" class="btn btn-sm btn-outline-danger" disabled>X</button>
       </td>
@@ -790,12 +1168,22 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
     const stockInput = tr.querySelector(".nota-stock-reducir-input");
     const totalInput = tr.querySelector(".nota-total-input");
     const resultInput = tr.querySelector(".nota-result-qty-input");
+    const igvHint = tr.querySelector(".nota-igv-hint");
     const onChange = () => {
       const cantidadDevuelta = parseInt(stockInput.value || "0", 10);
       if (resultInput) {
         resultInput.value = String(cantidadOriginal - (Number.isFinite(cantidadDevuelta) ? cantidadDevuelta : 0));
       }
-      totalInput.value = formatearMonto(calcularImporte(stockInput.value, precioUnitario));
+      const linea = calcularLineaDevolucionItem(
+        cantidadDevuelta,
+        precioUnitario,
+        resolverIgvPorcentaje(tr),
+        resolverPrecioIncluyeIgv(tr)
+      );
+      totalInput.value = formatearMonto(linea.totalMostrar);
+      if (igvHint) {
+        igvHint.textContent = linea.igvPorcentaje > 0 && linea.incluyeIgv ? "Con IGV" : "Sin IGV";
+      }
       validarDevolucionItem();
       recalcularTotalesDevolucionItem();
     };
@@ -809,8 +1197,9 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
     <td>
       <input type="text" class="form-control form-control-sm nota-desc-input" value="${descripcion}" placeholder="Descripción" ${readOnlyAttr}>
     </td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}" ${readOnlyAttr}></td>
-    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${precioUnitario}" ${readOnlyAttr}></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}" ${numericReadOnlyAttr}></td>
+    <td><input type="number" class="form-control form-control-sm nota-row-input" value="${precioUnitario}" ${numericReadOnlyAttr}></td>
+    <td class="nota-descuento-col d-none"></td>
     <td><input type="text" class="form-control form-control-sm nota-row-input" readonly></td>
     <td class="text-center">
       <button type="button" class="btn btn-sm btn-outline-danger" ${removeDisabled ? "disabled" : ""}>X</button>
@@ -819,11 +1208,17 @@ function agregarFilaItem(data = {}, disableRemove, esDevolucionItem, readOnly) {
   const [descInput, cantidadInput, precioInput, totalInput] = tr.querySelectorAll("input");
   const removeBtn = tr.querySelector("button");
   const onChange = () => {
+    if (soloDescripcion) {
+      totalInput.value = formatearMonto(0);
+      return;
+    }
     totalInput.value = formatearMonto(calcularImporte(cantidadInput.value, precioInput.value));
   };
   descInput.addEventListener("input", onChange);
-  cantidadInput.addEventListener("input", onChange);
-  precioInput.addEventListener("input", onChange);
+  if (!soloDescripcion) {
+    cantidadInput.addEventListener("input", onChange);
+    precioInput.addEventListener("input", onChange);
+  }
   if (!removeDisabled) {
     removeBtn.addEventListener("click", () => {
       tr.remove();
@@ -844,6 +1239,7 @@ function agregarFilaGlobal(data = {}) {
     </td>
     <td><input type="number" class="form-control form-control-sm nota-row-input" min="1" value="${data.cantidad || 1}"></td>
     <td><input type="number" class="form-control form-control-sm nota-row-input" value="${data.precioUnitario || 0}"></td>
+    <td class="nota-descuento-col d-none"></td>
     <td><input type="text" class="form-control form-control-sm nota-row-input" readonly></td>
     <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger">X</button></td>
   `;
@@ -870,12 +1266,113 @@ function actualizarTotalesDesdeNota(nota) {
   document.getElementById("notaTotal").textContent = formatearMonto(nota.total);
 }
 
-function actualizarHeaderDetalle(esDevolucionItem) {
+function actualizarTotalesCorreccionDescripcion() {
+  document.getElementById("notaSubtotal").textContent = formatearMonto(0);
+  document.getElementById("notaIgv").textContent = formatearMonto(0);
+  document.getElementById("notaTotal").textContent = formatearMonto(0);
+}
+
+function obtenerMontoDescuentoGlobal(detalles = []) {
+  const input = document.getElementById("notaDescuentoGlobal");
+  const valorInput = input ? Number(input.value || 0) : 0;
+  if (Number.isFinite(valorInput) && valorInput > 0) {
+    return valorInput;
+  }
+  if (detalles && detalles.length) {
+    const detalle = detalles[0] || {};
+    const fallback = Number(detalle.precioUnitario ?? detalle.total ?? 0);
+    if (Number.isFinite(fallback) && fallback > 0) {
+      if (input) input.value = String(fallback);
+      return fallback;
+    }
+  }
+  return 0;
+}
+
+function actualizarTotalesDescuentoGlobal(monto) {
+  const total = Number(monto || 0);
+  if (!Number.isFinite(total) || total <= 0) {
+    actualizarTotalesCorreccionDescripcion();
+    return;
+  }
+  const subtotal = total / (1 + IGV_RATE);
+  const subtotalRound = Number(subtotal.toFixed(2));
+  const igv = total - subtotalRound;
+  const igvRound = Number(igv.toFixed(2));
+  document.getElementById("notaSubtotal").textContent = formatearMonto(subtotalRound);
+  document.getElementById("notaIgv").textContent = formatearMonto(igvRound);
+  document.getElementById("notaTotal").textContent = formatearMonto(total);
+}
+
+function actualizarTotalesDescuentoItem() {
+  const motivo = document.getElementById("notaMotivoCodigo")?.value;
+  const etiqueta = esMotivoDisminucionValor(motivo) ? "Disminucion" : "Descuento";
+  let subtotal = 0;
+  let igv = 0;
+  let total = 0;
+  let valido = true;
+  let tieneDescuento = false;
+  Array.from(document.querySelectorAll("#notaDetalleBody tr")).forEach(row => {
+    const totalOriginal = Number(row.dataset.totalOriginal || 0);
+    const descuentoInput = row.querySelector(".nota-descuento-input");
+    const totalInput = row.querySelector(".nota-total-input");
+    const error = row.querySelector(".nota-row-error");
+    let descuento = Number(descuentoInput?.value || 0);
+    let errorMsg = "";
+    if (!Number.isFinite(descuento) || descuento < 0) {
+      errorMsg = `${etiqueta} invalida`;
+      descuento = 0;
+      valido = false;
+    } else if (Number.isFinite(totalOriginal) && descuento - totalOriginal > 0.01) {
+      errorMsg = `${etiqueta} supera el total`;
+      valido = false;
+      descuento = 0;
+    }
+    if (descuento > 0) {
+      tieneDescuento = true;
+    }
+    const totalDescuento = Math.max(0, descuento);
+    const subtotalLinea = totalDescuento / (1 + IGV_RATE);
+    const subtotalRound = Number(subtotalLinea.toFixed(2));
+    const igvLinea = Number((totalDescuento - subtotalRound).toFixed(2));
+    subtotal += subtotalRound;
+    igv += igvLinea;
+    total += totalDescuento;
+    if (totalInput) {
+      totalInput.value = formatearMonto(totalDescuento);
+    }
+    if (error) {
+      if (errorMsg) {
+        error.textContent = errorMsg;
+        error.classList.remove("d-none");
+      } else {
+        error.textContent = "";
+        error.classList.add("d-none");
+      }
+    }
+    if (descuentoInput) {
+      descuentoInput.classList.toggle("is-invalid", Boolean(errorMsg));
+    }
+  });
+  document.getElementById("notaSubtotal").textContent = formatearMonto(subtotal);
+  document.getElementById("notaIgv").textContent = formatearMonto(igv);
+  document.getElementById("notaTotal").textContent = formatearMonto(total);
+  const emitirBtn = document.getElementById("notaEmitirBtn");
+  if (emitirBtn) {
+    emitirBtn.disabled = !valido || !tieneDescuento;
+  }
+  return { valido, tieneDescuento };
+}
+
+function actualizarHeaderDetalle(esDevolucionItem, esDescuentoItem = false) {
   document.querySelectorAll(".nota-stock-reducir-col").forEach(col => {
     col.classList.toggle("d-none", !esDevolucionItem);
   });
   document.querySelectorAll(".nota-resultado-col").forEach(col => {
     col.classList.toggle("d-none", !esDevolucionItem);
+  });
+  document.querySelectorAll(".nota-descuento-col").forEach(col => {
+    col.classList.toggle("d-none", !esDescuentoItem);
   });
   const cantidadHeader = document.getElementById("notaCantidadHeader");
   if (cantidadHeader) {
@@ -885,15 +1382,63 @@ function actualizarHeaderDetalle(esDevolucionItem) {
   if (stockHeader) {
     stockHeader.textContent = esDevolucionItem ? "Cantidad devuelta" : "Stock a reducir";
   }
+  const descuentoHeader = document.getElementById("notaDescuentoHeader");
+  if (descuentoHeader) {
+    const motivo = document.getElementById("notaMotivoCodigo")?.value;
+    const etiqueta = esMotivoDisminucionValor(motivo) ? "Disminucion" : "Descuento";
+    descuentoHeader.textContent = `${etiqueta} (con IGV)`;
+  }
   const totalHeader = document.getElementById("notaTotalHeader");
   if (totalHeader) {
-    totalHeader.textContent = esDevolucionItem ? "Importe devuelto" : "Total";
+    const motivo = document.getElementById("notaMotivoCodigo")?.value;
+    const etiqueta = esMotivoDisminucionValor(motivo) ? "Total disminucion" : "Total descontado";
+    totalHeader.textContent = esDevolucionItem ? "Importe devuelto" : (esDescuentoItem ? etiqueta : "Total");
   }
+}
+
+function resolverPrecioIncluyeIgv(row) {
+  if (!row) return false;
+  const raw = row.dataset.precioIncluyeIgv;
+  return raw === "true";
+}
+
+function resolverIgvPorcentaje(row) {
+  if (!row) return IGV_RATE * 100;
+  const raw = Number(row.dataset.igvPorcentaje);
+  if (Number.isFinite(raw)) return raw;
+  return IGV_RATE * 100;
+}
+
+function calcularLineaDevolucionItem(cantidad, precioUnitario, igvPorcentaje, incluyeIgv) {
+  const qty = Number(cantidad || 0);
+  const precio = Number(precioUnitario || 0);
+  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(precio)) {
+    return { subtotal: 0, igv: 0, total: 0, totalMostrar: 0, incluyeIgv, igvPorcentaje: 0 };
+  }
+  const pct = Number.isFinite(igvPorcentaje) ? igvPorcentaje : (IGV_RATE * 100);
+  const base = qty * precio;
+  let subtotal;
+  let igv;
+  let total;
+  if (incluyeIgv && pct > 0) {
+    const factor = 1 + (pct / 100);
+    subtotal = Number((base / factor).toFixed(2));
+    igv = Number((base - subtotal).toFixed(2));
+    total = Number(base.toFixed(2));
+  } else {
+    subtotal = Number(base.toFixed(2));
+    igv = pct > 0 ? Number(((subtotal * pct) / 100).toFixed(2)) : 0;
+    total = Number((subtotal + igv).toFixed(2));
+  }
+  const totalMostrar = incluyeIgv ? total : subtotal;
+  return { subtotal, igv, total, totalMostrar, incluyeIgv, igvPorcentaje: pct };
 }
 
 function recalcularTotalesDevolucionItem() {
   if (!esMotivoDevolucionItem()) return;
   let subtotal = 0;
+  let igv = 0;
+  let total = 0;
   Array.from(document.querySelectorAll("#notaDetalleBody tr")).forEach(row => {
     const stockInput = row.querySelector(".nota-stock-reducir-input");
     if (!stockInput) return;
@@ -901,10 +1446,16 @@ function recalcularTotalesDevolucionItem() {
     const precioUnitario = parseFloat(row.dataset.precioUnitario || "0");
     if (!Number.isFinite(cantidad) || cantidad <= 0) return;
     if (!Number.isFinite(precioUnitario)) return;
-    subtotal += cantidad * precioUnitario;
+    const linea = calcularLineaDevolucionItem(
+      cantidad,
+      precioUnitario,
+      resolverIgvPorcentaje(row),
+      resolverPrecioIncluyeIgv(row)
+    );
+    subtotal += linea.subtotal;
+    igv += linea.igv;
+    total += linea.total;
   });
-  const igv = subtotal * IGV_RATE;
-  const total = subtotal + igv;
   document.getElementById("notaSubtotal").textContent = formatearMonto(subtotal);
   document.getElementById("notaIgv").textContent = formatearMonto(igv);
   document.getElementById("notaTotal").textContent = formatearMonto(total);
@@ -965,6 +1516,8 @@ function validarDevolucionItem() {
 
 function obtenerDetallesDesdeTabla() {
   const esDevolucionItem = esMotivoDevolucionItem();
+  const esCorreccionDescripcion = esMotivoCorreccionDescripcion(document.getElementById("notaMotivoCodigo")?.value);
+  const esDescuentoItem = esMotivoDescuentoItem(document.getElementById("notaMotivoCodigo")?.value);
   return Array.from(document.querySelectorAll("#notaDetalleBody tr")).map(row => {
     if (esDevolucionItem) {
       const descripcion = row.querySelector(".nota-desc-input")?.value || "";
@@ -975,14 +1528,34 @@ function obtenerDetallesDesdeTabla() {
       const importe = calcularImporte(cantidad, precioUnitario);
       return { productoId, descripcion, cantidad, precioUnitario, importe };
     }
+    if (esDescuentoItem) {
+      const descripcion = row.querySelector(".nota-desc-input")?.value || "";
+      const descuentoInput = row.querySelector(".nota-descuento-input");
+      const descuento = parseFloat(descuentoInput?.value || "0");
+      const productoId = row.dataset.productoId ? Number(row.dataset.productoId) : null;
+      const cantidad = parseInt(row.dataset.cantidadOriginal || "0", 10);
+      return { productoId, descripcion, cantidad, precioUnitario: descuento };
+    }
     const inputs = row.querySelectorAll("input");
     const descripcion = inputs[0].value || "";
     const cantidad = parseInt(inputs[1].value || "0", 10);
     const precioUnitario = parseFloat(inputs[2].value || "0");
     const productoId = row.dataset.productoId ? Number(row.dataset.productoId) : null;
+    const descripcionOriginal = String(row.dataset.originalDescripcion || "");
     const importe = calcularImporte(cantidad, precioUnitario);
-    return { productoId, descripcion, cantidad, precioUnitario, importe };
-  }).filter(det => det.cantidad > 0);
+    return { productoId, descripcion, cantidad, precioUnitario, importe, descripcionOriginal };
+  }).filter(det => {
+    if (esCorreccionDescripcion) {
+      const nueva = String(det.descripcion || "").trim();
+      const original = String(det.descripcionOriginal || "").trim();
+      if (!nueva) return false;
+      return nueva.toLowerCase() !== original.toLowerCase();
+    }
+    if (esDescuentoItem) {
+      return Number(det.precioUnitario || 0) > 0;
+    }
+    return det.cantidad > 0;
+  });
 }
 
 function calcularImporte(cantidad, precioUnitario) {
@@ -1003,9 +1576,18 @@ async function guardarNota(emitir) {
     toastError("Selecciona el motivo SUNAT");
     return;
   }
+  const esCorreccionDescripcion = esMotivoCorreccionDescripcion(motivoCodigo);
+  const esDescuentoGlobal = esMotivoDescuentoGlobal(motivoCodigo);
+  const esDescuentoItem = esMotivoDescuentoItem(motivoCodigo);
+  const esDevolucionTotal = esMotivoDevolucionTotal(motivoCodigo);
+  const esNotificacion = esMotivoNotificacion(motivoCodigo);
   const motivoDescripcion = document.getElementById("notaMotivoDescripcion").value.trim();
   if (!motivoDescripcion) {
     toastError("Ingresa la descripción del motivo");
+    return;
+  }
+  if (esNotificacion && motivoDescripcion.length > MAX_NOTIFICACION_LEN) {
+    toastError(`El mensaje de notificacion supera ${MAX_NOTIFICACION_LEN} caracteres`);
     return;
   }
   if (emitir && esMotivoDevolucionItem()) {
@@ -1015,12 +1597,64 @@ async function guardarNota(emitir) {
       return;
     }
   }
+  if (esDescuentoItem) {
+    const resumen = actualizarTotalesDescuentoItem();
+    if (!resumen.valido) {
+      const etiqueta = esMotivoDisminucionValor(motivoCodigo) ? "disminuciones" : "descuentos";
+      toastError(`Revisa los ${etiqueta} por item antes de guardar la nota`);
+      return;
+    }
+    if (!resumen.tieneDescuento) {
+      const etiqueta = esMotivoDisminucionValor(motivoCodigo) ? "disminucion de valor" : "descuento";
+      toastError(`Debe ingresar al menos una ${etiqueta} por item.`);
+      return;
+    }
+  }
   const esAnulacion = esMotivoAnulacionCodigo(motivoCodigo);
-  const detalles = esAnulacion ? obtenerDetallesDesdeComprobante() : obtenerDetallesDesdeTabla();
+  let detalles;
+  if (esNotificacion) {
+    detalles = [{
+      productoId: null,
+      descripcion: motivoDescripcion,
+      cantidad: 1,
+      precioUnitario: 0
+    }];
+  } else if (esDescuentoGlobal) {
+    const monto = obtenerMontoDescuentoGlobal();
+    if (!Number.isFinite(monto) || monto <= 0) {
+      toastError("Ingresa un monto de descuento válido.");
+      return;
+    }
+    const totalFactura = parseMonto(document.getElementById("notaTotalFactura")?.value || "");
+    if (Number.isFinite(totalFactura) && monto - totalFactura > 0.01) {
+      toastError("El descuento no puede superar el total del comprobante.");
+      return;
+    }
+    detalles = [{
+      productoId: null,
+      descripcion: "DESCUENTO GLOBAL",
+      cantidad: 1,
+      precioUnitario: monto
+    }];
+  } else {
+    detalles = (esAnulacion || esDevolucionTotal)
+      ? obtenerDetallesDesdeComprobante()
+      : obtenerDetallesDesdeTabla();
+  }
   if (!detalles.length) {
-    toastError(esAnulacion
-      ? "Selecciona un comprobante con detalle para la anulación total"
-      : "Agrega al menos un detalle válido");
+    if (esAnulacion) {
+      toastError("Selecciona un comprobante con detalle para la anulación total");
+    } else if (esDevolucionTotal) {
+      toastError("Selecciona un comprobante con detalle para la devolución total");
+    } else if (esCorreccionDescripcion) {
+      toastError("Debe modificar al menos una descripción.");
+    } else if (esDescuentoItem) {
+      toastError("Debe ingresar al menos un descuento por ítem.");
+    } else if (esNotificacion) {
+      toastError("Debe ingresar el mensaje de notificacion.");
+    } else {
+      toastError("Agrega al menos un detalle válido");
+    }
     return;
   }
 
@@ -1101,6 +1735,12 @@ function formatearFecha(valor) {
 function formatearMonto(valor) {
   const num = Number(valor || 0);
   return `S/ ${num.toFixed(2)}`;
+}
+
+function parseMonto(valor) {
+  if (valor == null) return NaN;
+  const cleaned = String(valor).replace(/[^\d.-]/g, "");
+  return Number(cleaned);
 }
 
 function esc(texto) {

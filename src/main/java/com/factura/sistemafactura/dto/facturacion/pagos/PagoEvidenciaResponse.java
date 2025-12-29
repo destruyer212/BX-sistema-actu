@@ -8,6 +8,7 @@ public class PagoEvidenciaResponse {
     private String nombre;
     private String mime;
     private LocalDateTime fecha;
+    private Integer indice;
 
     public String getUrl() {
         return url;
@@ -39,5 +40,13 @@ public class PagoEvidenciaResponse {
 
     public void setFecha(LocalDateTime fecha) {
         this.fecha = fecha;
+    }
+
+    public Integer getIndice() {
+        return indice;
+    }
+
+    public void setIndice(Integer indice) {
+        this.indice = indice;
     }
 }

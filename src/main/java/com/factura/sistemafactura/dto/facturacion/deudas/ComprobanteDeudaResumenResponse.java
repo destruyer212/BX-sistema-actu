@@ -13,6 +13,8 @@ public class ComprobanteDeudaResumenResponse {
     private BigDecimal total;
     private BigDecimal saldo;
     private boolean tieneDeudaGenerada;
+    private String origenReal;
+    private String tipoPago;
 
     public Long getId() {
         return id;
@@ -76,5 +78,21 @@ public class ComprobanteDeudaResumenResponse {
 
     public void setTieneDeudaGenerada(boolean tieneDeudaGenerada) {
         this.tieneDeudaGenerada = tieneDeudaGenerada;
+    }
+
+    public String getOrigenReal() {
+        return origenReal;
+    }
+
+    public void setOrigenReal(String origenReal) {
+        this.origenReal = origenReal;
+    }
+
+    public String getTipoPago() {
+        return tipoPago;
+    }
+
+    public void setTipoPago(String tipoPago) {
+        this.tipoPago = tipoPago;
     }
 }

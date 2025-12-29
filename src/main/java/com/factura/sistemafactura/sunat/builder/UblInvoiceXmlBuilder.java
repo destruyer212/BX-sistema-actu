@@ -328,6 +328,7 @@ public class UblInvoiceXmlBuilder {
             Element item = doc.createElementNS(NS_CAC, "cac:Item");
             lineEl.appendChild(item);
             appendText(doc, item, NS_CBC, "Description", det.getProducto() != null ? det.getProducto().getNombre() : "ITEM");
+            appendSellersItemIdentification(doc, item, det);
 
             Element price = doc.createElementNS(NS_CAC, "cac:Price");
             lineEl.appendChild(price);
@@ -523,6 +524,23 @@ public class UblInvoiceXmlBuilder {
         }
         String lower = profiles.toLowerCase();
         return lower.contains("dev") || lower.contains("local");
+    }
+
+    private void appendSellersItemIdentification(Document doc, Element item, ComprobanteVentaDetalle det) {
+        if (doc == null || item == null || det == null || det.getProducto() == null) {
+            return;
+        }
+        String codigo = det.getProducto().getCodigoInventario();
+        if (codigo == null) {
+            return;
+        }
+        String trimmed = codigo.trim();
+        if (trimmed.isBlank()) {
+            return;
+        }
+        Element sellers = doc.createElementNS(NS_CAC, "cac:SellersItemIdentification");
+        item.appendChild(sellers);
+        appendText(doc, sellers, NS_CBC, "ID", trimmed);
     }
 
     private String safe(String... values) {

@@ -99,11 +99,15 @@
                   <th>Pagado</th>
                   <th>Saldo</th>
                   <th>Estado</th>
+                  <th>Codigo banco</th>
+                  <th>Fuente</th>
+                  <th>Fecha codigo</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody id="cuotasTable">
                 <tr>
-                  <td colspan="7" class="text-center text-muted">Sin comprobante seleccionado</td>
+                  <td colspan="11" class="text-center text-muted">Sin comprobante seleccionado</td>
                 </tr>
               </tbody>
             </table>
@@ -260,11 +264,18 @@
         </div>
         <div class="row g-3">
           <div class="col-md-6">
-            <label class="form-label">Tipo de deuda</label>
+            <label class="form-label">Origen a registrar</label>
             <select class="form-select form-select-sm" id="deudaTipo">
-              <option value="ABONOS">ABONOS</option>
               <option value="LETRAS">LETRAS</option>
+              <option value="ABONOS">ABONOS</option>
             </select>
+          </div>
+          <div class="col-md-6">
+            <div class="border rounded p-2 bg-light h-100">
+              <div class="small text-muted">Origen real (segun comprobante)</div>
+              <div class="fw-semibold" id="deudaOrigenReal">-</div>
+              <div class="small text-muted d-none" id="deudaOrigenInfo"></div>
+            </div>
           </div>
           <div class="col-md-3">
             <label class="form-label">Cantidad de cuotas</label>
@@ -280,6 +291,7 @@
             <small class="text-muted">Si se deja vacío se usa la fecha de emisión o hoy.</small>
           </div>
         </div>
+        <div id="deudaOrigenWarning" class="alert alert-warning py-2 mt-2 d-none"></div>
         <div class="mt-3">
           <h6 class="mb-2">Previsualización de cuotas</h6>
           <div class="table-responsive">
@@ -303,6 +315,121 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
         <button type="button" class="btn btn-primary btn-sm" id="guardarDeudaBtn">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="codigoBancoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h6 class="modal-title">Editar codigo banco</h6>
+          <small class="text-muted" id="codigoBancoModalLabel">Abono -</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="border rounded p-2 bg-light mb-3">
+          <div class="small text-muted">Comprobante</div>
+          <div class="fw-semibold" id="codigoBancoComprobante">-</div>
+          <div class="small text-muted mt-1" id="codigoBancoCliente">-</div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label">Nro cuota</label>
+            <input type="text" class="form-control form-control-sm" id="codigoBancoNroCuota" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Estado</label>
+            <div id="codigoBancoEstadoBadge" class="pt-1"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Fecha vencimiento</label>
+            <input type="text" class="form-control form-control-sm" id="codigoBancoFechaVencimiento" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Monto cuota</label>
+            <input type="text" class="form-control form-control-sm" id="codigoBancoMonto" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Fecha pago</label>
+            <input type="text" class="form-control form-control-sm" id="codigoBancoFechaPago" readonly>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Observacion</label>
+            <textarea class="form-control form-control-sm" id="codigoBancoObservacion" rows="2" readonly></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Codigo banco</label>
+            <input type="text" class="form-control form-control-sm" id="codigoBancoInput" placeholder="Ingrese codigo" maxlength="60">
+            <div class="form-text">Maximo 60 caracteres. Deja vacio para limpiar el codigo.</div>
+          </div>
+          <div class="col-12">
+            <div class="border rounded p-2 bg-light">
+              <div class="row g-2">
+                <div class="col-md-4">
+                  <div class="small text-muted">Fuente actual</div>
+                  <div class="fw-semibold" id="codigoBancoFuenteActual">-</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="small text-muted">Fecha actual</div>
+                  <div class="fw-semibold" id="codigoBancoFechaActual">-</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="small text-muted">Usuario</div>
+                  <div class="fw-semibold" id="codigoBancoUsuarioActual">-</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="border rounded p-2 bg-light">
+              <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                  <div class="small text-muted">Origen real</div>
+                  <div class="fw-bold" id="codigoBancoOrigenReal">-</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="small text-muted">Origen registrado</div>
+                  <div class="fw-semibold" id="codigoBancoOrigenActual">-</div>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label mb-1">Cambiar origen</label>
+                  <select class="form-select form-select-sm" id="codigoBancoOrigenSelect">
+                    <option value="LETRAS">LETRAS</option>
+                    <option value="ABONOS">ABONOS</option>
+                  </select>
+                  <div class="form-text text-danger d-none" id="codigoBancoOrigenNoEditable">No editable</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="guardarCodigoBancoBtn">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="origenConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title">Confirmar cambio de origen</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0" id="origenConfirmMensaje"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-warning btn-sm" id="origenConfirmBtn" disabled>Confirmar (5)</button>
       </div>
     </div>
   </div>

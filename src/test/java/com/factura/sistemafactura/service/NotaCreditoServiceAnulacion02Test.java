@@ -25,6 +25,7 @@ import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
+import com.factura.sistemafactura.repository.catalogos.TipoMovimientoRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoDetalleRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
@@ -76,6 +77,7 @@ class NotaCreditoServiceAnulacion02Test {
     private MovimientoStockService movimientoStockService;
     private MovimientoStockRepository movimientoStockRepository;
     private NotaCreditoDetalleRepository notaCreditoDetalleRepository;
+    private TipoMovimientoRepository tipoMovimientoRepository;
     private UsuarioRepository usuarioRepository;
     private AlmacenRepository almacenRepository;
     private NotaSunatService notaSunatService;
@@ -90,6 +92,7 @@ class NotaCreditoServiceAnulacion02Test {
         movimientoStockService = mock(MovimientoStockService.class);
         movimientoStockRepository = mock(MovimientoStockRepository.class);
         notaCreditoDetalleRepository = mock(NotaCreditoDetalleRepository.class);
+        tipoMovimientoRepository = mock(TipoMovimientoRepository.class);
         usuarioRepository = mock(UsuarioRepository.class);
         almacenRepository = mock(AlmacenRepository.class);
         notaSunatService = mock(NotaSunatService.class);
@@ -102,12 +105,15 @@ class NotaCreditoServiceAnulacion02Test {
                 movimientoStockService,
                 movimientoStockRepository,
                 notaCreditoDetalleRepository,
+                tipoMovimientoRepository,
                 usuarioRepository,
                 almacenRepository,
                 notaSunatService);
 
         when(seriesService.siguienteActivo(any()))
                 .thenReturn(new NumeroDocumento("NC02", 1, "NC02-00000001"));
+        when(tipoMovimientoRepository.existsById(5L)).thenReturn(true);
+        when(tipoMovimientoRepository.existsById(6L)).thenReturn(true);
 
         Usuario usuario = new Usuario();
         usuario.setId(1L);
@@ -289,6 +295,7 @@ class NotaCreditoServiceAnulacion02Test {
                 fakeStockService,
                 movRepo,
                 notaCreditoDetalleRepository,
+                tipoMovimientoRepository,
                 usuarioRepository,
                 almacenRepository,
                 notaSunatService);

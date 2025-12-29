@@ -34,14 +34,21 @@
           <div id="notaDebitoLoader" class="text-center text-muted py-4">Cargando formulario...</div>
           <div id="notaDebitoForm" class="d-none">
             <div class="row g-3 mb-4">
-              <div class="col-md-4">
+              <div class="col-md-4 nota-comprobante-wrapper">
                 <label class="form-label fw-semibold">Buscar comprobante</label>
-                <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="F001-00001234">
+                <div class="input-group">
+                  <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="Correlativo" inputmode="numeric" autocomplete="off">
+                  <button type="button" class="btn btn-outline-secondary d-none" id="notaComprobanteClear" title="Limpiar comprobante" aria-label="Limpiar comprobante">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div id="notaComprobanteDropdown" class="nota-comprobante-dropdown d-none"></div>
+                <div class="form-text" id="notaComprobanteStatus">Cargando comprobantes...</div>
+                <button type="button" class="btn btn-sm btn-outline-primary mt-2 d-none" id="notaComprobanteRetry">
+                  Reintentar
+                </button>
               </div>
-              <div class="col-md-8">
-                <label class="form-label fw-semibold">Comprobante afectado</label>
-                <select class="form-select" id="notaComprobanteId"></select>
-              </div>
+              <select class="form-select d-none" id="notaComprobanteId"></select>
               <div class="col-md-6">
                 <label class="form-label fw-semibold">Cliente</label>
                 <input type="text" class="form-control" id="notaCliente" readonly>
@@ -63,25 +70,39 @@
                   <option value="">Seleccione motivo</option>
                   <option value="01">01 - Intereses por mora</option>
                   <option value="02">02 - Aumento en el valor</option>
-                  <option value="03">03 - Penalidades / otros conceptos</option>
                 </select>
               </div>
               <div class="col-md-8">
                 <label class="form-label fw-semibold">Descripción del motivo</label>
                 <input type="text" class="form-control" id="notaMotivoDescripcion" placeholder="Detalle del motivo">
               </div>
+            </div>
+
+            <div class="row g-3 mb-4 d-none" id="ndMoraSection">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Cuotas vencidas</label>
+                <input type="text" class="form-control" id="ndMoraCuotas" readonly>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Saldo vencido total</label>
+                <input type="text" class="form-control" id="ndMoraSaldo" readonly>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Monto mora total (con IGV)</label>
+                <input type="number" class="form-control" id="ndMoraMonto" min="0" step="0.01">
+              </div>
               <div class="col-12">
-                <label class="form-label fw-semibold">Modo</label>
-                <div class="d-flex gap-3 flex-wrap">
-                  <div class="form-check">
-                    <input class="form-check-input" type="radio" name="notaModo" id="notaModoItem" value="ITEM" checked>
-                    <label class="form-check-label" for="notaModoItem">Por ítem</label>
-                  </div>
-                  <div class="form-check">
-                    <input class="form-check-input" type="radio" name="notaModo" id="notaModoGlobal" value="GLOBAL">
-                    <label class="form-check-label" for="notaModoGlobal">Global</label>
-                  </div>
-                </div>
+                <small class="text-muted">Esta nota se registra como global y no permite editar productos.</small>
+              </div>
+            </div>
+
+            <div class="row g-3 mb-4 d-none" id="ndAumentoSection">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Monto aumento (con IGV)</label>
+                <input type="number" class="form-control" id="ndAumentoMonto" min="0" step="0.01">
+              </div>
+              <div class="col-12">
+                <small class="text-muted">Esta nota se registra como global y no permite editar productos.</small>
               </div>
             </div>
 

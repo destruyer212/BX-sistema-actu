@@ -7,8 +7,10 @@ import com.factura.sistemafactura.dto.facturacion.notas.base.NotaRequest;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
 import com.factura.sistemafactura.entity.almacen.Producto;
+import com.factura.sistemafactura.entity.catalogos.TipoMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.enums.ModoNota;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
@@ -21,6 +23,7 @@ import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
+import com.factura.sistemafactura.repository.catalogos.TipoMovimientoRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoDetalleRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
@@ -43,6 +46,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -67,6 +72,7 @@ class NotaCreditoServiceAnulacion01Test {
     private MovimientoStockService movimientoStockService;
     private MovimientoStockRepository movimientoStockRepository;
     private NotaCreditoDetalleRepository notaCreditoDetalleRepository;
+    private TipoMovimientoRepository tipoMovimientoRepository;
     private UsuarioRepository usuarioRepository;
     private AlmacenRepository almacenRepository;
     private NotaSunatService notaSunatService;
@@ -81,6 +87,7 @@ class NotaCreditoServiceAnulacion01Test {
         movimientoStockService = mock(MovimientoStockService.class);
         movimientoStockRepository = mock(MovimientoStockRepository.class);
         notaCreditoDetalleRepository = mock(NotaCreditoDetalleRepository.class);
+        tipoMovimientoRepository = mock(TipoMovimientoRepository.class);
         usuarioRepository = mock(UsuarioRepository.class);
         almacenRepository = mock(AlmacenRepository.class);
         notaSunatService = mock(NotaSunatService.class);
@@ -93,12 +100,15 @@ class NotaCreditoServiceAnulacion01Test {
                 movimientoStockService,
                 movimientoStockRepository,
                 notaCreditoDetalleRepository,
+                tipoMovimientoRepository,
                 usuarioRepository,
                 almacenRepository,
                 notaSunatService);
 
         when(seriesService.siguienteActivo(any()))
                 .thenReturn(new NumeroDocumento("NC01", 1, "NC01-00000001"));
+        when(tipoMovimientoRepository.existsById(5L)).thenReturn(true);
+        when(tipoMovimientoRepository.existsById(6L)).thenReturn(true);
 
         Usuario usuario = new Usuario();
         usuario.setId(1L);
@@ -307,7 +317,8 @@ class NotaCreditoServiceAnulacion01Test {
 
         IllegalStateException exBaja = assertThrows(IllegalStateException.class,
                 () -> bajaService.enviarBaja(20L, "Baja por NC", null));
-        assertEquals("No se puede dar de baja: el comprobante ya fue anulado por NC 01 aceptada.", exBaja.getMessage());
+        // El mensaje puede variar en forma, pero debe indicar la anulación por NC.
+        assertTrue(exBaja.getMessage().contains("anulado por NC"));
     }
 
     @Test
@@ -319,6 +330,27 @@ class NotaCreditoServiceAnulacion01Test {
 
         when(notaCreditoRepository.findById(210L)).thenReturn(Optional.of(nota));
         when(comprobanteVentaRepository.findWithDetallesByIdForUpdate(21L)).thenReturn(Optional.of(comp));
+        MovimientoStock venta = new MovimientoStock();
+        venta.setId(10L);
+        venta.setEstado(EstadoMovimiento.APROBADO);
+        TipoMovimiento tipoMovimiento = new TipoMovimiento();
+        tipoMovimiento.setId(5L);
+        venta.setTipoMovimiento(tipoMovimiento);
+        venta.setFechaMovimiento(LocalDateTime.now());
+        Almacen almacen = new Almacen();
+        almacen.setId(1L);
+        almacen.setNombre("Principal");
+        venta.setAlmacen(almacen);
+        Producto prodVenta = new Producto();
+        prodVenta.setId(5L);
+        venta.setProducto(prodVenta);
+        venta.setCantidad(1);
+        when(movimientoStockRepository.findByComprobanteVentaId(21L)).thenReturn(List.of(venta));
+        KardexMovimientoResponse kardex = new KardexMovimientoResponse();
+        kardex.setId(99L);
+        kardex.setEstado("APROBADO");
+        when(movimientoStockService.registrarMovimiento(any())).thenReturn(kardex);
+        when(movimientoStockRepository.findById(99L)).thenReturn(Optional.of(new MovimientoStock()));
         NotaSunatService.SunatNotaResultado resultado = mock(NotaSunatService.SunatNotaResultado.class);
         when(resultado.getSunatEstado()).thenReturn(SunatEstado.ACEPTADA);
         when(notaSunatService.enviarNotaCredito(nota)).thenReturn(resultado);

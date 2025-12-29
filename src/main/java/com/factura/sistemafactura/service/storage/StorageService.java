@@ -13,4 +13,9 @@ public interface StorageService {
      * Genera una URL firmada de lectura para una key.
      */
     String presignGetUrl(String key, int durationMinutes);
+
+    /**
+     * Valida si un objeto existe y es accesible en storage.
+     */
+    void headObject(String key);
 }

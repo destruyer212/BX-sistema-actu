@@ -1,9 +1,11 @@
 package com.factura.sistemafactura.repository.facturacion;
 
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
+import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -16,6 +18,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.List;
+import java.time.LocalDate;
 import javax.persistence.LockModeType;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -23,6 +26,16 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
         JpaSpecificationExecutor<ComprobanteVenta> {
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     List<ComprobanteVenta> findByEstado(EstadoComprobanteVenta estado, Sort sort);
+
+    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
+    List<ComprobanteVenta> findByEstadoAndTipo(EstadoComprobanteVenta estado, TipoComprobanteVenta tipo, Sort sort);
+
+    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
+    List<ComprobanteVenta> findByEstadoAndSunatEstado(EstadoComprobanteVenta estado, SunatEstado sunatEstado, Sort sort);
+
+    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
+    List<ComprobanteVenta> findByEstadoAndTipoAndSunatEstado(EstadoComprobanteVenta estado,
+            TipoComprobanteVenta tipo, SunatEstado sunatEstado, Sort sort);
 
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     Page<ComprobanteVenta> findByEstado(EstadoComprobanteVenta estado, Pageable pageable);
@@ -67,4 +80,21 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
                                                                               FormaPagoComprobante formaPago,
                                                                               EstadoComprobanteVenta estado,
                                                                               SunatEstado sunatEstado);
+
+    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
+    @Query("select distinct cv from ComprobanteVenta cv join ComprobanteCuota cc on cc.comprobante = cv "
+            + "where cv.tipo = :tipo "
+            + "and cv.estado = :estado "
+            + "and cv.sunatEstado = :sunatEstado "
+            + "and cv.formaPago = :formaPago "
+            + "and cc.fechaVencimiento < :fecha "
+            + "and cc.estado in :estados "
+            + "and (cc.monto - cc.montoPagado) > 0 "
+            + "order by cv.fechaEmision desc, cv.id desc")
+    List<ComprobanteVenta> findElegiblesNd01(@Param("tipo") TipoComprobanteVenta tipo,
+                                             @Param("estado") EstadoComprobanteVenta estado,
+                                             @Param("sunatEstado") SunatEstado sunatEstado,
+                                             @Param("formaPago") FormaPagoComprobante formaPago,
+                                             @Param("fecha") LocalDate fecha,
+                                             @Param("estados") List<EstadoComprobanteCuota> estados);
 }

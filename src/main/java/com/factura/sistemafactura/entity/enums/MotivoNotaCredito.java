@@ -11,7 +11,7 @@ public enum MotivoNotaCredito {
     DESCUENTO_ITEM("05", "Descuento por ítem"),
     DEVOLUCION_TOTAL("06", "Devolución total"),
     DEVOLUCION_ITEM("07", "Devolución por ítem"),
-    BONIFICACION("08", "Bonificación"),
+    BONIFICACION("08", "Notificacion"),
     DISMINUCION_VALOR("09", "Disminución en el valor"),
     OTROS_CONCEPTOS("10", "Otros conceptos");
 

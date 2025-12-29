@@ -4,9 +4,11 @@ import com.factura.sistemafactura.entity.facturacion.ComprobanteCuota;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
-import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.OrigenDeuda;
+import com.factura.sistemafactura.entity.enums.SunatEstado;
+import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
+import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteCuotaRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,6 +81,7 @@ public class ComprobanteCuotaGeneratorService {
         BigDecimal base = total.divide(BigDecimal.valueOf(countValue), 2, RoundingMode.DOWN);
         BigDecimal sum = BigDecimal.ZERO;
         List<ComprobanteCuota> cuotas = new ArrayList<>();
+        OrigenDeuda origenDeuda = resolverOrigenReal(comprobante);
         for (int i = 1; i <= countValue; i++) {
             BigDecimal amount = (i == countValue) ? total.subtract(sum) : base;
             sum = sum.add(amount);
@@ -90,6 +93,7 @@ public class ComprobanteCuotaGeneratorService {
             cuota.setMonto(amount);
             cuota.setMontoPagado(ZERO);
             cuota.setEstado(EstadoComprobanteCuota.PENDIENTE);
+            cuota.setOrigenDeuda(origenDeuda);
             cuota.setCreadoPor(crearReferenciaUsuario(creador.getId()));
             cuotas.add(cuota);
         }
@@ -115,5 +119,10 @@ public class ComprobanteCuotaGeneratorService {
         Usuario usuario = new Usuario();
         usuario.setId(id);
         return usuario;
+    }
+
+    private OrigenDeuda resolverOrigenReal(ComprobanteVenta comprobante) {
+        TipoPagoComprobante tipoPago = comprobante != null ? comprobante.getTipoPago() : null;
+        return tipoPago == TipoPagoComprobante.ABONOS ? OrigenDeuda.ABONOS : OrigenDeuda.LETRAS;
     }
 }

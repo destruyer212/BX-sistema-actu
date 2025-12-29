@@ -19,6 +19,7 @@ import com.factura.sistemafactura.entity.facturacion.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.facturacion.NotaPedido;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.personas.Funcionario;
+import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
@@ -35,6 +36,7 @@ import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
+import com.factura.sistemafactura.repository.facturacion.ComprobanteCuotaRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
 import com.factura.sistemafactura.repository.facturacion.NotaCreditoRepository;
@@ -77,6 +79,7 @@ import java.util.stream.Collectors;
 public class ComprobanteVentaService {
 
     private static final Logger log = LoggerFactory.getLogger(ComprobanteVentaService.class);
+    private static final String MSG_NC_SOLO_FACTURAS = "Solo se permite Nota de Crédito para FACTURAS";
 
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final BigDecimal TRACE_UNIT_100 = new BigDecimal("100.00");
@@ -92,6 +95,7 @@ public class ComprobanteVentaService {
     private final MovimientoStockService movimientoStockService;
     private final MovimientoStockRepository movimientoStockRepository;
     private final UsuarioRepository usuarioRepository;
+    private final ComprobanteCuotaRepository comprobanteCuotaRepository;
     private final SeriesService seriesService;
     private final ReceptorSnapshotService receptorSnapshotService;
     private final AjusteSnapshotService ajusteSnapshotService;
@@ -105,6 +109,7 @@ public class ComprobanteVentaService {
             MovimientoStockService movimientoStockService,
             MovimientoStockRepository movimientoStockRepository,
             UsuarioRepository usuarioRepository,
+            ComprobanteCuotaRepository comprobanteCuotaRepository,
             SeriesService seriesService,
             ReceptorSnapshotService receptorSnapshotService,
             AjusteSnapshotService ajusteSnapshotService) {
@@ -117,9 +122,44 @@ public class ComprobanteVentaService {
         this.movimientoStockService = movimientoStockService;
         this.movimientoStockRepository = movimientoStockRepository;
         this.usuarioRepository = usuarioRepository;
+        this.comprobanteCuotaRepository = comprobanteCuotaRepository;
         this.seriesService = seriesService;
         this.receptorSnapshotService = receptorSnapshotService;
         this.ajusteSnapshotService = ajusteSnapshotService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComprobanteBorradorListadoResponse> listarElegiblesNd01(String texto) {
+        List<EstadoComprobanteCuota> estados = List.of(EstadoComprobanteCuota.PENDIENTE, EstadoComprobanteCuota.VENCIDA);
+        List<ComprobanteVenta> comps = comprobanteVentaRepository.findElegiblesNd01(
+                TipoComprobanteVenta.FACTURA,
+                EstadoComprobanteVenta.EMITIDA,
+                SunatEstado.ACEPTADA,
+                FormaPagoComprobante.CREDITO,
+                LocalDate.now(),
+                estados);
+        String term = texto != null ? texto.trim().toLowerCase(Locale.ROOT) : null;
+        return comps.stream()
+                .filter(comp -> matchTexto(comp, term))
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> obtenerResumenNd01(Long comprobanteId) {
+        if (comprobanteId == null) {
+            throw new IllegalArgumentException("Comprobante no encontrado");
+        }
+        comprobanteVentaRepository.findById(comprobanteId)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        List<EstadoComprobanteCuota> estados = List.of(EstadoComprobanteCuota.PENDIENTE, EstadoComprobanteCuota.VENCIDA);
+        LocalDate hoy = LocalDate.now();
+        long vencidas = comprobanteCuotaRepository.countVencidasConSaldo(comprobanteId, hoy, estados);
+        BigDecimal saldoVencido = comprobanteCuotaRepository.sumSaldoVencido(comprobanteId, hoy, estados);
+        return Map.of(
+                "cuotasVencidas", vencidas,
+                "saldoVencidoTotal", saldoVencido != null ? saldoVencido : BigDecimal.ZERO
+        );
     }
 
     @Transactional(readOnly = true)
@@ -142,6 +182,56 @@ public class ComprobanteVentaService {
         long totalStart = System.nanoTime();
         long findStart = System.nanoTime();
         List<ComprobanteVenta> comps = comprobanteVentaRepository.findByEstado(estado, sort);
+        long findMs = (System.nanoTime() - findStart) / 1_000_000;
+        long mapStart = System.nanoTime();
+        List<ComprobanteBorradorListadoResponse> resp = comps.stream()
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+        long mapMs = (System.nanoTime() - mapStart) / 1_000_000;
+        long totalMs = (System.nanoTime() - totalStart) / 1_000_000;
+        log.info("[SUNAT_PERF] step=find_ms={}", findMs);
+        log.info("[SUNAT_PERF] step=map_ms={}", mapMs);
+        log.info("[SUNAT_PERF] rows={}", resp.size());
+        log.info("[SUNAT_PERF] total_ms={}", totalMs);
+        return resp;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComprobanteBorradorListadoResponse> listarPorEstado(EstadoComprobanteVenta estado,
+            TipoComprobanteVenta tipo) {
+        if (tipo == null) {
+            return listarPorEstado(estado);
+        }
+        Sort sort = resolverOrdenEstado(estado);
+        long totalStart = System.nanoTime();
+        long findStart = System.nanoTime();
+        List<ComprobanteVenta> comps = comprobanteVentaRepository.findByEstadoAndTipo(estado, tipo, sort);
+        long findMs = (System.nanoTime() - findStart) / 1_000_000;
+        long mapStart = System.nanoTime();
+        List<ComprobanteBorradorListadoResponse> resp = comps.stream()
+                .map(this::mapearBorradorListado)
+                .collect(Collectors.toList());
+        long mapMs = (System.nanoTime() - mapStart) / 1_000_000;
+        long totalMs = (System.nanoTime() - totalStart) / 1_000_000;
+        log.info("[SUNAT_PERF] step=find_ms={}", findMs);
+        log.info("[SUNAT_PERF] step=map_ms={}", mapMs);
+        log.info("[SUNAT_PERF] rows={}", resp.size());
+        log.info("[SUNAT_PERF] total_ms={}", totalMs);
+        return resp;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComprobanteBorradorListadoResponse> listarPorEstado(EstadoComprobanteVenta estado,
+            TipoComprobanteVenta tipo, SunatEstado sunatEstado) {
+        if (sunatEstado == null) {
+            return listarPorEstado(estado, tipo);
+        }
+        Sort sort = resolverOrdenEstado(estado);
+        long totalStart = System.nanoTime();
+        long findStart = System.nanoTime();
+        List<ComprobanteVenta> comps = tipo != null
+                ? comprobanteVentaRepository.findByEstadoAndTipoAndSunatEstado(estado, tipo, sunatEstado, sort)
+                : comprobanteVentaRepository.findByEstadoAndSunatEstado(estado, sunatEstado, sort);
         long findMs = (System.nanoTime() - findStart) / 1_000_000;
         long mapStart = System.nanoTime();
         List<ComprobanteBorradorListadoResponse> resp = comps.stream()
@@ -494,6 +584,9 @@ public class ComprobanteVentaService {
     public NotaCreditoPrefillResponse obtenerNotaCreditoPrefill(Long id) {
         ComprobanteVenta comp = comprobanteVentaRepository.findWithDetallesById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (comp.getTipo() == TipoComprobanteVenta.BOLETA) {
+            throw new IllegalStateException(MSG_NC_SOLO_FACTURAS);
+        }
         if (comp.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             throw new IllegalStateException("El comprobante no está EMITIDA");
         }
@@ -528,6 +621,8 @@ public class ComprobanteVentaService {
                     d.setCantidad(det.getCantidad());
                     d.setPrecioUnitario(det.getPrecioUnitario());
                     d.setTotal(det.getTotalItem() != null ? det.getTotalItem() : det.getTotal());
+                    d.setIgvPorcentaje(det.getIgvPorcentaje());
+                    d.setPrecioIncluyeIgv(det.getPrecioIncluyeIgv());
                     return d;
                 }).collect(Collectors.toList());
         resp.setDetalles(detalles);
@@ -1404,6 +1499,33 @@ public class ComprobanteVentaService {
         } else if (TipoPagoComprobante.esAbonos(tipoPago)) {
             throw new IllegalArgumentException("Las letras/abonos requieren forma de pago crédito");
         }
+    }
+
+    private boolean matchTexto(ComprobanteVenta comp, String term) {
+        if (term == null || term.isBlank()) {
+            return true;
+        }
+        String normalized = term.toLowerCase(Locale.ROOT);
+        String numero = comp.getNumero();
+        if ((numero == null || numero.isBlank()) && comp.getSerie() != null && comp.getCorrelativo() != null) {
+            numero = comp.getSerie() + "-" + String.format("%08d", comp.getCorrelativo());
+        }
+        String clienteNombre = buildNombreCliente(comp.getCliente());
+        String clienteDoc = obtenerDocumentoCliente(comp.getCliente());
+        String receptorDoc = comp.getReceptorNumDoc();
+        String receptorNombre = comp.getReceptorNombre();
+        return contiene(numero, normalized)
+                || contiene(clienteNombre, normalized)
+                || contiene(clienteDoc, normalized)
+                || contiene(receptorDoc, normalized)
+                || contiene(receptorNombre, normalized);
+    }
+
+    private boolean contiene(String valor, String term) {
+        if (valor == null || term == null || term.isBlank()) {
+            return false;
+        }
+        return valor.toLowerCase(Locale.ROOT).contains(term);
     }
 
     private String buildNombreCliente(Cliente cliente) {

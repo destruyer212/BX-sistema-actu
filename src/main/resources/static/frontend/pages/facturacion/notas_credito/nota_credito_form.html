@@ -37,7 +37,7 @@
               <div class="col-md-4 nota-comprobante-wrapper">
                 <label class="form-label fw-semibold">Buscar comprobante</label>
                 <div class="input-group">
-                  <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="F001-00001234" autocomplete="off">
+                  <input type="text" class="form-control" id="notaComprobanteFiltro" placeholder="Correlativo" inputmode="numeric" autocomplete="off">
                   <button type="button" class="btn btn-outline-secondary d-none" id="notaComprobanteClear" title="Limpiar comprobante" aria-label="Limpiar comprobante">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                   </button>
@@ -75,10 +75,8 @@
                   <option value="05">05 - Descuento por ítem</option>
                   <option value="06">06 - Devolución total</option>
                   <option value="07">07 - Devolución por ítem</option>
-                  <option value="08">08 - Bonificación</option>
+                  <option value="08">08 - Notificacion</option>
                   <option value="09">09 - Disminución en el valor</option>
-                  <option value="10">10 - Otros conceptos</option>
-                  <option value="OTROS">OTROS - Personalizado</option>
                 </select>
               </div>
               <div class="col-md-8">
@@ -96,6 +94,10 @@
               <div class="col-md-4" id="notaAlmacenWrapper">
                 <label class="form-label fw-semibold">Almacén</label>
                 <select class="form-select" id="notaAlmacenId"></select>
+              </div>
+              <div class="col-md-4 d-none" id="notaDescuentoGlobalWrapper">
+                <label class="form-label fw-semibold">Monto total descuento (con IGV)</label>
+                <input type="number" class="form-control" id="notaDescuentoGlobal" min="0" step="0.01" placeholder="0.00">
               </div>
             </div>
 
@@ -119,6 +121,7 @@
                     <th id="notaStockReducirHeader" class="nota-stock-reducir-col d-none" style="width: 160px;">Stock a reducir</th>
                     <th class="nota-resultado-col d-none" style="width: 160px;">Cantidad resultante</th>
                     <th style="width: 160px;">Precio unitario</th>
+                    <th id="notaDescuentoHeader" class="nota-descuento-col d-none" style="width: 180px;">Descuento (con IGV)</th>
                     <th id="notaTotalHeader" style="width: 160px;">Total</th>
                     <th style="width: 60px;"></th>
                   </tr>

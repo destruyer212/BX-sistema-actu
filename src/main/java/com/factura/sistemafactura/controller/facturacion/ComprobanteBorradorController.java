@@ -6,6 +6,7 @@ import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
+import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.service.facturacion.ComprobanteVentaService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -80,9 +81,16 @@ public class ComprobanteBorradorController {
         return ResponseEntity.ok(PageResponse.from(resp));
     }
 
+    @GetMapping("/nd01-elegibles")
+    public ResponseEntity<?> listarElegiblesNd01(@RequestParam(required = false) String texto) {
+        return ResponseEntity.ok(comprobanteVentaService.listarElegiblesNd01(texto));
+    }
+
     @GetMapping
     public ResponseEntity<?> listarPorEstado(
-            @RequestParam(value = "estado", required = false) String estado) {
+            @RequestParam(value = "estado", required = false) String estado,
+            @RequestParam(value = "tipo", required = false) String tipo,
+            @RequestParam(value = "sunatEstado", required = false) String sunatEstado) {
         if (isCancelados(estado)) {
             return ResponseEntity.ok(comprobanteVentaService.listarCancelados());
         }
@@ -94,7 +102,17 @@ public class ComprobanteBorradorController {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADO_POR_BAJA o ANULADO_POR_NC."));
         }
-        return ResponseEntity.ok(comprobanteVentaService.listarPorEstado(estadoEnum));
+        TipoComprobanteVenta tipoEnum = parseTipoFiltro(tipo);
+        if (tipo != null && tipoEnum == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Tipo inválido. Use FACTURA, BOLETA o TODOS."));
+        }
+        SunatEstado sunatEnum = parseSunatEstado(sunatEstado);
+        if (sunatEstado != null && sunatEnum == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Estado SUNAT inválido. Use PENDIENTE, ACEPTADA, RECHAZADA o TODOS."));
+        }
+        return ResponseEntity.ok(comprobanteVentaService.listarPorEstado(estadoEnum, tipoEnum, sunatEnum));
     }
 
     @GetMapping("/page")
@@ -165,6 +183,21 @@ public class ComprobanteBorradorController {
         }
         try {
             return TipoComprobanteVenta.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private SunatEstado parseSunatEstado(String sunatEstado) {
+        if (sunatEstado == null || sunatEstado.isBlank()) {
+            return null;
+        }
+        String normalized = sunatEstado.trim().toUpperCase(Locale.ROOT);
+        if ("TODOS".equals(normalized)) {
+            return null;
+        }
+        try {
+            return SunatEstado.valueOf(normalized);
         } catch (IllegalArgumentException ex) {
             return null;
         }
