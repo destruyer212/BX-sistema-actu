@@ -11,13 +11,16 @@ import com.factura.sistemafactura.entity.almacen.MovimientoCompra;
 import com.factura.sistemafactura.entity.almacen.MovimientoCompraComprobante;
 import com.factura.sistemafactura.entity.almacen.MovimientoCompraPrecio;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
+import com.factura.sistemafactura.entity.almacen.OperacionCompra;
 import com.factura.sistemafactura.entity.almacen.Producto;
+import com.factura.sistemafactura.entity.enums.OperacionCompraOrigen;
 import com.factura.sistemafactura.entity.personas.Proveedor;
 import com.factura.sistemafactura.entity.almacen.StockAlmacen;
 import com.factura.sistemafactura.entity.catalogos.TipoMovimiento;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
+import com.factura.sistemafactura.repository.almacen.OperacionCompraRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoCompraComprobanteRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoCompraPrecioRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoCompraRepository;
@@ -62,6 +65,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
     private final MovimientoCompraRepository movimientoCompraRepository;
     private final MovimientoCompraPrecioRepository movimientoCompraPrecioRepository;
     private final MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository;
+    private final OperacionCompraRepository operacionCompraRepository;
     private final StockEventPublisher stockEventPublisher;
     private final Environment environment;
     private static final Long TIPO_MOVIMIENTO_COMPRA = 1L;
@@ -78,6 +82,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
             MovimientoCompraRepository movimientoCompraRepository,
             MovimientoCompraPrecioRepository movimientoCompraPrecioRepository,
             MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository,
+            OperacionCompraRepository operacionCompraRepository,
             StockEventPublisher stockEventPublisher,
             Environment environment) {
         this.movimientoStockRepository = movimientoStockRepository;
@@ -90,6 +95,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         this.movimientoCompraRepository = movimientoCompraRepository;
         this.movimientoCompraPrecioRepository = movimientoCompraPrecioRepository;
         this.movimientoCompraComprobanteRepository = movimientoCompraComprobanteRepository;
+        this.operacionCompraRepository = operacionCompraRepository;
         this.stockEventPublisher = stockEventPublisher;
         this.environment = environment;
     }
@@ -106,6 +112,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
 
         String detalle = request.getDetalle() != null ? request.getDetalle() : request.getMotivo();
         int ajuste = calcularAjuste(tipo, request.getCantidad(), request.getSalida(), detalle);
+        boolean esEntrada = ajuste >= 0;
         MovimientoStock mov = new MovimientoStock();
         mov.setProducto(producto);
         mov.setAlmacen(almacen);
@@ -113,7 +120,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         mov.setTipoMovimiento(tipo);
         mov.setMotivo(request.getMotivo());
         mov.setDetalle(detalle);
-        mov.setDireccion(ajuste >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
+        mov.setDireccion(esEntrada ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
         mov.setStockAnterior(0);
         mov.setStockAcumulado(0);
         mov.setFechaMovimiento(LocalDateTime.now());
@@ -123,10 +130,18 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         }
         mov.setCreadoPor(crearReferenciaUsuario(creador.getId()));
         asignarEstadoInicial(mov, creador, tipo);
+        Proveedor proveedor = null;
+        OperacionCompra operacionCompra = null;
+        if (esMovimientoCompra(tipo) && esEntrada) {
+            proveedor = resolverProveedor(request.getProveedorId());
+            operacionCompra = resolverOperacionCompra(request.getOperacionCompraId(),
+                    origenCompraDesdeTipo(tipo), proveedor, creador, detalle);
+            mov.setOperacionCompra(operacionCompra);
+        }
         MovimientoStock guardado = movimientoStockRepository.save(mov);
 
-        if (isCompra(request.getTipoMovimientoId())) {
-            registrarCompra(guardado, request, creador);
+        if (esMovimientoCompra(tipo) && esEntrada) {
+            registrarCompra(guardado, request, creador, proveedor, operacionCompra);
         }
 
         if (request.getFotoProducto() != null && !request.getFotoProducto().isBlank()) {
@@ -165,7 +180,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
     @Override
     @Transactional(readOnly = true)
     public Page<KardexMovimientoResponse> listar(String texto, Long almacenId, LocalDate fechaInicio,
-            LocalDate fechaFin, EstadoMovimiento estado, Pageable pageable) {
+            LocalDate fechaFin, List<Long> tipoMovimientoIds, EstadoMovimiento estado, Pageable pageable) {
         long start = System.nanoTime();
         LocalDate inicio = fechaInicio;
         LocalDate fin = fechaFin;
@@ -173,7 +188,8 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
                 && almacenId == null
                 && inicio == null
                 && fin == null
-                && estado == null;
+                && estado == null
+                && (tipoMovimientoIds == null || tipoMovimientoIds.isEmpty());
         if (sinFiltros) {
             LocalDate hoy = LocalDate.now();
             inicio = hoy.minusDays(DEFAULT_DIAS_KARDEX);
@@ -203,6 +219,10 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
 
         if (estado != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("estado"), estado));
+        }
+
+        if (tipoMovimientoIds != null && !tipoMovimientoIds.isEmpty()) {
+            spec = spec.and((root, query, cb) -> root.get("tipoMovimiento").get("id").in(tipoMovimientoIds));
         }
 
         if (inicio != null) {
@@ -257,6 +277,10 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         if (!EstadoMovimiento.PENDIENTE.equals(mov.getEstado())) {
             throw new IllegalStateException("Solo se pueden aprobar movimientos pendientes");
         }
+        Usuario aprobador = obtenerUsuarioActual();
+        if (aprobador == null || aprobador.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado para aprobar el movimiento");
+        }
         if (mov.getTipoMovimiento() != null && TIPO_MOVIMIENTO_INVENTARIO.equals(mov.getTipoMovimiento().getId())) {
             Long prodId = mov.getProducto() != null ? mov.getProducto().getId() : null;
             Long almId = mov.getAlmacen() != null ? mov.getAlmacen().getId() : null;
@@ -264,13 +288,22 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
                     mov.getId(), prodId, almId, mov.getStockAnterior(), mov.getStockAcumulado());
         }
         aplicarStockParaMovimiento(mov);
+        if (esMovimientoCompra(mov.getTipoMovimiento())
+                && DireccionMovimiento.ENTRADA.equals(mov.getDireccion())
+                && mov.getCantidad() != null
+                && mov.getCantidad() > 0) {
+            OperacionCompra operacion = mov.getOperacionCompra();
+            if (operacion == null) {
+                String obs = mov.getDetalle() != null ? mov.getDetalle() : mov.getMotivo();
+                operacion = resolverOperacionCompra(null, origenCompraDesdeTipo(mov.getTipoMovimiento()),
+                        null, aprobador, obs);
+                mov.setOperacionCompra(operacion);
+            }
+            asegurarCompraPendiente(mov, aprobador);
+        }
         mov.setEstado(EstadoMovimiento.APROBADO);
         mov.setFechaAprobacion(LocalDateTime.now());
         mov.setMotivoAprobacion(motivoAprobacion != null ? motivoAprobacion.trim() : null);
-        Usuario aprobador = obtenerUsuarioActual();
-        if (aprobador == null || aprobador.getId() == null) {
-            throw new IllegalStateException("No se pudo resolver el usuario autenticado para aprobar el movimiento");
-        }
         mov.setAprobadoPor(crearReferenciaUsuario(aprobador.getId()));
         MovimientoStock guardado = movimientoStockRepository.save(mov);
         publicarEventoStock(guardado);
@@ -392,6 +425,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         dto.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
         dto.setAlmacen(mov.getAlmacen() != null ? mov.getAlmacen().getNombre() : null);
         dto.setTipoMovimiento(mov.getTipoMovimiento() != null ? mov.getTipoMovimiento().getNombre() : null);
+        dto.setTipoMovimientoId(mov.getTipoMovimiento() != null ? mov.getTipoMovimiento().getId() : null);
         dto.setEntrada(entrada);
         dto.setCantidad(mov.getCantidad());
         dto.setMotivo(mov.getMotivo());
@@ -492,24 +526,62 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         stockEventPublisher.publish(event);
     }
 
-    private boolean isCompra(Long tipoMovimientoId) {
-        return TIPO_MOVIMIENTO_COMPRA.equals(tipoMovimientoId);
+    private Proveedor resolverProveedor(Long proveedorId) {
+        if (proveedorId == null) {
+            return null;
+        }
+        return proveedorRepository.findById(proveedorId)
+                .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado"));
     }
 
-    private void registrarCompra(MovimientoStock movimiento, MovimientoRequest request, Usuario usuario) {
-        Proveedor proveedor = null;
-        if (request.getProveedorId() != null) {
-            proveedor = proveedorRepository.findById(request.getProveedorId())
-                    .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado"));
+    private OperacionCompra resolverOperacionCompra(Long operacionCompraId, OperacionCompraOrigen origen,
+            Proveedor proveedor, Usuario usuario, String observacion) {
+        if (operacionCompraId != null) {
+            OperacionCompra existente = operacionCompraRepository.findById(operacionCompraId)
+                    .orElseThrow(() -> new IllegalArgumentException("Operación de compra no encontrada"));
+            if (proveedor != null && existente.getProveedor() == null) {
+                existente.setProveedor(proveedor);
+                operacionCompraRepository.save(existente);
+            }
+            return existente;
         }
-        if (proveedor != null && request.getCostoUnitario() != null) {
-            MovimientoCompra compra = new MovimientoCompra();
+        OperacionCompra operacion = new OperacionCompra();
+        operacion.setOrigen(origen);
+        operacion.setProveedor(proveedor);
+        operacion.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
+        if (observacion != null && !observacion.isBlank()) {
+            operacion.setObservacion(observacion.trim());
+        }
+        return operacionCompraRepository.save(operacion);
+    }
+
+    private boolean esMovimientoCompra(TipoMovimiento tipo) {
+        if (tipo == null || tipo.getId() == null) {
+            return false;
+        }
+        return TIPO_MOVIMIENTO_COMPRA.equals(tipo.getId())
+                || TIPO_MOVIMIENTO_INVENTARIO.equals(tipo.getId());
+    }
+
+    private OperacionCompraOrigen origenCompraDesdeTipo(TipoMovimiento tipo) {
+        if (tipo != null && TIPO_MOVIMIENTO_INVENTARIO.equals(tipo.getId())) {
+            return OperacionCompraOrigen.INVENTARIO;
+        }
+        return OperacionCompraOrigen.COMPRA_DIRECTA;
+    }
+
+    private void registrarCompra(MovimientoStock movimiento, MovimientoRequest request, Usuario usuario,
+            Proveedor proveedor, OperacionCompra operacionCompra) {
+        MovimientoCompra compra = movimientoCompraRepository.findFirstByMovimientoStockId(movimiento.getId())
+                .orElse(null);
+        if (compra == null) {
+            compra = new MovimientoCompra();
             compra.setMovimientoStock(movimiento);
-            compra.setProveedor(proveedor);
-            compra.setCostoUnitario(request.getCostoUnitario());
             compra.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
-            movimientoCompraRepository.save(compra);
         }
+        compra.setProveedor(proveedor);
+        compra.setCostoUnitario(request.getCostoUnitario());
+        movimientoCompraRepository.save(compra);
 
         Producto producto = movimiento.getProducto();
         BigDecimal nuevoCosto = request.getCostoUnitario();
@@ -542,10 +614,22 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
                 }
                 MovimientoCompraComprobante comprobante = new MovimientoCompraComprobante();
                 comprobante.setMovimientoStock(movimiento);
+                comprobante.setOperacionCompra(operacionCompra);
                 comprobante.setArchivo(archivo.trim());
                 comprobante.setSubidoPor(crearReferenciaUsuario(usuario.getId()));
                 movimientoCompraComprobanteRepository.save(comprobante);
             }
+        }
+    }
+
+    private void asegurarCompraPendiente(MovimientoStock movimiento, Usuario usuario) {
+        MovimientoCompra compra = movimientoCompraRepository.findFirstByMovimientoStockId(movimiento.getId())
+                .orElse(null);
+        if (compra == null) {
+            compra = new MovimientoCompra();
+            compra.setMovimientoStock(movimiento);
+            compra.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
+            movimientoCompraRepository.save(compra);
         }
     }
 
@@ -593,6 +677,7 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
         dto.setAlmacenId(mov.getAlmacen() != null ? mov.getAlmacen().getId() : null);
         dto.setAlmacen(mov.getAlmacen() != null ? mov.getAlmacen().getNombre() : null);
         dto.setTipoMovimiento(mov.getTipoMovimiento() != null ? mov.getTipoMovimiento().getNombre() : null);
+        dto.setTipoMovimientoId(mov.getTipoMovimiento() != null ? mov.getTipoMovimiento().getId() : null);
         dto.setEntrada(entrada);
         dto.setCantidad(mov.getCantidad());
         dto.setMotivo(mov.getMotivo());

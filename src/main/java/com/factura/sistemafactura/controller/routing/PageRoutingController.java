@@ -2,6 +2,7 @@ package com.factura.sistemafactura.controller.routing;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 
 /**
  * Controlador sencillo para enrutar a vistas estáticas (Thymeleaf/HTML) desde
@@ -110,6 +111,16 @@ public class PageRoutingController {
     @GetMapping("/almacen/bajo-stock")
     public String bajoStock() {
         return "forward:/frontend/pages/almacen/bajo-stock/BajoStock.html";
+    }
+
+    @GetMapping("/almacen/compras")
+    public String gestionCompras() {
+        return "forward:/frontend/pages/almacen/compras/GestionCompras.html";
+    }
+
+    @GetMapping("/almacen/compras/productos/{productoId}/historial")
+    public String historialProductoCompras(@PathVariable Long productoId) {
+        return "forward:/frontend/pages/almacen/compras/HistorialProducto.html";
     }
 
     @GetMapping("/almacen/inventario")

@@ -27,11 +27,11 @@ public class MovimientoCompra {
     @JoinColumn(name = "movimiento_stock_id", nullable = false)
     private MovimientoStock movimientoStock;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "proveedor_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "proveedor_id")
     private Proveedor proveedor;
 
-    @Column(name = "costo_unitario", nullable = false, precision = 10, scale = 2)
+    @Column(name = "costo_unitario", precision = 10, scale = 2)
     private BigDecimal costoUnitario;
 
     @Column(name = "fecha_creacion", updatable = false)
@@ -40,6 +40,13 @@ public class MovimientoCompra {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "creado_por", nullable = false)
     private Usuario creadoPor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "regularizado_por")
+    private Usuario regularizadoPor;
+
+    @Column(name = "fecha_regularizacion")
+    private LocalDateTime fechaRegularizacion;
 
     @PrePersist
     public void prePersist() {
@@ -92,5 +99,21 @@ public class MovimientoCompra {
 
     public void setCreadoPor(Usuario creadoPor) {
         this.creadoPor = creadoPor;
+    }
+
+    public Usuario getRegularizadoPor() {
+        return regularizadoPor;
+    }
+
+    public void setRegularizadoPor(Usuario regularizadoPor) {
+        this.regularizadoPor = regularizadoPor;
+    }
+
+    public LocalDateTime getFechaRegularizacion() {
+        return fechaRegularizacion;
+    }
+
+    public void setFechaRegularizacion(LocalDateTime fechaRegularizacion) {
+        this.fechaRegularizacion = fechaRegularizacion;
     }
 }

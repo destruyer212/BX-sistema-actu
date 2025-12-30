@@ -360,6 +360,7 @@ async function cargarNotaExistente(id, loadToken) {
     npnState.vendedorId = nota.funcionarioId ? Number(nota.funcionarioId) : null;
     const vendedorSel = document.getElementById("npnVendedor");
     if (vendedorSel) vendedorSel.value = npnState.vendedorId || "";
+    renderAuditoriaNota(nota);
 
     npnState.ajuste = {
       tipo: nota.ajusteTipo || null,
@@ -474,6 +475,22 @@ function normalizarNotaPedido(payload) {
   if (payload.data && payload.data.id) return payload.data;
   if (payload.content && payload.content.id) return payload.content;
   return payload;
+}
+
+function renderAuditoriaNota(nota) {
+  const creadoEl = document.getElementById("npnCreadoPor");
+  const aprobadoRow = document.getElementById("npnAprobadoPorRow");
+  const aprobadoEl = document.getElementById("npnAprobadoPor");
+  const creado = nota?.creadoPorNombre || "-";
+  const aprobado = nota?.aprobadoPorNombre || "";
+  if (creadoEl) creadoEl.textContent = creado || "-";
+  if (aprobado && aprobadoRow && aprobadoEl) {
+    aprobadoEl.textContent = aprobado;
+    aprobadoRow.classList.remove("d-none");
+  } else if (aprobadoRow) {
+    if (aprobadoEl) aprobadoEl.textContent = "-";
+    aprobadoRow.classList.add("d-none");
+  }
 }
 
 function normalizarDetallesNota(nota) {
@@ -688,7 +705,7 @@ function seleccionarCliente(btn) {
 }
 
 function clientePuedeUsarOferta() {
-  return Number(npnState.cliente?.tipoClienteId) === 2;
+  return true;
 }
 
 function limpiarResultadosClientes() {

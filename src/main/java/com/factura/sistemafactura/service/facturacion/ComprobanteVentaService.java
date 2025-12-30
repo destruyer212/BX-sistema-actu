@@ -22,6 +22,7 @@ import com.factura.sistemafactura.entity.personas.Funcionario;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
+import com.factura.sistemafactura.entity.enums.EstadoNotaPedido;
 import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
@@ -313,6 +314,7 @@ public class ComprobanteVentaService {
             TipoComprobanteVenta tipo,
             FormaPagoComprobante formaPago,
             TipoPagoComprobante tipoPago,
+            Long vendedorId,
             LocalDate fechaInicio,
             LocalDate fechaFin,
             Pageable pageable) {
@@ -321,6 +323,7 @@ public class ComprobanteVentaService {
                 || tipo != null
                 || formaPago != null
                 || tipoPago != null
+                || vendedorId != null
                 || fechaInicio != null
                 || fechaFin != null;
         if (fechaInicio == null && fechaFin == null && !hasFiltros) {
@@ -349,6 +352,10 @@ public class ComprobanteVentaService {
             }
             if (tipoPago != null) {
                 predicates.add(cb.equal(root.get("tipoPago"), tipoPago));
+            }
+            if (vendedorId != null) {
+                Join<ComprobanteVenta, Funcionario> funcionario = root.join("funcionario", JoinType.LEFT);
+                predicates.add(cb.equal(funcionario.get("id"), vendedorId));
             }
             if (desde != null || hasta != null) {
                 Expression<LocalDateTime> fechaRef = resolveFechaReferencia(cb, root, estado);
@@ -680,6 +687,9 @@ public class ComprobanteVentaService {
         if (request.getNotaPedidoId() != null) {
             notaPedido = notaPedidoRepository.findById(request.getNotaPedidoId())
                     .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+            if (notaPedido.getEstado() != EstadoNotaPedido.CONFIRMADA) {
+                throw new IllegalStateException("La nota de pedido debe estar CONFIRMADA para emitir");
+            }
             if (comprobanteVentaRepository.existsByNotaPedidoId(request.getNotaPedidoId())) {
                 throw new IllegalStateException("La nota de pedido ya tiene un comprobante emitido");
             }
@@ -825,6 +835,7 @@ public class ComprobanteVentaService {
         resp.setReceptorNumDoc(comp.getReceptorNumDoc());
         resp.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
         resp.setUsuarioNombre(obtenerUsuarioNombre(comp.getUsuario()));
+        resp.setCreadoPorNombre(obtenerUsuarioNombre(comp.getUsuario()));
         resp.setFechaEmision(comp.getFechaEmision());
         resp.setFechaBorrador(comp.getFechaBorrador());
         resp.setFechaEmisionReal(comp.getFechaEmisionReal());
@@ -845,6 +856,7 @@ public class ComprobanteVentaService {
             resp.setEmitidoPorId(comp.getEmitidoPor().getId());
             resp.setEmitidoPorNombre(obtenerUsuarioNombre(comp.getEmitidoPor()));
         }
+        resp.setAprobadoPorNombre(obtenerUsuarioNombre(comp.getEmitidoPor()));
         if (comp.getAnuladoPor() != null) {
             resp.setAnuladoPorId(comp.getAnuladoPor().getId());
             resp.setAnuladoPorNombre(obtenerUsuarioNombre(comp.getAnuladoPor()));
@@ -923,6 +935,8 @@ public class ComprobanteVentaService {
         dto.setIgv(comp.getIgv());
         dto.setTotal(comp.getTotal());
         dto.setUsuarioNombre(obtenerUsuarioNombre(comp.getUsuario()));
+        dto.setCreadoPorNombre(obtenerUsuarioNombre(comp.getUsuario()));
+        dto.setAprobadoPorNombre(obtenerUsuarioNombre(comp.getEmitidoPor()));
         dto.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
         dto.setEstado(comp.getEstado() != null ? comp.getEstado().name() : null);
         return dto;

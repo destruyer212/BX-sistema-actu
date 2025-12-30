@@ -22,6 +22,7 @@ public class MovimientoRequest {
     private BigDecimal costoUnitario;
     private List<String> comprobantes;
     private String fotoProducto;
+    private Long operacionCompraId;
 
     public Long getProductoId() {
         return productoId;
@@ -109,6 +110,14 @@ public class MovimientoRequest {
 
     public void setFotoProducto(String fotoProducto) {
         this.fotoProducto = fotoProducto;
+    }
+
+    public Long getOperacionCompraId() {
+        return operacionCompraId;
+    }
+
+    public void setOperacionCompraId(Long operacionCompraId) {
+        this.operacionCompraId = operacionCompraId;
     }
 
 }

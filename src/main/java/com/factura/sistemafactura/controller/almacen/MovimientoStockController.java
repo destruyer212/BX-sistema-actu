@@ -52,6 +52,7 @@ public class MovimientoStockController {
             @RequestParam(required = false) Long almacenId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
+            @RequestParam(required = false) List<Long> tipoMovimientoIds,
             @RequestParam(required = false) String estado,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
@@ -60,7 +61,7 @@ public class MovimientoStockController {
         int safeSize = size != null && size > 0 ? Math.min(size, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
         Sort sortSpec = resolveSort(sort);
         Page<KardexMovimientoResponse> result = movimientoStockService.listar(texto, almacenId, fechaInicio, fechaFin,
-                parseEstado(estado), PageRequest.of(safePage, safeSize, sortSpec));
+                tipoMovimientoIds, parseEstado(estado), PageRequest.of(safePage, safeSize, sortSpec));
         return ResponseEntity.ok(PageResponse.from(result));
     }
 

@@ -68,6 +68,12 @@
     color: #1b7c44;
 }
 
+.mov-type-badge.mov-all {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #475569;
+}
+
 .mov-type-badge.mov-out {
     background: #ffe9e5;
     border-color: #f6cfc7;
@@ -78,6 +84,12 @@
     background: #fcefe3;
     border-color: #f5d9b9;
     color: #c26c1c;
+}
+
+.mov-type-badge.mov-cancel-sale {
+    background: #e6f6ff;
+    border-color: #cbe7ff;
+    color: #1d5f8a;
 }
 
 .mov-type-badge.mov-transfer {

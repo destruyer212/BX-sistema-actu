@@ -332,9 +332,16 @@ function renderListado(lista) {
     const estado = n.estado || "";
     const esPendiente = estado === "PENDIENTE";
     const esConfirmada = estado === "CONFIRMADA";
+    const esCancelada = estado === "CANCELADA";
+    const ventaConfirmada = Boolean(n.ventaConfirmada);
+    const fechaVentaConfirmada = n.fechaVentaConfirmada ? formatearFechaHora(n.fechaVentaConfirmada) : "";
+    const ventaConfirmadaPor = n.ventaConfirmadaPorNombre || "";
     const tieneEmitido = Boolean(n.tieneComprobante);
     const tieneBorrador = Boolean(n.comprobanteBorradorId);
     const comprobanteEstado = (n.comprobanteEstado || "").toUpperCase();
+    const tieneComprobanteActivo = typeof n.tieneComprobanteActivo === "boolean"
+      ? n.tieneComprobanteActivo
+      : (comprobanteEstado === "EMITIDA" || comprobanteEstado === "BORRADOR" || tieneBorrador);
     const cerrada = comprobanteEstado === "EMITIDA"
       || comprobanteEstado === "ANULADO_POR_BAJA"
       || comprobanteEstado === "ANULADO_POR_NC";
@@ -343,15 +350,28 @@ function renderListado(lista) {
     const accionesMain = [];
     const accionesMeta = [];
     const accionesDocs = [];
-    if (cerrada) {
-      accionesMain.push(`<button class="btn btn-sm btn-outline-primary npn-action-btn disabled" title="NP cerrada" aria-label="Editar" disabled><i class="bi bi-pencil"></i></button>`);
-    } else {
-      accionesMain.push(`<button class="btn btn-sm btn-outline-primary npn-action-btn" title="Editar" aria-label="Editar" onclick="editarNota(${n.id})"><i class="bi bi-pencil"></i></button>`);
-    }
+    const esEditable = esPendiente && !cerrada && !esCancelada;
+    const editarTitulo = esEditable ? "Editar" : "Ver";
+    const editarIcon = esEditable ? "pencil" : "eye";
+    accionesMain.push(`<button class="btn btn-sm btn-outline-primary npn-action-btn" title="${editarTitulo}" aria-label="${editarTitulo}" onclick="editarNota(${n.id})"><i class="bi bi-${editarIcon}"></i></button>`);
     if (esPendiente && !cerrada) {
       accionesMain.push(`<button class="btn btn-sm btn-success npn-action-btn" onclick="aprobarNota(${n.id})" title="Aprobar"><i class="bi bi-check2"></i></button>`);
     }
-    if (esConfirmada && !tieneEmitido && !tieneBorrador && !cerrada) {
+    if ((esPendiente || esConfirmada) && !esCancelada) {
+      if (!tieneComprobanteActivo) {
+        accionesMain.push(`<button class="btn btn-sm btn-outline-danger npn-action-btn" onclick="cancelarNota(${n.id})" title="Cancelar"><i class="bi bi-x-circle"></i></button>`);
+      } else {
+        accionesMain.push(`<button class="btn btn-sm btn-outline-danger npn-action-btn disabled" title="No se puede cancelar: existe comprobante activo asociado" disabled><i class="bi bi-x-circle"></i></button>`);
+      }
+    }
+    if (esConfirmada && !ventaConfirmada && !tieneComprobanteActivo) {
+      accionesMain.push(`<button class="btn btn-sm btn-outline-success npn-action-btn" onclick="confirmarVentaNota(${n.id})" title="Marcar como venta"><i class="bi bi-cash-coin"></i>Marcar como venta</button>`);
+    }
+    if (esConfirmada && ventaConfirmada) {
+      accionesMeta.push(`<span class="badge text-bg-success npn-action-badge">Venta confirmada</span>`);
+      accionesMain.push(`<button class="btn btn-sm btn-warning npn-action-btn disabled" title="No se puede facturar: ya fue marcada como venta" disabled><i class="bi bi-receipt"></i>Facturar</button>`);
+    }
+    if (esConfirmada && !tieneEmitido && !tieneBorrador && !cerrada && !ventaConfirmada) {
       accionesMain.push(`<button class="btn btn-sm btn-warning npn-action-btn" onclick="abrirFacturacion(${n.id})" title="Facturar"><i class="bi bi-receipt"></i>Facturar</button>`);
     }
     if (esConfirmada && tieneBorrador) {
@@ -395,6 +415,18 @@ function renderListado(lista) {
     const aprobacionHtml = fechaAprobacion
       ? `<div class="npn-listado-sub">Aprobación: ${esc(fechaAprobacion)}</div>`
       : "";
+    const creadoPor = n.creadoPorNombre || "—";
+    const aprobadoPor = n.aprobadoPorNombre || "";
+    const creadoPorHtml = `<div class="npn-listado-sub">Creado por: ${esc(creadoPor)}</div>`;
+    const aprobadoPorHtml = aprobadoPor
+      ? `<div class="npn-listado-sub">Aprobado por: ${esc(aprobadoPor)}</div>`
+      : "";
+    const ventaDetalle = ventaConfirmada
+      ? [fechaVentaConfirmada, ventaConfirmadaPor].filter(Boolean).join(" · ")
+      : "";
+    const ventaHtml = ventaConfirmada
+      ? `<div class="npn-listado-sub text-success">Venta confirmada: ${esc(ventaDetalle || "Sí")}</div>`
+      : `<div class="npn-listado-sub text-muted">Venta confirmada: No</div>`;
     const numeroLabel = esc(n.numero || (estado === "PENDIENTE" ? "Pendiente" : "—"));
     const cardHtml = `
       <article class="npn-listado-card">
@@ -418,6 +450,20 @@ function renderListado(lista) {
             <span class="npn-listado-field-label">Vendedor</span>
             <span class="npn-listado-field-value">${esc(n.vendedorNombre || "–")}</span>
           </div>
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Creado por</span>
+            <span class="npn-listado-field-value">${esc(creadoPor)}</span>
+          </div>
+          ${aprobadoPor ? `
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Aprobado por</span>
+            <span class="npn-listado-field-value">${esc(aprobadoPor)}</span>
+          </div>
+          ` : ""}
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Venta confirmada</span>
+            <span class="npn-listado-field-value">${ventaConfirmada ? esc(ventaDetalle || "Sí") : "No"}</span>
+          </div>
           ${aprobacionHtml ? `<div class="npn-listado-approval">${aprobacionHtml}</div>` : ""}
         </div>
         <div class="npn-listado-actions">${acciones}</div>
@@ -431,7 +477,12 @@ function renderListado(lista) {
           ${aprobacionHtml}
         </td>
         <td><div class="npn-listado-main">${esc(n.clienteNombre || "")}</div></td>
-        <td><div class="npn-listado-main">${esc(n.vendedorNombre || "–")}</div></td>
+        <td>
+          <div class="npn-listado-main">${esc(n.vendedorNombre || "–")}</div>
+          ${creadoPorHtml}
+          ${aprobadoPorHtml}
+          ${ventaHtml}
+        </td>
         <td><span class="npn-listado-estado ${estadoClass}">${esc(estado || "—")}</span></td>
         <td class="text-end"><div class="npn-listado-total">${formatearMoneda(n.total)}</div></td>
         <td class="text-center npn-acciones-col">${acciones}</td>
@@ -574,11 +625,53 @@ function resolveNotaPedidoFilename(header, numeroFallback) {
   return "NOTAPEDIDO.pdf";
 }
 
+const PDF_DEBUG = false;
+
+async function resolvePdfErrorMessage(error) {
+  const resp = error?.response;
+  const data = resp?.data;
+  if (data instanceof Blob) {
+    const text = await data.text();
+    try {
+      const json = JSON.parse(text);
+      return json?.message || json?.detail || text || "Error al generar PDF";
+    } catch (_) {
+      return text || "Error al generar PDF";
+    }
+  }
+  if (typeof data === "string") {
+    return data;
+  }
+  if (data?.message) {
+    return data.message;
+  }
+  if (error?.message) {
+    return error.message;
+  }
+  return "Error al generar PDF";
+}
+
 async function generarPdf(id, numeroFallback) {
+  const pdfUrl = `/api/pedidos/generar-pdf/${id}`;
+  if (PDF_DEBUG) {
+    console.info("[PDF] request", { url: pdfUrl, id, numeroFallback });
+  }
   try {
-    const resp = await window.http.get(`/api/pedidos/generar-pdf/${id}`, {
+    const resp = await window.http.get(pdfUrl, {
       responseType: "blob"
     });
+    if (PDF_DEBUG) {
+      console.info("[PDF] response", {
+        status: resp.status,
+        contentType: resp.headers?.["content-type"],
+        contentDisposition: resp.headers?.["content-disposition"]
+      });
+    }
+    const contentType = resp.headers?.["content-type"] || "";
+    if (contentType && !contentType.includes("application/pdf")) {
+      const text = await resp.data.text();
+      throw new Error(text || "Respuesta no PDF");
+    }
     const filename = resolveNotaPedidoFilename(resp.headers?.["content-disposition"], numeroFallback);
     const url = window.URL.createObjectURL(
       new Blob([resp.data], { type: "application/pdf" })
@@ -591,8 +684,16 @@ async function generarPdf(id, numeroFallback) {
     document.body.removeChild(a);
     window.URL.revokeObjectURL(url);
   } catch (e) {
+    if (PDF_DEBUG) {
+      console.info("[PDF] error", {
+        url: pdfUrl,
+        status: e?.response?.status,
+        headers: e?.response?.headers
+      });
+    }
     console.error("Error generando PDF", e?.response || e);
-    toastError("Error al generar PDF");
+    const mensaje = await resolvePdfErrorMessage(e);
+    toastError(mensaje);
   }
 }
 
@@ -637,6 +738,185 @@ function uiConfirm(options) {
     return window.UIFeedback.confirm(options);
   }
   return Promise.resolve(window.confirm(options?.message || "¿Confirmar accion?"));
+}
+
+function getNotaCacheById(id) {
+  if (!npnListadoCache || !Array.isArray(npnListadoCache)) return null;
+  return npnListadoCache.find(n => Number(n.id) === Number(id)) || null;
+}
+
+let ventaModalInstance;
+let ventaModalResolver;
+
+function ensureVentaModal() {
+  if (document.getElementById("npnVentaModal")) return;
+  const modalHtml = `
+    <div class="modal fade" id="npnVentaModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Marcar Nota de Pedido como venta</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <div class="text-muted small">Nota</div>
+              <div class="fw-semibold" id="npnVentaNotaLabel">-</div>
+            </div>
+            <div class="alert alert-warning small mb-3">
+              Se descontará el stock inmediatamente.
+            </div>
+            <label class="form-label small fw-semibold">Motivo (opcional)</label>
+            <textarea id="npnVentaMotivo" class="form-control" rows="2" placeholder="Detalle opcional"></textarea>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-success" id="npnVentaConfirmBtn">Confirmar venta</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+  const modalEl = document.getElementById("npnVentaModal");
+  ventaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    if (ventaModalResolver) {
+      ventaModalResolver(null);
+      ventaModalResolver = null;
+    }
+  });
+  document.getElementById("npnVentaConfirmBtn")?.addEventListener("click", () => {
+    const motivo = document.getElementById("npnVentaMotivo")?.value || "";
+    if (ventaModalResolver) {
+      const resolver = ventaModalResolver;
+      ventaModalResolver = null;
+      ventaModalInstance?.hide();
+      resolver(motivo.trim());
+    }
+  });
+}
+
+function mostrarVentaModal(nota) {
+  ensureVentaModal();
+  const label = nota?.numero || (nota?.id ? `NP ${nota.id}` : "Nota de pedido");
+  const motivoInput = document.getElementById("npnVentaMotivo");
+  if (motivoInput) motivoInput.value = "";
+  const notaLabel = document.getElementById("npnVentaNotaLabel");
+  if (notaLabel) notaLabel.textContent = label;
+  return new Promise(resolve => {
+    ventaModalResolver = resolve;
+    ventaModalInstance?.show();
+  });
+}
+
+let cancelModalInstance;
+let cancelModalResolver;
+let cancelCountdownTimer = null;
+
+function ensureCancelModal() {
+  if (document.getElementById("npnCancelModal")) return;
+  const modalHtml = `
+    <div class="modal fade" id="npnCancelModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Cancelar Nota de Pedido</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <div class="text-muted small">Nota</div>
+              <div class="fw-semibold" id="npnCancelNotaLabel">-</div>
+            </div>
+            <div class="alert alert-danger small mb-3 d-none" id="npnCancelWarning">
+              Se devolverá el stock.
+            </div>
+            <label class="form-label small fw-semibold">Motivo de cancelación</label>
+            <textarea id="npnCancelMotivo" class="form-control" rows="2" placeholder="Ingrese el motivo"></textarea>
+            <div class="text-danger small mt-2 d-none" id="npnCancelError">Motivo obligatorio.</div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-danger" id="npnCancelConfirmBtn">Confirmar cancelación</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+  const modalEl = document.getElementById("npnCancelModal");
+  cancelModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    if (cancelCountdownTimer) {
+      clearInterval(cancelCountdownTimer);
+      cancelCountdownTimer = null;
+    }
+    if (cancelModalResolver) {
+      cancelModalResolver(null);
+      cancelModalResolver = null;
+    }
+  });
+  document.getElementById("npnCancelConfirmBtn")?.addEventListener("click", () => {
+    const motivoInput = document.getElementById("npnCancelMotivo");
+    const motivo = motivoInput?.value?.trim() || "";
+    const errorEl = document.getElementById("npnCancelError");
+    if (!motivo) {
+      if (errorEl) errorEl.classList.remove("d-none");
+      return;
+    }
+    if (errorEl) errorEl.classList.add("d-none");
+    if (cancelModalResolver) {
+      const resolver = cancelModalResolver;
+      cancelModalResolver = null;
+      cancelModalInstance?.hide();
+      resolver(motivo);
+    }
+  });
+}
+
+function mostrarCancelModal(nota, requiereCountdown) {
+  ensureCancelModal();
+  const label = nota?.numero || (nota?.id ? `NP ${nota.id}` : "Nota de pedido");
+  const motivoInput = document.getElementById("npnCancelMotivo");
+  if (motivoInput) motivoInput.value = "";
+  const notaLabel = document.getElementById("npnCancelNotaLabel");
+  if (notaLabel) notaLabel.textContent = label;
+  const warningEl = document.getElementById("npnCancelWarning");
+  if (warningEl) {
+    warningEl.classList.toggle("d-none", !requiereCountdown);
+  }
+  const errorEl = document.getElementById("npnCancelError");
+  if (errorEl) errorEl.classList.add("d-none");
+  const confirmBtn = document.getElementById("npnCancelConfirmBtn");
+  if (confirmBtn) {
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = "Confirmar cancelación";
+  }
+  if (cancelCountdownTimer) {
+    clearInterval(cancelCountdownTimer);
+    cancelCountdownTimer = null;
+  }
+  if (requiereCountdown && confirmBtn) {
+    let remaining = 5;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = `Confirmar (${remaining})`;
+    cancelCountdownTimer = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(cancelCountdownTimer);
+        cancelCountdownTimer = null;
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Confirmar cancelación";
+      } else {
+        confirmBtn.textContent = `Confirmar (${remaining})`;
+      }
+    }, 1000);
+  }
+  return new Promise(resolve => {
+    cancelModalResolver = resolve;
+    cancelModalInstance?.show();
+  });
 }
 
 let guiaModalInstance;
@@ -869,6 +1149,35 @@ async function aprobarNota(id) {
   }
 }
 
+async function confirmarVentaNota(id) {
+  const nota = getNotaCacheById(id);
+  const motivo = await mostrarVentaModal(nota);
+  if (motivo === null) return;
+  try {
+    await window.http.post(`/api/nota-pedido/${id}/confirmar-venta`, { motivo: motivo || null });
+    toastSuccess("Nota marcada como venta. Stock descontado.");
+    cargarListado();
+  } catch (e) {
+    console.error("Error confirmando venta", e?.response?.data || e);
+    toastError(e?.response?.data?.message || "No se pudo marcar como venta");
+  }
+}
+
+async function cancelarNota(id) {
+  const nota = getNotaCacheById(id);
+  const requiereCountdown = Boolean(nota?.ventaConfirmada);
+  const motivo = await mostrarCancelModal(nota, requiereCountdown);
+  if (motivo === null) return;
+  try {
+    await window.http.post(`/api/nota-pedido/${id}/cancelar`, { motivo });
+    toastSuccess("Nota cancelada");
+    cargarListado();
+  } catch (e) {
+    console.error("Error cancelando nota", e?.response?.data || e);
+    toastError(e?.response?.data?.message || "No se pudo cancelar la nota");
+  }
+}
+
 async function abrirFacturacion(id) {
   if (!facturacionModal) return;
   facturacionState.notaId = id;
@@ -880,6 +1189,11 @@ async function abrirFacturacion(id) {
     const resp = await window.http.get(`/api/nota-pedido/${id}`);
     facturacionState.nota = resp.data;
     facturacionState.borrador = resp.data?.comprobanteBorrador || null;
+    if (facturacionState.nota?.ventaConfirmada) {
+      toastError("No se puede facturar: la nota ya fue marcada como venta.");
+      facturacionModal.hide();
+      return;
+    }
     renderModalFacturacion();
     setFacturacionLoading(false);
     renderReceptorPreview(false);

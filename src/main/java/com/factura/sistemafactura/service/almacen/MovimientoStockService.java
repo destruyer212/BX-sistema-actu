@@ -14,6 +14,6 @@ public interface MovimientoStockService {
     KardexMovimientoResponse aprobarMovimiento(Long movimientoId, String motivoAprobacion);
     KardexMovimientoResponse cancelarMovimiento(Long movimientoId, String motivoCancelacion);
     Page<KardexMovimientoResponse> listar(String texto, Long almacenId, LocalDate fechaInicio, LocalDate fechaFin,
-            EstadoMovimiento estado, Pageable pageable);
+            List<Long> tipoMovimientoIds, EstadoMovimiento estado, Pageable pageable);
     List<String> listarComprobantes(Long movimientoId);
 }

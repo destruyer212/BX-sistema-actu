@@ -25,6 +25,10 @@ public class MovimientoCompraComprobante {
     @JoinColumn(name = "movimiento_stock_id", nullable = false)
     private MovimientoStock movimientoStock;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "operacion_compra_id")
+    private OperacionCompra operacionCompra;
+
     @Column(nullable = false, length = 255)
     private String archivo;
 
@@ -54,6 +58,14 @@ public class MovimientoCompraComprobante {
 
     public void setMovimientoStock(MovimientoStock movimientoStock) {
         this.movimientoStock = movimientoStock;
+    }
+
+    public OperacionCompra getOperacionCompra() {
+        return operacionCompra;
+    }
+
+    public void setOperacionCompra(OperacionCompra operacionCompra) {
+        this.operacionCompra = operacionCompra;
     }
 
     public String getArchivo() {

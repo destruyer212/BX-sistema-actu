@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestion de compras - IMPORTACIONES BX</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/frontend/assets/css/main.css">
+    <link rel="stylesheet" href="/frontend/assets/css/GestionCompras.css">
+    <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
+</head>
+<body class="compras-page">
+
+    <div th:replace="fragments/header_tailwind :: header"></div>
+    <div class="d-flex bx-wrapper">
+
+        <main class="bx-content flex-grow-1 p-3 p-md-4">
+            <div class="compras-container">
+                <div class="card shadow-sm border-0 compras-card">
+                    <div class="card-body p-3 p-md-4 compras-card-body">
+
+                        <div class="compras-header">
+                            <span class="compras-pill">Gestion de compras</span>
+                            <h5 class="mb-1 fw-bold">Resumen de compras</h5>
+                            <p class="small text-muted mb-0">Consulta por operaciones y por producto con historial de precios.</p>
+                        </div>
+
+                        <div class="compras-tabs" role="tablist">
+                            <button class="compras-tab is-active" type="button" data-tab="operaciones" aria-controls="comprasTabOperaciones" aria-selected="true">Operaciones</button>
+                            <button class="compras-tab" type="button" data-tab="productos" aria-controls="comprasTabProductos" aria-selected="false">Productos</button>
+                        </div>
+
+                        <section id="comprasTabOperaciones" class="compras-tab-panel is-active">
+                            <div class="compras-metrics-row">
+                                <div class="compras-metrics">
+                                    <div class="compras-metric">
+                                        <span class="compras-metric-label">Operaciones</span>
+                                        <span class="compras-metric-value" id="comprasTotal">0</span>
+                                    </div>
+                                    <div class="compras-metric">
+                                        <span class="compras-metric-label">Pendientes</span>
+                                        <span class="compras-metric-value text-warning" id="comprasPendientes">0</span>
+                                    </div>
+                                    <div class="compras-metric">
+                                        <span class="compras-metric-label">Regularizadas</span>
+                                        <span class="compras-metric-value text-success" id="comprasRegularizadas">0</span>
+                                    </div>
+                                    <div class="compras-metric">
+                                        <span class="compras-metric-label">Cantidad total</span>
+                                        <span class="compras-metric-value" id="comprasCantidadTotal">0</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="compras-filtros-panel mt-3">
+                                <div class="row g-3 align-items-end small">
+                                    <div class="col-6 col-lg-2">
+                                        <label class="form-label small fw-semibold">Fecha desde</label>
+                                        <input type="date" class="form-control form-control-sm" id="filtroFechaInicio">
+                                    </div>
+                                    <div class="col-6 col-lg-2">
+                                        <label class="form-label small fw-semibold">Fecha hasta</label>
+                                        <input type="date" class="form-control form-control-sm" id="filtroFechaFin">
+                                    </div>
+                                    <div class="col-12 col-lg-3">
+                                        <label class="form-label small fw-semibold">Origen</label>
+                                        <select class="form-select form-select-sm" id="filtroOrigen">
+                                            <option value="">Todos</option>
+                                            <option value="COMPRA_DIRECTA">Compra directa</option>
+                                            <option value="INVENTARIO">Inventario</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-lg-3">
+                                        <label class="form-label small fw-semibold">Estado regularizacion</label>
+                                        <select class="form-select form-select-sm" id="filtroEstado">
+                                            <option value="">Todos</option>
+                                            <option value="PENDIENTE">Pendiente</option>
+                                            <option value="REGULARIZADA">Regularizada</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-lg-2 d-flex gap-2 flex-wrap">
+                                        <button class="btn btn-outline-secondary btn-sm compras-btn" type="button" id="btnFechaHoy">Hoy</button>
+                                        <button class="btn btn-outline-secondary btn-sm compras-btn" type="button" id="btnFecha7">7 dias</button>
+                                        <button class="btn btn-outline-secondary btn-sm compras-btn" type="button" id="btnFecha30">30 dias</button>
+                                    </div>
+                                </div>
+                                <div class="compras-actions-row d-flex flex-wrap gap-2 align-items-center mt-3">
+                                    <button class="btn btn-secondary btn-sm compras-btn" type="button" id="btnLimpiarFiltros">
+                                        <i class="bi bi-eraser"></i> Limpiar
+                                    </button>
+                                    <span class="ms-auto small text-muted" id="comprasRangeInfo">Mostrando 0 operaciones</span>
+                                </div>
+                            </div>
+
+                            <div class="compras-table-wrapper mt-3">
+                                <div id="comprasLoading" class="compras-loading d-none">
+                                    <span class="spinner-border spinner-border-sm me-2"></span>Cargando operaciones...
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-hover align-middle compras-table">
+                                        <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 44px;"></th>
+                                            <th>Operacion</th>
+                                            <th>Fecha</th>
+                                            <th>Origen</th>
+                                            <th>Proveedor</th>
+                                            <th class="text-end">Cantidad</th>
+                                            <th class="text-end">Movs</th>
+                                            <th>Estado</th>
+                                            <th class="text-end">Acciones</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody id="comprasBody">
+                                        <tr>
+                                            <td colspan="9" class="text-center text-muted py-4">Cargando operaciones...</td>
+                                        </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section id="comprasTabProductos" class="compras-tab-panel">
+                            <div class="compras-filtros-panel mt-3">
+                                <div class="row g-3 align-items-end small">
+                                    <div class="col-6 col-lg-2">
+                                        <label class="form-label small fw-semibold">Fecha desde</label>
+                                        <input type="date" class="form-control form-control-sm" id="filtroProductoFechaInicio">
+                                    </div>
+                                    <div class="col-6 col-lg-2">
+                                        <label class="form-label small fw-semibold">Fecha hasta</label>
+                                        <input type="date" class="form-control form-control-sm" id="filtroProductoFechaFin">
+                                    </div>
+                                    <div class="col-12 col-lg-3">
+                                        <label class="form-label small fw-semibold">Proveedor</label>
+                                        <select class="form-select form-select-sm" id="filtroProductoProveedor">
+                                            <option value="">Todos</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-lg-3">
+                                        <label class="form-label small fw-semibold">Origen</label>
+                                        <select class="form-select form-select-sm" id="filtroProductoOrigen">
+                                            <option value="">Todos</option>
+                                            <option value="COMPRA_DIRECTA">Compra directa</option>
+                                            <option value="INVENTARIO">Inventario</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-lg-2">
+                                        <label class="form-label small fw-semibold">Historial</label>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="filtroProductoSinHistorial">
+                                            <label class="form-check-label small" for="filtroProductoSinHistorial">Solo sin historial</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="compras-actions-row d-flex flex-wrap gap-2 align-items-center mt-3">
+                                    <div class="d-flex gap-2 flex-wrap">
+                                        <button class="btn btn-outline-secondary btn-sm compras-btn" type="button" id="btnProductoFechaHoy">Hoy</button>
+                                        <button class="btn btn-outline-secondary btn-sm compras-btn" type="button" id="btnProductoFecha30">30 dias</button>
+                                        <button class="btn btn-secondary btn-sm compras-btn" type="button" id="btnProductoLimpiar">
+                                            <i class="bi bi-eraser"></i> Limpiar
+                                        </button>
+                                    </div>
+                                    <span class="ms-auto small text-muted" id="comprasProductosRangeInfo">Mostrando 0 productos</span>
+                                </div>
+                            </div>
+
+                            <div class="compras-table-wrapper mt-3">
+                                <div id="comprasProductosLoading" class="compras-loading d-none">
+                                    <span class="spinner-border spinner-border-sm me-2"></span>Cargando productos...
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-hover align-middle compras-table">
+                                        <thead class="table-light">
+                                        <tr>
+                                            <th>Codigo</th>
+                                            <th>Producto</th>
+                                            <th class="text-end">Comprado</th>
+                                            <th class="text-end">Ultimo costo</th>
+                                            <th>Ultimo proveedor</th>
+                                            <th>Fecha ultima compra</th>
+                                            <th>Estado</th>
+                                            <th class="text-end">Acciones</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody id="comprasProductosBody">
+                                        <tr>
+                                            <td colspan="8" class="text-center text-muted py-4">Cargando productos...</td>
+                                        </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </section>
+
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="modal fade" id="regularizarModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h6 class="modal-title"><i class="bi bi-receipt-cutoff me-2"></i>Regularizar compra</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="regularizar-resumen mb-3">
+                        <div class="regularizar-pill">
+                            <span>Operacion</span>
+                            <strong id="regularizarOperacionLabel">-</strong>
+                        </div>
+                        <div class="regularizar-pill">
+                            <span>Origen</span>
+                            <strong id="regularizarOrigenLabel">-</strong>
+                        </div>
+                        <div class="regularizar-pill">
+                            <span>Fecha</span>
+                            <strong id="regularizarFechaLabel">-</strong>
+                        </div>
+                        <div class="regularizar-pill">
+                            <span>Cantidad</span>
+                            <strong id="regularizarCantidadLabel">-</strong>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-lg-6">
+                            <label class="form-label small fw-semibold">Proveedor *</label>
+                            <select class="form-select form-select-sm" id="regularizarProveedor">
+                                <option value="">Seleccionar proveedor</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <label class="form-label small fw-semibold">Observacion</label>
+                            <input type="text" class="form-control form-control-sm" id="regularizarObservacion" placeholder="Comentario contable">
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-lg-4">
+                            <label class="form-label small fw-semibold">Costo unitario global</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text">S/</span>
+                                <input type="number" class="form-control form-control-sm" id="regularizarCostoGlobal" min="0" step="0.01" placeholder="0.00">
+                                <button class="btn btn-outline-secondary" type="button" id="btnAplicarCostoGlobal">Aplicar a todos</button>
+                            </div>
+                            <div class="form-text small text-muted">Si usa costo global, se replica en cada linea.</div>
+                        </div>
+                        <div class="col-12 col-lg-8">
+                            <label class="form-label small fw-semibold">Evidencias (comprobantes)</label>
+                            <input class="form-control form-control-sm" type="file" id="regularizarEvidencias" multiple accept="image/*">
+                            <div class="form-text small text-muted">Puede adjuntar varias imagenes.</div>
+                            <ul class="regularizar-evidencias-list" id="regularizarEvidenciasLista"></ul>
+                        </div>
+                    </div>
+
+                    <div class="regularizar-detalle">
+                        <h6 class="fw-semibold mb-2">Detalle por producto y almacen</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-striped align-middle">
+                                <thead>
+                                <tr>
+                                    <th>Producto</th>
+                                    <th class="text-end">Cantidad total</th>
+                                    <th>Desglose por almacen</th>
+                                </tr>
+                                </thead>
+                                <tbody id="regularizarMovimientosBody">
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-3">Seleccione una operacion.</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="regularizar-comprobantes mt-3">
+                        <h6 class="fw-semibold mb-2">Comprobantes actuales</h6>
+                        <div id="regularizarComprobantesActuales" class="small text-muted">No hay comprobantes registrados.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnGuardarRegularizacion">
+                        <span class="spinner-border spinner-border-sm me-2 d-none" id="regularizarSpinner"></span>
+                        Guardar regularizacion
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="historialProductoModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h6 class="modal-title"><i class="bi bi-graph-up-arrow me-2"></i>Historial de precios</h6>
+                    <div class="d-flex gap-2 ms-auto">
+                        <button type="button" class="btn btn-outline-light btn-sm" id="btnHistorialVerDetalle">
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Ver detalle
+                        </button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                </div>
+                <div class="modal-body">
+                    <div class="historial-resumen mb-3">
+                        <div class="historial-pill">
+                            <span>Codigo</span>
+                            <strong id="historialProductoCodigo">-</strong>
+                        </div>
+                        <div class="historial-pill">
+                            <span>Producto</span>
+                            <strong id="historialProductoNombre">-</strong>
+                        </div>
+                    </div>
+
+                    <div id="historialProductoLoading" class="compras-loading d-none">
+                        <span class="spinner-border spinner-border-sm me-2"></span>Cargando historial...
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped align-middle historial-table">
+                            <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Proveedor</th>
+                                <th class="text-end">Precio</th>
+                                <th class="text-end">Cantidad</th>
+                                <th>Registrado por</th>
+                                <th>Observacion</th>
+                                <th>Mov IDs / Almacenes</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                            </thead>
+                            <tbody id="historialProductoBody">
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-3">Sin registros.</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="historialProductoEmpty" class="text-muted small mt-2 d-none">
+                        Sin historial para este producto. La compra podria estar pendiente de regularizacion.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnHistorialAnterior">Anterior</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btnHistorialSiguiente">Siguiente</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="evidenciasModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-secondary text-white">
+                    <h6 class="modal-title"><i class="bi bi-paperclip me-2"></i>Evidencias de compra</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="evidenciasLoading" class="compras-loading d-none">
+                        <span class="spinner-border spinner-border-sm me-2"></span>Cargando evidencias...
+                    </div>
+                    <div id="evidenciasBody" class="small text-muted">Sin evidencias.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/frontend/assets/js/http.js"></script>
+    <script src="/frontend/assets/js/layout.js"></script>
+    <script src="/frontend/assets/js/ui/feedback.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/frontend/assets/js/GestionCompras.js"></script>
+</body>
+</html>

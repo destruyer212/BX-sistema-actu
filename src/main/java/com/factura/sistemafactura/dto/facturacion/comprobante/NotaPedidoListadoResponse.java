@@ -12,11 +12,17 @@ public class NotaPedidoListadoResponse {
     private String estado;
     private BigDecimal total;
     private String vendedorNombre;
+    private String creadoPorNombre;
+    private String aprobadoPorNombre;
     private boolean tieneComprobante;
     private String comprobanteNumero;
     private Long comprobanteBorradorId;
     private Long comprobanteId;
     private String comprobanteEstado;
+    private boolean ventaConfirmada;
+    private LocalDateTime fechaVentaConfirmada;
+    private String ventaConfirmadaPorNombre;
+    private boolean tieneComprobanteActivo;
 
     public Long getId() {
         return id;
@@ -82,6 +88,22 @@ public class NotaPedidoListadoResponse {
         this.vendedorNombre = vendedorNombre;
     }
 
+    public String getCreadoPorNombre() {
+        return creadoPorNombre;
+    }
+
+    public void setCreadoPorNombre(String creadoPorNombre) {
+        this.creadoPorNombre = creadoPorNombre;
+    }
+
+    public String getAprobadoPorNombre() {
+        return aprobadoPorNombre;
+    }
+
+    public void setAprobadoPorNombre(String aprobadoPorNombre) {
+        this.aprobadoPorNombre = aprobadoPorNombre;
+    }
+
     public boolean isTieneComprobante() {
         return tieneComprobante;
     }
@@ -120,5 +142,37 @@ public class NotaPedidoListadoResponse {
 
     public void setComprobanteEstado(String comprobanteEstado) {
         this.comprobanteEstado = comprobanteEstado;
+    }
+
+    public boolean isVentaConfirmada() {
+        return ventaConfirmada;
+    }
+
+    public void setVentaConfirmada(boolean ventaConfirmada) {
+        this.ventaConfirmada = ventaConfirmada;
+    }
+
+    public LocalDateTime getFechaVentaConfirmada() {
+        return fechaVentaConfirmada;
+    }
+
+    public void setFechaVentaConfirmada(LocalDateTime fechaVentaConfirmada) {
+        this.fechaVentaConfirmada = fechaVentaConfirmada;
+    }
+
+    public String getVentaConfirmadaPorNombre() {
+        return ventaConfirmadaPorNombre;
+    }
+
+    public void setVentaConfirmadaPorNombre(String ventaConfirmadaPorNombre) {
+        this.ventaConfirmadaPorNombre = ventaConfirmadaPorNombre;
+    }
+
+    public boolean isTieneComprobanteActivo() {
+        return tieneComprobanteActivo;
+    }
+
+    public void setTieneComprobanteActivo(boolean tieneComprobanteActivo) {
+        this.tieneComprobanteActivo = tieneComprobanteActivo;
     }
 }

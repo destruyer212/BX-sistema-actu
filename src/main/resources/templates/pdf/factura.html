@@ -299,7 +299,6 @@
     }
   </style>
 
-<link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
 </head>
 
 <body>
@@ -338,6 +337,14 @@
         <tr>
           <td class="label">FORMA DE PAGO</td>
           <td class="value" th:text="${document.documento.formaPago}">-</td>
+        </tr>
+        <tr>
+          <td class="label">CREADO POR</td>
+          <td class="value" th:text="${document.creadoPor}">-</td>
+        </tr>
+        <tr th:if="${document.aprobadoPor}">
+          <td class="label">APROBADO POR</td>
+          <td class="value" th:text="${document.aprobadoPor}">-</td>
         </tr>
       </table>
     </div>

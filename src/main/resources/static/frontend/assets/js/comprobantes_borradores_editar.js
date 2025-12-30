@@ -68,6 +68,7 @@ function renderDetalle(data) {
   document.getElementById("cvClienteDoc").textContent = data.receptorNumDoc || "-";
   document.getElementById("cvVendedor").textContent = data.funcionarioNombre || "–";
   document.getElementById("cvNotaNumero").textContent = data.notaPedidoNumero || "-";
+  renderAuditoria(data);
   document.getElementById("cvSubtotal").textContent = formatearMoneda(data.subtotal);
   document.getElementById("cvIgv").textContent = formatearMoneda(data.igv);
   document.getElementById("cvTotal").textContent = formatearMoneda(data.total);
@@ -85,6 +86,22 @@ function renderDetalle(data) {
   });
   bindDirtyEvents();
   resetDirty();
+}
+
+function renderAuditoria(data) {
+  const creadoEl = document.getElementById("cvCreadoPor");
+  const aprobadoRow = document.getElementById("cvAprobadoPorRow");
+  const aprobadoEl = document.getElementById("cvAprobadoPor");
+  const creado = data?.creadoPorNombre || data?.usuarioNombre || "-";
+  const aprobado = data?.aprobadoPorNombre || data?.emitidoPorNombre || "";
+  if (creadoEl) creadoEl.textContent = creado || "-";
+  if (aprobado && aprobadoRow && aprobadoEl) {
+    aprobadoEl.textContent = aprobado;
+    aprobadoRow.classList.remove("d-none");
+  } else if (aprobadoRow) {
+    if (aprobadoEl) aprobadoEl.textContent = "-";
+    aprobadoRow.classList.add("d-none");
+  }
 }
 
 function renderAjusteResumen(data) {

@@ -14,6 +14,7 @@ import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoDetalleR
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoFacturarRequest;
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoListadoResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.RetirosDetalleResponse;
+import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoVentaConfirmadaResponse;
 import com.factura.sistemafactura.dto.almacen.stock.StockPorAlmacenResponse;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.entity.enums.EstadoNotaPedido;
@@ -24,6 +25,7 @@ import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVentaDetalle;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
+import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
@@ -31,6 +33,7 @@ import com.factura.sistemafactura.entity.facturacion.Series;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaAjuste;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
+import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
@@ -40,6 +43,7 @@ import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
+import com.factura.sistemafactura.event.ComprobanteSunatEvent;
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
@@ -53,6 +57,7 @@ import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.util.IgvCalculator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -87,6 +92,11 @@ public class NotaPedidoService {
     private static final int LISTAR_PAGE_DEFAULT_SIZE = 30;
     private static final int MAX_DETALLES = 38;
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
+    private static final Long TIPO_MOVIMIENTO_VENTA_ID = 5L;
+    private static final Long TIPO_MOVIMIENTO_CANCELACION_VENTA_ID = 6L;
+    private static final String DOCUMENTO_TIPO_NOTA_PEDIDO = "NOTA_PEDIDO";
+    private static final List<EstadoComprobanteVenta> ESTADOS_COMPROBANTE_ACTIVO =
+            List.of(EstadoComprobanteVenta.BORRADOR, EstadoComprobanteVenta.EMITIDA);
 
     private final NotaPedidoRepository notaPedidoRepository;
     private final ClienteRepository clienteRepository;
@@ -101,6 +111,7 @@ public class NotaPedidoService {
     private final SeriesService seriesService;
     private final ReceptorSnapshotService receptorSnapshotService;
     private final AjusteSnapshotService ajusteSnapshotService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public NotaPedidoService(NotaPedidoRepository notaPedidoRepository,
             ClienteRepository clienteRepository,
@@ -114,7 +125,8 @@ public class NotaPedidoService {
             FuncionarioRepository funcionarioRepository,
             SeriesService seriesService,
             ReceptorSnapshotService receptorSnapshotService,
-            AjusteSnapshotService ajusteSnapshotService) {
+            AjusteSnapshotService ajusteSnapshotService,
+            ApplicationEventPublisher eventPublisher) {
         this.notaPedidoRepository = notaPedidoRepository;
         this.clienteRepository = clienteRepository;
         this.productoRepository = productoRepository;
@@ -128,6 +140,7 @@ public class NotaPedidoService {
         this.seriesService = seriesService;
         this.receptorSnapshotService = receptorSnapshotService;
         this.ajusteSnapshotService = ajusteSnapshotService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -140,6 +153,9 @@ public class NotaPedidoService {
         }
         NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        if (nota.isVentaConfirmada()) {
+            throw new IllegalStateException("La nota de pedido ya fue marcada como venta");
+        }
         Usuario usuario = obtenerUsuarioActual();
         String usuarioNombre = usuario != null ? usuario.getUsuario() : "N/D";
         String rolNombre = usuario != null && usuario.getRol() != null ? usuario.getRol().getNombre() : "N/D";
@@ -314,6 +330,9 @@ public class NotaPedidoService {
         }
         NotaPedido nota = notaPedidoRepository.findById(notaPedidoId)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        if (nota.isVentaConfirmada()) {
+            throw new IllegalStateException("No se puede facturar: la nota de pedido ya fue marcada como venta");
+        }
         validarNotaNoCerrada(notaPedidoId);
         trace100NotaDetalles("NP_DB", nota);
         if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
@@ -441,6 +460,9 @@ public class NotaPedidoService {
         if (nota == null) {
             throw new IllegalStateException("El comprobante no tiene nota de pedido asociada");
         }
+        if (nota.isVentaConfirmada()) {
+            throw new IllegalStateException("No se puede emitir: la nota de pedido ya fue marcada como venta");
+        }
         trace100NotaDetalles("NP_DB", nota);
         trace100ComprobanteDetalles("CV_DB", comprobante);
         if (comprobante.getDireccion() == null || comprobante.getDireccion().isBlank()) {
@@ -491,6 +513,8 @@ public class NotaPedidoService {
             comprobante.setNumero(numero.getNumero());
         }
         comprobante.setEstado(EstadoComprobanteVenta.EMITIDA);
+        comprobante.setSunatEstado(SunatEstado.PENDIENTE);
+        comprobante.setSunatMensaje(null);
         if (comprobante.getFechaEmision() == null) {
             comprobante.setFechaEmision(LocalDate.now(ZONA_LIMA).atStartOfDay());
         }
@@ -527,6 +551,7 @@ public class NotaPedidoService {
         logComprobanteSaved(guardado, "EMITIR");
         List<Long> movimientoIds = registrarMovimientosVenta(guardado, nota);
         logTotalesComprobante(guardado, "EMITIDA");
+        eventPublisher.publishEvent(new ComprobanteSunatEvent(guardado.getId(), "EMITIR"));
         return mapearComprobanteRespuesta(guardado, nota, movimientoIds);
     }
 
@@ -535,6 +560,9 @@ public class NotaPedidoService {
         NotaPedido nota = notaPedidoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
         validarNotaNoCerrada(id);
+        if (nota.getEstado() == EstadoNotaPedido.CANCELADA) {
+            throw new IllegalStateException("La nota de pedido está cancelada");
+        }
         if (nota.getEstado() == EstadoNotaPedido.CONFIRMADA) {
             throw new IllegalStateException("La nota de pedido ya se encuentra confirmada");
         }
@@ -566,11 +594,90 @@ public class NotaPedidoService {
     }
 
     @Transactional
-    public NotaPedidoResponse cancelar(Long id) {
-        NotaPedido nota = notaPedidoRepository.findById(id)
+    public NotaPedidoVentaConfirmadaResponse confirmarVenta(Long id, String motivo) {
+        if (id == null) {
+            throw new IllegalArgumentException("Nota de pedido inválida");
+        }
+        NotaPedido nota = notaPedidoRepository.findWithDetallesById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
-        validarNotaNoCerrada(id);
+        if (nota.getEstado() == EstadoNotaPedido.CANCELADA) {
+            throw new IllegalStateException("La nota de pedido está cancelada");
+        }
+        if (nota.isVentaConfirmada()) {
+            throw new IllegalStateException("La nota de pedido ya fue marcada como venta");
+        }
+        if (existeComprobanteActivoParaNotaPedido(id)) {
+            throw new IllegalStateException("No se puede marcar como venta: existe factura activa asociada");
+        }
+        if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
+            throw new IllegalArgumentException("La nota de pedido no tiene detalles");
+        }
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+        String motivoFinal = motivo != null ? motivo.trim() : "";
+        String notaLabel = buildLabelNotaPedido(nota);
+        MovimientoResumen resumen = registrarMovimientosVentaNota(nota, notaLabel, motivoFinal, usuario);
+        nota.setVentaConfirmada(true);
+        nota.setFechaVentaConfirmada(LocalDateTime.now(ZONA_LIMA));
+        nota.setVentaConfirmadaPor(crearReferenciaUsuario(usuario.getId()));
+        nota.setMotivoVentaConfirmada(motivoFinal.isBlank() ? null : motivoFinal);
+        if (nota.getEstado() != EstadoNotaPedido.CONFIRMADA) {
+            nota.setEstado(EstadoNotaPedido.CONFIRMADA);
+            if (nota.getFechaAprobacion() == null) {
+                nota.setFechaAprobacion(LocalDateTime.now(ZONA_LIMA));
+            }
+        }
+        notaPedidoRepository.save(nota);
+        String resumenTxt = "Se registraron " + resumen.movimientosCreados
+                + " movimientos de salida (" + resumen.totalUnidades + " unidades).";
+        NotaPedidoVentaConfirmadaResponse resp = new NotaPedidoVentaConfirmadaResponse();
+        resp.setNotaPedidoId(nota.getId());
+        resp.setVentaConfirmada(nota.isVentaConfirmada());
+        resp.setFechaVentaConfirmada(nota.getFechaVentaConfirmada());
+        resp.setVentaConfirmadaPorId(usuario.getId());
+        resp.setVentaConfirmadaPorNombre(resolveUsuarioNombre(usuario));
+        resp.setMotivoVentaConfirmada(nota.getMotivoVentaConfirmada());
+        resp.setMovimientosCreados(resumen.movimientosCreados);
+        resp.setTotalUnidades(resumen.totalUnidades);
+        resp.setMovimientoStockIds(resumen.movimientoIds);
+        resp.setResumen(resumenTxt);
+        return resp;
+    }
+
+    @Transactional
+    public NotaPedidoResponse cancelar(Long id) {
+        return cancelar(id, null);
+    }
+
+    @Transactional
+    public NotaPedidoResponse cancelar(Long id, String motivo) {
+        NotaPedido nota = notaPedidoRepository.findWithDetallesById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        if (nota.getEstado() == EstadoNotaPedido.CANCELADA) {
+            return mapearRespuesta(nota);
+        }
+        if (existeComprobanteActivoParaNotaPedido(id)) {
+            throw new IllegalStateException("No se puede cancelar: existe factura activa asociada");
+        }
+        String motivoFinal = motivo != null ? motivo.trim() : "";
+        if (motivoFinal.isBlank()) {
+            throw new IllegalArgumentException("Motivo de cancelación es obligatorio");
+        }
+        Usuario usuario = obtenerUsuarioActual();
+        if (nota.isVentaConfirmada()) {
+            registrarMovimientosCancelacionVenta(nota, motivoFinal, usuario);
+        }
         nota.setEstado(EstadoNotaPedido.CANCELADA);
+        nota.setFechaCancelacion(LocalDateTime.now(ZONA_LIMA));
+        nota.setCanceladoPor(usuario != null ? crearReferenciaUsuario(usuario.getId()) : null);
+        nota.setMotivoCancelacion(motivoFinal);
+        log.info("[NP_CANCEL] notaId={} usuarioId={} fechaCancelacion={} ventaConfirmada={}",
+                nota.getId(),
+                usuario != null ? usuario.getId() : null,
+                nota.getFechaCancelacion(),
+                nota.isVentaConfirmada());
         trace100NotaDetalles("NP_BEFORE_SAVE", nota);
         return mapearRespuesta(notaPedidoRepository.save(nota));
     }
@@ -584,6 +691,15 @@ public class NotaPedidoService {
                         EstadoComprobanteVenta.ANULADO_POR_NC))) {
             throw new ConflictException("Nota de Pedido cerrada: ya tiene comprobante EMITIDA/ANULADO");
         }
+    }
+
+    private boolean existeComprobanteActivoParaNotaPedido(Long notaPedidoId) {
+        if (notaPedidoId == null) {
+            return false;
+        }
+        return comprobanteVentaRepository.existsByNotaPedidoIdAndEstadoIn(
+                notaPedidoId,
+                ESTADOS_COMPROBANTE_ACTIVO);
     }
 
     private NotaPedidoResponse mapearRespuesta(NotaPedido nota) {
@@ -616,6 +732,12 @@ public class NotaPedidoService {
                 nota.getFechaAprobacion(),
                 ZoneId.systemDefault());
         resp.setFechaCreacion(nota.getFechaCreacion());
+        resp.setCreadoPorNombre(resolveUsuarioNombre(nota.getUsuario()));
+        resp.setVentaConfirmada(nota.isVentaConfirmada());
+        resp.setFechaVentaConfirmada(nota.getFechaVentaConfirmada());
+        resp.setVentaConfirmadaPorId(nota.getVentaConfirmadaPor() != null ? nota.getVentaConfirmadaPor().getId() : null);
+        resp.setVentaConfirmadaPorNombre(resolveUsuarioNombre(nota.getVentaConfirmadaPor()));
+        resp.setMotivoVentaConfirmada(nota.getMotivoVentaConfirmada());
         if (nota.getAjusteTipo() != null) {
             resp.setAjusteTipo(nota.getAjusteTipo().name());
         }
@@ -671,6 +793,7 @@ public class NotaPedidoService {
                 }).collect(Collectors.toList());
         resp.setDetalles(dets);
         if (nota.getId() != null) {
+            resp.setTieneComprobanteActivo(existeComprobanteActivoParaNotaPedido(nota.getId()));
             comprobanteVentaRepository.findFirstByNotaPedidoIdAndEstado(nota.getId(), EstadoComprobanteVenta.EMITIDA).ifPresent(comp -> {
                 resp.setTieneComprobante(true);
                 resp.setComprobanteNumero(comp.getNumero());
@@ -1009,6 +1132,16 @@ public class NotaPedidoService {
         return res.isEmpty() ? nombres : res;
     }
 
+    private String resolveUsuarioNombre(Usuario usuario) {
+        if (usuario == null) {
+            return null;
+        }
+        if (usuario.getPersona() != null && !usuario.getPersona().isBlank()) {
+            return usuario.getPersona();
+        }
+        return usuario.getUsuario();
+    }
+
     private void validarRetiros(NotaPedidoDetalleRequest detReq, Long productoId) {
         List<NotaPedidoDetalleRetiroRequest> retiros = detReq.getRetiros();
         if (retiros == null || retiros.isEmpty()) {
@@ -1200,6 +1333,10 @@ public class NotaPedidoService {
         for (NotaPedido nota : notas) {
             NotaPedidoListadoResponse dto = mapearListadoBase(nota);
             List<ComprobanteVenta> comps = compsByNota.getOrDefault(nota.getId(), Collections.emptyList());
+            boolean activo = comps.stream()
+                    .anyMatch(comp -> comp.getEstado() == EstadoComprobanteVenta.BORRADOR
+                            || comp.getEstado() == EstadoComprobanteVenta.EMITIDA);
+            dto.setTieneComprobanteActivo(activo);
             ComprobanteVenta borrador = buscarPorEstadoMayorId(comps, EstadoComprobanteVenta.BORRADOR);
             if (borrador != null) {
                 dto.setComprobanteBorradorId(borrador.getId());
@@ -1235,10 +1372,14 @@ public class NotaPedidoService {
         dto.setClienteNombre(nota.getCliente() != null ? buildNombreCliente(nota.getCliente()) : null);
         dto.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
         dto.setTotal(nota.getTotal());
+        dto.setVentaConfirmada(nota.isVentaConfirmada());
+        dto.setFechaVentaConfirmada(nota.getFechaVentaConfirmada());
+        dto.setVentaConfirmadaPorNombre(resolveUsuarioNombre(nota.getVentaConfirmadaPor()));
         if (nota.getVendedor() != null) {
             dto.setVendedorNombre(buildNombreCompleto(nota.getVendedor().getApellidoPaterno(),
                     nota.getVendedor().getApellidoMaterno(), nota.getVendedor().getNombres()));
         }
+        dto.setCreadoPorNombre(resolveUsuarioNombre(nota.getUsuario()));
         return dto;
     }
 
@@ -2480,6 +2621,216 @@ public class NotaPedidoService {
         return movimientoIds;
     }
 
+    private MovimientoResumen registrarMovimientosVentaNota(NotaPedido nota, String notaLabel, String motivoExtra, Usuario usuario) {
+        MovimientoResumen resumen = new MovimientoResumen();
+        String motivoMovimiento = buildMotivoMovimiento("VENTA", notaLabel, motivoExtra);
+        String autor = resolveUsuarioNombre(usuario);
+        if (autor == null || autor.isBlank()) {
+            autor = "usuario";
+        }
+        Almacen almacenFallback = null;
+        for (NotaPedidoDetalle det : nota.getDetalles()) {
+            if (det.getProducto() == null || det.getProducto().getId() == null) {
+                throw new IllegalArgumentException("Detalle sin producto para venta");
+            }
+            if (det.getCantidad() == null || det.getCantidad() < 1) {
+                throw new IllegalArgumentException("Cantidad inválida para producto " + det.getProducto().getId());
+            }
+            if (det.getRetirosPorAlmacen() != null && !det.getRetirosPorAlmacen().isEmpty()) {
+                validarRetirosDetalleEntidad(det);
+                for (NotaPedidoDetalleAlmacen ret : det.getRetirosPorAlmacen()) {
+                    Almacen almacen = ret.getAlmacen();
+                    if (almacen == null || almacen.getId() == null) {
+                        throw new IllegalArgumentException("Almacén inválido para producto " + det.getProducto().getId());
+                    }
+                    int cantidad = ret.getCantidad() == null ? 0 : ret.getCantidad();
+                    if (cantidad < 1) {
+                        throw new IllegalArgumentException("Cantidad de retiro inválida para producto " + det.getProducto().getId());
+                    }
+                    String detalle = "Nota Pedido " + notaLabel + " marcada como venta por " + autor
+                            + ". Retiro almacén " + almacen.getId()
+                            + ", producto " + det.getProducto().getId()
+                            + ", cantidad " + cantidad + ".";
+                    Long movId = registrarMovimientoNotaPedido(nota, det.getProducto().getId(), almacen.getId(),
+                            TIPO_MOVIMIENTO_VENTA_ID, cantidad, true, motivoMovimiento, detalle);
+                    resumen.agregar(movId, cantidad);
+                }
+            } else {
+                if (almacenFallback == null) {
+                    almacenFallback = resolverAlmacenFallback(nota);
+                }
+                if (almacenFallback == null || almacenFallback.getId() == null) {
+                    throw new IllegalArgumentException("No se pudo determinar almacén para venta");
+                }
+                int cantidad = det.getCantidad();
+                String detalle = "Nota Pedido " + notaLabel + " marcada como venta por " + autor
+                        + ". Retiro almacén " + almacenFallback.getId()
+                        + ", producto " + det.getProducto().getId()
+                        + ", cantidad " + cantidad + ".";
+                Long movId = registrarMovimientoNotaPedido(nota, det.getProducto().getId(), almacenFallback.getId(),
+                        TIPO_MOVIMIENTO_VENTA_ID, cantidad, true, motivoMovimiento, detalle);
+                resumen.agregar(movId, cantidad);
+            }
+        }
+        return resumen;
+    }
+
+    private MovimientoResumen registrarMovimientosCancelacionVenta(NotaPedido nota, String motivoCancelacion, Usuario usuario) {
+        MovimientoResumen resumen = new MovimientoResumen();
+        if (movimientoStockRepository.existsByDocumentoTipoAndDocumentoIdAndTipoMovimientoId(
+                DOCUMENTO_TIPO_NOTA_PEDIDO,
+                nota.getId(),
+                TIPO_MOVIMIENTO_CANCELACION_VENTA_ID)) {
+            return resumen;
+        }
+        String notaLabel = buildLabelNotaPedido(nota);
+        String motivoMovimiento = buildMotivoMovimiento("CANCELACIÓN VENTA", notaLabel, motivoCancelacion);
+        String autor = resolveUsuarioNombre(usuario);
+        if (autor == null || autor.isBlank()) {
+            autor = "usuario";
+        }
+        List<MovimientoStock> salidas = movimientoStockRepository
+                .findByDocumentoTipoAndDocumentoIdAndTipoMovimientoIdAndEstado(
+                        DOCUMENTO_TIPO_NOTA_PEDIDO,
+                        nota.getId(),
+                        TIPO_MOVIMIENTO_VENTA_ID,
+                        EstadoMovimiento.APROBADO);
+        if (salidas.isEmpty()) {
+            if (nota.getDetalles() == null || nota.getDetalles().isEmpty()) {
+                throw new IllegalArgumentException("No se encontraron detalles para revertir stock");
+            }
+            Almacen almacenFallback = null;
+            for (NotaPedidoDetalle det : nota.getDetalles()) {
+                if (det.getProducto() == null || det.getProducto().getId() == null) {
+                    throw new IllegalArgumentException("Detalle sin producto para cancelación");
+                }
+                if (det.getCantidad() == null || det.getCantidad() < 1) {
+                    throw new IllegalArgumentException("Cantidad inválida para producto " + det.getProducto().getId());
+                }
+                if (det.getRetirosPorAlmacen() != null && !det.getRetirosPorAlmacen().isEmpty()) {
+                    validarRetirosDetalleEntidad(det);
+                    for (NotaPedidoDetalleAlmacen ret : det.getRetirosPorAlmacen()) {
+                        Almacen almacen = ret.getAlmacen();
+                        if (almacen == null || almacen.getId() == null) {
+                            throw new IllegalArgumentException("Almacén inválido para producto " + det.getProducto().getId());
+                        }
+                        int cantidad = ret.getCantidad() == null ? 0 : ret.getCantidad();
+                        if (cantidad < 1) {
+                            throw new IllegalArgumentException("Cantidad de retiro inválida para producto " + det.getProducto().getId());
+                        }
+                        String detalle = "Cancelación venta Nota Pedido " + notaLabel + " por " + autor
+                                + ". Retorno almacén " + almacen.getId()
+                                + ", producto " + det.getProducto().getId()
+                                + ", cantidad " + cantidad + ".";
+                        Long movId = registrarMovimientoNotaPedido(nota, det.getProducto().getId(), almacen.getId(),
+                                TIPO_MOVIMIENTO_CANCELACION_VENTA_ID, cantidad, false, motivoMovimiento, detalle);
+                        resumen.agregar(movId, cantidad);
+                    }
+                } else {
+                    if (almacenFallback == null) {
+                        almacenFallback = resolverAlmacenFallback(nota);
+                    }
+                    if (almacenFallback == null || almacenFallback.getId() == null) {
+                        throw new IllegalArgumentException("No se pudo determinar almacén para cancelación");
+                    }
+                    int cantidad = det.getCantidad();
+                    String detalle = "Cancelación venta Nota Pedido " + notaLabel + " por " + autor
+                            + ". Retorno almacén " + almacenFallback.getId()
+                            + ", producto " + det.getProducto().getId()
+                            + ", cantidad " + cantidad + ".";
+                    Long movId = registrarMovimientoNotaPedido(nota, det.getProducto().getId(), almacenFallback.getId(),
+                            TIPO_MOVIMIENTO_CANCELACION_VENTA_ID, cantidad, false, motivoMovimiento, detalle);
+                    resumen.agregar(movId, cantidad);
+                }
+            }
+            return resumen;
+        }
+        for (MovimientoStock mov : salidas) {
+            if (mov.getProducto() == null || mov.getProducto().getId() == null) {
+                continue;
+            }
+            if (mov.getAlmacen() == null || mov.getAlmacen().getId() == null) {
+                continue;
+            }
+            int cantidad = mov.getCantidad() == null ? 0 : mov.getCantidad();
+            if (cantidad < 1) {
+                continue;
+            }
+            String detalle = "Cancelación venta Nota Pedido " + notaLabel + " por " + autor
+                    + ". Retorno almacén " + mov.getAlmacen().getId()
+                    + ", producto " + mov.getProducto().getId()
+                    + ", cantidad " + cantidad + ".";
+            Long movId = registrarMovimientoNotaPedido(nota, mov.getProducto().getId(), mov.getAlmacen().getId(),
+                    TIPO_MOVIMIENTO_CANCELACION_VENTA_ID, cantidad, false, motivoMovimiento, detalle);
+            resumen.agregar(movId, cantidad);
+        }
+        return resumen;
+    }
+
+    private Long registrarMovimientoNotaPedido(NotaPedido nota, Long productoId, Long almacenId, Long tipoMovimientoId,
+                                               int cantidad, boolean salida, String motivo, String detalle) {
+        MovimientoRequest movReq = new MovimientoRequest();
+        movReq.setProductoId(productoId);
+        movReq.setAlmacenId(almacenId);
+        movReq.setTipoMovimientoId(tipoMovimientoId);
+        movReq.setCantidad(cantidad);
+        movReq.setMotivo(motivo);
+        movReq.setDetalle(detalle);
+        movReq.setSalida(salida);
+        KardexMovimientoResponse kardex = movimientoStockService.registrarMovimiento(movReq);
+        movimientoStockService.aprobarMovimiento(kardex.getId(), movReq.getMotivo());
+        movimientoStockRepository.findById(kardex.getId()).ifPresent(ms -> {
+            ms.setDocumentoTipo(DOCUMENTO_TIPO_NOTA_PEDIDO);
+            ms.setDocumentoId(nota.getId());
+            movimientoStockRepository.save(ms);
+        });
+        return kardex.getId();
+    }
+
+    private String buildMotivoMovimiento(String base, String notaLabel, String motivoExtra) {
+        String motivo = base + " - Nota Pedido " + notaLabel;
+        if (motivoExtra != null && !motivoExtra.isBlank()) {
+            motivo = motivo + " - " + motivoExtra.trim();
+        }
+        return motivo;
+    }
+
+    private String buildLabelNotaPedido(NotaPedido nota) {
+        String numero = buildNumeroNota(nota);
+        if (numero != null && !numero.isBlank()) {
+            return numero;
+        }
+        if (nota != null && nota.getId() != null) {
+            return "NP " + nota.getId();
+        }
+        return "Nota Pedido";
+    }
+
+    private Almacen resolverAlmacenFallback(NotaPedido nota) {
+        Almacen almacen = obtenerPrimerAlmacen(nota);
+        if (almacen != null) {
+            return almacen;
+        }
+        List<Almacen> activos = almacenRepository.findByEstadoIgnoreCase("ACTIVO");
+        if (activos != null && !activos.isEmpty()) {
+            return activos.get(0);
+        }
+        List<Almacen> todos = almacenRepository.findAll();
+        return todos.isEmpty() ? null : todos.get(0);
+    }
+
+    private static class MovimientoResumen {
+        private final List<Long> movimientoIds = new java.util.ArrayList<>();
+        private int totalUnidades;
+        private int movimientosCreados;
+
+        private void agregar(Long movimientoId, int cantidad) {
+            movimientoIds.add(movimientoId);
+            movimientosCreados = movimientoIds.size();
+            totalUnidades += cantidad;
+        }
+    }
+
     private ComprobanteVentaResponse mapearComprobanteRespuesta(ComprobanteVenta comp, NotaPedido nota, List<Long> movimientoIds) {
         ComprobanteVentaResponse resp = new ComprobanteVentaResponse();
         resp.setId(comp.getId());
@@ -2529,6 +2880,7 @@ public class NotaPedidoService {
         resp.setFechaAnulacion(comp.getFechaAnulacion());
         resp.setMovimientoStockIds(movimientoIds);
         resp.setUsuarioNombre(comp.getUsuario() != null ? comp.getUsuario().getPersona() : null);
+        resp.setCreadoPorNombre(resolveUsuarioNombre(comp.getUsuario()));
         resp.setFormaPago(comp.getFormaPago() != null ? comp.getFormaPago().name() : null);
         resp.setTipoPago(TipoPagoComprobante.normalizarNombre(comp.getTipoPago()));
         resp.setFechaVencimiento(comp.getFechaVencimiento());
@@ -2549,6 +2901,7 @@ public class NotaPedidoService {
             resp.setEmitidoPorId(comp.getEmitidoPor().getId());
             resp.setEmitidoPorNombre(comp.getEmitidoPor().getPersona());
         }
+        resp.setAprobadoPorNombre(resolveUsuarioNombre(comp.getEmitidoPor()));
         if (comp.getAnuladoPor() != null) {
             resp.setAnuladoPorId(comp.getAnuladoPor().getId());
             resp.setAnuladoPorNombre(comp.getAnuladoPor().getPersona());

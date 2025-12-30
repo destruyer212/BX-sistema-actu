@@ -1,7 +1,11 @@
 package com.factura.sistemafactura.repository.almacen;
 
+import com.factura.sistemafactura.dto.almacen.compra.OperacionCompraResumenResponse;
+import com.factura.sistemafactura.dto.almacen.compra.ProductoCompraResumenResponse;
+import com.factura.sistemafactura.entity.enums.DireccionMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
+import com.factura.sistemafactura.entity.enums.OperacionCompraOrigen;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -21,6 +25,10 @@ public interface MovimientoStockRepository extends JpaRepository<MovimientoStock
     boolean existsByNotaCreditoIdAndTipoMovimientoId(Long notaCreditoId, Long tipoMovimientoId);
     boolean existsByNotaCreditoIdAndTipoMovimientoIdAndProductoIdAndAlmacenId(Long notaCreditoId,
             Long tipoMovimientoId, Long productoId, Long almacenId);
+    List<MovimientoStock> findByDocumentoTipoAndDocumentoIdAndTipoMovimientoIdAndEstado(String documentoTipo,
+            Long documentoId, Long tipoMovimientoId, EstadoMovimiento estado);
+    boolean existsByDocumentoTipoAndDocumentoIdAndTipoMovimientoId(String documentoTipo, Long documentoId,
+            Long tipoMovimientoId);
 
     List<MovimientoStock> findByTipoMovimientoIdAndEstado(Long tipoMovimientoId, EstadoMovimiento estado);
 
@@ -48,6 +56,27 @@ public interface MovimientoStockRepository extends JpaRepository<MovimientoStock
     List<MovimientoStock> findByTipoMovimientoIdAndEstadoAndProductoIdAndAlmacenIdOrderByFechaMovimientoDescIdDesc(
             Long tipoMovimientoId, EstadoMovimiento estado, Long productoId, Long almacenId);
 
+    List<MovimientoStock> findByOperacionCompraIdOrderByFechaMovimientoDescIdDesc(Long operacionCompraId);
+
+    @Query("SELECT new com.factura.sistemafactura.dto.almacen.compra.OperacionCompraResumenResponse(" +
+            "oc.id, oc.origen, oc.fechaOperacion, prov.id, prov.nombre, SUM(ms.cantidad), COUNT(ms.id)) " +
+            "FROM MovimientoStock ms " +
+            "JOIN ms.operacionCompra oc " +
+            "LEFT JOIN oc.proveedor prov " +
+            "WHERE ms.estado = :estado " +
+            "AND ms.direccion = :direccion " +
+            "AND ms.tipoMovimiento.id IN :tipoIds " +
+            "AND (:desde IS NULL OR oc.fechaOperacion >= :desde) " +
+            "AND (:hasta IS NULL OR oc.fechaOperacion <= :hasta) " +
+            "GROUP BY oc.id, oc.origen, oc.fechaOperacion, prov.id, prov.nombre " +
+            "ORDER BY oc.fechaOperacion DESC, oc.id DESC")
+    List<OperacionCompraResumenResponse> fetchResumenOperacionesCompra(
+            @Param("estado") EstadoMovimiento estado,
+            @Param("direccion") DireccionMovimiento direccion,
+            @Param("tipoIds") List<Long> tipoIds,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta);
+
     @Query("SELECT ms FROM MovimientoStock ms WHERE ms.tipoMovimiento.id = :tipoMovimientoId AND ms.estado = :estado "
             + "AND ms.producto.id IN :productoIds AND ms.almacen.id IN :almacenIds")
     List<MovimientoStock> findByTipoMovimientoIdAndEstadoAndProductoIdInAndAlmacenIdIn(
@@ -73,4 +102,27 @@ public interface MovimientoStockRepository extends JpaRepository<MovimientoStock
             @Param("almacenId") Long almacenId,
             @Param("inicio") LocalDateTime inicio,
             @Param("fin") LocalDateTime fin);
+
+    @Query("SELECT new com.factura.sistemafactura.dto.almacen.compra.ProductoCompraResumenResponse(" +
+            "p.id, p.codigoInventario, p.nombre, SUM(ms.cantidad)) " +
+            "FROM MovimientoStock ms " +
+            "JOIN ms.producto p " +
+            "LEFT JOIN ms.operacionCompra oc " +
+            "WHERE ms.estado = :estado " +
+            "AND ms.direccion = :direccion " +
+            "AND ms.tipoMovimiento.id IN :tipoIds " +
+            "AND (:desde IS NULL OR ms.fechaMovimiento >= :desde) " +
+            "AND (:hasta IS NULL OR ms.fechaMovimiento <= :hasta) " +
+            "AND (:origen IS NULL OR oc.origen = :origen) " +
+            "AND (:proveedorId IS NULL OR oc.proveedor.id = :proveedorId) " +
+            "GROUP BY p.id, p.codigoInventario, p.nombre " +
+            "ORDER BY p.nombre ASC")
+    List<ProductoCompraResumenResponse> fetchResumenProductosCompra(
+            @Param("estado") EstadoMovimiento estado,
+            @Param("direccion") DireccionMovimiento direccion,
+            @Param("tipoIds") List<Long> tipoIds,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("origen") OperacionCompraOrigen origen,
+            @Param("proveedorId") Long proveedorId);
 }

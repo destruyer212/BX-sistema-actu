@@ -4,6 +4,7 @@ import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.dto.inventario.aprobacion.InventarioConfirmarRequest;
 import com.factura.sistemafactura.dto.inventario.aprobacion.InventarioConfirmarResponse;
 import com.factura.sistemafactura.entity.almacen.Almacen;
+import com.factura.sistemafactura.entity.almacen.OperacionCompra;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.almacen.StockAlmacen;
@@ -12,7 +13,9 @@ import com.factura.sistemafactura.entity.enums.DireccionMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.repository.almacen.MovimientoCompraRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
+import com.factura.sistemafactura.repository.almacen.OperacionCompraRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -24,13 +27,17 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -46,6 +53,8 @@ class InventarioPendienteServiceTest {
     private MovimientoStockRepository movimientoStockRepository;
     private StockAlmacenRepository stockAlmacenRepository;
     private UsuarioRepository usuarioRepository;
+    private MovimientoCompraRepository movimientoCompraRepository;
+    private OperacionCompraRepository operacionCompraRepository;
     private InventarioPendienteService service;
 
     @BeforeEach
@@ -53,7 +62,15 @@ class InventarioPendienteServiceTest {
         movimientoStockRepository = mock(MovimientoStockRepository.class);
         stockAlmacenRepository = mock(StockAlmacenRepository.class);
         usuarioRepository = mock(UsuarioRepository.class);
-        service = new InventarioPendienteService(movimientoStockRepository, stockAlmacenRepository, usuarioRepository);
+        movimientoCompraRepository = mock(MovimientoCompraRepository.class);
+        operacionCompraRepository = mock(OperacionCompraRepository.class);
+        service = new InventarioPendienteService(movimientoStockRepository, stockAlmacenRepository, usuarioRepository,
+                movimientoCompraRepository, operacionCompraRepository);
+
+        when(movimientoCompraRepository.findFirstByMovimientoStockId(any(Long.class)))
+                .thenReturn(Optional.empty());
+        when(operacionCompraRepository.save(any(OperacionCompra.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         Usuario usuario = new Usuario();
         usuario.setId(1L);
@@ -198,6 +215,60 @@ class InventarioPendienteServiceTest {
     }
 
     @Test
+    void confirmarPendientesInventario_creaOperacionPorProducto() {
+        Producto producto1 = buildProducto(1L);
+        Producto producto2 = buildProducto(2L);
+        Almacen almacen10 = buildAlmacen(10L);
+        Almacen almacen11 = buildAlmacen(11L);
+        Almacen almacen20 = buildAlmacen(20L);
+        Almacen almacen21 = buildAlmacen(21L);
+
+        MovimientoStock movA1 = buildMovimiento(201L, producto1, almacen10, 5, LocalDateTime.now());
+        MovimientoStock movA2 = buildMovimiento(202L, producto1, almacen11, 7, LocalDateTime.now());
+        MovimientoStock movB1 = buildMovimiento(203L, producto2, almacen20, 4, LocalDateTime.now());
+        MovimientoStock movB2 = buildMovimiento(204L, producto2, almacen21, 6, LocalDateTime.now());
+
+        when(movimientoStockRepository.findByTipoMovimientoIdAndEstadoForUpdate(
+                eq(TIPO_MOVIMIENTO_INVENTARIO), eq(EstadoMovimiento.PENDIENTE)))
+                .thenReturn(List.of(movA1, movA2, movB1, movB2));
+
+        when(stockAlmacenRepository.findByProductoIdAndAlmacenIdForUpdate(1L, 10L))
+                .thenReturn(Optional.of(buildStock(producto1, almacen10, 0)));
+        when(stockAlmacenRepository.findByProductoIdAndAlmacenIdForUpdate(1L, 11L))
+                .thenReturn(Optional.of(buildStock(producto1, almacen11, 0)));
+        when(stockAlmacenRepository.findByProductoIdAndAlmacenIdForUpdate(2L, 20L))
+                .thenReturn(Optional.of(buildStock(producto2, almacen20, 0)));
+        when(stockAlmacenRepository.findByProductoIdAndAlmacenIdForUpdate(2L, 21L))
+                .thenReturn(Optional.of(buildStock(producto2, almacen21, 0)));
+        when(stockAlmacenRepository.save(any(StockAlmacen.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoStockRepository.save(any(MovimientoStock.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        InventarioConfirmarResponse response = service.confirmarPendientesInventario(new InventarioConfirmarRequest());
+
+        assertEquals(4, response.getAprobados());
+        verify(operacionCompraRepository, times(2)).save(any(OperacionCompra.class));
+
+        ArgumentCaptor<MovimientoStock> movCaptor = ArgumentCaptor.forClass(MovimientoStock.class);
+        verify(movimientoStockRepository, times(4)).save(movCaptor.capture());
+        Map<Long, OperacionCompra> opPorProducto = new HashMap<>();
+        for (MovimientoStock mov : movCaptor.getAllValues()) {
+            Long prodId = mov.getProducto().getId();
+            OperacionCompra op = mov.getOperacionCompra();
+            assertNotNull(op);
+            if (opPorProducto.containsKey(prodId)) {
+                assertSame(opPorProducto.get(prodId), op);
+            } else {
+                opPorProducto.put(prodId, op);
+            }
+        }
+        assertEquals(2, opPorProducto.size());
+        List<OperacionCompra> ops = List.copyOf(opPorProducto.values());
+        assertNotSame(ops.get(0), ops.get(1));
+    }
+
+    @Test
     void confirmarPendientesInventario_noReaplicaEnSegundoIntento() {
         Producto producto = buildProducto(7L);
         Almacen almacen = buildAlmacen(11L);
@@ -322,5 +393,13 @@ class InventarioPendienteServiceTest {
         Almacen almacen = new Almacen();
         almacen.setId(id);
         return almacen;
+    }
+
+    private StockAlmacen buildStock(Producto producto, Almacen almacen, int stock) {
+        StockAlmacen stockAlmacen = new StockAlmacen();
+        stockAlmacen.setProducto(producto);
+        stockAlmacen.setAlmacen(almacen);
+        stockAlmacen.setStock(stock);
+        return stockAlmacen;
     }
 }

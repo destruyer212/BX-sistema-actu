@@ -4,6 +4,8 @@ import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoRequest;
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoResponse;
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoFacturarRequest;
 import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoListadoResponse;
+import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoMotivoRequest;
+import com.factura.sistemafactura.dto.facturacion.comprobante.NotaPedidoVentaConfirmadaResponse;
 import com.factura.sistemafactura.service.facturacion.NotaPedidoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -119,9 +121,34 @@ public class NotaPedidoController {
         }
     }
 
+    @PostMapping("/{id}/confirmar-venta")
+    public ResponseEntity<?> confirmarVenta(@PathVariable Long id, @RequestBody(required = false) NotaPedidoMotivoRequest request) {
+        try {
+            String motivo = request != null ? request.getMotivo() : null;
+            NotaPedidoVentaConfirmadaResponse resp = notaPedidoService.confirmarVenta(id, motivo);
+            return ResponseEntity.ok(resp);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(409).body(Map.of("message", ex.getMessage()));
+        }
+    }
+
     @PostMapping("/{id}/cancelar")
-    public ResponseEntity<NotaPedidoResponse> cancelar(@PathVariable Long id) {
-        return ResponseEntity.ok(notaPedidoService.cancelar(id));
+    public ResponseEntity<?> cancelar(@PathVariable Long id, @RequestBody(required = false) NotaPedidoMotivoRequest request) {
+        try {
+            String motivo = request != null ? request.getMotivo() : null;
+            return ResponseEntity.ok(notaPedidoService.cancelar(id, motivo));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(409).body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    @PutMapping("/{id}/cancelar")
+    public ResponseEntity<?> cancelarPut(@PathVariable Long id, @RequestBody(required = false) NotaPedidoMotivoRequest request) {
+        return cancelar(id, request);
     }
 
     @PostMapping("/{id}/emitir-comprobante")
@@ -139,7 +166,7 @@ public class NotaPedidoController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<NotaPedidoResponse> eliminar(@PathVariable Long id) {
-        return cancelar(id);
+    public ResponseEntity<?> eliminar(@PathVariable Long id) {
+        return cancelar(id, null);
     }
 }

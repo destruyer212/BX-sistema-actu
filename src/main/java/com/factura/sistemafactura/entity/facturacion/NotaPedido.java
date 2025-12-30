@@ -84,6 +84,29 @@ public class NotaPedido {
     @Column(name = "fecha_aprobacion")
     private LocalDateTime fechaAprobacion;
 
+    @Column(name = "fecha_cancelacion")
+    private LocalDateTime fechaCancelacion;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cancelado_por")
+    private Usuario canceladoPor;
+
+    @Column(name = "motivo_cancelacion", length = 255)
+    private String motivoCancelacion;
+
+    @Column(name = "venta_confirmada", nullable = false)
+    private boolean ventaConfirmada;
+
+    @Column(name = "fecha_venta_confirmada")
+    private LocalDateTime fechaVentaConfirmada;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "venta_confirmada_por")
+    private Usuario ventaConfirmadaPor;
+
+    @Column(name = "motivo_venta_confirmada", length = 255)
+    private String motivoVentaConfirmada;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "ajuste_tipo", length = 12)
     private TipoAjusteNotaPedido ajusteTipo; // DESCUENTO o INCREMENTO
@@ -230,6 +253,62 @@ public class NotaPedido {
 
     public void setFechaAprobacion(LocalDateTime fechaAprobacion) {
         this.fechaAprobacion = fechaAprobacion;
+    }
+
+    public LocalDateTime getFechaCancelacion() {
+        return fechaCancelacion;
+    }
+
+    public void setFechaCancelacion(LocalDateTime fechaCancelacion) {
+        this.fechaCancelacion = fechaCancelacion;
+    }
+
+    public Usuario getCanceladoPor() {
+        return canceladoPor;
+    }
+
+    public void setCanceladoPor(Usuario canceladoPor) {
+        this.canceladoPor = canceladoPor;
+    }
+
+    public String getMotivoCancelacion() {
+        return motivoCancelacion;
+    }
+
+    public void setMotivoCancelacion(String motivoCancelacion) {
+        this.motivoCancelacion = motivoCancelacion;
+    }
+
+    public boolean isVentaConfirmada() {
+        return ventaConfirmada;
+    }
+
+    public void setVentaConfirmada(boolean ventaConfirmada) {
+        this.ventaConfirmada = ventaConfirmada;
+    }
+
+    public LocalDateTime getFechaVentaConfirmada() {
+        return fechaVentaConfirmada;
+    }
+
+    public void setFechaVentaConfirmada(LocalDateTime fechaVentaConfirmada) {
+        this.fechaVentaConfirmada = fechaVentaConfirmada;
+    }
+
+    public Usuario getVentaConfirmadaPor() {
+        return ventaConfirmadaPor;
+    }
+
+    public void setVentaConfirmadaPor(Usuario ventaConfirmadaPor) {
+        this.ventaConfirmadaPor = ventaConfirmadaPor;
+    }
+
+    public String getMotivoVentaConfirmada() {
+        return motivoVentaConfirmada;
+    }
+
+    public void setMotivoVentaConfirmada(String motivoVentaConfirmada) {
+        this.motivoVentaConfirmada = motivoVentaConfirmada;
     }
 
     public TipoAjusteNotaPedido getAjusteTipo() {

@@ -6,6 +6,7 @@ import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.almacen.MovimientoCompra;
 import com.factura.sistemafactura.entity.almacen.MovimientoCompraPrecio;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
+import com.factura.sistemafactura.entity.almacen.OperacionCompra;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.catalogos.TipoMovimiento;
 import com.factura.sistemafactura.entity.personas.Proveedor;
@@ -16,6 +17,7 @@ import com.factura.sistemafactura.repository.almacen.MovimientoCompraComprobante
 import com.factura.sistemafactura.repository.almacen.MovimientoCompraPrecioRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoCompraRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
+import com.factura.sistemafactura.repository.almacen.OperacionCompraRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.catalogos.TipoMovimientoRepository;
@@ -52,6 +54,7 @@ class MovimientoStockServiceImplTest {
     private MovimientoCompraRepository movimientoCompraRepository;
     private MovimientoCompraPrecioRepository movimientoCompraPrecioRepository;
     private MovimientoCompraComprobanteRepository movimientoCompraComprobanteRepository;
+    private OperacionCompraRepository operacionCompraRepository;
     private StockEventPublisher stockEventPublisher;
     private Environment environment;
     private MovimientoStockServiceImpl service;
@@ -68,6 +71,7 @@ class MovimientoStockServiceImplTest {
         movimientoCompraRepository = mock(MovimientoCompraRepository.class);
         movimientoCompraPrecioRepository = mock(MovimientoCompraPrecioRepository.class);
         movimientoCompraComprobanteRepository = mock(MovimientoCompraComprobanteRepository.class);
+        operacionCompraRepository = mock(OperacionCompraRepository.class);
         stockEventPublisher = mock(StockEventPublisher.class);
         environment = mock(Environment.class);
 
@@ -82,6 +86,7 @@ class MovimientoStockServiceImplTest {
                 movimientoCompraRepository,
                 movimientoCompraPrecioRepository,
                 movimientoCompraComprobanteRepository,
+                operacionCompraRepository,
                 stockEventPublisher,
                 environment
         );
@@ -93,6 +98,8 @@ class MovimientoStockServiceImplTest {
         usuario.setRol(rol);
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
         when(environment.getActiveProfiles()).thenReturn(new String[0]);
+        when(operacionCompraRepository.save(any(OperacionCompra.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         CustomUserDetails principal = new CustomUserDetails(usuario);
         SecurityContextHolder.getContext().setAuthentication(

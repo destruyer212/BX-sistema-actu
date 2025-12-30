@@ -21,6 +21,13 @@ public class NotaPedidoResponse {
     private BigDecimal igv;
     private BigDecimal total;
     private LocalDateTime fechaCreacion;
+    private String creadoPorNombre;
+    private String aprobadoPorNombre;
+    private boolean ventaConfirmada;
+    private LocalDateTime fechaVentaConfirmada;
+    private Long ventaConfirmadaPorId;
+    private String ventaConfirmadaPorNombre;
+    private String motivoVentaConfirmada;
     private List<NotaPedidoDetalleResponse> detalles;
     private String ajusteTipo;
     private String ajusteForma;
@@ -35,6 +42,7 @@ public class NotaPedidoResponse {
     private ComprobanteVentaResponse comprobanteBorrador;
     private String comprobanteEstado;
     private Long comprobanteId;
+    private boolean tieneComprobanteActivo;
 
     public Long getId() {
         return id;
@@ -164,6 +172,62 @@ public class NotaPedidoResponse {
         this.fechaCreacion = fechaCreacion;
     }
 
+    public String getCreadoPorNombre() {
+        return creadoPorNombre;
+    }
+
+    public void setCreadoPorNombre(String creadoPorNombre) {
+        this.creadoPorNombre = creadoPorNombre;
+    }
+
+    public String getAprobadoPorNombre() {
+        return aprobadoPorNombre;
+    }
+
+    public void setAprobadoPorNombre(String aprobadoPorNombre) {
+        this.aprobadoPorNombre = aprobadoPorNombre;
+    }
+
+    public boolean isVentaConfirmada() {
+        return ventaConfirmada;
+    }
+
+    public void setVentaConfirmada(boolean ventaConfirmada) {
+        this.ventaConfirmada = ventaConfirmada;
+    }
+
+    public LocalDateTime getFechaVentaConfirmada() {
+        return fechaVentaConfirmada;
+    }
+
+    public void setFechaVentaConfirmada(LocalDateTime fechaVentaConfirmada) {
+        this.fechaVentaConfirmada = fechaVentaConfirmada;
+    }
+
+    public Long getVentaConfirmadaPorId() {
+        return ventaConfirmadaPorId;
+    }
+
+    public void setVentaConfirmadaPorId(Long ventaConfirmadaPorId) {
+        this.ventaConfirmadaPorId = ventaConfirmadaPorId;
+    }
+
+    public String getVentaConfirmadaPorNombre() {
+        return ventaConfirmadaPorNombre;
+    }
+
+    public void setVentaConfirmadaPorNombre(String ventaConfirmadaPorNombre) {
+        this.ventaConfirmadaPorNombre = ventaConfirmadaPorNombre;
+    }
+
+    public String getMotivoVentaConfirmada() {
+        return motivoVentaConfirmada;
+    }
+
+    public void setMotivoVentaConfirmada(String motivoVentaConfirmada) {
+        this.motivoVentaConfirmada = motivoVentaConfirmada;
+    }
+
     public List<NotaPedidoDetalleResponse> getDetalles() {
         return detalles;
     }
@@ -274,5 +338,13 @@ public class NotaPedidoResponse {
 
     public void setComprobanteId(Long comprobanteId) {
         this.comprobanteId = comprobanteId;
+    }
+
+    public boolean isTieneComprobanteActivo() {
+        return tieneComprobanteActivo;
+    }
+
+    public void setTieneComprobanteActivo(boolean tieneComprobanteActivo) {
+        this.tieneComprobanteActivo = tieneComprobanteActivo;
     }
 }

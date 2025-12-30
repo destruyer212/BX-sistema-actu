@@ -13,6 +13,7 @@ public class KardexMovimientoResponse {
     private Long almacenId;
     private String almacen;
     private String tipoMovimiento;
+    private Long tipoMovimientoId;
     private boolean entrada;
     private Integer cantidad;
     private String motivo;
@@ -99,6 +100,14 @@ public class KardexMovimientoResponse {
 
     public void setTipoMovimiento(String tipoMovimiento) {
         this.tipoMovimiento = tipoMovimiento;
+    }
+
+    public Long getTipoMovimientoId() {
+        return tipoMovimientoId;
+    }
+
+    public void setTipoMovimientoId(Long tipoMovimientoId) {
+        this.tipoMovimientoId = tipoMovimientoId;
     }
 
     public boolean isEntrada() {

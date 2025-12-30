@@ -2904,19 +2904,19 @@ function guardarProducto() {
             if (!compras.length) {
                 return { productoResp, movResp: [] };
             }
-            const promesas = compras.map(item => registrarMovimientoStock({
-                productoId: prodId,
+            const items = compras.map(item => ({
                 almacenId: item.almacenId,
-                cantidad: item.cantidad,
-                tipoMovimientoId: MOVIMIENTO_IDS.compra,
-                motivo: "Compra inicial",
-                detalle: "Compra inicial",
-                proveedorId: proveedorId || undefined,
-                costoUnitario: Number.isFinite(compraCosto) ? compraCosto : undefined,
-                comprobantes: comprobantesUrls,
-                salida: false
+                cantidad: item.cantidad
             }));
-            return Promise.all(promesas).then((movResp) => ({ productoResp, movResp }));
+            const ingresoPayload = {
+                detalle: "Compra inicial",
+                proveedorId: proveedorId || null,
+                costoUnitario: Number.isFinite(compraCosto) ? compraCosto : null,
+                comprobantes: comprobantesUrls || [],
+                items
+            };
+            return http.post(`/api/productos/${prodId}/ingresar-stock`, ingresoPayload)
+                .then((movResp) => ({ productoResp, movResp }));
         })
         .then(({ productoResp, movResp }) => {
             if (!esNuevo && ajustesStock.length) {

@@ -83,6 +83,8 @@ public class DocumentDataService {
         dto.setQrDataUri("");
         dto.setLegalTexto("");
         dto.setVendedor(buildVendedorApellidos(nota.getVendedor()));
+        dto.setCreadoPor(defaultValue(resolveUsuarioNombre(nota.getUsuario()), "-"));
+        dto.setAprobadoPor(null);
         return dto;
     }
 
@@ -110,6 +112,8 @@ public class DocumentDataService {
             dto.setHashTextoCorto(shortenHash(sunatHash));
             dto.setQrDataUri(qrService.toBase64DataUri(qrService.generatePng(sunatHash, 200)));
         }
+        dto.setCreadoPor(defaultValue(resolveUsuarioNombre(comprobante.getUsuario()), "-"));
+        dto.setAprobadoPor(resolveUsuarioNombre(comprobante.getEmitidoPor()));
         return dto;
     }
 
@@ -390,6 +394,16 @@ public class DocumentDataService {
         }
         Cliente cliente = comprobante.getCliente();
         return cliente != null ? cliente.getDireccion() : null;
+    }
+
+    private String resolveUsuarioNombre(com.factura.sistemafactura.entity.personas.Usuario usuario) {
+        if (usuario == null) {
+            return null;
+        }
+        if (usuario.getPersona() != null && !usuario.getPersona().isBlank()) {
+            return usuario.getPersona();
+        }
+        return usuario.getUsuario();
     }
 
     private String resolveFormaPago(ComprobanteVenta comprobante) {

@@ -21,9 +21,8 @@
           <div class="card-body space-y-4 bg-white npn-listado-body">
             <div class="npn-block mb-3 rounded-2xl border border-slate-200 bg-slate-50 npn-filtros-panel">
               <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                <div>
-                  <div class="npn-pill small text-uppercase">Filtros</div>
-                </div>
+                <div class="npn-pill small text-uppercase">Filtros</div>
+                <div id="cvBorradoresResumen" class="text-muted small"></div>
               </div>
               <div class="row g-3 align-items-end">
                 <div class="col-lg-4">
@@ -41,6 +40,14 @@
                     <option value="ANULADO_POR_NC">Anulado por NC</option>
                   </select>
                 </div>
+                <div class="col-lg-3">
+                  <label class="form-label small fw-semibold">Vendedor</label>
+                  <select class="form-select form-select-sm npn-filter-input" id="cvVendedorSelect">
+                    <option value="TODOS" selected>Todos</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row g-3 align-items-end mt-0">
                 <div class="col-lg-5">
                   <label class="form-label small fw-semibold">Tipo de comprobante</label>
                   <div class="d-flex flex-wrap gap-2 cv-tipo-buttons" id="cvTipoButtons">
@@ -71,14 +78,7 @@
                     <option value="CUOTAS">Cuotas</option>
                   </select>
                 </div>
-                <div class="col-lg-2">
-                  <label class="form-label small fw-semibold">Tamaño</label>
-                  <select class="form-select form-select-sm npn-filter-input" id="cvSizeSelect">
-                    <option value="30" selected>30</option>
-                    <option value="50">50</option>
-                  </select>
-                </div>
-                <div class="col-lg-2 d-grid">
+                <div class="col-lg-2 d-grid ms-lg-auto">
                   <button type="button" class="btn btn-outline-secondary btn-sm npn-filter-btn npn-filter-btn--clear" id="cvLimpiarBtn">
                     <i class="bi bi-broom"></i> Limpiar
                   </button>
@@ -86,10 +86,7 @@
               </div>
             </div>
 
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <div id="cvBorradoresEstado" class="text-muted small">Cargando...</div>
-              <div id="cvBorradoresResumen" class="text-muted small"></div>
-            </div>
+            <div id="cvBorradoresEstado" class="text-muted small mb-2">Cargando...</div>
 
             <div id="cvBorradoresCards" class="npn-listado-cards cv-borradores-cards npn-listado-scroll">
               <div class="npn-listado-card npn-listado-card--empty text-muted text-center">Cargando...</div>
@@ -103,7 +100,7 @@
                     <th>Número</th>
                     <th>Fecha</th>
                     <th>Cliente</th>
-                    <th>Vendedor</th>
+                    <th>Vendedor / Auditoría</th>
                     <th>Forma / Tipo Pago</th>
                     <th>Vencimiento</th>
                     <th>Abonos</th>
@@ -121,9 +118,6 @@
               </table>
             </div>
 
-            <nav aria-label="Paginación comprobantes" class="mt-2">
-              <ul class="pagination pagination-sm mb-0" id="cvBorradoresPagination"></ul>
-            </nav>
           </div>
         </section>
       </div>

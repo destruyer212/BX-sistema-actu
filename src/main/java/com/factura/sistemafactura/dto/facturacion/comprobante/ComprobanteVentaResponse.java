@@ -50,6 +50,8 @@ public class ComprobanteVentaResponse {
     private Long anuladoPorId;
     private String anuladoPorNombre;
     private String usuarioNombre;
+    private String creadoPorNombre;
+    private String aprobadoPorNombre;
     private String formaPago;
     private String tipoPago;
     private LocalDate fechaVencimiento;
@@ -375,6 +377,22 @@ public class ComprobanteVentaResponse {
 
     public void setUsuarioNombre(String usuarioNombre) {
         this.usuarioNombre = usuarioNombre;
+    }
+
+    public String getCreadoPorNombre() {
+        return creadoPorNombre;
+    }
+
+    public void setCreadoPorNombre(String creadoPorNombre) {
+        this.creadoPorNombre = creadoPorNombre;
+    }
+
+    public String getAprobadoPorNombre() {
+        return aprobadoPorNombre;
+    }
+
+    public void setAprobadoPorNombre(String aprobadoPorNombre) {
+        this.aprobadoPorNombre = aprobadoPorNombre;
     }
 
     public String getFormaPago() {

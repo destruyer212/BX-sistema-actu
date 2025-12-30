@@ -39,6 +39,8 @@ public class ComprobanteBorradorListadoResponse {
     private BigDecimal igv;
     private BigDecimal total;
     private String usuarioNombre;
+    private String creadoPorNombre;
+    private String aprobadoPorNombre;
     private String notaPedidoNumero;
     private String estado;
 
@@ -304,6 +306,22 @@ public class ComprobanteBorradorListadoResponse {
 
     public void setUsuarioNombre(String usuarioNombre) {
         this.usuarioNombre = usuarioNombre;
+    }
+
+    public String getCreadoPorNombre() {
+        return creadoPorNombre;
+    }
+
+    public void setCreadoPorNombre(String creadoPorNombre) {
+        this.creadoPorNombre = creadoPorNombre;
+    }
+
+    public String getAprobadoPorNombre() {
+        return aprobadoPorNombre;
+    }
+
+    public void setAprobadoPorNombre(String aprobadoPorNombre) {
+        this.aprobadoPorNombre = aprobadoPorNombre;
     }
 
     public String getNotaPedidoNumero() {

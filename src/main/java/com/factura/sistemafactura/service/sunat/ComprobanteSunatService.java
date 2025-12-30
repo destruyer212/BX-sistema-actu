@@ -1,5 +1,6 @@
 package com.factura.sistemafactura.service.sunat;
 
+import com.factura.sistemafactura.dto.sunat.ComprobanteSunatDetalleResponse;
 import com.factura.sistemafactura.dto.sunat.ComprobanteSunatResponse;
 import com.factura.sistemafactura.dto.sunat.SunatDebugResponse;
 import com.factura.sistemafactura.dto.sunat.SunatUblView;
@@ -278,6 +279,13 @@ public class ComprobanteSunatService {
 
         ComprobanteVenta guardado = comprobanteVentaRepository.save(comp);
         return mapearRespuesta(guardado);
+    }
+
+    @Transactional(readOnly = true)
+    public ComprobanteSunatDetalleResponse obtenerDetalle(Long id) {
+        ComprobanteVenta comp = comprobanteVentaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        return mapearDetalle(comp);
     }
 
     private String extraerTicketDesdeSoap(String responseXml) {
@@ -1199,6 +1207,17 @@ public class ComprobanteSunatService {
         resp.setSunatHash(comp.getSunatHash());
         resp.setFechaEnvioSunat(comp.getFechaEnvioSunat());
         resp.setFechaRespuestaSunat(comp.getFechaRespuestaSunat());
+        return resp;
+    }
+
+    private ComprobanteSunatDetalleResponse mapearDetalle(ComprobanteVenta comp) {
+        ComprobanteSunatDetalleResponse resp = new ComprobanteSunatDetalleResponse();
+        resp.setSunatEstado(comp.getSunatEstado() != null ? comp.getSunatEstado().name() : null);
+        resp.setSunatMensaje(comp.getSunatMensaje());
+        resp.setFechaEnvioSunat(comp.getFechaEnvioSunat());
+        resp.setFechaRespuestaSunat(comp.getFechaRespuestaSunat());
+        resp.setSunatHash(comp.getSunatHash());
+        resp.setSunatTicket(comp.getSunatTicket());
         return resp;
     }
 

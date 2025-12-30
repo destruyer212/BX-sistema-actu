@@ -76,28 +76,56 @@
                             <div class="d-flex flex-column flex-lg-row gap-2 align-items-lg-center">
                                 <span class="legend-title text-secondary fw-semibold text-uppercase small">Tipos de movimiento</span>
                                 <div class="d-flex flex-wrap gap-2">
-                                    <button type="button" class="mov-type-badge mov-in mov-type-toggle" data-type="mov-in">
-                                        <i class="bi bi-arrow-down-circle-fill"></i>
+                                    <button type="button" class="mov-type-badge mov-all mov-type-toggle active" data-type-key="all" data-type-ids="">
+                                        <i class="bi bi-collection"></i>
                                         <span class="mov-type-text">
-                                            <span class="mov-type-name">Entrada</span>
-                                            <small>Entrante</small>
+                                            <span class="mov-type-name">Todos</span>
+                                            <small>Sin filtro</small>
                                         </span>
                                     </button>
-                                    <button type="button" class="mov-type-badge mov-sale mov-type-toggle" data-type="mov-sale">
+                                    <button type="button" class="mov-type-badge mov-in mov-type-toggle" data-type-key="entries" data-type-ids="1,4">
+                                        <i class="bi bi-arrow-down-circle-fill"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Entradas</span>
+                                            <small>Compra + Inventario</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="mov-type-badge mov-in mov-type-toggle" data-type-key="compra" data-type-ids="1">
+                                        <i class="bi bi-cart-check-fill"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Compra</span>
+                                            <small>Ingreso</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="mov-type-badge mov-inventory mov-type-toggle" data-type-key="inventario" data-type-ids="4">
+                                        <i class="bi bi-clipboard-check-fill"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Inventario</span>
+                                            <small>Regularización</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="mov-type-badge mov-sale mov-type-toggle" data-type-key="venta" data-type-ids="5">
                                         <i class="bi bi-bag-check-fill"></i>
                                         <span class="mov-type-text">
                                             <span class="mov-type-name">Venta</span>
-                                            <small>Saliente</small>
+                                            <small>Salida</small>
                                         </span>
                                     </button>
-                                    <button type="button" class="mov-type-badge mov-transfer mov-type-toggle" data-type="mov-transfer">
+                                    <button type="button" class="mov-type-badge mov-cancel-sale mov-type-toggle" data-type-key="anulacion" data-type-ids="6">
+                                        <i class="bi bi-arrow-counterclockwise"></i>
+                                        <span class="mov-type-text">
+                                            <span class="mov-type-name">Anulación venta</span>
+                                            <small>Devolución</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="mov-type-badge mov-transfer mov-type-toggle" data-type-key="traslado" data-type-ids="3">
                                         <i class="bi bi-arrow-left-right"></i>
                                         <span class="mov-type-text">
                                             <span class="mov-type-name">Traslado</span>
                                             <small>Movimiento interno</small>
                                         </span>
                                     </button>
-                                    <button type="button" class="mov-type-badge mov-adjust mov-type-toggle" data-type="mov-adjust">
+                                    <button type="button" class="mov-type-badge mov-adjust mov-type-toggle" data-type-key="ajuste" data-type-ids="2">
                                         <i class="bi bi-sliders"></i>
                                         <span class="mov-type-text">
                                             <span class="mov-type-name">Ajuste</span>

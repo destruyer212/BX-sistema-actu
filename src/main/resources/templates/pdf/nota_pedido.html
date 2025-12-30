@@ -298,7 +298,6 @@
     }
   </style>
 
-<link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
 </head>
 
 <body>
@@ -346,6 +345,14 @@
         <tr>
           <td class="label">DIRECCION</td>
           <td class="value" th:text="${document.cliente.direccion}" colspan="3">-</td>
+        </tr>
+        <tr>
+          <td class="label">CREADO POR</td>
+          <td class="value" th:text="${document.creadoPor}" colspan="3">-</td>
+        </tr>
+        <tr th:if="${document.aprobadoPor}">
+          <td class="label">APROBADO POR</td>
+          <td class="value" th:text="${document.aprobadoPor}" colspan="3">-</td>
         </tr>
       </table>
     </div>

@@ -39,6 +39,49 @@
   gap: 16px;
 }
 
+.npn-listado-estado {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.npn-listado-estado--success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.npn-listado-estado--warning {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.npn-listado-estado--danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.npn-body-light .npn-listado-status.npn-listado-estado--success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.npn-body-light .npn-listado-status.npn-listado-estado--warning {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.npn-body-light .npn-listado-status.npn-listado-estado--danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
 @media (min-width: 768px) {
   .cv-borradores-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

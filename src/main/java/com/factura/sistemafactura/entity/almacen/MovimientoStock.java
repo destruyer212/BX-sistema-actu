@@ -12,6 +12,7 @@ import javax.persistence.Convert;
 import javax.persistence.Entity;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
+import javax.persistence.FetchType;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
@@ -51,6 +52,10 @@ public class MovimientoStock {
     @ManyToOne
     @JoinColumn(name = "nota_credito_id")
     private NotaCredito notaCredito;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "operacion_compra_id")
+    private OperacionCompra operacionCompra;
 
     @Column(name = "documento_tipo", length = 20)
     private String documentoTipo;
@@ -160,6 +165,14 @@ public class MovimientoStock {
 
     public void setNotaCredito(NotaCredito notaCredito) {
         this.notaCredito = notaCredito;
+    }
+
+    public OperacionCompra getOperacionCompra() {
+        return operacionCompra;
+    }
+
+    public void setOperacionCompra(OperacionCompra operacionCompra) {
+        this.operacionCompra = operacionCompra;
     }
 
     public String getDocumentoTipo() {

@@ -5,7 +5,7 @@ const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_LINKS = 5;
 const DEFAULT_SORT = "fechaMovimiento,desc";
 let paging = { page: 0, size: DEFAULT_PAGE_SIZE, totalPages: 0, totalElements: 0 };
-let filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
+let filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipoMovimientoIds: [], tipoKey: "all" };
 let filtroTimer = null;
 let modalComprobantes;
 let modalAprobar;
@@ -86,18 +86,69 @@ function inicializarFiltros() {
 
     document.querySelectorAll(".mov-type-toggle").forEach(btn => {
         btn.addEventListener("click", () => {
-            const tipo = btn.dataset.type;
-            if (!tipo) return;
-            const activar = filtros.tipo !== tipo;
-            filtros.tipo = activar ? tipo : "";
-            document.querySelectorAll(".mov-type-toggle").forEach(b => b.classList.toggle("active", activar && b === btn));
-            renderTabla();
+            const ids = parseTypeIds(btn.dataset.typeIds);
+            const key = btn.dataset.typeKey || "";
+            aplicarFiltroTipo(ids, key);
         });
     });
 
     document.getElementById("btnAprobarConfirmar").addEventListener("click", () => confirmarEstado("aprobar"));
     document.getElementById("btnCancelarConfirmar").addEventListener("click", () => confirmarEstado("cancelar"));
 
+    actualizarTipoFiltrosUI();
+}
+
+function parseTypeIds(raw) {
+    if (!raw) return [];
+    return raw.split(",")
+        .map(item => Number(item.trim()))
+        .filter(item => Number.isFinite(item) && item > 0);
+}
+
+function normalizarIds(ids) {
+    return (ids || [])
+        .map(item => Number(item))
+        .filter(item => Number.isFinite(item) && item > 0)
+        .sort((a, b) => a - b);
+}
+
+function sonListasIguales(a, b) {
+    const left = normalizarIds(a);
+    const right = normalizarIds(b);
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i += 1) {
+        if (left[i] !== right[i]) return false;
+    }
+    return true;
+}
+
+function aplicarFiltroTipo(ids, key) {
+    const normalized = normalizarIds(ids);
+    const isAll = key === "all" || normalized.length === 0;
+    if (!isAll && sonListasIguales(normalized, filtros.tipoMovimientoIds)) {
+        filtros.tipoMovimientoIds = [];
+        filtros.tipoKey = "all";
+    } else {
+        filtros.tipoMovimientoIds = normalized;
+        filtros.tipoKey = isAll ? "all" : (key || "custom");
+    }
+    actualizarTipoFiltrosUI();
+    resetPagina();
+    cargarMovimientos(true);
+}
+
+function actualizarTipoFiltrosUI() {
+    const activeKey = filtros.tipoKey || "all";
+    document.querySelectorAll(".mov-type-toggle").forEach(btn => {
+        const key = btn.dataset.typeKey || "";
+        btn.classList.toggle("active", key === activeKey);
+    });
+}
+
+function parseTipoMovimientoId(mov) {
+    const raw = mov?.tipoMovimientoId ?? mov?.tipoMovimiento?.id;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : null;
 }
 
 function inicializarInventarioModal() {
@@ -395,11 +446,15 @@ async function cargarMovimientos(forceOrOptions) {
 }
 
 function buildParams() {
-    return {
+    const params = {
         page: paging.page || 0,
         size: paging.size || DEFAULT_PAGE_SIZE,
         sort: DEFAULT_SORT,
     };
+    if (filtros.tipoMovimientoIds && filtros.tipoMovimientoIds.length) {
+        params.tipoMovimientoIds = filtros.tipoMovimientoIds.join(",");
+    }
+    return params;
 }
 
 function actualizarPaginacion(payload, fallbackCount) {
@@ -546,15 +601,17 @@ function buildPageItem(label, page, disabled, active) {
 }
 
 function getMovimientosFiltrados() {
+    if (!filtros.tipoMovimientoIds || !filtros.tipoMovimientoIds.length) {
+        return movimientos;
+    }
     return movimientos.filter(mov => {
-        if (!filtros.tipo) return true;
-        const slug = obtenerSlugTipo(mov.tipoMovimiento);
-        return slug === filtros.tipo;
+        const tipoId = parseTipoMovimientoId(mov);
+        return tipoId != null && filtros.tipoMovimientoIds.includes(tipoId);
     });
 }
 
 function crearCardMovimiento(mov) {
-    const tipoSlug = obtenerSlugTipo(mov.tipoMovimiento);
+    const tipoSlug = obtenerSlugTipo(mov.tipoMovimiento, parseTipoMovimientoId(mov));
     const detalles = renderMovimientoDetalle(mov);
     const estadoBadge = renderEstadoBadge(mov.estado);
     const delta = calcularDeltaMovimiento(mov);
@@ -702,7 +759,7 @@ function renderAcciones(mov) {
 }
 
 function renderMovimientoDetalle(mov) {
-    const esTraslado = obtenerSlugTipo(mov.tipoMovimiento).includes("transfer");
+    const esTraslado = obtenerSlugTipo(mov.tipoMovimiento, parseTipoMovimientoId(mov)).includes("transfer");
     const detalleBase = normalizarDetalleMovimiento(mov);
     const partes = separarResumenDetalle(detalleBase);
     const resumen = partes.resumen;
@@ -897,8 +954,21 @@ function renderEstadoBadge(estado) {
     }
 }
 
-function obtenerSlugTipo(tipo) {
+function obtenerSlugTipo(tipo, tipoId) {
+    const id = Number(tipoId);
+    if (Number.isFinite(id)) {
+        switch (id) {
+            case 1: return "mov-in"; // compra
+            case 2: return "mov-adjust";
+            case 3: return "mov-transfer";
+            case 4: return "mov-inventory";
+            case 5: return "mov-sale";
+            case 6: return "mov-cancel-sale";
+            default: break;
+        }
+    }
     const nombre = (tipo || "").toString().toLowerCase();
+    if (nombre.includes("anul")) return "mov-cancel-sale";
     if (nombre.includes("venta")) return "mov-sale";
     if (nombre.includes("traslado") || nombre.includes("transfer")) return "mov-transfer";
     if (nombre.includes("ajuste")) return "mov-adjust";
@@ -922,6 +992,7 @@ function iconoTipo(slug) {
         case "mov-transfer": return "<i class=\"bi bi-arrow-left-right\"></i> ";
         case "mov-adjust": return "<i class=\"bi bi-sliders\"></i> ";
         case "mov-inventory": return "<i class=\"bi bi-clipboard-check-fill\"></i> ";
+        case "mov-cancel-sale": return "<i class=\"bi bi-arrow-counterclockwise\"></i> ";
         case "mov-out": return "<i class=\"bi bi-arrow-up-circle-fill\"></i> ";
         default: return "<i class=\"bi bi-arrow-down-circle-fill\"></i> ";
     }
@@ -1201,8 +1272,8 @@ function mostrarToast(mensaje, tipo = "info") {
 function limpiarFiltros() {
     document.getElementById("filtroTexto").value = "";
     document.getElementById("filtroAlmacen").value = "";
-    filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipo: "" };
-    document.querySelectorAll(".mov-type-toggle").forEach(btn => btn.classList.remove("active"));
+    filtros = { texto: "", almacenId: "", fechaInicio: null, fechaFin: null, tipoMovimientoIds: [], tipoKey: "all" };
+    actualizarTipoFiltrosUI();
     limpiarRangoRapido();
     resetPagina();
     cargarMovimientos(true);

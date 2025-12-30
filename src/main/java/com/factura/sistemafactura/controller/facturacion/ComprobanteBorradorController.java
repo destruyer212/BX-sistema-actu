@@ -39,6 +39,7 @@ public class ComprobanteBorradorController {
             @RequestParam(required = false) String tipo,
             @RequestParam(required = false) String formaPago,
             @RequestParam(required = false) String tipoPago,
+            @RequestParam(required = false) Long vendedorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             @RequestParam(required = false) Integer page,
@@ -74,6 +75,7 @@ public class ComprobanteBorradorController {
                 tipoEnum,
                 formaEnum,
                 tipoPagoEnum,
+                vendedorId,
                 fechaInicio,
                 fechaFin,
                 pageable

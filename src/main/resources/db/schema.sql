@@ -721,6 +721,33 @@ CREATE TABLE `modelo` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `operacion_compra`
+--
+
+DROP TABLE IF EXISTS `operacion_compra`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `operacion_compra` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `origen` enum('COMPRA_DIRECTA','INVENTARIO') NOT NULL,
+  `proveedor_id` int DEFAULT NULL,
+  `fecha_operacion` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `creado_por` int NOT NULL,
+  `observacion` varchar(255) DEFAULT NULL,
+  `regularizado_por` int DEFAULT NULL,
+  `fecha_regularizacion` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_oc_fecha` (`fecha_operacion`),
+  KEY `idx_oc_proveedor` (`proveedor_id`),
+  KEY `fk_oc_creado_por` (`creado_por`),
+  KEY `fk_oc_regularizado_por` (`regularizado_por`),
+  CONSTRAINT `fk_oc_creado_por` FOREIGN KEY (`creado_por`) REFERENCES `usuarios` (`id`),
+  CONSTRAINT `fk_oc_proveedor` FOREIGN KEY (`proveedor_id`) REFERENCES `proveedor` (`id`),
+  CONSTRAINT `fk_oc_regularizado_por` FOREIGN KEY (`regularizado_por`) REFERENCES `usuarios` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `movimiento_compra`
 --
 
@@ -729,15 +756,19 @@ DROP TABLE IF EXISTS `movimiento_compra`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `movimiento_compra` (
   `movimiento_stock_id` int NOT NULL,
-  `proveedor_id` int NOT NULL,
-  `costo_unitario` decimal(10,2) NOT NULL,
+  `proveedor_id` int DEFAULT NULL,
+  `costo_unitario` decimal(10,2) DEFAULT NULL,
   `fecha_creacion` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `creado_por` int NOT NULL,
+  `regularizado_por` int DEFAULT NULL,
+  `fecha_regularizacion` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`movimiento_stock_id`),
   KEY `fk_mc_user` (`creado_por`),
   KEY `idx_mc_proveedor` (`proveedor_id`),
+  KEY `fk_mc_regularizado_por` (`regularizado_por`),
   CONSTRAINT `fk_mc_mov` FOREIGN KEY (`movimiento_stock_id`) REFERENCES `movimiento_stock` (`id`),
   CONSTRAINT `fk_mc_prov` FOREIGN KEY (`proveedor_id`) REFERENCES `proveedor` (`id`),
+  CONSTRAINT `fk_mc_regularizado_por` FOREIGN KEY (`regularizado_por`) REFERENCES `usuarios` (`id`),
   CONSTRAINT `fk_mc_user` FOREIGN KEY (`creado_por`) REFERENCES `usuarios` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -752,6 +783,7 @@ DROP TABLE IF EXISTS `movimiento_compra_comprobante`;
 CREATE TABLE `movimiento_compra_comprobante` (
   `id` int NOT NULL AUTO_INCREMENT,
   `movimiento_stock_id` int NOT NULL,
+  `operacion_compra_id` int DEFAULT NULL,
   `archivo` varchar(255) NOT NULL,
   `fecha_subida` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `subido_por` int NOT NULL,
@@ -759,7 +791,9 @@ CREATE TABLE `movimiento_compra_comprobante` (
   UNIQUE KEY `uq_mcc_mov_archivo` (`movimiento_stock_id`,`archivo`),
   KEY `subido_por` (`subido_por`),
   KEY `idx_mcc_mov` (`movimiento_stock_id`),
+  KEY `idx_mcc_operacion` (`operacion_compra_id`),
   CONSTRAINT `movimiento_compra_comprobante_ibfk_1` FOREIGN KEY (`movimiento_stock_id`) REFERENCES `movimiento_stock` (`id`),
+  CONSTRAINT `movimiento_compra_comprobante_ibfk_3` FOREIGN KEY (`operacion_compra_id`) REFERENCES `operacion_compra` (`id`),
   CONSTRAINT `movimiento_compra_comprobante_ibfk_2` FOREIGN KEY (`subido_por`) REFERENCES `usuarios` (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -824,6 +858,7 @@ CREATE TABLE `movimiento_stock` (
   `comprobante_venta_id` int DEFAULT NULL,
   `nota_credito_id` int DEFAULT NULL,
   `ubicacion_id` int DEFAULT NULL,
+  `operacion_compra_id` int DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `producto_id` (`producto_id`),
   KEY `almacen_id` (`almacen_id`),
@@ -841,12 +876,14 @@ CREATE TABLE `movimiento_stock` (
   UNIQUE KEY `uq_mov_nc_tipo_producto_almacen` (`nota_credito_id`,`tipo_movimiento_id`,`producto_id`,`almacen_id`),
   UNIQUE KEY `uq_mov_cv_tipo_producto_almacen` (`comprobante_venta_id`,`tipo_movimiento_id`,`producto_id`,`almacen_id`),
   KEY `idx_mov_ubicacion` (`ubicacion_id`),
+  KEY `idx_mov_operacion_compra` (`operacion_compra_id`),
   CONSTRAINT `fk_mov_aprobado_por` FOREIGN KEY (`aprobado_por`) REFERENCES `usuarios` (`id`),
   CONSTRAINT `fk_mov_cancelado_por` FOREIGN KEY (`cancelado_por`) REFERENCES `usuarios` (`id`),
   CONSTRAINT `fk_mov_creado_por` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`),
   CONSTRAINT `fk_mov_cv` FOREIGN KEY (`comprobante_venta_id`) REFERENCES `comprobante_venta` (`id`),
   CONSTRAINT `fk_mov_nc` FOREIGN KEY (`nota_credito_id`) REFERENCES `nota_credito` (`id`),
   CONSTRAINT `fk_mov_ubicacion` FOREIGN KEY (`ubicacion_id`) REFERENCES `almacen_ubicacion` (`id`),
+  CONSTRAINT `fk_mov_operacion_compra` FOREIGN KEY (`operacion_compra_id`) REFERENCES `operacion_compra` (`id`),
   CONSTRAINT `movimiento_stock_ibfk_1` FOREIGN KEY (`producto_id`) REFERENCES `producto` (`id`),
   CONSTRAINT `movimiento_stock_ibfk_2` FOREIGN KEY (`almacen_id`) REFERENCES `almacen` (`id`),
   CONSTRAINT `movimiento_stock_ibfk_3` FOREIGN KEY (`tipo_movimiento_id`) REFERENCES `tipo_movimiento` (`id`)
@@ -1019,9 +1056,19 @@ CREATE TABLE `nota_pedido` (
   `ajuste_monto` decimal(12,2) NOT NULL DEFAULT '0.00',
   `funcionario_id` int DEFAULT NULL,
   `fecha_aprobacion` timestamp NULL DEFAULT NULL,
+  `fecha_cancelacion` timestamp NULL DEFAULT NULL,
+  `cancelado_por` int DEFAULT NULL,
+  `motivo_cancelacion` varchar(255) DEFAULT NULL,
+  `venta_confirmada` tinyint(1) NOT NULL DEFAULT '0',
+  `fecha_venta_confirmada` datetime DEFAULT NULL,
+  `venta_confirmada_por` int DEFAULT NULL,
+  `motivo_venta_confirmada` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_np_serie_correlativo` (`serie`,`correlativo`),
   KEY `fk_np_usuario` (`usuario_id`),
+  KEY `fk_np_cancelado_por` (`cancelado_por`),
+  KEY `idx_np_venta_confirmada` (`venta_confirmada`),
+  KEY `fk_np_venta_confirmada_por` (`venta_confirmada_por`),
   KEY `fk_np_funcionario` (`funcionario_id`),
   KEY `fk_np_distrito` (`distrito_id`),
   KEY `idx_nota_pedido_fecha_id` (`fecha_creacion` DESC,`id` DESC),
@@ -1029,6 +1076,8 @@ CREATE TABLE `nota_pedido` (
   KEY `idx_np_estado_fecha_id` (`estado`,`fecha_creacion`,`id`),
   KEY `idx_np_cliente_fecha_id` (`cliente_id`,`fecha_creacion`,`id`),
   CONSTRAINT `fk_np_cliente` FOREIGN KEY (`cliente_id`) REFERENCES `cliente` (`id`),
+  CONSTRAINT `fk_np_cancelado_por` FOREIGN KEY (`cancelado_por`) REFERENCES `usuarios` (`id`),
+  CONSTRAINT `fk_np_venta_confirmada_por` FOREIGN KEY (`venta_confirmada_por`) REFERENCES `usuarios` (`id`),
   CONSTRAINT `fk_np_distrito` FOREIGN KEY (`distrito_id`) REFERENCES `distrito` (`id`),
   CONSTRAINT `fk_np_funcionario` FOREIGN KEY (`funcionario_id`) REFERENCES `funcionario` (`id`),
   CONSTRAINT `fk_np_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)

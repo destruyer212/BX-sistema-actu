@@ -22,10 +22,12 @@ import com.factura.sistemafactura.config.security.CustomUserDetails;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.entity.enums.DireccionMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
+import com.factura.sistemafactura.entity.enums.OperacionCompraOrigen;
 import com.factura.sistemafactura.entity.catalogos.Marca;
 import com.factura.sistemafactura.entity.catalogos.Modelo;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
+import com.factura.sistemafactura.entity.almacen.OperacionCompra;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.almacen.StockAlmacen;
 import com.factura.sistemafactura.entity.personas.Usuario;
@@ -40,6 +42,7 @@ import com.factura.sistemafactura.repository.catalogos.ModeloRepository;
 import com.factura.sistemafactura.repository.catalogos.TipoMovimientoRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
+import com.factura.sistemafactura.repository.almacen.OperacionCompraRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.service.almacen.ProductoService;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
@@ -99,6 +102,7 @@ public class ProductoServiceImpl implements ProductoService {
     private final MovimientoStockRepository movimientoStockRepository;
     private final MovimientoStockService movimientoStockService;
     private final TipoMovimientoRepository tipoMovimientoRepository;
+    private final OperacionCompraRepository operacionCompraRepository;
     private final UsuarioRepository usuarioRepository;
     private final ModeloRepository modeloRepository;
     private final ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository;
@@ -125,6 +129,7 @@ public class ProductoServiceImpl implements ProductoService {
                                MovimientoStockRepository movimientoStockRepository,
                                MovimientoStockService movimientoStockService,
                                TipoMovimientoRepository tipoMovimientoRepository,
+                               OperacionCompraRepository operacionCompraRepository,
                                UsuarioRepository usuarioRepository,
                                ModeloRepository modeloRepository,
                                ComprobanteVentaDetalleRepository comprobanteVentaDetalleRepository,
@@ -138,6 +143,7 @@ public class ProductoServiceImpl implements ProductoService {
         this.movimientoStockRepository = movimientoStockRepository;
         this.movimientoStockService = movimientoStockService;
         this.tipoMovimientoRepository = tipoMovimientoRepository;
+        this.operacionCompraRepository = operacionCompraRepository;
         this.usuarioRepository = usuarioRepository;
         this.modeloRepository = modeloRepository;
         this.comprobanteVentaDetalleRepository = comprobanteVentaDetalleRepository;
@@ -582,6 +588,18 @@ public class ProductoServiceImpl implements ProductoService {
             throw new IllegalArgumentException("No hay cantidades para registrar");
         }
 
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+        OperacionCompra operacionCompra = new OperacionCompra();
+        operacionCompra.setOrigen(OperacionCompraOrigen.COMPRA_DIRECTA);
+        operacionCompra.setCreadoPor(crearReferenciaUsuario(usuario.getId()));
+        if (!detalleBase.isEmpty()) {
+            operacionCompra.setObservacion(detalleBase);
+        }
+        operacionCompra = operacionCompraRepository.save(operacionCompra);
+
         List<ProductoStockIngresoItemResponse> resultados = new ArrayList<>();
         for (ProductoStockIngresoItemRequest item : itemsValidos) {
             Long rawAlmacenId = item.getAlmacenId();
@@ -608,6 +626,7 @@ public class ProductoServiceImpl implements ProductoService {
             movReq.setProveedorId(request.getProveedorId());
             movReq.setCostoUnitario(request.getCostoUnitario());
             movReq.setComprobantes(request.getComprobantes());
+            movReq.setOperacionCompraId(operacionCompra.getId());
 
             KardexMovimientoResponse movResp = movimientoStockService.registrarMovimiento(movReq);
             ProductoStockIngresoItemResponse respItem = new ProductoStockIngresoItemResponse();

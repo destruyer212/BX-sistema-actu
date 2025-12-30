@@ -299,7 +299,8 @@
 }
 
 #crearAlmacenModal,
-#editarAlmacenModal {
+#editarAlmacenModal,
+#confirmModalAlmacenes {
   z-index: 2050;
 }
 

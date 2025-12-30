@@ -8,14 +8,19 @@ import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteD
 import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendienteMovimientoResumenResponse;
 import com.factura.sistemafactura.dto.inventario.pendientes.InventarioPendientesResponse;
 import com.factura.sistemafactura.entity.almacen.Almacen;
+import com.factura.sistemafactura.entity.almacen.MovimientoCompra;
 import com.factura.sistemafactura.entity.almacen.MovimientoStock;
+import com.factura.sistemafactura.entity.almacen.OperacionCompra;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.almacen.StockAlmacen;
 import com.factura.sistemafactura.entity.enums.DireccionMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.enums.EstadoRegistro;
+import com.factura.sistemafactura.entity.enums.OperacionCompraOrigen;
 import com.factura.sistemafactura.entity.personas.Usuario;
+import com.factura.sistemafactura.repository.almacen.MovimientoCompraRepository;
 import com.factura.sistemafactura.repository.almacen.MovimientoStockRepository;
+import com.factura.sistemafactura.repository.almacen.OperacionCompraRepository;
 import com.factura.sistemafactura.repository.almacen.StockAlmacenRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import org.slf4j.Logger;
@@ -48,16 +53,22 @@ public class InventarioPendienteService {
     private final MovimientoStockRepository movimientoStockRepository;
     private final StockAlmacenRepository stockAlmacenRepository;
     private final UsuarioRepository usuarioRepository;
+    private final MovimientoCompraRepository movimientoCompraRepository;
+    private final OperacionCompraRepository operacionCompraRepository;
 
     @Value("${inventario.aprobacion.diasHabiles:3}")
     private int diasHabilesVentana;
 
     public InventarioPendienteService(MovimientoStockRepository movimientoStockRepository,
             StockAlmacenRepository stockAlmacenRepository,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            MovimientoCompraRepository movimientoCompraRepository,
+            OperacionCompraRepository operacionCompraRepository) {
         this.movimientoStockRepository = movimientoStockRepository;
         this.stockAlmacenRepository = stockAlmacenRepository;
         this.usuarioRepository = usuarioRepository;
+        this.movimientoCompraRepository = movimientoCompraRepository;
+        this.operacionCompraRepository = operacionCompraRepository;
     }
 
     public InventarioPendientesResponse listarPendientes(Integer dias) {
@@ -168,36 +179,68 @@ public class InventarioPendienteService {
         try {
             LocalDateTime ahora = LocalDateTime.now();
             int sinCambio = 0;
-            for (MovimientoStock mov : pendientes) {
-                Long prodId = mov.getProducto().getId();
-                Long almId = mov.getAlmacen().getId();
-                StockAlmacen stock = stockAlmacenRepository.findByProductoIdAndAlmacenIdForUpdate(prodId, almId)
-                        .orElseGet(() -> {
-                            StockAlmacen nuevo = new StockAlmacen();
-                            nuevo.setProducto(mov.getProducto());
-                            nuevo.setAlmacen(mov.getAlmacen());
-                            nuevo.setStock(0);
-                            return nuevo;
-                        });
-                int stockAnterior = stock.getStock() == null ? 0 : stock.getStock();
-                int objetivo = mov.getStockAcumulado();
-                int delta = objetivo - stockAnterior;
-                if (delta == 0) {
-                    sinCambio += 1;
+            Map<Long, List<MovimientoStock>> pendientesPorProducto = pendientes.stream()
+                    .filter(mov -> mov.getProducto() != null && mov.getProducto().getId() != null)
+                    .sorted(Comparator
+                            .comparing((MovimientoStock mov) -> mov.getProducto().getId())
+                            .thenComparing(mov -> mov.getAlmacen() != null ? mov.getAlmacen().getId() : Long.MAX_VALUE))
+                    .collect(Collectors.groupingBy(mov -> mov.getProducto().getId(),
+                            java.util.LinkedHashMap::new, Collectors.toList()));
+
+            for (List<MovimientoStock> movimientos : pendientesPorProducto.values()) {
+                OperacionCompra operacionCompra = null;
+                boolean tieneCambio = false;
+                Map<Long, Integer> deltaPorMovimiento = new HashMap<>();
+
+                for (MovimientoStock mov : movimientos) {
+                    Long prodId = mov.getProducto().getId();
+                    Long almId = mov.getAlmacen().getId();
+                    StockAlmacen stock = stockAlmacenRepository.findByProductoIdAndAlmacenIdForUpdate(prodId, almId)
+                            .orElseGet(() -> {
+                                StockAlmacen nuevo = new StockAlmacen();
+                                nuevo.setProducto(mov.getProducto());
+                                nuevo.setAlmacen(mov.getAlmacen());
+                                nuevo.setStock(0);
+                                return nuevo;
+                            });
+                    int stockAnterior = stock.getStock() == null ? 0 : stock.getStock();
+                    int objetivo = mov.getStockAcumulado();
+                    int delta = objetivo - stockAnterior;
+                    if (delta == 0) {
+                        sinCambio += 1;
+                    } else {
+                        tieneCambio = true;
+                    }
+
+                    stock.setStock(objetivo);
+                    stockAlmacenRepository.save(stock);
+
+                    mov.setStockAnterior(stockAnterior);
+                    mov.setStockAcumulado(objetivo);
+                    mov.setCantidad(Math.abs(delta));
+                    mov.setDireccion(delta >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
+                    mov.setEstado(EstadoMovimiento.APROBADO);
+                    mov.setFechaAprobacion(ahora);
+                    mov.setMotivoAprobacion("Confirmacion inventario (tipo 4)");
+                    mov.setAprobadoPor(usuario);
+                    deltaPorMovimiento.put(mov.getId(), delta);
                 }
 
-                stock.setStock(objetivo);
-                stockAlmacenRepository.save(stock);
+                if (tieneCambio) {
+                    operacionCompra = crearOperacionCompraInventario(usuario,
+                            "Confirmacion inventario (tipo 4)");
+                }
 
-                mov.setStockAnterior(stockAnterior);
-                mov.setStockAcumulado(objetivo);
-                mov.setCantidad(Math.abs(delta));
-                mov.setDireccion(delta >= 0 ? DireccionMovimiento.ENTRADA : DireccionMovimiento.SALIDA);
-                mov.setEstado(EstadoMovimiento.APROBADO);
-                mov.setFechaAprobacion(ahora);
-                mov.setMotivoAprobacion("Confirmacion inventario (tipo 4)");
-                mov.setAprobadoPor(usuario);
-                movimientoStockRepository.save(mov);
+                for (MovimientoStock mov : movimientos) {
+                    Integer delta = deltaPorMovimiento.get(mov.getId());
+                    if (operacionCompra != null && delta != null && delta != 0) {
+                        mov.setOperacionCompra(operacionCompra);
+                    }
+                    movimientoStockRepository.save(mov);
+                    if (delta != null && delta > 0) {
+                        asegurarCompraPendiente(mov, usuario);
+                    }
+                }
             }
             response.setSinCambio(sinCambio);
         } catch (Exception ex) {
@@ -345,5 +388,28 @@ public class InventarioPendienteService {
             return usuario;
         }
         return null;
+    }
+
+    private OperacionCompra crearOperacionCompraInventario(Usuario usuario, String observacion) {
+        OperacionCompra operacion = new OperacionCompra();
+        operacion.setOrigen(OperacionCompraOrigen.INVENTARIO);
+        operacion.setCreadoPor(usuario);
+        if (observacion != null && !observacion.isBlank()) {
+            operacion.setObservacion(observacion.trim());
+        }
+        return operacionCompraRepository.save(operacion);
+    }
+
+    private void asegurarCompraPendiente(MovimientoStock movimiento, Usuario usuario) {
+        if (movimiento == null || usuario == null) {
+            return;
+        }
+        movimientoCompraRepository.findFirstByMovimientoStockId(movimiento.getId())
+                .orElseGet(() -> {
+                    MovimientoCompra compra = new MovimientoCompra();
+                    compra.setMovimientoStock(movimiento);
+                    compra.setCreadoPor(usuario);
+                    return movimientoCompraRepository.save(compra);
+                });
     }
 }

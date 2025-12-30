@@ -16,6 +16,8 @@ public class DocumentPdfDTO {
     private String qrDataUri;
     private String legalTexto;
     private String vendedor;
+    private String creadoPor;
+    private String aprobadoPor;
 
     public EmisorDTO getEmisor() {
         return emisor;
@@ -103,6 +105,22 @@ public class DocumentPdfDTO {
 
     public void setVendedor(String vendedor) {
         this.vendedor = vendedor;
+    }
+
+    public String getCreadoPor() {
+        return creadoPor;
+    }
+
+    public void setCreadoPor(String creadoPor) {
+        this.creadoPor = creadoPor;
+    }
+
+    public String getAprobadoPor() {
+        return aprobadoPor;
+    }
+
+    public void setAprobadoPor(String aprobadoPor) {
+        this.aprobadoPor = aprobadoPor;
     }
 
     public static class EmisorDTO {
