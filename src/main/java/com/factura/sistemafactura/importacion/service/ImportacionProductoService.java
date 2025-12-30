@@ -275,6 +275,7 @@ public class ImportacionProductoService {
         ctx.precioUnitario = parsePrecio(ctx, ctx.row.getPrecioUnitario(), "precioUnitario");
         ctx.precioCompra = parsePrecio(ctx, ctx.row.getPrecioCompra(), "precioCompra");
         ctx.precioMayor = parsePrecio(ctx, ctx.row.getPrecioMayor(), "precioMayor");
+        ctx.precioR = parsePrecioOptional(ctx, ctx.row.getPrecioR(), "precioR");
         ctx.estado = parseEstado(ctx, ctx.row.getEstado());
 
         if (ctx.categoriaTrim.isEmpty()) {
@@ -300,6 +301,26 @@ public class ImportacionProductoService {
         String value = trimToEmpty(raw);
         if (value.isEmpty()) {
             return BigDecimal.ZERO;
+        }
+        try {
+            BigDecimal parsed = new BigDecimal(value);
+            if (parsed.compareTo(BigDecimal.ZERO) < 0) {
+                ctx.addError(ImportacionErrorCodigo.PRECIO_NEGATIVO, campo,
+                        "El precio no puede ser negativo");
+                return null;
+            }
+            return parsed;
+        } catch (NumberFormatException ex) {
+            ctx.addError(ImportacionErrorCodigo.PRECIO_INVALIDO, campo,
+                    "El precio no es numerico");
+            return null;
+        }
+    }
+
+    private BigDecimal parsePrecioOptional(RowContext ctx, String raw, String campo) {
+        String value = trimToEmpty(raw);
+        if (value.isEmpty()) {
+            return null;
         }
         try {
             BigDecimal parsed = new BigDecimal(value);
@@ -343,6 +364,7 @@ public class ImportacionProductoService {
         producto.setPrecioPreferencial(BigDecimal.ZERO);
         producto.setPrecioOferta(null);
         producto.setPrecioUnitario(ctx.precioUnitario != null ? ctx.precioUnitario : BigDecimal.ZERO);
+        producto.setPrecioR(ctx.precioR);
         producto.setAfectoIgv(Boolean.TRUE);
         producto.setTipoIgv(TipoIgv.GRAVADO);
         producto.setFoto(null);
@@ -436,6 +458,7 @@ public class ImportacionProductoService {
         private BigDecimal precioUnitario;
         private BigDecimal precioCompra;
         private BigDecimal precioMayor;
+        private BigDecimal precioR;
         private EstadoRegistro estado;
         private Categoria categoria;
 

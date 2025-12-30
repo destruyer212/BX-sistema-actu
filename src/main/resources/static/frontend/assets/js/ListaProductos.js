@@ -303,6 +303,7 @@ function inicializarValidacionProducto() {
         "precioMayorInput",
         "precioPreferencialInput",
         "precioOfertaInput",
+        "precioRInput",
         "productoCompraCostoInput"
     ];
     const camposChange = [
@@ -482,15 +483,9 @@ function inicializarFiltros() {
         }
     });
     compraCostoInput?.addEventListener("input", () => {
-        if (precioCompraInput && compraCostoInput.value !== precioCompraInput.value) {
-            precioCompraInput.value = compraCostoInput.value;
-        }
         validarFormularioProducto();
     });
     precioCompraInput?.addEventListener("input", () => {
-        if (compraCostoInput && precioCompraInput.value !== compraCostoInput.value) {
-            compraCostoInput.value = precioCompraInput.value;
-        }
         validarFormularioProducto();
     });
     busquedaIngresoInput?.addEventListener("input", () => programarBusquedaCatalogoIngreso(busquedaIngresoInput.value));
@@ -1584,6 +1579,7 @@ function renderProductoCard(producto) {
                     ${renderPrecioChip("Compra", producto?.precioCompra, "compra")}
                     ${renderPrecioChip("Mayor", producto?.precioMayor, "mayor")}
                     ${renderPrecioChip("Pref", producto?.precioPreferencial, "pref")}
+                    ${renderPrecioChip("R", producto?.precioR, "r")}
                     ${renderPrecioChip("Oferta", producto?.precioOferta, "oferta")}
                 </div>
             </div>
@@ -1849,6 +1845,7 @@ function aplicarProductoModal(producto, token) {
     document.getElementById("precioMayorInput").value = producto?.precioMayor ?? "";
     document.getElementById("precioPreferencialInput").value = producto?.precioPreferencial ?? "";
     document.getElementById("precioOfertaInput").value = producto?.precioOferta ?? "";
+    document.getElementById("precioRInput").value = producto?.precioR ?? "";
     const tipoIgvSelect = document.getElementById("productoTipoIgvSelect");
     productoIgvOriginal = (producto?.tipoIgv || "GRAVADO").toString().toUpperCase();
     if (tipoIgvSelect) {
@@ -2819,6 +2816,7 @@ function guardarProducto() {
     const precioMayorRaw = document.getElementById("precioMayorInput").value;
     const precioPreferencialRaw = document.getElementById("precioPreferencialInput").value;
     const precioOfertaRaw = document.getElementById("precioOfertaInput").value;
+    const precioRRaw = document.getElementById("precioRInput").value;
     const payload = {
         codigoInventario: document.getElementById("codigoInput").value.trim(),
         nombre: document.getElementById("nombreInput").value.trim(),
@@ -2830,6 +2828,7 @@ function guardarProducto() {
         precioMayor: precioMayorRaw === "" ? null : Number(precioMayorRaw),
         precioPreferencial: precioPreferencialRaw === "" ? null : Number(precioPreferencialRaw),
         precioOferta: precioOfertaRaw === "" ? null : Number(precioOfertaRaw),
+        precioR: precioRRaw === "" ? null : Number(precioRRaw),
         stockAlmacen1: esNuevo ? 0 : stockAlmacen1Actual,
         stockAlmacen2: esNuevo ? 0 : stockAlmacen2Actual,
         stockAlmacen3: esNuevo ? 0 : stockAlmacen3Actual,
@@ -2846,7 +2845,8 @@ function guardarProducto() {
         payload.precioCompra,
         payload.precioMayor,
         payload.precioPreferencial,
-        payload.precioOferta
+        payload.precioOferta,
+        payload.precioR
     ].some(valor => valor != null && Number.isNaN(valor));
     if (preciosInvalidos) {
         mostrarError("Revisa los precios ingresados", error);
@@ -4015,6 +4015,7 @@ function exportarPDF() {
             <td>${fmtPrecio(p.precioCompra)}</td>
             <td>${fmtPrecio(p.precioMayor)}</td>
             <td>${fmtPrecio(p.precioPreferencial)}</td>
+            <td>${fmtPrecio(p.precioR)}</td>
             <td>${fmtPrecio(p.precioOferta)}</td>
             <td>${fmt(p.stockAlmacen1)}</td>
             <td>${fmt(p.stockAlmacen2)}</td>
@@ -4039,7 +4040,7 @@ function exportarPDF() {
             <table>
                 <thead>
                     <tr>
-                        <th>Código</th><th>Producto</th><th>Detalle</th><th>P. Unit</th><th>P. Compra</th><th>P. Mayor</th><th>P. Preferencial</th><th>P. Oferta</th><th>Almacén 1</th><th>Almacén 2</th><th>Almacén 3</th><th>Total</th>
+                        <th>Código</th><th>Producto</th><th>Detalle</th><th>P. Unit</th><th>P. Compra</th><th>P. Mayor</th><th>P. Preferencial</th><th>P. R</th><th>P. Oferta</th><th>Almacén 1</th><th>Almacén 2</th><th>Almacén 3</th><th>Total</th>
                     </tr>
                 </thead>
                 <tbody>${filas}</tbody>
@@ -4064,7 +4065,7 @@ function exportarExcelWindows() {
         notificar("No hay datos para exportar");
         return;
     }
-    const headers = ["Código","Producto","Detalle","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
+    const headers = ["Código","Producto","Detalle","P. Unit","P. Compra","P. Mayor","P. Preferencial","P. R","P. Oferta","Almacén 1","Almacén 2","Almacén 3","Total"];
     const filas = data.map(p => [
         p.codigoInventario || p.codInventario || "",
         p.nombre || "",
@@ -4073,6 +4074,7 @@ function exportarExcelWindows() {
         fmtPrecio(p.precioCompra),
         fmtPrecio(p.precioMayor),
         fmtPrecio(p.precioPreferencial),
+        fmtPrecio(p.precioR),
         fmtPrecio(p.precioOferta),
         fmt(p.stockAlmacen1),
         fmt(p.stockAlmacen2),
@@ -4265,7 +4267,8 @@ function limpiarErroresProducto() {
         "precioCompraInput",
         "precioMayorInput",
         "precioPreferencialInput",
-        "precioOfertaInput"
+        "precioOfertaInput",
+        "precioRInput"
     ];
     campos.forEach(id => setFieldError(id, ""));
     setGroupError("productoCompraAlmacenesContainer", "");
@@ -4418,7 +4421,8 @@ function validarFormularioProducto(fromSubmit = false) {
         { id: "precioCompraInput", key: "compra", label: "Precio compra" },
         { id: "precioMayorInput", key: "mayor", label: "Precio mayor" },
         { id: "precioPreferencialInput", key: "preferencial", label: "Precio preferencial" },
-        { id: "precioOfertaInput", key: "oferta", label: "Precio oferta" }
+        { id: "precioOfertaInput", key: "oferta", label: "Precio oferta" },
+        { id: "precioRInput", key: "r", label: "Precio R" }
     ].forEach(({ id, key }) => {
         const raw = document.getElementById(id)?.value;
         if (raw === "" || raw == null) {

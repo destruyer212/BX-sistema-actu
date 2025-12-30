@@ -20,6 +20,7 @@ public class ProductoRequest {
     private Double precioMayor;
     private Double precioPreferencial;
     private Double precioOferta;
+    private Double precioR;
     @PositiveOrZero
     private Integer stockAlmacen1;
     @PositiveOrZero
@@ -132,6 +133,14 @@ public class ProductoRequest {
 
     public void setPrecioOferta(Double precioOferta) {
         this.precioOferta = precioOferta;
+    }
+
+    public Double getPrecioR() {
+        return precioR;
+    }
+
+    public void setPrecioR(Double precioR) {
+        this.precioR = precioR;
     }
 
     public String getFoto() {

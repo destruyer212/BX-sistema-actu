@@ -12,6 +12,7 @@ public class ProductoCatalogoResponse {
     private BigDecimal precioUnitario;
     private BigDecimal precioOferta;
     private BigDecimal precioPreferencial;
+    private BigDecimal precioR;
     private List<StockPorAlmacenResponse> stockPorAlmacen;
 
     public Long getId() {
@@ -68,6 +69,14 @@ public class ProductoCatalogoResponse {
 
     public void setPrecioPreferencial(BigDecimal precioPreferencial) {
         this.precioPreferencial = precioPreferencial;
+    }
+
+    public BigDecimal getPrecioR() {
+        return precioR;
+    }
+
+    public void setPrecioR(BigDecimal precioR) {
+        this.precioR = precioR;
     }
 
     public List<StockPorAlmacenResponse> getStockPorAlmacen() {

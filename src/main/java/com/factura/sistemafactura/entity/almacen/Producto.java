@@ -67,6 +67,9 @@ public class Producto {
     @Column(name = "precio_unitario", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioUnitario;
 
+    @Column(name = "precio_r", precision = 10, scale = 2)
+    private BigDecimal precioR;
+
     @Column(name = "afecto_igv")
     private Boolean afectoIgv = Boolean.TRUE;
 
@@ -199,6 +202,14 @@ public class Producto {
 
     public void setPrecioUnitario(BigDecimal precioUnitario) {
         this.precioUnitario = precioUnitario;
+    }
+
+    public BigDecimal getPrecioR() {
+        return precioR;
+    }
+
+    public void setPrecioR(BigDecimal precioR) {
+        this.precioR = precioR;
     }
 
     public Boolean getAfectoIgv() {

@@ -78,6 +78,7 @@ public class CsvProductoParser {
             row.setPrecioUnitario(raw(columns, headerIndex.get("preciounitario")));
             row.setPrecioCompra(raw(columns, headerIndex.get("preciocompra")));
             row.setPrecioMayor(raw(columns, headerIndex.get("preciomayor")));
+            row.setPrecioR(raw(columns, headerIndex.get("precior")));
             row.setEstado(raw(columns, headerIndex.get("estado")));
             return row;
         }
@@ -87,6 +88,7 @@ public class CsvProductoParser {
         row.setPrecioUnitario(raw(columns, DEFAULT_IDX_PRECIO_UNITARIO));
         row.setPrecioCompra(raw(columns, DEFAULT_IDX_PRECIO_COMPRA));
         row.setPrecioMayor(raw(columns, DEFAULT_IDX_PRECIO_MAYOR));
+        row.setPrecioR("");
         row.setEstado(raw(columns, DEFAULT_IDX_ESTADO));
         return row;
     }
@@ -149,6 +151,9 @@ public class CsvProductoParser {
                 return "preciocompra";
             case "preciomayor":
                 return "preciomayor";
+            case "precior":
+            case "precio_r":
+                return "precior";
             case "id":
                 return "id";
             case "estado":
@@ -223,6 +228,7 @@ public class CsvProductoParser {
         private String precioUnitario;
         private String precioCompra;
         private String precioMayor;
+        private String precioR;
         private String estado;
 
         public int getFila() {
@@ -287,6 +293,14 @@ public class CsvProductoParser {
 
         public void setPrecioMayor(String precioMayor) {
             this.precioMayor = precioMayor;
+        }
+
+        public String getPrecioR() {
+            return precioR;
+        }
+
+        public void setPrecioR(String precioR) {
+            this.precioR = precioR;
         }
 
         public String getEstado() {

@@ -36,17 +36,41 @@
 
             <div class="clientes-filtros-panel mb-3">
               <div class="row g-3 align-items-end small clientes-filtros-row">
-                <div class="col-12 col-lg-6">
+                <div class="col-12 col-md-6 col-xl-3">
                   <label class="form-label small fw-semibold mb-1">Buscar cliente</label>
                   <input type="text" id="filtroCliente" class="form-control form-control-sm"
-                    placeholder="Nombre, documento o tipo">
+                    placeholder="Nombre o documento">
                 </div>
-                <div class="col-12 col-md-4 col-lg-3">
+                <div class="col-12 col-md-6 col-xl-2">
                   <label class="form-label small fw-semibold mb-1">Estado</label>
                   <select class="form-select form-select-sm" id="filtroEstado">
                     <option value="">Todos</option>
                     <option value="Activo">Activo</option>
                     <option value="Inactivo">Inactivo</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-6 col-xl-2">
+                  <label class="form-label small fw-semibold mb-1">Tipo persona</label>
+                  <select class="form-select form-select-sm" id="filtroTipoPersona">
+                    <option value="">Todos</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-6 col-xl-2">
+                  <label class="form-label small fw-semibold mb-1">Departamento</label>
+                  <select class="form-select form-select-sm" id="filtroDepartamento">
+                    <option value="">Departamento</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-6 col-xl-2">
+                  <label class="form-label small fw-semibold mb-1">Provincia</label>
+                  <select class="form-select form-select-sm" id="filtroProvincia" disabled>
+                    <option value="">Provincia</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-6 col-xl-1">
+                  <label class="form-label small fw-semibold mb-1">Distrito</label>
+                  <select class="form-select form-select-sm" id="filtroDistrito" disabled>
+                    <option value="">Distrito</option>
                   </select>
                 </div>
               </div>

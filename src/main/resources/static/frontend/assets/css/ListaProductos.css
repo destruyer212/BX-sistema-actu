@@ -413,6 +413,12 @@
     color: #0369a1;
 }
 
+.productos-price-chip--r {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+
 .productos-price-chip--oferta {
     background: #fff7ed;
     border-color: #fed7aa;

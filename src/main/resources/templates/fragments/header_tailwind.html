@@ -8,213 +8,217 @@
       <div class="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-sky-200/80 to-transparent"></div>
     </div>
 
-    <div class="relative mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-6">
-      <div class="flex min-w-0 items-center gap-3">
-        <a class="flex items-center gap-3 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-          href="/dashboard" th:href="@{/dashboard}">
-          <span
-            class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-500 text-[0.6rem] font-black uppercase tracking-[0.35em] text-white shadow-md ring-1 ring-white/40">BX</span>
-          <span class="hidden text-xs font-semibold uppercase tracking-[0.35em] text-slate-600 sm:inline">Importaciones
-            BX</span>
-          <span class="text-xs font-semibold uppercase tracking-[0.25em] text-slate-600 sm:hidden">BX</span>
+    <div class="relative mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 lg:px-6">
+      <div class="flex items-center justify-between gap-4">
+        <div class="flex min-w-0 items-center gap-3">
+          <a class="flex items-center gap-3 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            href="/dashboard" th:href="@{/dashboard}">
+            <span
+              class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-500 text-[0.6rem] font-black uppercase tracking-[0.35em] text-white shadow-md ring-1 ring-white/40">BX</span>
+            <span class="hidden text-xs font-semibold uppercase tracking-[0.35em] text-slate-600 sm:inline">Importaciones
+              BX</span>
+            <span class="text-xs font-semibold uppercase tracking-[0.25em] text-slate-600 sm:hidden">BX</span>
+          </a>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="relative" data-bx-dropdown>
+            <button id="notificationBell"
+              class="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              type="button" aria-label="Notificaciones" aria-expanded="false" aria-controls="bx-dd-alertas"
+              data-bx-dropdown-trigger>
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                aria-hidden="true">
+                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"></path>
+                <path d="M9 17a3 3 0 0 0 6 0"></path>
+              </svg>
+              <span id="badge-total-alertas"
+                class="absolute -right-1 -top-1 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-rose-500 px-1 text-[0.6rem] font-bold leading-none text-white"
+                style="display: none;">0</span>
+            </button>
+            <div id="bx-dd-alertas"
+              class="absolute right-0 top-full z-50 mt-3 w-80 origin-top-right rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
+              data-bx-dropdown-menu>
+              <div class="rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
+                Alertas Recientes (&lt; 10 uds)
+              </div>
+              <ul id="lista-alertas-container" class="mt-2 max-h-72 space-y-2 overflow-auto text-sm text-slate-600">
+                <li class="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-center text-sm text-slate-500">
+                  No hay alertas de stock
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="hidden items-center gap-3 lg:flex">
+            <span class="text-sm font-semibold text-slate-600">Administrador</span>
+            <button
+              class="inline-flex items-center rounded-full bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              onclick="logout()">Salir</button>
+          </div>
+
+          <button
+            class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 lg:hidden"
+            type="button" aria-controls="bx-mobile-panel" aria-expanded="false" data-bx-mobile-toggle>
+            <span class="sr-only">Abrir menú</span>
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              aria-hidden="true">
+              <line x1="4" y1="6" x2="20" y2="6"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="18" x2="20" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <nav
+        class="hidden flex-wrap items-center gap-2 rounded-2xl border border-slate-200/70 bg-white/70 px-2 py-2 shadow-sm backdrop-blur lg:flex"
+        aria-label="Principal">
+        <a class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+          href="/dashboard" th:href="@{/dashboard}" data-bx-nav>
+          <svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M3 12l9-9 9 9"></path>
+            <path d="M9 21V9h6v12"></path>
+          </svg>
+          Dashboard
         </a>
 
-        <nav class="hidden items-center gap-2 lg:flex" aria-label="Principal">
-          <a class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            href="/dashboard" th:href="@{/dashboard}" data-bx-nav>
-            <svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              aria-hidden="true">
-              <path d="M3 12l9-9 9 9"></path>
-              <path d="M9 21V9h6v12"></path>
-            </svg>
-            Dashboard
-          </a>
-
-          <div class="relative" data-bx-dropdown>
-            <button
-              class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              type="button" aria-expanded="false" aria-controls="bx-dd-mantenimiento" data-bx-dropdown-trigger>
-              Mantenimiento
-              <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path fill-rule="evenodd"
-                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
-                  clip-rule="evenodd" />
-              </svg>
-            </button>
-            <div id="bx-dd-mantenimiento"
-              class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
-              data-bx-dropdown-menu>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/mantenimiento/usuarios" data-bx-nav>Usuarios</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/mantenimiento/marcas" data-bx-nav>Marcas</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/mantenimiento/modelos" data-bx-nav>Modelos</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/mantenimiento/categorias" data-bx-nav>Categorías</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/mantenimiento/almacenes" data-bx-nav>Almacenes</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/mantenimiento/productos/importar" th:href="@{/mantenimiento/productos/importar}"
-                data-bx-nav>Importar Productos</a>
-            </div>
-          </div>
-
-          <div class="relative" data-bx-dropdown>
-            <button
-              class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              type="button" aria-expanded="false" aria-controls="bx-dd-personas" data-bx-dropdown-trigger>
-              Personas
-              <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path fill-rule="evenodd"
-                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
-                  clip-rule="evenodd" />
-              </svg>
-            </button>
-            <div id="bx-dd-personas"
-              class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
-              data-bx-dropdown-menu>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/personas/clientes" data-bx-nav>Clientes</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/personas/proveedores" data-bx-nav>Proveedores</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/conductores" data-bx-nav>Conductores</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/personas/funcionarios" data-bx-nav>Personal/Empleados</a>
-            </div>
-          </div>
-
-          <div class="relative" data-bx-dropdown>
-            <button
-              class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              type="button" aria-expanded="false" aria-controls="bx-dd-almacen" data-bx-dropdown-trigger>
-              Almacén
-              <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path fill-rule="evenodd"
-                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
-                  clip-rule="evenodd" />
-              </svg>
-            </button>
-            <div id="bx-dd-almacen"
-              class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
-              data-bx-dropdown-menu>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/almacen/productos" data-bx-nav>Productos</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/almacen/kardex" data-bx-nav>Kardex / Movimientos</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/almacen/bajo-stock" data-bx-nav>Bajo stock</a>
-            </div>
-          </div>
-
-          <a class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            href="/nota-pedido" data-bx-nav>Nota de Pedido</a>
-          <a class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            href="/facturacion/borradores" data-bx-nav>Comprobantes</a>
-
-          <div class="relative" data-bx-dropdown>
-            <button
-              class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              type="button" aria-expanded="false" aria-controls="bx-dd-facturacion" data-bx-dropdown-trigger>
-              Facturación
-              <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path fill-rule="evenodd"
-                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
-                  clip-rule="evenodd" />
-              </svg>
-            </button>
-            <div id="bx-dd-facturacion"
-              class="absolute right-0 top-full z-50 mt-2 w-72 origin-top-right rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
-              data-bx-dropdown-menu>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/sunat" data-bx-nav>SUNAT</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/facturacion/cuotasv3/deudas" data-bx-nav>Gestión de Deudas / Abonos</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/facturacion/notas-credito" data-bx-nav>Notas de Crédito</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/guia-remision" data-bx-nav>Guía de Remisión</a>
-            </div>
-          </div>
-
-          <div class="relative" data-bx-dropdown>
-            <button
-              class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              type="button" aria-expanded="false" aria-controls="bx-dd-test-sunat" data-bx-dropdown-trigger>
-              Test SUNAT
-              <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path fill-rule="evenodd"
-                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
-                  clip-rule="evenodd" />
-              </svg>
-            </button>
-            <div id="bx-dd-test-sunat"
-              class="absolute right-0 top-full z-50 mt-2 w-72 origin-top-right rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
-              data-bx-dropdown-menu>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/facturacion/aceptados-sunat" data-bx-nav>Comprobantes Aceptados</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/facturacion/notas-credito-aceptadas-sunat" data-bx-nav>Notas de Crédito Aceptadas</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
-              <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                href="/facturacion/bajas-sunat" data-bx-nav>Comprobantes Dados de Baja</a>
-            </div>
-          </div>
-        </nav>
-      </div>
-
-      <div class="flex items-center gap-2">
         <div class="relative" data-bx-dropdown>
-          <button id="notificationBell"
-            class="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            type="button" aria-label="Notificaciones" aria-expanded="false" aria-controls="bx-dd-alertas"
-            data-bx-dropdown-trigger>
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-              aria-hidden="true">
-              <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"></path>
-              <path d="M9 17a3 3 0 0 0 6 0"></path>
+          <button
+            class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+            type="button" aria-expanded="false" aria-controls="bx-dd-mantenimiento" data-bx-dropdown-trigger>
+            Mantenimiento
+            <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
             </svg>
-            <span id="badge-total-alertas"
-              class="absolute -right-1 -top-1 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-rose-500 px-1 text-[0.6rem] font-bold leading-none text-white"
-              style="display: none;">0</span>
           </button>
-          <div id="bx-dd-alertas"
-            class="absolute right-0 top-full z-50 mt-3 w-80 origin-top-right rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
+          <div id="bx-dd-mantenimiento"
+            class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
             data-bx-dropdown-menu>
-            <div class="rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
-              Alertas Recientes (&lt; 10 uds)
-            </div>
-            <ul id="lista-alertas-container" class="mt-2 max-h-72 space-y-2 overflow-auto text-sm text-slate-600">
-              <li class="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-center text-sm text-slate-500">
-                No hay alertas de stock
-              </li>
-            </ul>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/mantenimiento/usuarios" data-bx-nav>Usuarios</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/mantenimiento/marcas" data-bx-nav>Marcas</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/mantenimiento/modelos" data-bx-nav>Modelos</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/mantenimiento/categorias" data-bx-nav>Categorías</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/mantenimiento/almacenes" data-bx-nav>Almacenes</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/mantenimiento/productos/importar" th:href="@{/mantenimiento/productos/importar}"
+              data-bx-nav>Importar Productos</a>
           </div>
         </div>
 
-        <div class="hidden items-center gap-3 lg:flex">
-          <span class="text-sm font-semibold text-slate-600">Administrador</span>
+        <div class="relative" data-bx-dropdown>
           <button
-            class="inline-flex items-center rounded-full bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            onclick="logout()">Salir</button>
+            class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+            type="button" aria-expanded="false" aria-controls="bx-dd-personas" data-bx-dropdown-trigger>
+            Personas
+            <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-dd-personas"
+            class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
+            data-bx-dropdown-menu>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/personas/clientes" data-bx-nav>Clientes</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/personas/proveedores" data-bx-nav>Proveedores</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/conductores" data-bx-nav>Conductores</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/personas/funcionarios" data-bx-nav>Personal/Empleados</a>
+          </div>
         </div>
 
-        <button
-          class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 lg:hidden"
-          type="button" aria-controls="bx-mobile-panel" aria-expanded="false" data-bx-mobile-toggle>
-          <span class="sr-only">Abrir menú</span>
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            aria-hidden="true">
-            <line x1="4" y1="6" x2="20" y2="6"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="18" x2="20" y2="18"></line>
-          </svg>
-        </button>
-      </div>
+        <div class="relative" data-bx-dropdown>
+          <button
+            class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+            type="button" aria-expanded="false" aria-controls="bx-dd-almacen" data-bx-dropdown-trigger>
+            Almacén
+            <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-dd-almacen"
+            class="absolute left-0 top-full z-50 mt-2 w-64 origin-top-left rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
+            data-bx-dropdown-menu>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/almacen/productos" data-bx-nav>Productos</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/almacen/kardex" data-bx-nav>Kardex / Movimientos</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/almacen/bajo-stock" data-bx-nav>Bajo stock</a>
+          </div>
+        </div>
+
+        <a class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+          href="/nota-pedido" data-bx-nav>Nota de Pedido</a>
+        <a class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+          href="/facturacion/borradores" data-bx-nav>Comprobantes</a>
+
+        <div class="relative" data-bx-dropdown>
+          <button
+            class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+            type="button" aria-expanded="false" aria-controls="bx-dd-facturacion" data-bx-dropdown-trigger>
+            Facturación
+            <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-dd-facturacion"
+            class="absolute right-0 top-full z-50 mt-2 w-72 origin-top-right rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
+            data-bx-dropdown-menu>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/sunat" data-bx-nav>SUNAT</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/facturacion/cuotasv3/deudas" data-bx-nav>Gestión de Deudas / Abonos</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/facturacion/notas-credito" data-bx-nav>Notas de Crédito</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/guia-remision" data-bx-nav>Guía de Remisión</a>
+          </div>
+        </div>
+
+        <div class="relative" data-bx-dropdown>
+          <button
+            class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-transparent transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap"
+            type="button" aria-expanded="false" aria-controls="bx-dd-test-sunat" data-bx-dropdown-trigger>
+            Test SUNAT
+            <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.24 4.5a.75.75 0 0 1-1.08 0l-4.24-4.5a.75.75 0 0 1 .02-1.06Z"
+                clip-rule="evenodd" />
+            </svg>
+          </button>
+          <div id="bx-dd-test-sunat"
+            class="absolute right-0 top-full z-50 mt-2 w-72 origin-top-right rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl ring-1 ring-black/5 transition duration-150 ease-out translate-y-1 hidden"
+            data-bx-dropdown-menu>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/facturacion/aceptados-sunat" data-bx-nav>Comprobantes Aceptados</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/facturacion/notas-credito-aceptadas-sunat" data-bx-nav>Notas de Crédito Aceptadas</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/facturacion/notas-debito" data-bx-nav>Notas de Débito</a>
+            <a class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              href="/facturacion/bajas-sunat" data-bx-nav>Comprobantes Dados de Baja</a>
+          </div>
+        </div>
+      </nav>
     </div>
 
     <div id="bx-mobile-panel"

@@ -416,6 +416,8 @@ async function cargarNotaExistente(id, loadToken) {
             placeholder.precioMayor = base;
           } else if (tipoPrecio === "PREFERENCIAL") {
             placeholder.precioPreferencial = base;
+          } else if (tipoPrecio === "R") {
+            placeholder.precioR = base;
           } else if (tipoPrecio === "OFERTA") {
             placeholder.precioOferta = base;
           } else {
@@ -941,6 +943,7 @@ function renderProductos(lista) {
       renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock, bloqueoMsg, "npn-price-btn--card"),
       renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock, bloqueoMsg, "npn-price-btn--card"),
       renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock, bloqueoMsg, "npn-price-btn--card"),
+      renderPrecioBtn(p, p.precioR, "R", "R", sinStock, bloqueoMsg, "npn-price-btn--card"),
       renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock, bloqueoMsg, "npn-price-btn--card")
     ].join("");
     const stockHtml = renderStockPills(p, totalStock);
@@ -951,6 +954,7 @@ function renderProductos(lista) {
         <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioUnitario, "Unit", "UNITARIO", sinStock, bloqueoMsg)}</td>
         <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioMayor, "Mayor", "MAYOR", sinStock, bloqueoMsg)}</td>
         <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioPreferencial, "Pref", "PREFERENCIAL", sinStock, bloqueoMsg)}</td>
+        <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioR, "R", "R", sinStock, bloqueoMsg)}</td>
         <td class="text-center npn-price-col">${renderPrecioBtn(p, p.precioOferta, "Oferta", "OFERTA", sinStock, bloqueoMsg)}</td>
         <td class="text-center">${stockHtml}</td>
         <td class="text-center npn-acciones-col">
@@ -1010,7 +1014,7 @@ function renderProductos(lista) {
 function renderCatalogoStatusRow(message, isError = false) {
   const cls = isError ? "text-danger" : "text-muted";
   return `<tr class="npn-catalog-status">
-            <td colspan="8" class="text-center ${cls} py-3">${esc(message)}</td>
+            <td colspan="9" class="text-center ${cls} py-3">${esc(message)}</td>
           </tr>`;
 }
 
@@ -1067,13 +1071,15 @@ function renderPrecioBtn(producto, precio, etiqueta, tipo, sinStock, bloqueadoMs
     UNITARIO: "npn-price--unit",
     MAYOR: "npn-price--mayor",
     PREFERENCIAL: "npn-price--pref",
-    OFERTA: "npn-price--oferta"
+    OFERTA: "npn-price--oferta",
+    R: "npn-price--r"
   };
   const iconMap = {
     UNITARIO: "bi-tag",
     MAYOR: "bi-boxes",
     PREFERENCIAL: "bi-award",
-    OFERTA: "bi-star-fill"
+    OFERTA: "bi-star-fill",
+    R: "bi-cash-coin"
   };
   const typeClass = typeClassMap[tipo] || "npn-price--unit";
   const iconClass = iconMap[tipo] || "bi-tag";
@@ -1126,7 +1132,8 @@ function obtenerPrecioBaseDesdeProducto(producto, tipo, fallback) {
     UNITARIO: producto.precioUnitario,
     MAYOR: producto.precioMayor,
     PREFERENCIAL: producto.precioPreferencial,
-    OFERTA: producto.precioOferta
+    OFERTA: producto.precioOferta,
+    R: producto.precioR
   };
   const valor = mapa[key];
   if (valor == null || valor === "") {

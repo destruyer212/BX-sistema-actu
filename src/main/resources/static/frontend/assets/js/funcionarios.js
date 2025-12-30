@@ -19,7 +19,7 @@ const DOMINIOS_EMAIL = ["gmail.com"];
 
 let funcionarios = [];
 let catalogos = {};
-let filtros = { termino: "", estado: "" };
+let filtros = { termino: "", estado: "", tipoFuncionarioId: "" };
 let paginaActual = 1;
 const PAGE_SIZE = 8;
 let funcionarioModal;
@@ -127,6 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
     guardarFuncionarioBtn = document.querySelector("#funcionarioModal .btn-warning");
     inicializarFiltros();
     inicializarSelectNacimiento();
+    cargarCatalogos().catch(() => {});
     cargarFuncionarios();
     actualizarEstadoGuardar();
     document.getElementById("btnNuevoFuncionario")?.addEventListener("click", () => openFuncionarioModal());
@@ -178,6 +179,7 @@ document.addEventListener("DOMContentLoaded", () => {
 function inicializarFiltros() {
     const inputTermino = document.getElementById("filtroFuncionario");
     const selectEstado = document.getElementById("filtroEstado");
+    const selectTipoFuncionario = document.getElementById("filtroTipoFuncionario");
     const btnLimpiar = document.getElementById("btnLimpiarFiltros");
     const btnPdf = document.getElementById("btnPdfFuncionarios");
     const btnExcelWin = document.getElementById("btnExcelFuncionariosWin");
@@ -192,6 +194,11 @@ function inicializarFiltros() {
         paginaActual = 1;
         renderTabla();
     });
+    selectTipoFuncionario?.addEventListener("change", () => {
+        filtros.tipoFuncionarioId = selectTipoFuncionario.value || "";
+        paginaActual = 1;
+        renderTabla();
+    });
     btnLimpiar?.addEventListener("click", () => {
         limpiarFiltros();
         inputTermino?.focus();
@@ -203,6 +210,7 @@ function inicializarFiltros() {
 function limpiarFiltros() {
     const inputTermino = document.getElementById("filtroFuncionario");
     const selectEstado = document.getElementById("filtroEstado");
+    const selectTipoFuncionario = document.getElementById("filtroTipoFuncionario");
     if (inputTermino) {
         inputTermino.value = "";
         filtros.termino = "";
@@ -210,6 +218,10 @@ function limpiarFiltros() {
     if (selectEstado) {
         selectEstado.value = "";
         filtros.estado = "";
+    }
+    if (selectTipoFuncionario) {
+        selectTipoFuncionario.value = "";
+        filtros.tipoFuncionarioId = "";
     }
     paginaActual = 1;
     renderTabla();
@@ -225,6 +237,7 @@ function cargarCatalogos(force = false) {
             poblarSelect("funcTipoFuncionario", catalogos.tiposFuncionario, "Selecciona tipo de funcionario");
             poblarSelect("funcTipoPersona", (catalogos.tiposPersona || []).filter(esPersonaNatural), "Persona natural");
             poblarSelect("funcTipoDocumento", (catalogos.tiposDocumento || []).filter(esDocumentoDni), "DNI");
+            poblarSelectFiltro("filtroTipoFuncionario", catalogos.tiposFuncionario, "Todos los cargos");
             forzarTipoPersonaNatural();
             forzarTipoDocumentoDni();
             bloquearRucFuncionario();
@@ -235,6 +248,9 @@ function cargarCatalogos(force = false) {
             setSelectPlaceholder("funcTipoFuncionario", "Sin datos");
             setSelectPlaceholder("funcTipoPersona", "Sin datos");
             setSelectPlaceholder("funcTipoDocumento", "Sin datos");
+            setSelectPlaceholder("filtroTipoFuncionario", "Sin datos");
+            const filtro = document.getElementById("filtroTipoFuncionario");
+            if (filtro) filtro.disabled = true;
             catalogosPromise = null;
         });
     return catalogosPromise;
@@ -371,6 +387,9 @@ function renderTabla() {
 function obtenerFuncionariosFiltrados() {
     return funcionarios.filter(funcionario => {
         if (filtros.estado && normalize(funcionario.estado) !== filtros.estado) {
+            return false;
+        }
+        if (filtros.tipoFuncionarioId && String(funcionario.tipoFuncionarioId || "") !== String(filtros.tipoFuncionarioId)) {
             return false;
         }
         if (!filtros.termino) {
@@ -934,6 +953,14 @@ function poblarSelect(id, items = [], placeholder) {
         options.push(`<option value="${escAttr(item.id)}" data-codigo="${escAttr(item.codigo)}">${label}</option>`);
     });
     select.innerHTML = options.join("");
+}
+
+function poblarSelectFiltro(id, items = [], placeholder) {
+    poblarSelect(id, items, placeholder);
+    const select = document.getElementById(id);
+    if (select) {
+        select.disabled = !items || items.length === 0;
+    }
 }
 
 function setSelectPlaceholder(id, placeholder) {

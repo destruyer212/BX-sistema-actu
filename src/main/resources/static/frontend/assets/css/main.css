@@ -141,6 +141,11 @@ body {
   text-decoration: none;
 }
 
+[data-bx-header] a,
+[data-bx-header] a:hover {
+  text-decoration: none;
+}
+
 .bx-header-v2 .bx-nav-pill,
 .bx-header-v2 [data-bx-dropdown-trigger] {
   display: inline-flex;

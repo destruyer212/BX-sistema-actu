@@ -4,5 +4,6 @@ public enum TipoPrecioProducto {
     UNITARIO,
     MAYOR,
     PREFERENCIAL,
-    OFERTA
+    OFERTA,
+    R
 }

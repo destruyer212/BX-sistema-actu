@@ -513,27 +513,19 @@ public class MovimientoStockServiceImpl implements MovimientoStockService {
 
         Producto producto = movimiento.getProducto();
         BigDecimal nuevoCosto = request.getCostoUnitario();
-        BigDecimal costoActual = producto != null ? producto.getPrecioCompra() : null;
-        boolean cambioPrecio = producto != null
-                && nuevoCosto != null
-                && (costoActual == null || costoActual.compareTo(nuevoCosto) != 0);
-        if (cambioPrecio) {
-            producto.setPrecioCompra(nuevoCosto);
-            productoRepository.save(producto);
-            if (proveedor != null) {
-                MovimientoCompraPrecio precio = new MovimientoCompraPrecio();
-                precio.setMovimientoStock(movimiento);
-                precio.setProducto(producto);
-                precio.setProveedor(proveedor);
-                precio.setPrecio(nuevoCosto);
-                precio.setRegistradoPor(crearReferenciaUsuario(usuario.getId()));
-                String observacion = request.getDetalle();
-                if (observacion == null || observacion.isBlank()) {
-                    observacion = "Actualizado por ingreso de stock";
-                }
-                precio.setObservacion(observacion);
-                movimientoCompraPrecioRepository.save(precio);
+        if (producto != null && proveedor != null && nuevoCosto != null) {
+            MovimientoCompraPrecio precio = new MovimientoCompraPrecio();
+            precio.setMovimientoStock(movimiento);
+            precio.setProducto(producto);
+            precio.setProveedor(proveedor);
+            precio.setPrecio(nuevoCosto);
+            precio.setRegistradoPor(crearReferenciaUsuario(usuario.getId()));
+            String observacion = request.getDetalle();
+            if (observacion == null || observacion.isBlank()) {
+                observacion = "Registrado por ingreso de stock";
             }
+            precio.setObservacion(observacion);
+            movimientoCompraPrecioRepository.save(precio);
         }
 
         List<String> comprobantes = request.getComprobantes();

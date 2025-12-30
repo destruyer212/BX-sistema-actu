@@ -261,10 +261,15 @@ public class ProductoServiceImpl implements ProductoService {
         p.setCategoria(categoria);
         p.setModelo(modelo);
         p.setPrecioUnitario(resolvePrecio(request.getPrecioUnitario()));
-        p.setPrecioCompra(resolvePrecio(request.getPrecioCompra()));
+        if (request.getPrecioCompra() != null) {
+            p.setPrecioCompra(resolvePrecio(request.getPrecioCompra()));
+        } else if (esNuevo && p.getPrecioCompra() == null) {
+            p.setPrecioCompra(BigDecimal.ZERO);
+        }
         p.setPrecioMayor(resolvePrecio(request.getPrecioMayor()));
         p.setPrecioPreferencial(resolvePrecio(request.getPrecioPreferencial()));
         p.setPrecioOferta(request.getPrecioOferta() != null ? BigDecimal.valueOf(request.getPrecioOferta()) : null);
+        p.setPrecioR(resolvePrecioNullable(request.getPrecioR()));
         p.setEstado(EstadoRegistro.ACTIVO);
         p.setFoto(normalizeFotoKey(request.getFoto()));
         TipoIgv tipoIgv = esNuevo
@@ -285,6 +290,13 @@ public class ProductoServiceImpl implements ProductoService {
     private BigDecimal resolvePrecio(Double value) {
         if (value == null || value.isNaN() || value.isInfinite()) {
             return BigDecimal.ZERO;
+        }
+        return BigDecimal.valueOf(value);
+    }
+
+    private BigDecimal resolvePrecioNullable(Double value) {
+        if (value == null || value.isNaN() || value.isInfinite()) {
+            return null;
         }
         return BigDecimal.valueOf(value);
     }

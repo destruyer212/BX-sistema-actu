@@ -23,6 +23,7 @@ public class ProductoResponse {
     private BigDecimal precioMayor;
     private BigDecimal precioPreferencial;
     private BigDecimal precioOferta;
+    private BigDecimal precioR;
     private Integer stockAlmacen1;
     private Integer stockAlmacen2;
     private Integer stockAlmacen3;
@@ -57,6 +58,7 @@ public class ProductoResponse {
         dto.precioMayor = producto.getPrecioMayor();
         dto.precioPreferencial = producto.getPrecioPreferencial();
         dto.precioOferta = producto.getPrecioOferta();
+        dto.precioR = producto.getPrecioR();
         dto.stockAlmacen1 = stock1;
         dto.stockAlmacen2 = stock2;
         dto.stockAlmacen3 = stock3;
@@ -197,6 +199,14 @@ public class ProductoResponse {
 
     public void setPrecioOferta(BigDecimal precioOferta) {
         this.precioOferta = precioOferta;
+    }
+
+    public BigDecimal getPrecioR() {
+        return precioR;
+    }
+
+    public void setPrecioR(BigDecimal precioR) {
+        this.precioR = precioR;
     }
 
     public Integer getStockAlmacen1() {

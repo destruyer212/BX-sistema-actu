@@ -28,6 +28,50 @@
             </button>
           </div>
           <div class="card-body p-3 p-md-4 conductores-card-body">
+            <div class="conductores-filtros">
+              <div class="row g-3 align-items-end">
+                <div class="col-12 col-lg-4">
+                  <label class="form-label small fw-semibold">Buscar conductor</label>
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control form-control-sm" id="filtroConductor" placeholder="Nombre o documento" autocomplete="off">
+                  </div>
+                </div>
+                <div class="col-6 col-lg-2">
+                  <label class="form-label small fw-semibold">Estado</label>
+                  <select class="form-select form-select-sm" id="filtroEstado">
+                    <option value="">Todos</option>
+                    <option value="ACTIVO">Activos</option>
+                    <option value="INACTIVO">Inactivos</option>
+                  </select>
+                </div>
+                <div class="col-6 col-lg-2">
+                  <label class="form-label small fw-semibold">Tipo persona</label>
+                  <select class="form-select form-select-sm" id="filtroTipoPersona" disabled>
+                    <option value="">Tipo persona</option>
+                  </select>
+                </div>
+                <div class="col-6 col-lg-2">
+                  <label class="form-label small fw-semibold">Categoría licencia</label>
+                  <select class="form-select form-select-sm" id="filtroCategoriaLicencia">
+                    <option value="">Todas</option>
+                    <option value="A-I">A-I</option>
+                    <option value="A-IIa">A-IIa</option>
+                    <option value="A-IIb">A-IIb</option>
+                    <option value="A-IIIa">A-IIIa</option>
+                    <option value="A-IIIb">A-IIIb</option>
+                    <option value="A-IIIc">A-IIIc</option>
+                    <option value="B-I">B-I</option>
+                    <option value="B-IIa">B-IIa</option>
+                    <option value="B-IIb">B-IIb</option>
+                    <option value="B-IIc">B-IIc</option>
+                  </select>
+                </div>
+                <div class="col-6 col-lg-2 d-grid">
+                  <button class="btn btn-outline-secondary btn-sm conductores-btn-clear" id="btnLimpiarFiltrosConductor" type="button">Limpiar</button>
+                </div>
+              </div>
+            </div>
 
             <div id="conductoresEstado" class="text-muted small mb-2">Cargando...</div>
             <div id="conductoresListScroll" class="conductores-list-scroll">

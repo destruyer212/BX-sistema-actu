@@ -20,7 +20,14 @@ const MESES_ANIO_ANTERIOR = 80;
 
 let clientes = [];
 let catalogos = {};
-let filtros = { termino: "", estado: "" };
+let filtros = {
+    termino: "",
+    estado: "",
+    tipoPersonaId: "",
+    departamentoId: "",
+    provinciaId: "",
+    distritoId: ""
+};
 const PAGE_SIZE = 8;
 let clientesVisibleCount = PAGE_SIZE;
 let clientesScrollEl = null;
@@ -160,6 +167,10 @@ document.addEventListener("DOMContentLoaded", () => {
 function inicializarFiltros() {
     const inputTermino = document.getElementById("filtroCliente");
     const selectEstado = document.getElementById("filtroEstado");
+    const selectTipoPersona = document.getElementById("filtroTipoPersona");
+    const selectDepartamento = document.getElementById("filtroDepartamento");
+    const selectProvincia = document.getElementById("filtroProvincia");
+    const selectDistrito = document.getElementById("filtroDistrito");
     const btnNuevo = document.getElementById("btnNuevoCliente");
     const btnLimpiar = document.getElementById("btnLimpiarFiltros");
     const btnPdf = document.getElementById("btnPdfClientes");
@@ -175,6 +186,33 @@ function inicializarFiltros() {
         resetClientesScroll();
         renderTabla();
     });
+    selectTipoPersona?.addEventListener("change", () => {
+        filtros.tipoPersonaId = selectTipoPersona.value || "";
+        resetClientesScroll();
+        renderTabla();
+    });
+    selectDepartamento?.addEventListener("change", () => {
+        filtros.departamentoId = selectDepartamento.value || "";
+        filtros.provinciaId = "";
+        filtros.distritoId = "";
+        cargarProvinciasFiltro(filtros.departamentoId);
+        setSelectPlaceholder("filtroDistrito", "Distrito");
+        habilitarSelect("filtroDistrito", false);
+        resetClientesScroll();
+        renderTabla();
+    });
+    selectProvincia?.addEventListener("change", () => {
+        filtros.provinciaId = selectProvincia.value || "";
+        filtros.distritoId = "";
+        cargarDistritosFiltro(filtros.provinciaId);
+        resetClientesScroll();
+        renderTabla();
+    });
+    selectDistrito?.addEventListener("change", () => {
+        filtros.distritoId = selectDistrito.value || "";
+        resetClientesScroll();
+        renderTabla();
+    });
     btnNuevo?.addEventListener("click", () => openClienteModal());
     btnLimpiar?.addEventListener("click", () => {
         limpiarFiltros();
@@ -182,11 +220,18 @@ function inicializarFiltros() {
     });
     btnPdf?.addEventListener("click", exportarPDFClientes);
     btnExcelWin?.addEventListener("click", () => exportarExcelClientes("clientes_windows.xls"));
+
+    cargarCatalogos();
+    cargarDepartamentosFiltro();
 }
 
 function limpiarFiltros() {
     const inputTermino = document.getElementById("filtroCliente");
     const selectEstado = document.getElementById("filtroEstado");
+    const selectTipoPersona = document.getElementById("filtroTipoPersona");
+    const selectDepartamento = document.getElementById("filtroDepartamento");
+    const selectProvincia = document.getElementById("filtroProvincia");
+    const selectDistrito = document.getElementById("filtroDistrito");
     if (inputTermino) {
         inputTermino.value = "";
         filtros.termino = "";
@@ -195,6 +240,26 @@ function limpiarFiltros() {
         selectEstado.value = "";
         filtros.estado = "";
     }
+    if (selectTipoPersona) {
+        selectTipoPersona.value = "";
+        filtros.tipoPersonaId = "";
+    }
+    if (selectDepartamento) {
+        selectDepartamento.value = "";
+        filtros.departamentoId = "";
+    }
+    if (selectProvincia) {
+        selectProvincia.value = "";
+        filtros.provinciaId = "";
+    }
+    if (selectDistrito) {
+        selectDistrito.value = "";
+        filtros.distritoId = "";
+    }
+    setSelectPlaceholder("filtroProvincia", "Provincia");
+    habilitarSelect("filtroProvincia", false);
+    setSelectPlaceholder("filtroDistrito", "Distrito");
+    habilitarSelect("filtroDistrito", false);
     resetClientesScroll();
     renderTabla();
 }
@@ -209,6 +274,8 @@ function cargarCatalogos(force = false) {
             poblarSelect("cliTipoCliente", catalogos.tiposCliente, "Selecciona tipo de cliente");
             poblarSelect("cliTipoPersona", catalogos.tiposPersona, "Selecciona tipo de persona");
             poblarSelect("cliTipoDocumento", catalogos.tiposDocumento, "Selecciona un documento");
+            poblarSelect("filtroTipoPersona", catalogos.tiposPersona, "Todos");
+            habilitarSelect("filtroTipoPersona", true);
             tipoDocumentoDniId = obtenerTipoDocumentoIdPorCodigo(catalogos.tiposDocumento, "DNI");
             tipoDocumentoRucId = obtenerTipoDocumentoIdPorCodigo(catalogos.tiposDocumento, "RUC");
             catalogos.tiposDocumentoOriginal = Array.isArray(catalogos.tiposDocumento)
@@ -228,6 +295,8 @@ function cargarCatalogos(force = false) {
             setSelectPlaceholder("cliTipoCliente", "Sin datos");
             setSelectPlaceholder("cliTipoPersona", "Sin datos");
             setSelectPlaceholder("cliTipoDocumento", "Sin datos");
+            setSelectPlaceholder("filtroTipoPersona", "Sin datos");
+            habilitarSelect("filtroTipoPersona", false);
             catalogosPromise = null;
         });
     return catalogosPromise;
@@ -401,10 +470,22 @@ function obtenerClientesFiltrados() {
         if (filtros.estado && normalize(cliente.estado) !== filtros.estado) {
             return false;
         }
+        if (filtros.tipoPersonaId && String(cliente.tipoPersonaId || "") !== filtros.tipoPersonaId) {
+            return false;
+        }
+        if (filtros.departamentoId && String(cliente.departamentoId || "") !== filtros.departamentoId) {
+            return false;
+        }
+        if (filtros.provinciaId && String(cliente.provinciaId || "") !== filtros.provinciaId) {
+            return false;
+        }
+        if (filtros.distritoId && String(cliente.distritoId || "") !== filtros.distritoId) {
+            return false;
+        }
         if (!filtros.termino) {
             return true;
         }
-        return [cliente.razonSocial, cliente.nombres, cliente.apellidoPaterno, cliente.apellidoMaterno, cliente.numeroDocumento]
+        return [cliente.razonSocial, cliente.nombres, cliente.apellidoPaterno, cliente.apellidoMaterno, cliente.numeroDocumento, cliente.ruc]
             .some(valor => valor && valor.toLowerCase().includes(filtros.termino));
     });
 }
@@ -982,6 +1063,85 @@ function cargarDistritosClientes(provinciaId, seleccionId) {
             setSelectPlaceholder("cliDistrito", "Sin datos");
             habilitarSelect("cliDistrito", false);
             mostrarMensajeCampo("cliUbigeo", "No se pudieron cargar los distritos");
+        });
+}
+
+function cargarDepartamentosFiltro(force = false) {
+    if (!force && departamentosCache.length) {
+        poblarSelect("filtroDepartamento", departamentosCache, "Departamento");
+        habilitarSelect("filtroDepartamento", true);
+        return Promise.resolve(departamentosCache);
+    }
+    return http.get("/api/ubicaciones/departamentos")
+        .then(response => {
+            departamentosCache = response?.data || [];
+            poblarSelect("filtroDepartamento", departamentosCache, "Departamento");
+            habilitarSelect("filtroDepartamento", true);
+            return departamentosCache;
+        })
+        .catch(() => {
+            setSelectPlaceholder("filtroDepartamento", "Sin datos");
+            habilitarSelect("filtroDepartamento", false);
+        });
+}
+
+function cargarProvinciasFiltro(departamentoId) {
+    if (!departamentoId) {
+        setSelectPlaceholder("filtroProvincia", "Provincia");
+        habilitarSelect("filtroProvincia", false);
+        return Promise.resolve();
+    }
+    const depId = Number(departamentoId);
+    if (cacheProvinciasPorDep.has(depId)) {
+        const lista = cacheProvinciasPorDep.get(depId) || [];
+        poblarSelect("filtroProvincia", lista, "Provincia");
+        habilitarSelect("filtroProvincia", true);
+        return Promise.resolve(lista);
+    }
+    setSelectPlaceholder("filtroProvincia", "Cargando...");
+    habilitarSelect("filtroProvincia", false);
+    setSelectPlaceholder("filtroDistrito", "Distrito");
+    habilitarSelect("filtroDistrito", false);
+    return http.get(`/api/ubicaciones/provincias?departamentoId=${depId}`)
+        .then(response => {
+            const lista = response?.data || [];
+            cacheProvinciasPorDep.set(depId, lista);
+            poblarSelect("filtroProvincia", lista, "Provincia");
+            habilitarSelect("filtroProvincia", true);
+            return lista;
+        })
+        .catch(() => {
+            setSelectPlaceholder("filtroProvincia", "Sin datos");
+            habilitarSelect("filtroProvincia", false);
+        });
+}
+
+function cargarDistritosFiltro(provinciaId) {
+    if (!provinciaId) {
+        setSelectPlaceholder("filtroDistrito", "Distrito");
+        habilitarSelect("filtroDistrito", false);
+        return Promise.resolve();
+    }
+    const provId = Number(provinciaId);
+    if (cacheDistritosPorProv.has(provId)) {
+        const lista = cacheDistritosPorProv.get(provId) || [];
+        poblarSelect("filtroDistrito", lista, "Distrito");
+        habilitarSelect("filtroDistrito", true);
+        return Promise.resolve(lista);
+    }
+    setSelectPlaceholder("filtroDistrito", "Cargando...");
+    habilitarSelect("filtroDistrito", false);
+    return http.get(`/api/ubicaciones/distritos?provinciaId=${provId}`)
+        .then(response => {
+            const lista = response?.data || [];
+            cacheDistritosPorProv.set(provId, lista);
+            poblarSelect("filtroDistrito", lista, "Distrito");
+            habilitarSelect("filtroDistrito", true);
+            return lista;
+        })
+        .catch(() => {
+            setSelectPlaceholder("filtroDistrito", "Sin datos");
+            habilitarSelect("filtroDistrito", false);
         });
 }
 

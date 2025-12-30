@@ -3,6 +3,12 @@ let modalInstance;
 let isSubmitting = false;
 let tipoDocumentoOpciones = [];
 const DOCUMENTOS_CONDUCTOR = new Set(["DNI", "PASAPORTE", "CARNET_DE_EXTRANJERIA"]);
+let filtros = {
+  termino: "",
+  estado: "",
+  tipoPersonaId: "",
+  categoriaLicencia: ""
+};
 
 const formState = {
   mode: "create",
@@ -18,6 +24,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnNuevoConductor")?.addEventListener("click", () => abrirModal());
   document.getElementById("btnGuardarConductor")?.addEventListener("click", guardarConductor);
   bindValidation();
+  inicializarFiltros();
   await cargarCatalogos();
   await cargarConductores();
 });
@@ -30,6 +37,7 @@ async function cargarCatalogos() {
     ]);
     renderSelect("condTipoPersona", tipoPersonaResp.data);
     renderSelect("condTipoDocumento", tipoDocumentoResp.data);
+    renderFiltroSelect("filtroTipoPersona", tipoPersonaResp.data, "Todos");
     cachearOpcionesTipoDocumento();
   } catch (e) {
     console.error("Error cargando catalogos", e);
@@ -65,6 +73,68 @@ function renderSelect(id, items) {
     });
 }
 
+function renderFiltroSelect(id, items, placeholder) {
+  const select = document.getElementById(id);
+  if (!select) return;
+  select.innerHTML = "";
+  const safePlaceholder = placeholder || "Todos";
+  select.append(new Option(safePlaceholder, ""));
+  const data = Array.isArray(items) ? items : [];
+  data
+    .filter(it => it && it.id != null)
+    .filter(it => {
+      const nombre = String(it.nombre || it.codigo || "").trim();
+      return it.id !== "" && nombre.toLowerCase() !== "seleccione";
+    })
+    .forEach(it => {
+      const option = new Option(it.nombre || it.codigo || "", String(it.id));
+      const codigo = normalizarCodigo(it.codigo || "");
+      const nombre = normalizarCodigo(it.nombre || it.codigo || "");
+      option.dataset.code = codigo || nombre;
+      option.dataset.name = String(it.nombre || "");
+      select.append(option);
+    });
+  select.disabled = data.length === 0;
+}
+
+function inicializarFiltros() {
+  const inputTermino = document.getElementById("filtroConductor");
+  const selectEstado = document.getElementById("filtroEstado");
+  const selectTipoPersona = document.getElementById("filtroTipoPersona");
+  const selectCategoria = document.getElementById("filtroCategoriaLicencia");
+  const btnLimpiar = document.getElementById("btnLimpiarFiltrosConductor");
+
+  inputTermino?.addEventListener("input", () => {
+    filtros.termino = normalizarTexto(inputTermino.value || "");
+    aplicarFiltros();
+  });
+  selectEstado?.addEventListener("change", () => {
+    filtros.estado = normalizarCodigo(selectEstado.value || "");
+    aplicarFiltros();
+  });
+  selectTipoPersona?.addEventListener("change", () => {
+    filtros.tipoPersonaId = selectTipoPersona.value || "";
+    aplicarFiltros();
+  });
+  selectCategoria?.addEventListener("change", () => {
+    filtros.categoriaLicencia = normalizarCodigo(selectCategoria.value || "");
+    aplicarFiltros();
+  });
+  btnLimpiar?.addEventListener("click", () => {
+    filtros = {
+      termino: "",
+      estado: "",
+      tipoPersonaId: "",
+      categoriaLicencia: ""
+    };
+    if (inputTermino) inputTermino.value = "";
+    if (selectEstado) selectEstado.value = "";
+    if (selectTipoPersona) selectTipoPersona.value = "";
+    if (selectCategoria) selectCategoria.value = "";
+    aplicarFiltros();
+  });
+}
+
 async function cargarConductores() {
   const estado = document.getElementById("conductoresEstado");
   const grid = document.getElementById("conductoresCardGrid");
@@ -74,8 +144,7 @@ async function cargarConductores() {
   try {
     const resp = await window.http.get("/api/conductores");
     conductoresCache = Array.isArray(resp.data) ? resp.data : [];
-    renderTabla(conductoresCache);
-    estado.textContent = "";
+    aplicarFiltros();
   } catch (e) {
     console.error("Error cargando conductores", e);
     estado.textContent = "No se pudieron cargar los conductores";
@@ -86,6 +155,53 @@ async function cargarConductores() {
       tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-3">Error al cargar</td></tr>';
     }
   }
+}
+
+function aplicarFiltros() {
+  const filtrados = obtenerConductoresFiltrados();
+  renderTabla(filtrados);
+  actualizarEstadoResultados(filtrados.length, conductoresCache.length);
+}
+
+function obtenerConductoresFiltrados() {
+  const termino = filtros.termino;
+  const estado = filtros.estado;
+  const tipoPersonaId = filtros.tipoPersonaId;
+  const categoriaLicencia = filtros.categoriaLicencia;
+  return conductoresCache.filter(c => {
+    if (estado && normalizarCodigo(c.estado || "") !== estado) {
+      return false;
+    }
+    if (tipoPersonaId && String(c.tipoPersonaId || "") !== String(tipoPersonaId)) {
+      return false;
+    }
+    if (categoriaLicencia && normalizarCodigo(c.categoriaLicencia || "") !== categoriaLicencia) {
+      return false;
+    }
+    if (termino) {
+      const nombreCompleto = `${c.nombres || ""} ${c.apellidos || ""}`.trim();
+      const documento = `${c.numeroDocumento || ""} ${c.ruc || ""}`.trim();
+      const texto = normalizarTexto(`${nombreCompleto} ${documento}`);
+      if (!texto.includes(termino)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+function actualizarEstadoResultados(cantidadFiltrada, cantidadTotal) {
+  const estado = document.getElementById("conductoresEstado");
+  if (!estado) return;
+  if (!cantidadTotal) {
+    estado.textContent = "Sin conductores";
+    return;
+  }
+  if (cantidadFiltrada === cantidadTotal) {
+    estado.textContent = `Mostrando ${cantidadTotal} ${cantidadTotal === 1 ? "conductor" : "conductores"}`;
+    return;
+  }
+  estado.textContent = `Mostrando ${cantidadFiltrada} de ${cantidadTotal} conductores`;
 }
 
 function renderTabla(lista) {
@@ -668,6 +784,14 @@ function normalizarCodigo(valor) {
     .replace(/[\s-]+/g, "_")
     .replace(/_+/g, "_")
     .toUpperCase();
+}
+
+function normalizarTexto(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 }
 
 function uiConfirm(options) {

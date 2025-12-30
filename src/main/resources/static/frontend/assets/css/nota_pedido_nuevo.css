@@ -1120,6 +1120,13 @@
   --price-accent-soft: rgba(13, 148, 136, 0.16);
 }
 
+.npn-price--r {
+  --price-bg: #fef2f2;
+  --price-border: #fecaca;
+  --price-accent: #b91c1c;
+  --price-accent-soft: rgba(220, 38, 38, 0.16);
+}
+
 .npn-price--oferta {
   --price-bg: #fff7ed;
   --price-border: #fed7aa;

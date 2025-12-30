@@ -118,6 +118,7 @@ public class CatalogoProductoService {
         dto.setPrecioUnitario(p.getPrecioUnitario());
         dto.setPrecioOferta(p.getPrecioOferta());
         dto.setPrecioPreferencial(p.getPrecioPreferencial());
+        dto.setPrecioR(p.getPrecioR());
 
         List<StockPorAlmacenResponse> stockRes = new ArrayList<>();
         for (Almacen alm : almacenesActivos) {
