@@ -657,13 +657,39 @@ async function cvEmitirAprobar() {
     const resp = await window.http.post(`/api/comprobante-venta/${emitirContext.id}/emitir`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
     toastSuccess(`Comprobante emitido: ${numero}`);
-    emitirModalInstance?.hide();
+    renderEmitirModal(resp?.data || {});
     cargarComprobantes();
   } catch (e) {
     console.error("Error emitiendo borrador", e?.response || e);
     toastError(e?.response?.data?.message || "No se pudo emitir el comprobante");
   } finally {
     if (aprobarBtn) aprobarBtn.disabled = false;
+  }
+}
+
+async function cvEmitirEnviarSunat() {
+  if (!emitirContext?.id) return;
+  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
+  if (enviarBtn) enviarBtn.disabled = true;
+  try {
+    const resp = await window.http.post(`/api/comprobantes/${emitirContext.id}/enviar-sunat`);
+    const estado = resp?.data?.sunatEstado || "";
+    const mensaje = resp?.data?.sunatMensaje || "";
+    const label = estado ? `SUNAT ${sunatLabel(estado)}` : "SUNAT enviado";
+    toastSuccess(mensaje ? `${label}: ${mensaje}` : label);
+    const refreshed = await window.http.get(`/api/comprobante-venta/${emitirContext.id}`);
+    renderEmitirModal(refreshed?.data || {});
+    emitirModalInstance?.hide();
+    if (window.location?.pathname !== "/facturacion/borradores") {
+      window.location.href = "/facturacion/borradores";
+      return;
+    }
+    cargarComprobantes();
+  } catch (e) {
+    console.error("Error enviando a SUNAT", e?.response || e);
+    toastError(e?.response?.data?.message || "No se pudo enviar a SUNAT");
+  } finally {
+    if (enviarBtn) enviarBtn.disabled = false;
   }
 }
 
@@ -680,6 +706,11 @@ function ensureEmitirModal() {
   if (aprobarBtn && !aprobarBtn.dataset.bound) {
     aprobarBtn.dataset.bound = "true";
     aprobarBtn.addEventListener("click", cvEmitirAprobar);
+  }
+  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
+  if (enviarBtn && !enviarBtn.dataset.bound) {
+    enviarBtn.dataset.bound = "true";
+    enviarBtn.addEventListener("click", cvEmitirEnviarSunat);
   }
   const editarBtn = document.getElementById("cvEmitirEditarBtn");
   if (editarBtn && !editarBtn.dataset.bound) {
@@ -700,6 +731,11 @@ function resetEmitirModal() {
   }
   const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
   if (aprobarBtn) aprobarBtn.disabled = true;
+  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
+  if (enviarBtn) {
+    enviarBtn.disabled = true;
+    enviarBtn.classList.add("d-none");
+  }
 }
 
 function renderEmitirError(msg) {
@@ -758,7 +794,20 @@ function renderEmitirModal(data) {
   setEmitirValor("cvEmitirObservaciones", data.observaciones || "");
 
   const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
-  if (aprobarBtn) aprobarBtn.disabled = normalizarEstado(estadoRaw) !== "BORRADOR";
+  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
+  const estadoNormalizado = normalizarEstado(estadoRaw);
+  const sunatEstado = normalizarEstado(data?.sunatEstado?.name || data?.sunatEstado);
+  const esBorrador = estadoNormalizado === "BORRADOR";
+  const esEmitida = estadoNormalizado === "EMITIDA";
+  if (aprobarBtn) {
+    aprobarBtn.disabled = !esBorrador;
+    aprobarBtn.classList.toggle("d-none", !esBorrador);
+  }
+  if (enviarBtn) {
+    const puedeEnviar = esEmitida && sunatEstado !== "ACEPTADA";
+    enviarBtn.disabled = !puedeEnviar;
+    enviarBtn.classList.toggle("d-none", !puedeEnviar);
+  }
 
   document.getElementById("cvEmitirCliente").textContent = data.receptorNombre || "-";
   document.getElementById("cvEmitirClienteDoc").textContent = data.receptorNumDoc || "-";
@@ -857,8 +906,8 @@ async function cvReenviarSunat(id) {
   });
   if (!ok) return;
   try {
-    await window.http.post(`/api/comprobantes/${id}/reenviar-sunat`);
-    toastSuccess("Reenvío a SUNAT en proceso");
+    await window.http.post(`/api/comprobantes/${id}/enviar-sunat`);
+    toastSuccess("Envío a SUNAT en proceso");
     cargarComprobantes();
   } catch (e) {
     console.error("Error reenviando a SUNAT", e?.response || e);

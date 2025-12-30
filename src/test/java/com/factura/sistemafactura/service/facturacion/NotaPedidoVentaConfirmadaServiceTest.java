@@ -28,7 +28,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -79,8 +78,6 @@ class NotaPedidoVentaConfirmadaServiceTest {
         seriesService = mock(SeriesService.class);
         receptorSnapshotService = mock(ReceptorSnapshotService.class);
         ajusteSnapshotService = mock(AjusteSnapshotService.class);
-        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-
         service = new NotaPedidoService(
                 notaPedidoRepository,
                 clienteRepository,
@@ -94,8 +91,7 @@ class NotaPedidoVentaConfirmadaServiceTest {
                 funcionarioRepository,
                 seriesService,
                 receptorSnapshotService,
-                ajusteSnapshotService,
-                eventPublisher
+                ajusteSnapshotService
         );
 
         Usuario usuario = new Usuario();

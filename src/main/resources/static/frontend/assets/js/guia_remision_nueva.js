@@ -12,7 +12,8 @@ const grState = {
   isSubmitting: false,
   guiaId: null,
   guiaEstado: null,
-  descripcionMotivo: null
+  descripcionMotivo: null,
+  detalles: []
 };
 
 const DESCRIPCIONES_MOTIVO = {
@@ -107,6 +108,7 @@ async function cargarDatosIniciales() {
       if (grState.comprobante?.estado && grState.comprobante.estado !== "EMITIDA") {
         throw new Error("El Comprobante debe estar EMITIDO para generar guía.");
       }
+      grState.detalles = Array.isArray(grState.comprobante?.detalles) ? grState.comprobante.detalles : [];
       clienteId = grState.comprobante.clienteId;
     } else {
       grState.notaPedido = origenResp.data || null;
@@ -116,6 +118,7 @@ async function cargarDatosIniciales() {
       if (grState.notaPedido?.estado && !["CONFIRMADA", "APROBADA"].includes(grState.notaPedido.estado)) {
         throw new Error("La Nota Pedido debe estar APROBADA para generar guía.");
       }
+      grState.detalles = Array.isArray(grState.notaPedido?.detalles) ? grState.notaPedido.detalles : [];
       clienteId = grState.notaPedido.clienteId;
     }
 
@@ -124,9 +127,11 @@ async function cargarDatosIniciales() {
 
     renderPartida();
     renderOrigen();
+    actualizarOrigenBtn();
     renderCliente();
     renderTipoComprobanteReferencia();
     renderConductores();
+    renderDetalles();
     setDefaultFechaInicio();
     actualizarModalidad();
     actualizarMotivoDescripcion();
@@ -151,6 +156,7 @@ async function cargarGuiaExistente(id) {
 
     const guia = guiaResp.data || {};
     actualizarGuiaInfo(guia);
+    grState.detalles = Array.isArray(guia.detalles) ? guia.detalles : [];
     const origenTipo = guia.origenTipo || null;
     const origenId = guia.origenId || null;
     grState.origenTipo = origenTipo;
@@ -178,6 +184,7 @@ async function cargarGuiaExistente(id) {
 
     renderPartida();
     renderOrigen();
+    actualizarOrigenBtn();
     renderCliente();
     renderTipoComprobanteReferencia();
     renderConductores();
@@ -185,6 +192,14 @@ async function cargarGuiaExistente(id) {
     actualizarModalidad();
     actualizarMotivoDescripcion();
     setFormularioEditable(grState.guiaEstado === "REGISTRADA");
+    if (!grState.detalles.length) {
+      if (grState.comprobante?.detalles?.length) {
+        grState.detalles = grState.comprobante.detalles;
+      } else if (grState.notaPedido?.detalles?.length) {
+        grState.detalles = grState.notaPedido.detalles;
+      }
+    }
+    renderDetalles();
     validarFormulario();
     setEstadoCarga(grState.guiaEstado || "Listo");
   } catch (e) {
@@ -218,8 +233,26 @@ function renderOrigen() {
   if (nota.numero) {
     setValue("grNumeroComprobante", nota.numero);
   } else {
-    setValue("grNumeroComprobante", nota.correlativo != null ? String(nota.correlativo).padStart(8, "0") : "");
+  setValue("grNumeroComprobante", nota.correlativo != null ? String(nota.correlativo).padStart(8, "0") : "");
   }
+}
+
+function actualizarOrigenBtn() {
+  const btn = document.getElementById("grEditarOrigenBtn");
+  if (!btn) return;
+  if (grState.comprobanteId) {
+    btn.href = `/facturacion/borradores/editar?id=${grState.comprobanteId}`;
+    btn.textContent = "Editar comprobante";
+    btn.classList.remove("d-none");
+    return;
+  }
+  if (grState.notaPedidoId) {
+    btn.href = `/nota-pedido/nuevo?id=${grState.notaPedidoId}`;
+    btn.textContent = "Editar nota pedido";
+    btn.classList.remove("d-none");
+    return;
+  }
+  btn.classList.add("d-none");
 }
 
 function renderTipoComprobanteReferencia() {
@@ -327,6 +360,126 @@ function renderConductores() {
     return `<option value="${c.id}">${esc(label)}</option>`;
   });
   select.innerHTML = ["<option value=\"\">Seleccione</option>"].concat(options).join("");
+}
+
+function renderDetalles() {
+  const detalles = Array.isArray(grState.detalles) ? grState.detalles : [];
+  const normalizados = detalles.map(normalizarDetalle).filter(Boolean);
+  const body = document.getElementById("grDetalleBody");
+  const cards = document.getElementById("grDetalleCards");
+  const hint = document.getElementById("grDetalleHint");
+  const total = normalizados.length;
+
+  if (hint) {
+    hint.textContent = total
+      ? `${total} producto${total === 1 ? "" : "s"} del origen.`
+      : "Sin productos en el origen.";
+  }
+
+  if (body) {
+    if (!total) {
+      body.innerHTML = "<tr><td colspan=\"3\" class=\"text-center text-muted py-3\">Sin productos</td></tr>";
+    } else {
+      body.innerHTML = normalizados.map(item => {
+        const cantidad = formatearCantidad(item.cantidad);
+        const cantidadLabel = item.unidad && cantidad !== "-"
+          ? `${cantidad} ${item.unidad}`
+          : cantidad;
+        const subtotal = item.subtotal != null ? formatearMoneda(item.subtotal) : "-";
+        return `
+          <tr>
+            <td>
+              <div class="fw-semibold">${esc(item.label || "-")}</div>
+            </td>
+            <td class="text-center">${esc(cantidadLabel)}</td>
+            <td class="text-end fw-semibold">${esc(subtotal)}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+  }
+
+  if (cards) {
+    if (!total) {
+      cards.innerHTML = "<div class=\"gr-detalle-card text-muted text-center\">Sin productos</div>";
+    } else {
+      cards.innerHTML = normalizados.map(item => {
+        const cantidad = formatearCantidad(item.cantidad);
+        const cantidadLabel = item.unidad && cantidad !== "-"
+          ? `${cantidad} ${item.unidad}`
+          : cantidad;
+        const subtotal = item.subtotal != null ? formatearMoneda(item.subtotal) : "-";
+        return `
+          <div class="gr-detalle-card">
+            <div class="gr-detalle-title">${esc(item.label || "-")}</div>
+            <div class="gr-detalle-meta">
+              <span>Cantidad: ${esc(cantidadLabel)}</span>
+              <span>Subtotal: ${esc(subtotal)}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+}
+
+function normalizarDetalle(det, index) {
+  if (!det || typeof det !== "object") return null;
+  const producto = det.producto || det.productoInfo || det.productoData || {};
+  const codigo = limpiarTexto(
+    det.productoCodigoInventario
+      || det.productoSku
+      || det.codigoInventario
+      || det.sku
+      || det.productoCodigo
+      || producto.codigoInventario
+      || producto.sku
+      || producto.codigo
+  );
+  const nombre = limpiarTexto(
+    det.productoNombre
+      || det.nombre
+      || det.descripcion
+      || producto.nombre
+      || producto.descripcion
+  );
+  const label = [codigo, nombre].filter(Boolean).join(" - ")
+    || nombre
+    || codigo
+    || `Producto ${index + 1}`;
+  const cantidad = det.cantidad ?? det.cantidadItem ?? det.cantidadProducto ?? det.qty ?? null;
+  const unidad = limpiarTexto(det.unidad || det.unidadMedida || det.unidadMedidaCodigo || det.unidadCodigo);
+  const subtotal = resolverSubtotal(det, cantidad);
+  return {
+    codigo,
+    nombre,
+    label,
+    cantidad,
+    unidad: unidad || null,
+    subtotal
+  };
+}
+
+function resolverSubtotal(det, cantidadRef) {
+  const posibles = [
+    det.subtotal,
+    det.subtotalItem,
+    det.totalItem,
+    det.total,
+    det.importe,
+    det.importeTotal
+  ];
+  for (const valor of posibles) {
+    if (valor == null) continue;
+    const num = Number(valor);
+    if (!Number.isNaN(num)) return num;
+  }
+  const cantidad = Number(cantidadRef ?? det.cantidadItem ?? det.cantidadProducto ?? det.qty);
+  const precio = Number(det.precioUnitario ?? det.precioUnitarioFinal ?? det.precioBase);
+  if (!Number.isNaN(cantidad) && !Number.isNaN(precio)) {
+    return cantidad * precio;
+  }
+  return null;
 }
 
 function aplicarGuiaExistente(guia) {
@@ -651,7 +804,12 @@ function construirNumero(serie, correlativo) {
 }
 
 function setEstadoCarga(texto) {
-  setText("grEstadoCarga", texto || "");
+  const badge = document.getElementById("grEstadoCarga");
+  if (!badge) return;
+  const info = obtenerEstadoInfo(texto);
+  badge.textContent = info.label;
+  badge.classList.remove("npn-listado-estado--success", "npn-listado-estado--warning", "npn-listado-estado--danger");
+  badge.classList.add(`npn-listado-estado--${info.variant}`);
 }
 
 function actualizarGuiaInfo(data) {
@@ -700,6 +858,46 @@ function setText(id, value) {
 function toNumber(valor) {
   const n = Number(valor);
   return Number.isNaN(n) ? null : n;
+}
+
+function limpiarTexto(valor) {
+  const texto = String(valor || "").trim();
+  return texto || "";
+}
+
+function formatearCantidad(valor) {
+  if (valor == null || valor === "") return "-";
+  const num = Number(valor);
+  if (Number.isNaN(num)) return String(valor);
+  return Number.isInteger(num) ? String(num) : num.toFixed(2);
+}
+
+function formatearMoneda(valor) {
+  if (valor == null || valor === "") return "-";
+  const num = Number(valor);
+  if (Number.isNaN(num)) return "-";
+  return `S/ ${num.toFixed(2)}`;
+}
+
+function obtenerEstadoInfo(texto) {
+  const raw = String(texto || "");
+  const estado = raw.trim().toUpperCase();
+  const labels = {
+    REGISTRADA: "Pendiente",
+    BORRADOR: "Pendiente",
+    EMITIDA: "Emitida",
+    CONFIRMADA: "Confirmada",
+    ANULADA: "Anulada",
+    CANCELADA: "Anulada"
+  };
+  const label = labels[estado] || raw || "";
+  let variant = "warning";
+  if (["EMITIDA", "CONFIRMADA", "LISTO"].includes(estado)) {
+    variant = "success";
+  } else if (["ANULADA", "CANCELADA", "ERROR"].includes(estado)) {
+    variant = "danger";
+  }
+  return { label, variant };
 }
 
 function esc(texto) {

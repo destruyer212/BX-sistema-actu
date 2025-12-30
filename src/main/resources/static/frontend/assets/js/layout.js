@@ -735,6 +735,39 @@ function initHeaderV2() {
     });
   });
 
+  const desktopNav = header.querySelector('nav[aria-label="Principal"]');
+  const hoverDropdowns = dropdowns.filter((dropdown) => desktopNav && desktopNav.contains(dropdown));
+  const hoverTimers = new Map();
+  const isDesktop = () => window.matchMedia("(min-width: 1024px)").matches;
+
+  function scheduleClose(dropdown) {
+    const existing = hoverTimers.get(dropdown);
+    if (existing) window.clearTimeout(existing);
+    const timer = window.setTimeout(() => closeDropdown(dropdown), 140);
+    hoverTimers.set(dropdown, timer);
+  }
+
+  function cancelClose(dropdown) {
+    const existing = hoverTimers.get(dropdown);
+    if (existing) {
+      window.clearTimeout(existing);
+      hoverTimers.delete(dropdown);
+    }
+  }
+
+  hoverDropdowns.forEach((dropdown) => {
+    dropdown.addEventListener("mouseenter", () => {
+      if (!isDesktop()) return;
+      cancelClose(dropdown);
+      closeAllDropdowns(dropdown);
+      openDropdown(dropdown);
+    });
+    dropdown.addEventListener("mouseleave", () => {
+      if (!isDesktop()) return;
+      scheduleClose(dropdown);
+    });
+  });
+
   let mobileOpen = false;
   const mobileToggle = header.querySelector("[data-bx-mobile-toggle]");
   const mobilePanel = header.querySelector("[data-bx-mobile-panel]");

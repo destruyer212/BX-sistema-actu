@@ -705,6 +705,7 @@ public class GuiaRemisionService {
         for (GuiaRemisionDetalle det : guia.getDetalles()) {
             GuiaRemisionDetalleResponse detResp = new GuiaRemisionDetalleResponse();
             detResp.setProductoId(det.getProducto() != null ? det.getProducto().getId() : null);
+            detResp.setProductoCodigoInventario(det.getProducto() != null ? det.getProducto().getCodigoInventario() : null);
             detResp.setProductoNombre(det.getProducto() != null ? det.getProducto().getNombre() : null);
             detResp.setCantidad(det.getCantidad());
             detResp.setPrecioUnitario(det.getPrecioUnitario());

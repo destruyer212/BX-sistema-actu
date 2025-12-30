@@ -43,7 +43,6 @@ import com.factura.sistemafactura.entity.enums.EstadoRegistro;
 import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
-import com.factura.sistemafactura.event.ComprobanteSunatEvent;
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
 import com.factura.sistemafactura.repository.almacen.AlmacenRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaRepository;
@@ -57,7 +56,6 @@ import com.factura.sistemafactura.service.almacen.MovimientoStockService;
 import com.factura.sistemafactura.util.IgvCalculator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -116,7 +114,6 @@ public class NotaPedidoService {
     private final SeriesService seriesService;
     private final ReceptorSnapshotService receptorSnapshotService;
     private final AjusteSnapshotService ajusteSnapshotService;
-    private final ApplicationEventPublisher eventPublisher;
 
     public NotaPedidoService(NotaPedidoRepository notaPedidoRepository,
             ClienteRepository clienteRepository,
@@ -130,8 +127,7 @@ public class NotaPedidoService {
             FuncionarioRepository funcionarioRepository,
             SeriesService seriesService,
             ReceptorSnapshotService receptorSnapshotService,
-            AjusteSnapshotService ajusteSnapshotService,
-            ApplicationEventPublisher eventPublisher) {
+            AjusteSnapshotService ajusteSnapshotService) {
         this.notaPedidoRepository = notaPedidoRepository;
         this.clienteRepository = clienteRepository;
         this.productoRepository = productoRepository;
@@ -145,7 +141,6 @@ public class NotaPedidoService {
         this.seriesService = seriesService;
         this.receptorSnapshotService = receptorSnapshotService;
         this.ajusteSnapshotService = ajusteSnapshotService;
-        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -643,8 +638,9 @@ public class NotaPedidoService {
                         .map(sa -> sa.getStock() == null ? 0 : sa.getStock())
                         .orElse(0);
                 if (ret.getCantidad() > stock) {
+                    String productoLabel = buildProductoLabel(det.getProducto());
                     throw new IllegalArgumentException("Stock insuficiente en almacén " + ret.getAlmacen().getNombre()
-                            + " para el producto " + det.getProducto().getNombre());
+                            + " para el producto " + productoLabel);
                 }
             });
         });
@@ -702,7 +698,6 @@ public class NotaPedidoService {
         logComprobanteSaved(guardado, "EMITIR");
         List<Long> movimientoIds = registrarMovimientosVenta(guardado, nota);
         logTotalesComprobante(guardado, "EMITIDA");
-        eventPublisher.publishEvent(new ComprobanteSunatEvent(guardado.getId(), "EMITIR"));
         return mapearComprobanteRespuesta(guardado, nota, movimientoIds);
     }
 
@@ -1304,6 +1299,36 @@ public class NotaPedidoService {
         return usuario.getUsuario();
     }
 
+    private String buildProductoLabel(Producto producto) {
+        if (producto == null) {
+            return "producto";
+        }
+        String codigo = producto.getCodigoInventario() != null ? producto.getCodigoInventario().trim() : "";
+        String nombre = producto.getNombre() != null ? producto.getNombre().trim() : "";
+        if (!codigo.isEmpty() && !nombre.isEmpty()) {
+            return codigo + " - " + nombre;
+        }
+        if (!codigo.isEmpty()) {
+            return codigo;
+        }
+        if (!nombre.isEmpty()) {
+            return nombre;
+        }
+        if (producto.getId() != null) {
+            return "producto " + producto.getId();
+        }
+        return "producto";
+    }
+
+    private String resolveProductoLabel(Long productoId) {
+        if (productoId == null) {
+            return "producto";
+        }
+        return productoRepository.findById(productoId)
+                .map(this::buildProductoLabel)
+                .orElse("producto " + productoId);
+    }
+
     private void validarRetiros(NotaPedidoDetalleRequest detReq, Long productoId) {
         List<NotaPedidoDetalleRetiroRequest> retiros = detReq.getRetiros();
         if (retiros == null || retiros.isEmpty()) {
@@ -1329,7 +1354,8 @@ public class NotaPedidoService {
                             .map(sa -> sa.getStock() == null ? 0 : sa.getStock())
                             .orElse(0));
             if (r.getCantidad() > stockDisponible) {
-                throw new IllegalArgumentException("Stock insuficiente en almacén " + r.getAlmacenId() + " para el producto " + productoId);
+                String productoLabel = resolveProductoLabel(productoId);
+                throw new IllegalArgumentException("Stock insuficiente en almacén " + r.getAlmacenId() + " para el producto " + productoLabel);
             }
         }
         if (total <= 0) {

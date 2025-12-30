@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 public class GuiaRemisionDetalleResponse {
     private Long productoId;
+    private String productoCodigoInventario;
     private String productoNombre;
     private BigDecimal cantidad;
     private BigDecimal precioUnitario;
@@ -15,6 +16,14 @@ public class GuiaRemisionDetalleResponse {
 
     public void setProductoId(Long productoId) {
         this.productoId = productoId;
+    }
+
+    public String getProductoCodigoInventario() {
+        return productoCodigoInventario;
+    }
+
+    public void setProductoCodigoInventario(String productoCodigoInventario) {
+        this.productoCodigoInventario = productoCodigoInventario;
     }
 
     public String getProductoNombre() {

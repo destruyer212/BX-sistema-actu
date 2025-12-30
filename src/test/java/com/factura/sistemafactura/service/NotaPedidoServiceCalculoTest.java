@@ -6,7 +6,6 @@ import com.factura.sistemafactura.entity.facturacion.NotaPedido;
 import com.factura.sistemafactura.entity.facturacion.NotaPedidoDetalle;
 import com.factura.sistemafactura.service.facturacion.NotaPedidoService;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
@@ -14,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 
 class NotaPedidoServiceCalculoTest {
 
@@ -104,8 +102,7 @@ class NotaPedidoServiceCalculoTest {
 
     private NotaPedidoService newService() {
         return new NotaPedidoService(
-                null, null, null, null, null, null, null, null, null, null, null, null, null,
-                mock(ApplicationEventPublisher.class));
+                null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private void recalcularNota(NotaPedidoService service, NotaPedido nota) throws Exception {
