@@ -14,13 +14,13 @@
     <div th:replace="fragments/header_tailwind :: header"></div>
   <div class="d-flex bx-wrapper">
 
-    <main class="bx-content flex-grow-1 p-3 p-md-4">
+    <main class="bx-content flex-grow-1 p-0 p-md-1">
       <div class="mx-auto w-full max-w-7xl space-y-6">
-        <div class="d-flex justify-content-end align-items-center flex-wrap gap-2 mb-3">
+        <div id="npnCrearOtraWrapper" class="d-flex justify-content-end align-items-center flex-wrap gap-2 mb-2 d-none">
           <button id="npnCrearOtraNota" class="btn btn-outline-success d-none" type="button">➕ Crear otra Nota Pedido</button>
         </div>
 
-        <section class="card border-0 shadow-sm npn-panel rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <section class="card border-0 shadow-sm npn-panel rounded-2xl border border-slate-200 bg-white overflow-hidden npn-nuevo-card">
           <div id="npnPageLoader" class="npn-page-loader d-none">
             <div class="npn-page-loader-card">
               <div class="spinner-border text-info" role="status" aria-hidden="true"></div>
@@ -29,16 +29,16 @@
               <button id="npnPageRetryBtn" class="btn btn-outline-light btn-sm mt-3 d-none" type="button">Reintentar</button>
             </div>
           </div>
-          <div class="card-body space-y-6 bg-white">
+          <div class="card-body space-y-3 bg-white npn-nuevo-body">
             <div class="row g-3">
               <div class="col-lg-6">
-                <div class="npn-block rounded-2xl border border-slate-200 bg-slate-50 h-100">
-                  <div class="d-flex align-items-center mb-2 flex-wrap gap-2">
+                <div class="npn-block npn-block--compact rounded-2xl border border-slate-200 bg-slate-50 h-100">
+                  <div class="d-flex align-items-center mb-1 flex-wrap gap-2">
                     <div>
                       <div class="npn-pill small text-uppercase">Datos del comprobante</div>
                     </div>
                   </div>
-                  <div class="row g-3">
+                  <div class="row g-2">
                     <div class="col-md-3">
                       <label class="form-label small fw-semibold">Serie</label>
                       <input id="npnSerie" class="form-control form-control-sm" value="C001" readonly>
@@ -69,13 +69,13 @@
                 </div>
               </div>
               <div class="col-lg-6">
-                <div class="npn-block rounded-2xl border border-slate-200 bg-slate-50 h-100">
-                  <div class="d-flex align-items-center mb-2 flex-wrap gap-2">
+                <div class="npn-block npn-block--compact rounded-2xl border border-slate-200 bg-slate-50 h-100">
+                  <div class="d-flex align-items-center mb-1 flex-wrap gap-2">
                     <div>
                       <div class="npn-pill small text-uppercase">Datos del cliente</div>
                     </div>
                   </div>
-                  <div class="row g-3 align-items-end">
+                  <div class="row g-2 align-items-end">
                     <div class="col-lg-5">
                       <label class="form-label small fw-semibold">Buscar cliente</label>
                       <div class="position-relative">
@@ -86,7 +86,9 @@
                     </div>
                     <div class="col-lg-3 col-md-6">
                       <label class="form-label small fw-semibold">Documento</label>
-                      <input id="npnClienteDocumento" class="form-control form-control-sm" readonly>
+                      <select id="npnClienteDocumento" class="form-select form-select-sm">
+                        <option value="">Opcional</option>
+                      </select>
                     </div>
                     <div class="col-lg-4 col-md-6">
                       <label class="form-label small fw-semibold text-nowrap">Nombre / Razón</label>
@@ -101,7 +103,7 @@
               </div>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm npn-product-panel">
               <div class="d-flex flex-wrap align-items-center gap-3 mb-3 npn-detail-actions">
                 <div class="d-flex align-items-center gap-2">
                   <div class="npn-pill small text-uppercase">Detalle de productos</div>
@@ -114,8 +116,8 @@
                 </div>
               </div>
 
-              <div class="row g-3">
-                <div class="col-lg-8">
+              <div class="row g-3 npn-product-body">
+                <div class="col-lg-8 npn-product-list">
                   <div id="npnCarritoCards" class="npn-carrito-cards d-lg-none"></div>
                   <div class="table-responsive npn-table-wrapper npn-cart-table overflow-x-auto border border-slate-200 rounded-2xl bg-white d-none d-lg-block">
                     <table class="table table-sm align-middle npn-table npn-table--detalle">

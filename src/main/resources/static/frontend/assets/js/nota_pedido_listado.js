@@ -9,28 +9,39 @@ const facturacionState = {
   borrador: null,
   fechaVencimientoManual: false
 };
+const aprobacionState = {
+  notaId: null,
+  nota: null
+};
 let facturacionModal;
+let aprobacionModal;
 let npnListadoCache = null;
 let npnListadoPromise = null;
 let npnListadoToken = 0;
 let npnListadoTimer = null;
 const LISTADO_PAGE_SIZE = 30;
 const LISTADO_DEBOUNCE_MS = 400;
+const LISTADO_SCROLL_THRESHOLD = 140;
+let npnListadoScrollBound = false;
 const npnListadoState = {
   texto: "",
   estados: [],
-  clienteDocumento: "",
+  ventaConfirmada: null,
   fechaInicio: "",
   fechaFin: "",
   page: 0,
   size: LISTADO_PAGE_SIZE,
   totalElements: 0,
   totalPages: 0,
+  loadingMore: false,
+  hasMore: true,
 };
 
 document.addEventListener("DOMContentLoaded", () => {
   inicializarFacturacionModal();
+  inicializarAprobacionModal();
   inicializarFiltrosListado();
+  bindListadoScroll();
   cargarListado();
   window.addEventListener("pageshow", (ev) => {
     if (ev.persisted) {
@@ -70,14 +81,25 @@ function inicializarFacturacionModal() {
   actualizarOpcionesTipoPago();
 }
 
+function inicializarAprobacionModal() {
+  const modalEl = document.getElementById("aprobacionModal");
+  if (!modalEl) return;
+  aprobacionModal = new bootstrap.Modal(modalEl);
+  document.getElementById("aprobAprobarBtn")?.addEventListener("click", confirmarAprobacionNota);
+  document.getElementById("aprobEditarBtn")?.addEventListener("click", () => {
+    if (!aprobacionState.notaId) return;
+    window.location.href = `/nota-pedido/nuevo?id=${aprobacionState.notaId}`;
+  });
+  modalEl.addEventListener("hidden.bs.modal", limpiarModalAprobacion);
+}
+
 function inicializarFiltrosListado() {
   const inputTexto = document.getElementById("npnFiltroTexto");
-  const inputClienteDoc = document.getElementById("npnFiltroClienteDoc");
   const inputFechaInicio = document.getElementById("npnFiltroFechaInicio");
   const inputFechaFin = document.getElementById("npnFiltroFechaFin");
   const btnLimpiar = document.getElementById("npnLimpiarFiltros");
-  const estadoTodos = document.getElementById("npnEstadoTodos");
-  const estadosChecks = Array.from(document.querySelectorAll(".npn-estado"));
+  const estadoButtons = Array.from(document.querySelectorAll("#npnFiltroEstadoGroup [data-estado]"));
+  const ventaButtons = Array.from(document.querySelectorAll("#npnFiltroVentaGroup [data-venta]"));
   const pagination = document.getElementById("npnListadoPagination");
 
   const hoy = new Date();
@@ -87,6 +109,7 @@ function inicializarFiltrosListado() {
   if (inputFechaFin) inputFechaFin.value = formatDateInputLima(hoy);
   npnListadoState.fechaInicio = inputFechaInicio?.value || "";
   npnListadoState.fechaFin = inputFechaFin?.value || "";
+  ajustarRangoFechas();
 
   inputTexto?.addEventListener("input", () => {
     npnListadoState.texto = (inputTexto.value || "").trim();
@@ -94,43 +117,42 @@ function inicializarFiltrosListado() {
     programarCargaListado();
   });
 
-  inputClienteDoc?.addEventListener("input", () => {
-    npnListadoState.clienteDocumento = (inputClienteDoc.value || "").trim();
-    npnListadoState.page = 0;
-    programarCargaListado();
-  });
-
   inputFechaInicio?.addEventListener("change", () => {
     npnListadoState.fechaInicio = inputFechaInicio.value || "";
+    ajustarRangoFechas("inicio");
     npnListadoState.page = 0;
     cargarListado(true);
   });
 
   inputFechaFin?.addEventListener("change", () => {
     npnListadoState.fechaFin = inputFechaFin.value || "";
+    ajustarRangoFechas("fin");
     npnListadoState.page = 0;
     cargarListado(true);
   });
 
-  estadoTodos?.addEventListener("change", () => {
-    if (estadoTodos.checked) {
-      estadosChecks.forEach(ch => ch.checked = false);
-      npnListadoState.estados = [];
+  aplicarEstadoFiltro(
+    estadoButtons.find(btn => btn.classList.contains("active"))?.dataset.estado || "TODOS"
+  );
+  aplicarVentaFiltro(
+    ventaButtons.find(btn => btn.classList.contains("active"))?.dataset.venta || "TODOS"
+  );
+  estadoButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.classList.contains("active")) {
+        return;
+      }
+      aplicarEstadoFiltro(btn.dataset.estado || "TODOS");
       npnListadoState.page = 0;
       cargarListado(true);
-    }
+    });
   });
-
-  estadosChecks.forEach(check => {
-    check.addEventListener("change", () => {
-      if (check.checked) {
-        if (estadoTodos) estadoTodos.checked = false;
+  ventaButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.classList.contains("active")) {
+        return;
       }
-      const seleccionados = estadosChecks.filter(ch => ch.checked).map(ch => ch.value);
-      if (!seleccionados.length && estadoTodos) {
-        estadoTodos.checked = true;
-      }
-      npnListadoState.estados = seleccionados;
+      aplicarVentaFiltro(btn.dataset.venta || "TODOS");
       npnListadoState.page = 0;
       cargarListado(true);
     });
@@ -150,18 +172,82 @@ function inicializarFiltrosListado() {
   });
 }
 
-function limpiarFiltrosListado() {
-  const inputTexto = document.getElementById("npnFiltroTexto");
-  const inputClienteDoc = document.getElementById("npnFiltroClienteDoc");
+function bindListadoScroll() {
+  if (npnListadoScrollBound) return;
+  const cards = document.getElementById("npnListadoCards");
+  if (!cards) return;
+  cards.addEventListener("scroll", onListadoScroll, { passive: true });
+  npnListadoScrollBound = true;
+}
+
+function onListadoScroll(ev) {
+  const el = ev.target;
+  if (!el || npnListadoState.loadingMore || !npnListadoState.hasMore) return;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - LISTADO_SCROLL_THRESHOLD) {
+    cargarMasListado();
+  }
+}
+
+async function cargarMasListado() {
+  if (npnListadoState.loadingMore || npnListadoPromise || !npnListadoState.hasMore) return;
+  npnListadoState.page += 1;
+  await cargarListado(false, { append: true });
+}
+
+function maybeAutoLoadMore() {
+  const cards = document.getElementById("npnListadoCards");
+  if (!cards || npnListadoState.loadingMore || !npnListadoState.hasMore) return;
+  if (cards.scrollHeight <= cards.clientHeight + LISTADO_SCROLL_THRESHOLD) {
+    cargarMasListado();
+  }
+}
+
+function aplicarEstadoFiltro(estado) {
+  const valor = estado || "TODOS";
+  const botones = Array.from(document.querySelectorAll("#npnFiltroEstadoGroup [data-estado]"));
+  botones.forEach((btn) => {
+    const activo = btn.dataset.estado === valor;
+    btn.classList.toggle("active", activo);
+    btn.setAttribute("aria-pressed", activo ? "true" : "false");
+  });
+  npnListadoState.estados = valor === "TODOS" ? [] : [valor];
+}
+
+function aplicarVentaFiltro(venta) {
+  const valor = venta || "TODOS";
+  const botones = Array.from(document.querySelectorAll("#npnFiltroVentaGroup [data-venta]"));
+  botones.forEach((btn) => {
+    const activo = btn.dataset.venta === valor;
+    btn.classList.toggle("active", activo);
+    btn.setAttribute("aria-pressed", activo ? "true" : "false");
+  });
+  npnListadoState.ventaConfirmada = valor === "CONFIRMADA" ? true : null;
+}
+
+function ajustarRangoFechas(origen) {
   const inputFechaInicio = document.getElementById("npnFiltroFechaInicio");
   const inputFechaFin = document.getElementById("npnFiltroFechaFin");
-  const estadoTodos = document.getElementById("npnEstadoTodos");
-  const estadosChecks = Array.from(document.querySelectorAll(".npn-estado"));
+  if (!inputFechaInicio || !inputFechaFin) return;
+  const inicioVal = inputFechaInicio.value || "";
+  const finVal = inputFechaFin.value || "";
+
+  inputFechaInicio.max = finVal || "";
+  inputFechaFin.min = inicioVal || "";
+
+  if (inicioVal && finVal && finVal < inicioVal) {
+    inputFechaFin.value = inicioVal;
+    npnListadoState.fechaFin = inicioVal;
+  }
+}
+
+function limpiarFiltrosListado() {
+  const inputTexto = document.getElementById("npnFiltroTexto");
+  const inputFechaInicio = document.getElementById("npnFiltroFechaInicio");
+  const inputFechaFin = document.getElementById("npnFiltroFechaFin");
 
   if (inputTexto) inputTexto.value = "";
-  if (inputClienteDoc) inputClienteDoc.value = "";
-  estadosChecks.forEach(ch => ch.checked = false);
-  if (estadoTodos) estadoTodos.checked = true;
+  aplicarEstadoFiltro("TODOS");
+  aplicarVentaFiltro("TODOS");
   const hoy = new Date();
   const inicio = new Date();
   inicio.setDate(hoy.getDate() - 30);
@@ -169,10 +255,9 @@ function limpiarFiltrosListado() {
   if (inputFechaFin) inputFechaFin.value = formatDateInputLima(hoy);
 
   npnListadoState.texto = "";
-  npnListadoState.clienteDocumento = "";
-  npnListadoState.estados = [];
   npnListadoState.fechaInicio = inputFechaInicio?.value || "";
   npnListadoState.fechaFin = inputFechaFin?.value || "";
+  ajustarRangoFechas();
   npnListadoState.page = 0;
   cargarListado(true);
 }
@@ -186,19 +271,28 @@ function programarCargaListado() {
   }, LISTADO_DEBOUNCE_MS);
 }
 
-async function cargarListado(force = false) {
+async function cargarListado(force = false, options = {}) {
+  const append = Boolean(options.append);
   const estadoTxt = document.getElementById("npnListadoEstado");
   const tbody = document.getElementById("npnListadoBody");
   const cards = document.getElementById("npnListadoCards");
-  if (!tbody) return;
-  renderListadoSkeleton();
-  if (estadoTxt) {
-    estadoTxt.textContent = "Cargando...";
+  if (!tbody && !cards) return;
+  if (!append) {
+    npnListadoCache = null;
+    npnListadoState.hasMore = true;
+    renderListadoSkeleton();
+    if (estadoTxt) {
+      estadoTxt.textContent = "Cargando...";
+      estadoTxt.classList.remove("d-none");
+    }
+  } else if (estadoTxt) {
+    estadoTxt.textContent = "Cargando más...";
     estadoTxt.classList.remove("d-none");
   }
   if (!force && npnListadoPromise) {
     return npnListadoPromise;
   }
+  npnListadoState.loadingMore = append;
   const token = ++npnListadoToken;
   try {
     const params = new URLSearchParams();
@@ -206,7 +300,9 @@ async function cargarListado(force = false) {
     params.set("size", npnListadoState.size.toString());
     if (npnListadoState.texto) params.set("texto", npnListadoState.texto);
     if (npnListadoState.estados.length) params.set("estado", npnListadoState.estados.join(","));
-    if (npnListadoState.clienteDocumento) params.set("clienteDocumento", npnListadoState.clienteDocumento);
+    if (npnListadoState.ventaConfirmada !== null) {
+      params.set("ventaConfirmada", npnListadoState.ventaConfirmada ? "true" : "false");
+    }
     if (npnListadoState.fechaInicio) params.set("fechaInicio", npnListadoState.fechaInicio);
     if (npnListadoState.fechaFin) params.set("fechaFin", npnListadoState.fechaFin);
     npnListadoPromise = window.http.get(`/api/nota-pedido/page?${params.toString()}`);
@@ -224,31 +320,45 @@ async function cargarListado(force = false) {
         size: npnListadoState.size,
         numberOfElements: Array.isArray(resp.data) ? resp.data.length : 0
       };
-    npnListadoCache = pageData.content;
+    const pageNumber = typeof pageData.number === "number" ? pageData.number : npnListadoState.page;
+    if (append) {
+      npnListadoCache = (npnListadoCache || []).concat(pageData.content || []);
+    } else {
+      npnListadoCache = pageData.content;
+    }
     if (typeof pageData.number === "number") {
       npnListadoState.page = pageData.number;
     }
     if (pageData.totalPages && npnListadoState.page >= pageData.totalPages) {
+      if (append) {
+        npnListadoState.hasMore = false;
+        return;
+      }
       npnListadoState.page = Math.max(pageData.totalPages - 1, 0);
       return cargarListado(true);
     }
     npnListadoState.totalElements = pageData.totalElements || 0;
     npnListadoState.totalPages = pageData.totalPages || 0;
-    renderListado(pageData.content || []);
+    npnListadoState.hasMore = pageData.totalPages
+      ? (pageNumber + 1 < pageData.totalPages)
+      : (pageData.content || []).length === npnListadoState.size;
+    renderListado(pageData.content || [], { append });
     renderResumenListado(pageData);
-    renderPaginacionListado(pageData);
     if (estadoTxt) {
       estadoTxt.textContent = "";
       estadoTxt.classList.add("d-none");
     }
+    requestAnimationFrame(maybeAutoLoadMore);
   } catch (e) {
     console.error("Error cargando notas", e?.response || e);
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">No se pudieron cargar las notas</td></tr>';
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">No se pudieron cargar las notas</td></tr>';
+    }
     if (cards) {
       cards.innerHTML = '<div class="npn-listado-card npn-listado-card--empty text-danger text-center">No se pudieron cargar las notas</div>';
     }
+    npnListadoCache = [];
     renderResumenListado({ totalElements: 0, numberOfElements: 0 });
-    renderPaginacionListado({ totalPages: 0 });
     if (estadoTxt) {
       estadoTxt.textContent = "Error al cargar notas";
       estadoTxt.classList.remove("d-none");
@@ -256,6 +366,7 @@ async function cargarListado(force = false) {
     toastError(e?.response?.data?.message || e.message || "No se pudieron cargar las notas");
   } finally {
     npnListadoPromise = null;
+    npnListadoState.loadingMore = false;
   }
 }
 
@@ -313,11 +424,15 @@ function renderListadoCardsSkeleton(rows = 5) {
   cards.innerHTML = filler;
 }
 
-function renderListado(lista) {
+function renderListado(lista, options = {}) {
+  const append = Boolean(options.append);
   const tbody = document.getElementById("npnListadoBody");
   const cards = document.getElementById("npnListadoCards");
   if (!tbody && !cards) return;
   if (!lista.length) {
+    if (append) {
+      return;
+    }
     if (tbody) {
       tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No se encontraron notas de pedido con los filtros aplicados</td></tr>';
     }
@@ -358,25 +473,32 @@ function renderListado(lista) {
       accionesMain.push(`<button class="btn btn-sm btn-success npn-action-btn" onclick="aprobarNota(${n.id})" title="Aprobar"><i class="bi bi-check2"></i></button>`);
     }
     if ((esPendiente || esConfirmada) && !esCancelada) {
-      if (!tieneComprobanteActivo) {
-        accionesMain.push(`<button class="btn btn-sm btn-outline-danger npn-action-btn" onclick="cancelarNota(${n.id})" title="Cancelar"><i class="bi bi-x-circle"></i></button>`);
-      } else {
-        accionesMain.push(`<button class="btn btn-sm btn-outline-danger npn-action-btn disabled" title="No se puede cancelar: existe comprobante activo asociado" disabled><i class="bi bi-x-circle"></i></button>`);
+      const ocultarCancelacion = (esConfirmada && tieneBorrador)
+        || (esConfirmada && comprobanteEstado === "EMITIDA");
+      if (!ocultarCancelacion) {
+        if (!tieneComprobanteActivo) {
+          accionesMain.push(`<button class="btn btn-sm btn-outline-danger npn-action-btn" onclick="cancelarNota(${n.id})" title="Cancelar"><i class="bi bi-x-circle"></i></button>`);
+        } else {
+          accionesMain.push(`<button class="btn btn-sm btn-outline-danger npn-action-btn disabled" title="No se puede cancelar: existe comprobante activo asociado" disabled><i class="bi bi-x-circle"></i></button>`);
+        }
       }
     }
-    if (esConfirmada && !ventaConfirmada && !tieneComprobanteActivo) {
+    if (esConfirmada && !ventaConfirmada && !cerrada) {
+      accionesMain.push(`<button class="btn btn-sm btn-outline-primary npn-action-btn" onclick="abrirFacturacion(${n.id})" title="Facturar"><i class="bi bi-receipt"></i>Facturar</button>`);
+    }
+    const tieneComprobanteCualquiera = tieneComprobanteActivo
+      || tieneEmitido
+      || tieneBorrador
+      || Boolean(comprobanteEstado)
+      || Boolean(n.comprobanteId);
+    if (esConfirmada && !ventaConfirmada && !tieneComprobanteCualquiera) {
       accionesMain.push(`<button class="btn btn-sm btn-outline-success npn-action-btn" onclick="confirmarVentaNota(${n.id})" title="Marcar como venta"><i class="bi bi-cash-coin"></i>Marcar como venta</button>`);
     }
     if (esConfirmada && ventaConfirmada) {
       accionesMeta.push(`<span class="badge text-bg-success npn-action-badge">Venta confirmada</span>`);
-      accionesMain.push(`<button class="btn btn-sm btn-warning npn-action-btn disabled" title="No se puede facturar: ya fue marcada como venta" disabled><i class="bi bi-receipt"></i>Facturar</button>`);
-    }
-    if (esConfirmada && !tieneEmitido && !tieneBorrador && !cerrada && !ventaConfirmada) {
-      accionesMain.push(`<button class="btn btn-sm btn-warning npn-action-btn" onclick="abrirFacturacion(${n.id})" title="Facturar"><i class="bi bi-receipt"></i>Facturar</button>`);
     }
     if (esConfirmada && tieneBorrador) {
       accionesMeta.push(`<span class="badge text-bg-warning npn-action-badge">Facturada (BORRADOR)</span>`);
-      accionesMain.push(`<button class="btn btn-sm btn-outline-secondary npn-action-btn" onclick="irBorrador(${n.comprobanteBorradorId})"><i class="bi bi-pencil-square"></i>Editar borrador</button>`);
     }
     if (esConfirmada && cerrada) {
       const numero = n.comprobanteNumero ? ` ${esc(n.comprobanteNumero)}` : "";
@@ -435,16 +557,19 @@ function renderListado(lista) {
             <div class="npn-listado-title">${numeroLabel}</div>
             <div class="npn-listado-status ${estadoClass}">${esc(estado || "—")}</div>
           </div>
-          <div class="npn-listado-total">${formatearMoneda(n.total)}</div>
         </div>
         <div class="npn-listado-card-body">
+          <div class="npn-listado-field">
+            <span class="npn-listado-field-label">Cliente</span>
+            <span class="npn-listado-field-value">${esc(n.clienteNombre || "")}</span>
+          </div>
           <div class="npn-listado-field">
             <span class="npn-listado-field-label">Fecha</span>
             <span class="npn-listado-field-value">${fechaCreacion}</span>
           </div>
           <div class="npn-listado-field">
-            <span class="npn-listado-field-label">Cliente</span>
-            <span class="npn-listado-field-value">${esc(n.clienteNombre || "")}</span>
+            <span class="npn-listado-field-label">Total</span>
+            <span class="npn-listado-field-value npn-listado-total">${formatearMoneda(n.total)}</span>
           </div>
           <div class="npn-listado-field">
             <span class="npn-listado-field-label">Vendedor</span>
@@ -491,15 +616,29 @@ function renderListado(lista) {
     rows.push(rowHtml);
     cardsHtml.push(cardHtml);
   });
-  if (tbody) tbody.innerHTML = rows.join("");
-  if (cards) cards.innerHTML = cardsHtml.join("");
+  if (tbody) {
+    if (append) {
+      tbody.insertAdjacentHTML("beforeend", rows.join(""));
+    } else {
+      tbody.innerHTML = rows.join("");
+    }
+  }
+  if (cards) {
+    if (append) {
+      cards.insertAdjacentHTML("beforeend", cardsHtml.join(""));
+    } else {
+      cards.innerHTML = cardsHtml.join("");
+    }
+  }
 }
 
 function renderResumenListado(pageData) {
   const resumen = document.getElementById("npnListadoResumen");
   if (!resumen) return;
   const total = pageData?.totalElements ?? 0;
-  const count = pageData?.numberOfElements ?? (Array.isArray(pageData?.content) ? pageData.content.length : 0);
+  const count = Array.isArray(npnListadoCache)
+    ? npnListadoCache.length
+    : (pageData?.numberOfElements ?? (Array.isArray(pageData?.content) ? pageData.content.length : 0));
   resumen.textContent = total
     ? `Mostrando ${count} notas de pedido de ${total}`
     : "Mostrando 0 notas de pedido";
@@ -1130,22 +1269,188 @@ function irBorrador(id) {
 }
 
 async function aprobarNota(id) {
-  // Antes: window.confirm(...) para aprobar nota.
-  const ok = await uiConfirm({
-    title: "Aprobar nota",
-    message: "¿Aprobar esta Nota de Pedido?",
-    confirmText: "Aprobar",
-    cancelText: "Cancelar",
-    variant: "warning"
-  });
-  if (!ok) return;
+  await abrirAprobacion(id);
+}
+
+async function abrirAprobacion(id) {
+  if (!aprobacionModal) return;
+  aprobacionState.notaId = id;
+  aprobacionState.nota = null;
+  setAprobacionLoading(true);
+  aprobacionModal.show();
   try {
-    await window.http.post(`/api/nota-pedido/${id}/aprobar`);
+    const resp = await window.http.get(`/api/nota-pedido/${id}`);
+    aprobacionState.nota = resp.data;
+    renderModalAprobacion();
+    setAprobacionLoading(false);
+  } catch (e) {
+    console.error("Error cargando nota para aprobar", e?.response || e);
+    toastError(e?.response?.data?.message || "No se pudo obtener la nota");
+    aprobacionModal.hide();
+  }
+}
+
+function setAprobacionLoading(show) {
+  const loader = document.getElementById("aprobModalLoader");
+  const content = document.getElementById("aprobModalContent");
+  if (loader) loader.classList.toggle("d-none", !show);
+  if (content) content.classList.toggle("d-none", show);
+  const aprobarBtn = document.getElementById("aprobAprobarBtn");
+  const editarBtn = document.getElementById("aprobEditarBtn");
+  if (show) {
+    if (aprobarBtn) aprobarBtn.disabled = true;
+    if (editarBtn) editarBtn.disabled = true;
+  }
+}
+
+function limpiarModalAprobacion() {
+  setAprobacionLoading(false);
+  aprobacionState.notaId = null;
+  aprobacionState.nota = null;
+}
+
+function renderModalAprobacion() {
+  const nota = aprobacionState.nota;
+  if (!nota) return;
+  const serie = nota.serie || "-";
+  const numero = nota.numero || (nota.serie && nota.correlativo != null
+    ? `${nota.serie}-${String(nota.correlativo).padStart(8, "0")}`
+    : "Pendiente");
+  document.getElementById("aprobSerie").textContent = serie;
+  document.getElementById("aprobNumero").textContent = numero;
+  document.getElementById("aprobFecha").textContent = nota.fechaCreacion ? formatearFecha(nota.fechaCreacion) : "-";
+  document.getElementById("aprobCliente").textContent = nota.clienteNombre || "-";
+  document.getElementById("aprobDocumento").textContent = nota.clienteDocumento || nota.clienteRuc || "-";
+  document.getElementById("aprobDireccion").textContent = nota.clienteDireccion || "-";
+  document.getElementById("aprobNotaNumero").textContent = numero;
+  document.getElementById("aprobVendedor").textContent = nota.vendedorNombre || "-";
+  const badge = document.getElementById("aprobEstadoBadge");
+  if (badge) {
+    const estado = (nota.estado || "PENDIENTE").toUpperCase();
+    badge.textContent = estado;
+    badge.classList.remove("d-none", "text-bg-warning", "text-bg-success", "text-bg-secondary", "text-bg-danger");
+    const badgeClass = estado === "PENDIENTE"
+      ? "text-bg-warning"
+      : estado === "CONFIRMADA"
+        ? "text-bg-success"
+        : estado === "CANCELADA"
+          ? "text-bg-danger"
+          : "text-bg-secondary";
+    badge.classList.add(badgeClass);
+  }
+  const aprobarBtn = document.getElementById("aprobAprobarBtn");
+  if (aprobarBtn) {
+    aprobarBtn.disabled = (nota.estado || "").toUpperCase() !== "PENDIENTE";
+  }
+  const editarBtn = document.getElementById("aprobEditarBtn");
+  if (editarBtn) {
+    editarBtn.disabled = !aprobacionState.notaId;
+  }
+  renderAprobacionAjuste(nota);
+  renderAprobacionDetalles(nota);
+  document.getElementById("aprobSubtotal").textContent = formatearMoneda(nota.subtotal);
+  document.getElementById("aprobIgv").textContent = formatearMoneda(nota.igv);
+  document.getElementById("aprobTotal").textContent = formatearMoneda(nota.total);
+}
+
+function renderAprobacionAjuste(nota) {
+  const block = document.getElementById("aprobAjusteBlock");
+  if (!block) return;
+  const monto = Number(nota?.ajusteMonto || 0);
+  if (!monto) {
+    block.classList.add("d-none");
+    return;
+  }
+  const tipo = String(nota.ajusteTipo || "").toUpperCase();
+  const forma = String(nota.ajusteForma || "").toUpperCase();
+  const valor = nota.ajusteValor != null
+    ? (forma === "PORCENTAJE"
+      ? `${Number(nota.ajusteValor).toFixed(0)}%`
+      : formatearMoneda(nota.ajusteValor))
+    : "-";
+  const montoFmt = `${monto >= 0 ? "+" : "-"}${formatearMoneda(Math.abs(monto))}`;
+  document.getElementById("aprobAjusteTipo").textContent = tipo || "-";
+  document.getElementById("aprobAjusteForma").textContent = forma || "-";
+  document.getElementById("aprobAjusteValor").textContent = valor;
+  document.getElementById("aprobAjusteMonto").textContent = montoFmt;
+  block.classList.remove("d-none");
+}
+
+function renderAprobacionDetalles(nota) {
+  const tbody = document.getElementById("aprobDetalleBody");
+  if (!tbody) return;
+  const detalles = Array.isArray(nota?.detalles)
+    ? nota.detalles
+    : (nota?.detalleProductos && Array.isArray(nota.detalleProductos))
+      ? nota.detalleProductos
+      : [];
+  const hasAjuste = Math.abs(Number(nota?.ajusteMonto || 0)) > 0;
+  toggleAprobacionAjusteColumns(hasAjuste);
+  const colSpan = hasAjuste ? 5 : 4;
+  if (!detalles.length) {
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="text-center text-muted">Sin productos</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = detalles.map(det => {
+    const totalItem = det.totalItem != null
+      ? Number(det.totalItem)
+      : (det.total != null ? Number(det.total) : 0);
+    const codigo = det.productoSku || det.productoCodigoInventario || det.codigoInventario || det.sku || "";
+    const nombreProducto = det.productoNombre || det.nombre || det.productoId || "-";
+    const productoLabel = codigo ? `${codigo} - ${nombreProducto}` : nombreProducto;
+    const incremento = Number(det.incrementoValor || 0);
+    const descuento = Number(det.descuentoValor || 0);
+    let ajusteItem = 0;
+    if (descuento > 0) {
+      ajusteItem = -descuento;
+    } else if (incremento > 0) {
+      ajusteItem = incremento;
+    }
+    const ajusteCell = hasAjuste
+      ? `<td class="text-end aprob-ajuste-col">${formatSignedMoney(ajusteItem)}</td>`
+      : "";
+    const precioUnitario = Number(det.precioUnitario || 0);
+    return `
+      <tr>
+        <td>${esc(productoLabel)}</td>
+        <td class="text-center">${det.cantidad || 0}</td>
+        <td class="text-end">${formatearMoneda(precioUnitario)}</td>
+        ${ajusteCell}
+        <td class="text-end">${formatearMoneda(totalItem)}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function toggleAprobacionAjusteColumns(hasAjuste) {
+  document.querySelectorAll(".aprob-ajuste-col").forEach(el => {
+    el.classList.toggle("d-none", !hasAjuste);
+  });
+  const header = document.getElementById("aprobTotalHeader");
+  if (header) {
+    header.textContent = hasAjuste ? "Total ítem" : "Total";
+  }
+}
+
+async function confirmarAprobacionNota() {
+  if (!aprobacionState.notaId) return;
+  const btn = document.getElementById("aprobAprobarBtn");
+  btn?.setAttribute("disabled", "disabled");
+  const originalText = btn?.textContent || "";
+  if (btn) btn.textContent = "Aprobando...";
+  try {
+    await window.http.post(`/api/nota-pedido/${aprobacionState.notaId}/aprobar`);
     toastSuccess("Nota aprobada");
-    cargarListado();
+    aprobacionModal?.hide();
+    cargarListado(true);
   } catch (e) {
     console.error("Error aprobando nota", e?.response?.data || e);
     toastError(e?.response?.data?.message || "No se pudo aprobar la nota");
+  } finally {
+    if (btn) {
+      btn.textContent = originalText || "Aprobar";
+      btn.removeAttribute("disabled");
+    }
   }
 }
 
@@ -1285,6 +1590,9 @@ function renderFacturacionDetalles(nota, detalles) {
     const totalItem = det.totalItem != null
       ? Number(det.totalItem)
       : (det.total != null ? Number(det.total) : 0);
+    const codigo = det.productoSku || det.productoCodigoInventario || det.codigoInventario || det.sku || "";
+    const nombreProducto = det.productoNombre || det.nombre || det.productoId || "-";
+    const productoLabel = codigo ? `${codigo} - ${nombreProducto}` : nombreProducto;
     const incremento = Number(det.incrementoValor || 0);
     const descuento = Number(det.descuentoValor || 0);
     let ajusteItem = 0;
@@ -1300,7 +1608,7 @@ function renderFacturacionDetalles(nota, detalles) {
     const precioUnitario = Number(det.precioUnitario || 0);
     return `
       <tr>
-        <td>${esc(det.productoNombre || det.productoId || "-")}</td>
+        <td>${esc(productoLabel)}</td>
         <td class="text-center">${det.cantidad || 0}</td>
         <td class="text-end">${formatearMoneda(precioUnitario)}</td>
         ${ajusteCell}
@@ -1622,6 +1930,7 @@ async function guardarBorrador(silencioso = false) {
     facturacionState.borrador = resp.data;
     if (!silencioso) {
       toastSuccess("Borrador guardado");
+      facturacionModal?.hide();
     }
     renderModalFacturacion();
     return resp.data;

@@ -11,25 +11,22 @@
   <link rel="stylesheet" href="/frontend/assets/css/comprobantes_borradores.css">
   <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
 </head>
-<body class="npn-body npn-body-light bg-slate-50 text-slate-900">
+<body class="npn-body npn-body-light bg-slate-50 text-slate-900 cv-edit-page">
     <div th:replace="fragments/header_tailwind :: header"></div>
   <div class="d-flex bx-wrapper">
 
     <main class="bx-content flex-grow-1 p-3 p-md-4">
-      <div class="mx-auto w-full max-w-7xl space-y-6">
+      <div class="mx-auto w-full max-w-7xl space-y-6 cv-edit-layout">
         <section class="card border-0 shadow-sm npn-panel rounded-2xl border border-slate-200 bg-white overflow-hidden">
           <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
-              <p class="npn-listado-title mb-1">Detalle de Comprobante</p>
+              <p class="npn-listado-title mb-1" id="cvDetalleTitulo">Detalle de Comprobante</p>
               <p class="text-muted mb-0 small" id="cvEditTitulo">Cargando...</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
               <a class="btn btn-outline-secondary btn-sm npn-filter-btn npn-filter-btn--clear" href="/facturacion/borradores" id="cvVolverBtn">
                 <i class="bi bi-arrow-left"></i> Volver
               </a>
-              <button class="btn btn-outline-success btn-sm npn-filter-btn" id="cvEmitirBtn">
-                <i class="bi bi-receipt"></i> Emitir
-              </button>
               <button class="btn btn-primary btn-sm npn-filter-btn npn-filter-btn--primary" id="cvGuardarBtn">
                 <i class="bi bi-save"></i> Guardar
               </button>
@@ -37,7 +34,7 @@
           </div>
         </section>
 
-        <section class="card border-0 shadow-sm npn-panel rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <section class="card border-0 shadow-sm npn-panel rounded-2xl border border-slate-200 bg-white overflow-hidden cv-edit-scroll">
           <div class="card-body bg-white">
             <div id="cvEditLoader" class="text-center text-muted py-4">Cargando comprobante...</div>
             <form id="cvEditarForm" class="d-none">
@@ -52,7 +49,7 @@
                 </div>
                 <div class="col-md-4">
                   <label class="form-label small text-uppercase">Fecha emisión</label>
-                  <input type="date" class="form-control form-control-sm" id="cvFechaEmision" required>
+                  <input type="date" class="form-control form-control-sm" id="cvFechaEmision" required disabled>
                 </div>
               </div>
               <div class="row g-3 mb-3">

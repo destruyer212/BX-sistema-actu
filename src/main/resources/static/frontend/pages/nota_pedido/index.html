@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
   <link rel="stylesheet" href="/frontend/assets/css/nota_pedido_nuevo.css">
+  <link rel="stylesheet" href="/frontend/assets/css/comprobantes_borradores.css">
   <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
 </head>
 <body class="npn-body npn-body-light npn-listado-page bg-slate-50 text-slate-900">
@@ -18,48 +19,34 @@
       <div class="mx-auto w-full max-w-7xl space-y-6">
       <section class="card border-0 shadow-sm npn-panel npn-listado-panel rounded-2xl border border-slate-200 bg-white overflow-hidden">
         <div class="card-body space-y-4 bg-white npn-listado-body">
-          <div class="d-flex justify-content-center align-items-center mb-1">
-            <div>
-              <p class="npn-listado-title mb-0 text-center">Notas de Pedido</p>
-            </div>
-          </div>
           <div class="npn-block mb-3 rounded-2xl border border-slate-200 bg-slate-50 npn-filtros-panel">
             <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
               <div>
                 <div class="npn-pill small text-uppercase">Filtros</div>
               </div>
+              <div id="npnListadoResumen" class="text-muted small ms-auto text-end">Mostrando 0 notas de pedido</div>
             </div>
             <div class="row g-3 align-items-end">
               <div class="col-lg-4">
                 <label class="form-label small fw-semibold">Buscar</label>
                 <input type="text" class="form-control form-control-sm npn-filter-input" id="npnFiltroTexto"
-                  placeholder="Número, documento o cliente">
+                  placeholder="Correlativo o cliente">
               </div>
-              <div class="col-lg-4">
+              <div class="col-lg-5">
                 <label class="form-label small fw-semibold">Estado</label>
-                <div class="d-flex flex-wrap gap-2 npn-estado-group" id="npnFiltroEstadoGroup">
-                  <label class="npn-estado-chip">
-                    <input class="npn-estado-check" type="checkbox" id="npnEstadoTodos" checked>
-                    <span>Todos</span>
-                  </label>
-                  <label class="npn-estado-chip">
-                    <input class="npn-estado-check npn-estado" type="checkbox" id="npnEstadoPendiente" value="PENDIENTE">
-                    <span>Pendiente</span>
-                  </label>
-                  <label class="npn-estado-chip">
-                    <input class="npn-estado-check npn-estado" type="checkbox" id="npnEstadoConfirmada" value="CONFIRMADA">
-                    <span>Confirmada</span>
-                  </label>
-                  <label class="npn-estado-chip">
-                    <input class="npn-estado-check npn-estado" type="checkbox" id="npnEstadoCancelada" value="CANCELADA">
-                    <span>Cancelada</span>
-                  </label>
+                <div class="d-flex flex-wrap gap-2 npn-estado-group cv-tipo-buttons" id="npnFiltroEstadoGroup">
+                  <button type="button" class="btn btn-outline-secondary btn-sm cv-tipo-btn active" data-estado="TODOS">Todos</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm cv-tipo-btn" data-estado="PENDIENTE">Pendiente</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm cv-tipo-btn" data-estado="CONFIRMADA">Confirmada</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm cv-tipo-btn" data-estado="CANCELADA">Cancelada</button>
                 </div>
               </div>
-              <div class="col-lg-4">
-                <label class="form-label small fw-semibold">Doc. cliente</label>
-                <input type="text" class="form-control form-control-sm npn-filter-input" id="npnFiltroClienteDoc"
-                  placeholder="DNI o RUC">
+              <div class="col-lg-3">
+                <label class="form-label small fw-semibold">Venta</label>
+                <div class="d-flex flex-wrap gap-2 cv-tipo-buttons" id="npnFiltroVentaGroup">
+                  <button type="button" class="btn btn-outline-secondary btn-sm cv-tipo-btn active" data-venta="TODOS">Todas</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm cv-tipo-btn" data-venta="CONFIRMADA">Venta confirmada</button>
+                </div>
               </div>
               <div class="col-lg-3">
                 <label class="form-label small fw-semibold">Fecha inicio</label>
@@ -80,44 +67,21 @@
             </div>
           </div>
           <div id="npnListadoEstado" class="text-muted small mb-2 d-none">Cargando...</div>
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <div id="npnListadoResumen" class="text-muted small">Mostrando 0 notas de pedido</div>
-            <nav aria-label="Paginación notas de pedido">
-              <ul class="pagination pagination-sm mb-0" id="npnListadoPagination"></ul>
-            </nav>
-          </div>
-          <div id="npnListadoCards" class="npn-listado-cards d-lg-none">
+          <div id="npnListadoCards" class="npn-listado-cards cv-borradores-cards npn-listado-scroll">
             <div class="npn-listado-card npn-listado-card--empty text-muted text-center">Cargando...</div>
-          </div>
-          <div class="table-responsive overflow-x-auto rounded-2xl border border-slate-200 bg-white d-none d-lg-block npn-listado-scroll">
-            <table class="table table-hover align-middle npn-table npn-listado-table mb-0">
-              <thead class="table-light">
-                <tr>
-                  <th>N°</th>
-                  <th>Fecha</th>
-                  <th>Cliente</th>
-                  <th>Vendedor / Auditoría</th>
-                  <th>Estado</th>
-                  <th class="text-end">Total</th>
-                  <th class="text-center npn-acciones-col" style="width: 220px;">Acción</th>
-                </tr>
-              </thead>
-              <tbody id="npnListadoBody">
-                <tr><td colspan="7" class="text-center text-muted py-3">Cargando...</td></tr>
-              </tbody>
-            </table>
           </div>
         </div>
       </section>
       </div>
 
-      <div class="modal fade" id="facturacionModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal fade npn-modal npn-facturacion-modal" id="facturacionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
           <div class="modal-content">
-            <div class="modal-header">
+            <div class="modal-header border-0 npn-modal-header">
               <div>
-                <h5 class="modal-title mb-0">Facturar Nota de Pedido</h5>
-                <span id="factBorradorEstado" class="badge text-bg-warning d-none small"></span>
+                <div class="npn-pill text-uppercase mb-1">Facturación</div>
+                <h5 class="modal-title fw-bold mb-0">Facturar Nota de Pedido</h5>
+                <span id="factBorradorEstado" class="badge text-bg-warning d-none small npn-modal-badge"></span>
               </div>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
@@ -170,20 +134,20 @@
                 </div>
                 <div class="row g-3 mb-3">
                   <div class="col-md-6">
-                    <div class="bg-light border rounded p-3 h-100">
+                    <div class="npn-block h-100">
                       <p class="mb-1 small text-uppercase text-muted">Cliente</p>
                       <div class="fw-semibold" id="factCliente">-</div>
                       <div class="text-muted small" id="factDocumento">-</div>
                       <div class="text-muted small" id="factDireccion">-</div>
                       <div class="small mt-2">
-                        <div class="text-muted" id="factReceptorDoc">-</div>
+                        <div class="fw-semibold npn-facturacion-doc" id="factReceptorDoc">-</div>
                         <div class="text-muted" id="factReceptorNombre">-</div>
                         <div class="text-danger d-none" id="factReceptorError"></div>
                       </div>
                     </div>
                   </div>
                   <div class="col-md-6">
-                    <div class="bg-light border rounded p-3 h-100">
+                    <div class="npn-block h-100">
                       <p class="mb-1 small text-uppercase text-muted">Nota y vendedor</p>
                       <div class="fw-semibold">Nota: <span id="factNotaNumero">-</span></div>
                       <div class="text-muted small">Vendedor: <span id="factVendedor">-</span></div>
@@ -194,9 +158,9 @@
                   <label class="form-label small text-uppercase">Observaciones</label>
                   <textarea id="factObservaciones" class="form-control" rows="2" placeholder="Opcional"></textarea>
                 </div>
-                <div class="table-responsive mb-3">
-                  <table class="table table-sm table-bordered align-middle">
-                    <thead class="table-light">
+                <div class="table-responsive mb-3 npn-table-wrapper border border-slate-200 rounded-2xl">
+                  <table class="table table-sm align-middle npn-table npn-table--detalle mb-0">
+                    <thead class="npn-table-head">
                       <tr>
                         <th>Producto</th>
                         <th class="text-center">CANTIDAD</th>
@@ -210,7 +174,7 @@
                     </tbody>
                   </table>
                 </div>
-                <div id="factAjusteBlock" class="border rounded p-3 bg-warning bg-opacity-10 d-none mb-3">
+                <div id="factAjusteBlock" class="npn-summary npn-facturacion-ajuste d-none mb-3">
                   <div class="fw-semibold mb-1">Ajuste aplicado</div>
                   <div class="small text-muted">
                     <span class="fw-semibold">Tipo:</span> <span id="factAjusteTipo">-</span>
@@ -225,19 +189,19 @@
                 </div>
                 <div class="row g-3">
                   <div class="col-md-4">
-                    <div class="border rounded p-3 text-end">
+                    <div class="npn-summary text-end">
                       <div class="text-muted small">Subtotal</div>
                       <div class="fw-semibold" id="factSubtotal">S/ 0.00</div>
                     </div>
                   </div>
                   <div class="col-md-4">
-                    <div class="border rounded p-3 text-end">
+                    <div class="npn-summary text-end">
                       <div class="text-muted small">IGV</div>
                       <div class="fw-semibold" id="factIgv">S/ 0.00</div>
                     </div>
                   </div>
                   <div class="col-md-4">
-                    <div class="border rounded p-3 text-end bg-light">
+                    <div class="npn-summary npn-facturacion-total text-end">
                       <div class="text-muted small">Total</div>
                       <div class="fw-bold fs-5" id="factTotal">S/ 0.00</div>
                     </div>
@@ -245,10 +209,119 @@
                 </div>
               </div>
             </div>
-            <div class="modal-footer">
-              <button type="button" class="btn btn-outline-primary" id="factGuardarBtn">Guardar borrador</button>
-              <button type="button" class="btn btn-warning text-white" id="factEmitirBtn">Emitir</button>
-              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            <div class="modal-footer npn-footer-actions npn-facturacion-footer d-flex justify-content-between w-100">
+              <button type="button" class="btn npn-footer-btn npn-footer-primary" id="factEmitirBtn">Emitir</button>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn npn-footer-btn npn-footer-secondary" id="factGuardarBtn">Guardar borrador</button>
+                <button type="button" class="btn npn-footer-btn npn-footer-outline" data-bs-dismiss="modal">Cerrar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal fade npn-modal npn-aprobacion-modal" id="aprobacionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header border-0 npn-modal-header">
+              <div>
+                <div class="npn-pill text-uppercase mb-1">Aprobación</div>
+                <h5 class="modal-title fw-bold mb-0">Aprobar Nota de Pedido</h5>
+                <span id="aprobEstadoBadge" class="badge text-bg-warning d-none small npn-modal-badge"></span>
+              </div>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+              <div id="aprobModalLoader" class="text-center py-5 text-muted">Cargando nota...</div>
+              <div id="aprobModalContent" class="d-none">
+                <div class="row g-3 mb-3">
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Serie</label>
+                    <div class="form-control-plaintext fw-semibold" id="aprobSerie">-</div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Número</label>
+                    <div class="form-control-plaintext fw-semibold" id="aprobNumero">-</div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small text-uppercase">Fecha</label>
+                    <div class="form-control-plaintext fw-semibold" id="aprobFecha">-</div>
+                  </div>
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-md-6">
+                    <div class="npn-block h-100">
+                      <p class="mb-1 small text-uppercase text-muted">Cliente</p>
+                      <div class="fw-semibold" id="aprobCliente">-</div>
+                      <div class="text-muted small" id="aprobDocumento">-</div>
+                      <div class="text-muted small" id="aprobDireccion">-</div>
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="npn-block h-100">
+                      <p class="mb-1 small text-uppercase text-muted">Nota y vendedor</p>
+                      <div class="fw-semibold">Nota: <span id="aprobNotaNumero">-</span></div>
+                      <div class="text-muted small">Vendedor: <span id="aprobVendedor">-</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="table-responsive mb-3 npn-table-wrapper border border-slate-200 rounded-2xl">
+                  <table class="table table-sm align-middle npn-table npn-table--detalle mb-0">
+                    <thead class="npn-table-head">
+                      <tr>
+                        <th>Producto</th>
+                        <th class="text-center">Cantidad</th>
+                        <th class="text-end">P. Unitario</th>
+                        <th class="text-end aprob-ajuste-col d-none">Ajuste ítem</th>
+                        <th class="text-end" id="aprobTotalHeader">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody id="aprobDetalleBody">
+                      <tr><td colspan="4" class="text-center text-muted py-3">Sin productos</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div id="aprobAjusteBlock" class="npn-summary npn-facturacion-ajuste d-none mb-3">
+                  <div class="fw-semibold mb-1">Ajuste aplicado</div>
+                  <div class="small text-muted">
+                    <span class="fw-semibold">Tipo:</span> <span id="aprobAjusteTipo">-</span>
+                    <span class="mx-2">|</span>
+                    <span class="fw-semibold">Forma:</span> <span id="aprobAjusteForma">-</span>
+                    <span class="mx-2">|</span>
+                    <span class="fw-semibold">Valor:</span> <span id="aprobAjusteValor">-</span>
+                  </div>
+                  <div class="small">
+                    <span class="fw-semibold">Monto aplicado:</span> <span id="aprobAjusteMonto">-</span>
+                  </div>
+                </div>
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <div class="npn-summary text-end">
+                      <div class="text-muted small">Subtotal</div>
+                      <div class="fw-semibold" id="aprobSubtotal">S/ 0.00</div>
+                    </div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="npn-summary text-end">
+                      <div class="text-muted small">IGV</div>
+                      <div class="fw-semibold" id="aprobIgv">S/ 0.00</div>
+                    </div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="npn-summary npn-facturacion-total text-end">
+                      <div class="text-muted small">Total</div>
+                      <div class="fw-bold fs-5" id="aprobTotal">S/ 0.00</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer npn-footer-actions npn-facturacion-footer d-flex justify-content-between w-100">
+              <button type="button" class="btn npn-footer-btn npn-footer-success" id="aprobAprobarBtn">Aprobar</button>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn npn-footer-btn npn-footer-secondary" id="aprobEditarBtn">Editar</button>
+                <button type="button" class="btn npn-footer-btn npn-footer-outline" data-bs-dismiss="modal">Cerrar</button>
+              </div>
             </div>
           </div>
         </div>

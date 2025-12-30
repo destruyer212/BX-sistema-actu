@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 public class ComprobanteVentaDetalleResponse {
     private Long detalleId;
     private Long productoId;
+    private String productoCodigoInventario;
     private String productoNombre;
     private Integer cantidad;
     private BigDecimal precioUnitario;
@@ -33,6 +34,14 @@ public class ComprobanteVentaDetalleResponse {
 
     public void setProductoId(Long productoId) {
         this.productoId = productoId;
+    }
+
+    public String getProductoCodigoInventario() {
+        return productoCodigoInventario;
+    }
+
+    public void setProductoCodigoInventario(String productoCodigoInventario) {
+        this.productoCodigoInventario = productoCodigoInventario;
     }
 
     public String getProductoNombre() {

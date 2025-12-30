@@ -28,7 +28,8 @@ public interface ProductoRepository extends JpaRepository<Producto, Long>, JpaSp
             "group by p " +
             "order by case when coalesce(sum(sa.stock), 0) > 0 then 0 else 1 end, " +
             "p.nombre asc, p.id asc",
-            countQuery = "select count(p) from Producto p " +
+            countQuery = "select count(distinct p) from Producto p " +
+                    "left join StockAlmacen sa on sa.producto = p and sa.almacen.id in :almacenIds " +
                     "where (:query is null or :query = '' " +
                     "or lower(p.nombre) like lower(concat('%', :query, '%')) " +
                     "or lower(p.codigoInventario) like lower(concat('%', :query, '%'))) " +

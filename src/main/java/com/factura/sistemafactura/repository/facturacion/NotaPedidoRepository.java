@@ -32,11 +32,11 @@ public interface NotaPedidoRepository extends JpaRepository<NotaPedido, Long> {
             select np from NotaPedido np
             join np.cliente c
             where (:clienteId is null or c.id = :clienteId)
-              and (:clienteDocumento is null or lower(c.numeroDocumento) like :clienteDocumento)
               and (:estadoVacio = true or np.estado in :estados)
+              and (:correlativo is null or np.correlativo = :correlativo)
+              and (:serie is null or upper(np.serie) = :serie)
+              and (:ventaConfirmada is null or np.ventaConfirmada = :ventaConfirmada)
               and (:texto is null
-                   or lower(coalesce(np.numero, '')) like :texto
-                   or lower(coalesce(c.numeroDocumento, '')) like :texto
                    or lower(coalesce(c.razonSocial, '')) like :texto
                    or lower(concat(coalesce(c.apellidoPaterno, ''), ' ', coalesce(c.apellidoMaterno, ''), ' ', coalesce(c.nombres, ''))) like :texto)
               and (:fechaInicio is null or np.fechaCreacion >= :fechaInicio)
@@ -46,21 +46,23 @@ public interface NotaPedidoRepository extends JpaRepository<NotaPedido, Long> {
             select count(np) from NotaPedido np
             join np.cliente c
             where (:clienteId is null or c.id = :clienteId)
-              and (:clienteDocumento is null or lower(c.numeroDocumento) like :clienteDocumento)
               and (:estadoVacio = true or np.estado in :estados)
+              and (:correlativo is null or np.correlativo = :correlativo)
+              and (:serie is null or upper(np.serie) = :serie)
+              and (:ventaConfirmada is null or np.ventaConfirmada = :ventaConfirmada)
               and (:texto is null
-                   or lower(coalesce(np.numero, '')) like :texto
-                   or lower(coalesce(c.numeroDocumento, '')) like :texto
                    or lower(coalesce(c.razonSocial, '')) like :texto
                    or lower(concat(coalesce(c.apellidoPaterno, ''), ' ', coalesce(c.apellidoMaterno, ''), ' ', coalesce(c.nombres, ''))) like :texto)
               and (:fechaInicio is null or np.fechaCreacion >= :fechaInicio)
               and (:fechaFin is null or np.fechaCreacion <= :fechaFin)
             """)
     Page<NotaPedido> buscarListado(@Param("texto") String texto,
+                                   @Param("correlativo") Integer correlativo,
+                                   @Param("serie") String serie,
+                                   @Param("ventaConfirmada") Boolean ventaConfirmada,
                                    @Param("estadoVacio") boolean estadoVacio,
                                    @Param("estados") List<EstadoNotaPedido> estados,
                                    @Param("clienteId") Long clienteId,
-                                   @Param("clienteDocumento") String clienteDocumento,
                                    @Param("fechaInicio") LocalDateTime fechaInicio,
                                    @Param("fechaFin") LocalDateTime fechaFin,
                                    Pageable pageable);

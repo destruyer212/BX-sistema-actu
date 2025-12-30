@@ -66,7 +66,7 @@ public class NotaPedidoController {
                                             @RequestParam(required = false) String texto,
                                             @RequestParam(required = false) String estado,
                                             @RequestParam(required = false) Long clienteId,
-                                            @RequestParam(required = false) String clienteDocumento,
+                                            @RequestParam(required = false) Boolean ventaConfirmada,
                                             @RequestParam(required = false)
                                             @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
                                             java.time.LocalDate fechaInicio,
@@ -87,7 +87,7 @@ public class NotaPedidoController {
                     .collect(java.util.stream.Collectors.toList());
         }
         org.springframework.data.domain.Page<NotaPedidoListadoResponse> resp =
-                notaPedidoService.listar(pageable, texto, estados, clienteId, clienteDocumento, fechaInicio, fechaFin);
+                notaPedidoService.listar(pageable, texto, estados, clienteId, ventaConfirmada, fechaInicio, fechaFin);
         long totalMs = (System.nanoTime() - start) / 1_000_000;
         log.info("[NP_PERF] total_ms={} rowsReturned={}", totalMs, resp.getNumberOfElements());
         log.info("[NP_PERF] paged=true page={} size={}", safePage, safeSize);

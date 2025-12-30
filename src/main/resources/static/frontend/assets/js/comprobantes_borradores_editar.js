@@ -5,7 +5,8 @@ const CV_TIPO_PAGO_OPCIONES = {
 
 const cvState = {
   id: null,
-  detalle: null
+  detalle: null,
+  fechaVencimientoManual: false
 };
 let cvIsDirty = false;
 
@@ -20,9 +21,20 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("cvFormaPago")?.addEventListener("change", () => {
     actualizarTipoPago();
     actualizarCamposCredito();
+    recalcularFechaVencimiento();
+  });
+  document.getElementById("cvFechaEmision")?.addEventListener("change", () => {
+    cvState.fechaVencimientoManual = false;
+    recalcularFechaVencimiento();
+  });
+  document.getElementById("cvFrecuencia")?.addEventListener("input", () => {
+    cvState.fechaVencimientoManual = false;
+    recalcularFechaVencimiento();
+  });
+  document.getElementById("cvFechaVencimiento")?.addEventListener("input", () => {
+    cvState.fechaVencimientoManual = true;
   });
   document.getElementById("cvGuardarBtn")?.addEventListener("click", confirmarGuardar);
-  document.getElementById("cvEmitirBtn")?.addEventListener("click", confirmarEmitir);
   document.getElementById("cvVolverBtn")?.addEventListener("click", confirmarVolver);
   cargarDetalle();
 });
@@ -50,19 +62,26 @@ function renderDetalle(data) {
   const form = document.getElementById("cvEditarForm");
   loader.classList.add("d-none");
   form.classList.remove("d-none");
-  const esBorrador = data.estado === "BORRADOR";
+  const estado = String(data?.estado?.name || data?.estado || "").toUpperCase();
+  const esBorrador = estado === "BORRADOR";
   const numeroDisplay = obtenerNumeroDisplay(data);
-  document.getElementById("cvEditTitulo").textContent = `${data.tipo || ""} ${numeroDisplay} - ${data.estado}`;
+  document.getElementById("cvEditTitulo").textContent = `${data.tipo || ""} ${numeroDisplay} - ${estado || "-"}`;
+  const paginaTitulo = document.getElementById("cvDetalleTitulo");
+  if (paginaTitulo) {
+    paginaTitulo.textContent = esBorrador ? "Editar comprobante" : "Detalle de Comprobante";
+  }
   setCampo("cvTipo", data.tipo || "-");
   setCampo("cvNumero", numeroDisplay);
   document.getElementById("cvFechaEmision").value = formatearFechaInput(data.fechaEmision) || new Date().toISOString().substring(0, 10);
   document.getElementById("cvFormaPago").value = data.formaPago || "CONTADO";
   actualizarTipoPago(data.tipoPago);
   document.getElementById("cvFechaVencimiento").value = data.fechaVencimiento || "";
+  cvState.fechaVencimientoManual = Boolean(data.fechaVencimiento);
   document.getElementById("cvCuotas").value = data.cuotas ?? "";
   document.getElementById("cvFrecuencia").value = data.frecuenciaDias ?? "";
   document.getElementById("cvObservaciones").value = data.observaciones || "";
   actualizarCamposCredito();
+  recalcularFechaVencimiento();
 
   document.getElementById("cvCliente").textContent = data.receptorNombre || "-";
   document.getElementById("cvClienteDoc").textContent = data.receptorNumDoc || "-";
@@ -75,12 +94,14 @@ function renderDetalle(data) {
   renderAjusteResumen(data);
   renderDetalleTabla(data.detalles || []);
   const guardarBtn = document.getElementById("cvGuardarBtn");
-  const emitirBtn = document.getElementById("cvEmitirBtn");
   if (guardarBtn) guardarBtn.disabled = !esBorrador;
-  if (emitirBtn) emitirBtn.disabled = !esBorrador;
   document.querySelectorAll("#cvEditarForm input, #cvEditarForm select, #cvEditarForm textarea").forEach(el => {
     if (["cvTipo", "cvNumero"].includes(el.id)) return;
-    if (["cvFechaEmision", "cvFormaPago", "cvTipoPago", "cvFechaVencimiento", "cvCuotas", "cvFrecuencia", "cvObservaciones"].includes(el.id)) {
+    if (el.id === "cvFechaEmision") {
+      el.disabled = true;
+      return;
+    }
+    if (["cvFormaPago", "cvTipoPago", "cvFechaVencimiento", "cvCuotas", "cvFrecuencia", "cvObservaciones"].includes(el.id)) {
       el.disabled = !esBorrador;
     }
   });
@@ -134,14 +155,19 @@ function renderDetalleTabla(detalles) {
     tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Sin detalles</td></tr>';
     return;
   }
-  tbody.innerHTML = detalles.map(d => `
-    <tr>
-      <td>${esc(d.productoNombre || d.productoId || "-")}</td>
-      <td class="text-center">${d.cantidad || 0}</td>
-      <td class="text-end">${formatearMoneda(d.precioUnitario)}</td>
-      <td class="text-end">${formatearMoneda(d.total)}</td>
-    </tr>
-  `).join("");
+  tbody.innerHTML = detalles.map(d => {
+    const codigo = (d.productoCodigoInventario || d.codigoInventario || d.productoCodigo || "").toString().trim();
+    const nombre = (d.productoNombre || d.productoId || "-").toString().trim();
+    const etiqueta = codigo ? `${codigo} - ${nombre || "-"}` : (nombre || "-");
+    return `
+      <tr>
+        <td>${esc(etiqueta)}</td>
+        <td class="text-center">${d.cantidad || 0}</td>
+        <td class="text-end">${formatearMoneda(d.precioUnitario)}</td>
+        <td class="text-end">${formatearMoneda(d.total)}</td>
+      </tr>
+    `;
+  }).join("");
 }
 
 function setCampo(id, valor) {
@@ -174,6 +200,39 @@ function actualizarCamposCredito() {
   });
 }
 
+function recalcularFechaVencimiento() {
+  const forma = document.getElementById("cvFormaPago")?.value || "CONTADO";
+  if (forma !== "CREDITO") return;
+  if (cvState.fechaVencimientoManual) return;
+  const frecuenciaRaw = document.getElementById("cvFrecuencia")?.value || "";
+  const frecuencia = parseInt(frecuenciaRaw, 10);
+  if (!frecuencia || frecuencia < 1) return;
+  const fechaBase = obtenerFechaBaseEmision();
+  if (!fechaBase) return;
+  const nuevaFecha = new Date(fechaBase);
+  nuevaFecha.setDate(nuevaFecha.getDate() + frecuencia);
+  document.getElementById("cvFechaVencimiento").value = formatearFechaInputLocal(nuevaFecha);
+}
+
+function obtenerFechaBaseEmision() {
+  const fechaEmision = document.getElementById("cvFechaEmision")?.value || "";
+  if (!fechaEmision) {
+    return inicioDiaLocal(new Date());
+  }
+  const fecha = new Date(`${fechaEmision}T00:00:00`);
+  return Number.isNaN(fecha.getTime()) ? inicioDiaLocal(new Date()) : fecha;
+}
+
+function formatearFechaInputLocal(fecha) {
+  if (!(fecha instanceof Date) || Number.isNaN(fecha.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${fecha.getFullYear()}-${pad(fecha.getMonth() + 1)}-${pad(fecha.getDate())}`;
+}
+
+function inicioDiaLocal(fecha) {
+  return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
+}
+
 function obtenerPayload() {
   return {
     fechaEmision: document.getElementById("cvFechaEmision").value,
@@ -193,7 +252,7 @@ async function guardarBorrador() {
     await window.http.put(`/api/comprobante-venta/${cvState.id}`, payload);
     toastSuccess("Guardado correctamente");
     resetDirty();
-    cargarDetalle();
+    window.location.href = "/facturacion/borradores";
   } catch (e) {
     console.error("Error actualizando borrador", e?.response || e);
     toastError(e?.response?.data?.message || "No se pudo actualizar el borrador");

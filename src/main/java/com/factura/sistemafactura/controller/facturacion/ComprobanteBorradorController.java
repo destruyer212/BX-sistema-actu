@@ -44,8 +44,10 @@ public class ComprobanteBorradorController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
+        boolean pendientesSunat = isPendientesSunat(estado);
+        boolean bajasPendientesSunat = isBajasPendientesSunat(estado);
         EstadoComprobanteVenta estadoEnum = parseEstadoFiltro(estado);
-        if (estado != null && estadoEnum == null) {
+        if (estado != null && estadoEnum == null && !pendientesSunat && !bajasPendientesSunat) {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "Estado inválido. Use BORRADOR, EMITIDA, ANULADO_POR_BAJA, ANULADO_POR_NC o TODOS."));
         }
@@ -78,6 +80,8 @@ public class ComprobanteBorradorController {
                 vendedorId,
                 fechaInicio,
                 fechaFin,
+                pendientesSunat,
+                bajasPendientesSunat,
                 pageable
         );
         return ResponseEntity.ok(PageResponse.from(resp));
@@ -173,6 +177,20 @@ public class ComprobanteBorradorController {
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    private boolean isPendientesSunat(String estado) {
+        if (estado == null || estado.isBlank()) {
+            return false;
+        }
+        return "PENDIENTE_SUNAT".equalsIgnoreCase(estado.trim());
+    }
+
+    private boolean isBajasPendientesSunat(String estado) {
+        if (estado == null || estado.isBlank()) {
+            return false;
+        }
+        return "BAJAS_PENDIENTES_SUNAT".equalsIgnoreCase(estado.trim());
     }
 
     private TipoComprobanteVenta parseTipoFiltro(String tipo) {

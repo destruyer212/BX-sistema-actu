@@ -1,66 +1,300 @@
+const GR_PAGE_SIZE = 24;
+const GR_SCROLL_MARGIN = 240;
+
 const grListState = {
   estado: "REGISTRADA",
-  cache: {},
-  filtro: ""
+  filtro: "",
+  data: [],
+  filtered: [],
+  offset: 0,
+  hasMore: false,
+  loading: false,
+  observer: null,
+  requestId: 0,
+  debounceTimer: null
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-  configurarTabs();
-  document.getElementById("grBuscarBtn")?.addEventListener("click", aplicarFiltro);
-  document.getElementById("grLimpiarBtn")?.addEventListener("click", limpiarFiltro);
-  document.getElementById("grBuscarInput")?.addEventListener("input", () => {
-    grListState.filtro = getValue("grBuscarInput");
-  });
-  activarTab("REGISTRADA");
+  bindFiltros();
+  activarEstado("REGISTRADA");
 });
 
-function configurarTabs() {
-  document.querySelectorAll("[data-estado-tab]").forEach(btn => {
-    btn.addEventListener("click", () => activarTab(btn.dataset.estadoTab));
+function bindFiltros() {
+  document.querySelectorAll("#grEstadoButtons [data-estado]").forEach(btn => {
+    btn.addEventListener("click", () => activarEstado(btn.dataset.estado));
+  });
+
+  const buscarInput = document.getElementById("grBuscarInput");
+  buscarInput?.addEventListener("input", () => {
+    if (grListState.debounceTimer) clearTimeout(grListState.debounceTimer);
+    grListState.debounceTimer = setTimeout(() => {
+      grListState.filtro = getValue("grBuscarInput");
+      aplicarFiltro();
+    }, 300);
+  });
+
+  document.getElementById("grLimpiarBtn")?.addEventListener("click", () => {
+    setValue("grBuscarInput", "");
+    grListState.filtro = "";
+    aplicarFiltro();
   });
 }
 
-function activarTab(estado) {
+function activarEstado(estado) {
   grListState.estado = estado;
-  document.querySelectorAll("[data-estado-tab]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.estadoTab === estado);
+  document.querySelectorAll("#grEstadoButtons [data-estado]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.estado === estado);
   });
-  cargarGuias(estado);
+  cargarGuias();
 }
 
-async function cargarGuias(estado) {
+async function cargarGuias() {
   const estadoEl = document.getElementById("grListadoEstado");
-  const tbody = document.getElementById("grListadoBody");
-  if (!tbody) return;
-  if (estadoEl) estadoEl.textContent = `Cargando ${estadoTexto(estado)}...`;
+  const cards = document.getElementById("grListadoCards");
+  if (!cards) return;
+  limpiarAlerta();
+  grListState.loading = true;
+  const requestId = ++grListState.requestId;
+  if (estadoEl) estadoEl.textContent = `Cargando guías ${estadoTexto(grListState.estado)}...`;
+  cards.innerHTML = renderSkeletonCards(6) + renderSentinel();
+  setupObserver();
   try {
-    const resp = await window.http.get(`/api/guias-remision?estado=${estado}`);
-    const datos = Array.isArray(resp.data) ? resp.data : [];
-    grListState.cache[estado] = datos;
-    renderListado(aplicarFiltroLocal(datos));
-    if (estadoEl) estadoEl.textContent = datos.length ? "" : `Sin guías ${estadoTexto(estado)}.`;
+    const resp = await window.http.get(`/api/guias-remision?estado=${grListState.estado}`);
+    if (requestId !== grListState.requestId) return;
+    grListState.data = Array.isArray(resp.data) ? resp.data : [];
+    aplicarFiltro();
+    if (estadoEl) {
+      estadoEl.textContent = grListState.filtered.length
+        ? ""
+        : `Sin guías ${estadoTexto(grListState.estado)}.`;
+    }
   } catch (e) {
     console.error("Error cargando guías", e?.response || e);
     if (estadoEl) {
       estadoEl.textContent = e?.response?.data?.message || "No se pudieron cargar las guías";
     }
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">Error al cargar</td></tr>';
+    cards.innerHTML = `<div class="npn-listado-card npn-listado-card--empty text-danger text-center">Error al cargar</div>${renderSentinel()}`;
+  } finally {
+    if (requestId === grListState.requestId) {
+      grListState.loading = false;
+    }
   }
 }
 
 function aplicarFiltro() {
-  const estado = grListState.estado;
-  const datos = grListState.cache[estado] || [];
-  renderListado(aplicarFiltroLocal(datos));
+  grListState.filtered = filtrarListado(grListState.data);
+  grListState.offset = 0;
+  grListState.hasMore = grListState.filtered.length > 0;
+  renderListado(false);
+  actualizarResumen();
+  maybeAutoLoadMore();
 }
 
-function limpiarFiltro() {
-  setValue("grBuscarInput", "");
-  grListState.filtro = "";
-  aplicarFiltro();
+function renderListado(append) {
+  const cards = document.getElementById("grListadoCards");
+  if (!cards) return;
+  const sentinel = cards.querySelector("#grListadoSentinel");
+  if (!append) {
+    cards.innerHTML = "";
+  } else {
+    cards.querySelectorAll(".gr-skeleton-card").forEach(el => el.remove());
+  }
+
+  const slice = grListState.filtered.slice(grListState.offset, grListState.offset + GR_PAGE_SIZE);
+  if (!slice.length && !append) {
+    cards.innerHTML = `<div class="npn-listado-card npn-listado-card--empty text-muted text-center">Sin resultados</div>${renderSentinel()}`;
+    setupObserver();
+    grListState.hasMore = false;
+    return;
+  }
+
+  if (slice.length) {
+    const html = slice.map(renderCard).join("");
+    if (append && sentinel) {
+      sentinel.insertAdjacentHTML("beforebegin", html);
+    } else {
+      cards.innerHTML = html + renderSentinel();
+    }
+    grListState.offset += slice.length;
+    grListState.hasMore = grListState.offset < grListState.filtered.length;
+  }
+
+  if (!cards.querySelector("#grListadoSentinel")) {
+    cards.insertAdjacentHTML("beforeend", renderSentinel());
+  }
+  setupObserver();
 }
 
-function aplicarFiltroLocal(lista) {
+function renderCard(item) {
+  const numero = item.numeroDisplay || item.numero || "Pendiente";
+  const estado = (item.estado || "").toUpperCase();
+  const estadoClass = estadoBadgeClass(estado);
+  const estadoLabel = estadoTextoLabel(estado);
+  const fecha = formatearFecha(item.fechaInicioTraslado);
+  const cliente = item.clienteNombre || "-";
+  const documento = item.clienteDocumento || "-";
+  const origen = construirOrigen(item);
+  const modalidad = item.modalidadTraslado || "-";
+  const motivo = item.motivoTraslado || "-";
+  const acciones = construirAcciones(item);
+
+  return `
+    <article class="npn-listado-card">
+      <div class="npn-listado-card-header">
+        <div>
+          <div class="npn-listado-title">${esc(numero)}</div>
+          <div class="npn-listado-status ${estadoClass}">${esc(estadoLabel)}</div>
+        </div>
+        <div class="npn-listado-total">${esc(fecha)}</div>
+      </div>
+      <div class="npn-listado-card-body">
+        <div class="npn-listado-field">
+          <span class="npn-listado-field-label">Cliente</span>
+          <span class="npn-listado-field-value">${esc(cliente)}</span>
+        </div>
+        <div class="npn-listado-field">
+          <span class="npn-listado-field-label">Documento</span>
+          <span class="npn-listado-field-value">${esc(documento)}</span>
+        </div>
+        <div class="npn-listado-field">
+          <span class="npn-listado-field-label">Motivo</span>
+          <span class="npn-listado-field-value">${esc(motivo)}</span>
+        </div>
+        <div class="npn-listado-field">
+          <span class="npn-listado-field-label">Modalidad</span>
+          <span class="npn-listado-field-value">${esc(modalidad)}</span>
+        </div>
+        <div class="npn-listado-field">
+          <span class="npn-listado-field-label">Origen</span>
+          <span class="npn-listado-field-value">${esc(origen)}</span>
+        </div>
+      </div>
+      ${acciones}
+    </article>
+  `;
+}
+
+function construirOrigen(item) {
+  const origenParts = [item.origenDescripcion, item.origenNumero, item.origenTipo].filter(Boolean);
+  return origenParts.length ? origenParts.join(" ") : "-";
+}
+
+function construirAcciones(item) {
+  const estado = (item.estado || "").toUpperCase();
+  const acciones = [];
+
+  if (estado === "REGISTRADA") {
+    acciones.push(`
+      <button class="btn btn-sm btn-outline-primary" onclick="editarGuia(${item.id})" title="Editar">
+        <i class="bi bi-pencil"></i>
+      </button>
+    `);
+    acciones.push(`
+      <button class="btn btn-sm btn-success" onclick="emitirGuia(${item.id})" title="Emitir">
+        <i class="bi bi-check2-circle"></i>
+      </button>
+    `);
+    acciones.push(`
+      <button class="btn btn-sm btn-outline-danger" onclick="anularGuia(${item.id})" title="Anular">
+        <i class="bi bi-x-circle"></i>
+      </button>
+    `);
+  } else if (estado === "EMITIDA") {
+    acciones.push(`
+      <button class="btn btn-sm btn-outline-secondary" onclick="verGuia(${item.id})" title="Ver">
+        <i class="bi bi-eye"></i>
+      </button>
+    `);
+    acciones.push(`
+      <button class="btn btn-sm btn-outline-danger" onclick="anularGuia(${item.id})" title="Anular">
+        <i class="bi bi-x-circle"></i>
+      </button>
+    `);
+    acciones.push(`
+      <button class="btn btn-sm btn-outline-info" onclick="imprimirGuia(${item.id})" title="PDF">
+        <i class="bi bi-file-earmark-pdf"></i>
+      </button>
+    `);
+  } else {
+    acciones.push(`
+      <button class="btn btn-sm btn-outline-secondary" onclick="verGuia(${item.id})" title="Ver">
+        <i class="bi bi-eye"></i>
+      </button>
+    `);
+  }
+
+  return `
+    <div class="npn-acciones">
+      <div class="npn-acciones-row">${acciones.join("")}</div>
+    </div>
+  `;
+}
+
+function renderSkeletonCards(count) {
+  return Array.from({ length: count }).map(() => `
+    <div class="npn-listado-card npn-listado-card--skeleton gr-skeleton-card">
+      <div class="placeholder-glow">
+        <div class="placeholder col-7 mb-2"></div>
+        <div class="placeholder col-4 mb-2"></div>
+        <div class="placeholder col-10"></div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderSentinel() {
+  return '<div id="grListadoSentinel" class="gr-listado-sentinel"></div>';
+}
+
+function setupObserver() {
+  const cards = document.getElementById("grListadoCards");
+  const sentinel = document.getElementById("grListadoSentinel");
+  if (!cards || !sentinel) return;
+  if (grListState.observer) grListState.observer.disconnect();
+  grListState.observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      cargarMas();
+    }
+  }, {
+    root: cards,
+    rootMargin: `${GR_SCROLL_MARGIN}px`
+  });
+  grListState.observer.observe(sentinel);
+}
+
+function cargarMas() {
+  if (grListState.loading || !grListState.hasMore) return;
+  grListState.loading = true;
+  const cards = document.getElementById("grListadoCards");
+  const sentinel = document.getElementById("grListadoSentinel");
+  if (cards && sentinel) {
+    sentinel.insertAdjacentHTML("beforebegin", renderSkeletonCards(2));
+  }
+  setTimeout(() => {
+    renderListado(true);
+    actualizarResumen();
+    grListState.loading = false;
+    maybeAutoLoadMore();
+  }, 200);
+}
+
+function maybeAutoLoadMore() {
+  const cards = document.getElementById("grListadoCards");
+  if (!cards || !grListState.hasMore || grListState.loading) return;
+  if (cards.scrollHeight <= cards.clientHeight + 8) {
+    cargarMas();
+  }
+}
+
+function actualizarResumen() {
+  const resumenEl = document.getElementById("grListadoResumen");
+  if (!resumenEl) return;
+  const total = grListState.filtered.length;
+  const loaded = Math.min(grListState.offset, total);
+  resumenEl.textContent = `Mostrando ${loaded} guías de ${total}`;
+}
+
+function filtrarListado(lista) {
   const filtro = normalizarTexto(grListState.filtro || getValue("grBuscarInput"));
   if (!filtro) return lista;
   return lista.filter(item => normalizarTexto(textoBusqueda(item)).includes(filtro));
@@ -80,72 +314,6 @@ function textoBusqueda(item) {
   ].filter(Boolean).join(" ");
 }
 
-function renderListado(lista) {
-  const tbody = document.getElementById("grListadoBody");
-  if (!tbody) return;
-  if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Sin resultados</td></tr>';
-    return;
-  }
-  tbody.innerHTML = lista.map(item => {
-    const numero = item.numeroDisplay || item.numero || "Pendiente";
-    const estado = item.estado || "";
-    const badgeClass = estado === "ANULADA" ? "text-bg-secondary"
-      : estado === "EMITIDA" ? "text-bg-success"
-      : "text-bg-warning";
-    const acciones = construirAcciones(item);
-    const origen = [item.origenDescripcion, item.origenNumero].filter(Boolean).join(" ");
-    return `
-      <tr>
-        <td>${esc(numero)}</td>
-        <td>${esc(item.clienteNombre || "-")}</td>
-        <td>${esc(item.clienteDocumento || "-")}</td>
-        <td>${esc(formatearFecha(item.fechaInicioTraslado))}</td>
-        <td>${esc(item.motivoTraslado || "-")}</td>
-        <td>${esc(item.modalidadTraslado || "-")}</td>
-        <td>${esc(origen || "-")}</td>
-        <td><span class="badge ${badgeClass}">${esc(estado || "-")}</span></td>
-        <td class="text-center">${acciones}</td>
-      </tr>
-    `;
-  }).join("");
-}
-
-function construirAcciones(item) {
-  const estado = item.estado;
-  if (estado === "REGISTRADA") {
-    return `
-      <button class="btn btn-sm btn-outline-primary me-1" onclick="editarGuia(${item.id})" title="Editar">
-        <i class="bi bi-pencil"></i>
-      </button>
-      <button class="btn btn-sm btn-outline-success me-1" onclick="emitirGuia(${item.id})" title="Emitir">
-        <i class="bi bi-check2-circle"></i>
-      </button>
-      <button class="btn btn-sm btn-outline-danger" onclick="anularGuia(${item.id})" title="Anular">
-        <i class="bi bi-x-circle"></i>
-      </button>
-    `;
-  }
-  if (estado === "EMITIDA") {
-    return `
-      <button class="btn btn-sm btn-outline-secondary me-1" onclick="verGuia(${item.id})" title="Ver">
-        <i class="bi bi-eye"></i>
-      </button>
-      <button class="btn btn-sm btn-outline-danger me-1" onclick="anularGuia(${item.id})" title="Anular">
-        <i class="bi bi-x-circle"></i>
-      </button>
-      <button class="btn btn-sm btn-outline-info" onclick="imprimirGuia(${item.id})" title="Imprimir">
-        <i class="bi bi-printer"></i>
-      </button>
-    `;
-  }
-  return `
-    <button class="btn btn-sm btn-outline-secondary" onclick="verGuia(${item.id})" title="Ver">
-      <i class="bi bi-eye"></i>
-    </button>
-  `;
-}
-
 function editarGuia(id) {
   window.location.href = `/guia-remision/nueva?id=${id}`;
 }
@@ -163,13 +331,16 @@ async function emitirGuia(id) {
     variant: "warning"
   });
   if (!ok) return;
+  limpiarAlerta();
   try {
     await window.http.post(`/api/guias-remision/${id}/emitir`);
     toastSuccess("Guía emitida correctamente");
-    cargarGuias(grListState.estado);
+    cargarGuias();
   } catch (e) {
     console.error("Error emitiendo guía", e?.response || e);
-    toastError(e?.response?.data?.message || "No se pudo emitir la guía");
+    const msg = e?.response?.data?.message || "No se pudo emitir la guía";
+    mostrarAlerta(msg);
+    toastError(msg);
   }
 }
 
@@ -182,25 +353,42 @@ async function anularGuia(id) {
     variant: "danger"
   });
   if (!ok) return;
+  limpiarAlerta();
   try {
     await window.http.post(`/api/guias-remision/${id}/anular`);
     toastSuccess("Guía anulada correctamente");
-    cargarGuias(grListState.estado);
+    cargarGuias();
   } catch (e) {
     console.error("Error anulando guía", e?.response || e);
-    toastError(e?.response?.data?.message || "No se pudo anular la guía");
+    const msg = e?.response?.data?.message || "No se pudo anular la guía";
+    mostrarAlerta(msg);
+    toastError(msg);
   }
 }
 
 function imprimirGuia(id) {
-  toastError("Impresión no disponible por ahora.");
+  limpiarAlerta();
+  mostrarAlerta("PDF no disponible para la guía. Si necesitas la impresión, consulta al administrador.");
 }
 
 function estadoTexto(estado) {
   if (estado === "REGISTRADA") return "pendientes";
-  if (estado === "EMITIDA") return "aprobadas";
+  if (estado === "EMITIDA") return "emitidas";
   if (estado === "ANULADA") return "anuladas";
   return "guías";
+}
+
+function estadoTextoLabel(estado) {
+  if (estado === "REGISTRADA") return "Pendiente";
+  if (estado === "EMITIDA") return "Emitida";
+  if (estado === "ANULADA") return "Anulada";
+  return estado ? estado.toLowerCase() : "-";
+}
+
+function estadoBadgeClass(estado) {
+  if (estado === "EMITIDA" || estado === "CONFIRMADA") return "npn-listado-estado--success";
+  if (estado === "ANULADA" || estado === "CANCELADA") return "npn-listado-estado--danger";
+  return "npn-listado-estado--warning";
 }
 
 function formatearFecha(valor) {
@@ -239,6 +427,20 @@ function esc(texto) {
     .replace(/>/g, "&gt;")
     .replace(/\"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+function mostrarAlerta(msg) {
+  const alertEl = document.getElementById("grListadoAlert");
+  if (!alertEl) return;
+  alertEl.textContent = msg || "Ocurrió un error";
+  alertEl.classList.remove("d-none");
+}
+
+function limpiarAlerta() {
+  const alertEl = document.getElementById("grListadoAlert");
+  if (!alertEl) return;
+  alertEl.textContent = "";
+  alertEl.classList.add("d-none");
 }
 
 function uiConfirm(options) {

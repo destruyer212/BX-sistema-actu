@@ -317,6 +317,8 @@ public class ComprobanteVentaService {
             Long vendedorId,
             LocalDate fechaInicio,
             LocalDate fechaFin,
+            boolean pendientesSunat,
+            boolean bajasPendientesSunat,
             Pageable pageable) {
         boolean hasTexto = texto != null && !texto.isBlank();
         boolean hasFiltros = hasTexto
@@ -325,7 +327,9 @@ public class ComprobanteVentaService {
                 || tipoPago != null
                 || vendedorId != null
                 || fechaInicio != null
-                || fechaFin != null;
+                || fechaFin != null
+                || pendientesSunat
+                || bajasPendientesSunat;
         if (fechaInicio == null && fechaFin == null && !hasFiltros) {
             fechaInicio = LocalDate.now().minusDays(30);
         }
@@ -343,6 +347,22 @@ public class ComprobanteVentaService {
             List<Predicate> predicates = new ArrayList<>();
             if (estado != null) {
                 predicates.add(cb.equal(root.get("estado"), estado));
+            }
+            if (pendientesSunat) {
+                predicates.add(cb.equal(root.get("estado"), EstadoComprobanteVenta.EMITIDA));
+                Expression<SunatEstado> sunatExpr = root.get("sunatEstado");
+                predicates.add(cb.or(
+                        cb.isNull(sunatExpr),
+                        sunatExpr.in(SunatEstado.PENDIENTE, SunatEstado.RECHAZADA)
+                ));
+            }
+            if (bajasPendientesSunat) {
+                predicates.add(cb.equal(root.get("estado"), EstadoComprobanteVenta.ANULADO_POR_BAJA));
+                Expression<SunatEstado> sunatBajaExpr = root.get("sunatBajaEstado");
+                predicates.add(cb.or(
+                        cb.isNull(sunatBajaExpr),
+                        sunatBajaExpr.in(SunatEstado.PENDIENTE, SunatEstado.RECHAZADA)
+                ));
             }
             if (tipo != null) {
                 predicates.add(cb.equal(root.get("tipo"), tipo));
@@ -873,6 +893,7 @@ public class ComprobanteVentaService {
         ComprobanteVentaDetalleResponse d = new ComprobanteVentaDetalleResponse();
         d.setDetalleId(det.getId());
         d.setProductoId(det.getProducto() != null ? det.getProducto().getId() : null);
+        d.setProductoCodigoInventario(det.getProducto() != null ? det.getProducto().getCodigoInventario() : null);
         d.setProductoNombre(det.getProducto() != null ? det.getProducto().getNombre() : null);
         d.setCantidad(det.getCantidad());
         d.setPrecioUnitario(det.getPrecioUnitario());
@@ -1004,16 +1025,10 @@ public class ComprobanteVentaService {
     }
 
     private Sort resolverOrdenListado(EstadoComprobanteVenta estado) {
-        if (estado == null) {
-            return Sort.by(
-                    Sort.Order.desc("fechaEmisionReal"),
-                    Sort.Order.desc("fechaEmision"),
-                    Sort.Order.desc("fechaBorrador"),
-                    Sort.Order.desc("fechaAnulacion"),
-                    Sort.Order.desc("id")
-            );
-        }
-        return resolverOrdenEstado(estado);
+        return Sort.by(
+                Sort.Order.desc("fechaBorrador"),
+                Sort.Order.desc("id")
+        );
     }
 
     private Expression<LocalDateTime> resolveFechaReferencia(CriteriaBuilder cb,

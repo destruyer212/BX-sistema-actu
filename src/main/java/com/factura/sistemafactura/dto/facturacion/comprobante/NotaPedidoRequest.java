@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public class NotaPedidoRequest {
+    private Long id;
     private String serie;
     private Integer correlativo;
     @NotNull
@@ -24,6 +25,14 @@ public class NotaPedidoRequest {
     private BigDecimal ajusteValor;
     private BigDecimal ajusteMonto;
     private Long funcionarioId;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
 
     public String getSerie() {
         return serie;

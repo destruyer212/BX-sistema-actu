@@ -358,6 +358,18 @@ function renderBorradores(lista, append = false) {
     const acciones = construirAcciones(item, numero);
     const estadoClass = estadoClase(item.estado);
     const estadoLabelText = estadoLabel(item.estado);
+    const sunatEstado = String(item.sunatEstado || "").toUpperCase();
+    const sunatBajaEstado = String(item.sunatBajaEstado || "").toUpperCase();
+    const estadoComp = String(item.estado || "").toUpperCase();
+    const esEmitida = estadoComp === "EMITIDA" || estadoComp === "EMITIDO";
+    const esBaja = estadoComp === "ANULADO_POR_BAJA" || estadoComp === "ANULADO_POR_NC";
+    const bajaAceptada = (estadoComp === "ANULADO_POR_BAJA" && sunatBajaEstado === "ACEPTADA")
+      || estadoComp === "ANULADO_POR_NC";
+    const sunatClass = esEmitida && sunatEstado === "ACEPTADA"
+      ? "cv-sunat-card--success"
+      : esBaja && bajaAceptada
+        ? "cv-sunat-card--danger"
+        : "";
     const creadoPor = item.creadoPorNombre || item.usuarioNombre || "—";
     const aprobadoPor = item.aprobadoPorNombre || "";
     const creadoPorHtml = `<div class="npn-listado-sub">Creado por: ${esc(creadoPor)}</div>`;
@@ -385,7 +397,7 @@ function renderBorradores(lista, append = false) {
       </tr>
     `);
     cardsHtml.push(`
-      <article class="npn-listado-card">
+      <article class="npn-listado-card ${sunatClass}">
         <div class="npn-listado-card-header">
           <div>
             <div class="npn-listado-title">${esc(numero)}</div>
@@ -623,23 +635,214 @@ async function cvSunat(id, numero = "") {
 }
 
 async function cvEmitir(id) {
-  // Antes: window.confirm(...) para emitir comprobante.
-  const ok = await uiConfirm({
-    title: "Emitir comprobante",
-    message: "¿Emitir este comprobante?",
-    confirmText: "Emitir",
-    cancelText: "Cancelar",
-    variant: "warning"
-  });
-  if (!ok) return;
+  if (!id) return;
+  ensureEmitirModal();
+  emitirContext = { id };
+  resetEmitirModal();
+  emitirModalInstance?.show();
   try {
-    const resp = await window.http.post(`/api/comprobante-venta/${id}/emitir`);
+    const resp = await window.http.get(`/api/comprobante-venta/${id}`);
+    renderEmitirModal(resp?.data || {});
+  } catch (e) {
+    console.error("Error cargando comprobante", e?.response || e);
+    renderEmitirError(e?.response?.data?.message || "No se pudo cargar el comprobante");
+  }
+}
+
+async function cvEmitirAprobar() {
+  if (!emitirContext?.id) return;
+  const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
+  if (aprobarBtn) aprobarBtn.disabled = true;
+  try {
+    const resp = await window.http.post(`/api/comprobante-venta/${emitirContext.id}/emitir`);
     const numero = resp.data?.numero || `${resp.data?.serie || ""}-${String(resp.data?.correlativo || "").padStart(8, "0")}`;
     toastSuccess(`Comprobante emitido: ${numero}`);
+    emitirModalInstance?.hide();
     cargarComprobantes();
   } catch (e) {
     console.error("Error emitiendo borrador", e?.response || e);
     toastError(e?.response?.data?.message || "No se pudo emitir el comprobante");
+  } finally {
+    if (aprobarBtn) aprobarBtn.disabled = false;
+  }
+}
+
+function cvEmitirEditar() {
+  if (!emitirContext?.id) return;
+  window.location.href = `/facturacion/borradores/editar?id=${emitirContext.id}`;
+}
+
+function ensureEmitirModal() {
+  const modalEl = document.getElementById("cvEmitirModal");
+  if (!modalEl) return;
+  emitirModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+  const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
+  if (aprobarBtn && !aprobarBtn.dataset.bound) {
+    aprobarBtn.dataset.bound = "true";
+    aprobarBtn.addEventListener("click", cvEmitirAprobar);
+  }
+  const editarBtn = document.getElementById("cvEmitirEditarBtn");
+  if (editarBtn && !editarBtn.dataset.bound) {
+    editarBtn.dataset.bound = "true";
+    editarBtn.addEventListener("click", cvEmitirEditar);
+  }
+}
+
+function resetEmitirModal() {
+  const loader = document.getElementById("cvEmitirLoader");
+  const content = document.getElementById("cvEmitirContent");
+  const error = document.getElementById("cvEmitirError");
+  if (loader) loader.classList.remove("d-none");
+  if (content) content.classList.add("d-none");
+  if (error) {
+    error.textContent = "";
+    error.classList.add("d-none");
+  }
+  const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
+  if (aprobarBtn) aprobarBtn.disabled = true;
+}
+
+function renderEmitirError(msg) {
+  const loader = document.getElementById("cvEmitirLoader");
+  const content = document.getElementById("cvEmitirContent");
+  const error = document.getElementById("cvEmitirError");
+  if (loader) loader.classList.add("d-none");
+  if (content) content.classList.add("d-none");
+  if (error) {
+    error.textContent = msg;
+    error.classList.remove("d-none");
+  }
+}
+
+function renderEmitirModal(data) {
+  const loader = document.getElementById("cvEmitirLoader");
+  const content = document.getElementById("cvEmitirContent");
+  const error = document.getElementById("cvEmitirError");
+  if (loader) loader.classList.add("d-none");
+  if (content) content.classList.remove("d-none");
+  if (error) error.classList.add("d-none");
+
+  const estadoRaw = data?.estado?.name || data?.estado || "";
+  const estadoText = estadoLabel(estadoRaw);
+  const estadoCls = estadoClase(estadoRaw);
+  const numeroDisplay = obtenerNumeroDisplay(data);
+  const titulo = document.getElementById("cvEmitirTitulo");
+  const subtitulo = document.getElementById("cvEmitirSubtitulo");
+  const badge = document.getElementById("cvEmitirEstadoBadge");
+  if (titulo) titulo.textContent = `${data.tipo || "-"} ${numeroDisplay}`;
+  if (subtitulo) subtitulo.textContent = estadoText;
+  if (badge) {
+    badge.textContent = estadoText;
+    badge.className = `npn-listado-estado ${estadoCls}`.trim();
+  }
+
+  setEmitirValor("cvEmitirTipo", data.tipo || "-");
+  setEmitirValor("cvEmitirNumero", numeroDisplay);
+  setEmitirValor(
+    "cvEmitirFechaEmision",
+    formatearFechaInput(data.fechaEmisionReal || data.fechaEmision || data.fechaBorrador) || "-"
+  );
+  setEmitirValor("cvEmitirFormaPago", data.formaPago || "-");
+  setEmitirValor("cvEmitirTipoPago", data.tipoPago || "-");
+
+  const esCredito = String(data.formaPago || "").toUpperCase() === "CREDITO";
+  document.querySelectorAll(".cv-emitir-credito").forEach(row => {
+    row.classList.toggle("d-none", !esCredito);
+  });
+  setEmitirValor(
+    "cvEmitirFechaVencimiento",
+    esCredito ? (formatearFechaInput(data.fechaVencimiento) || "-") : "-"
+  );
+  setEmitirValor("cvEmitirCuotas", esCredito ? (data.cuotas ?? "-") : "-");
+  setEmitirValor("cvEmitirFrecuencia", esCredito ? (data.frecuenciaDias ?? "-") : "-");
+  setEmitirValor("cvEmitirObservaciones", data.observaciones || "");
+
+  const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
+  if (aprobarBtn) aprobarBtn.disabled = normalizarEstado(estadoRaw) !== "BORRADOR";
+
+  document.getElementById("cvEmitirCliente").textContent = data.receptorNombre || "-";
+  document.getElementById("cvEmitirClienteDoc").textContent = data.receptorNumDoc || "-";
+  document.getElementById("cvEmitirVendedor").textContent = data.funcionarioNombre || "–";
+  document.getElementById("cvEmitirNotaNumero").textContent = data.notaPedidoNumero || "-";
+
+  renderEmitirAuditoria(data);
+  renderEmitirAjusteResumen(data);
+  renderEmitirDetalleTabla(data.detalles || []);
+
+  document.getElementById("cvEmitirSubtotal").textContent = formatearMoneda(data.subtotal);
+  document.getElementById("cvEmitirIgv").textContent = formatearMoneda(data.igv);
+  document.getElementById("cvEmitirTotal").textContent = formatearMoneda(data.total);
+}
+
+function renderEmitirAuditoria(data) {
+  const creadoEl = document.getElementById("cvEmitirCreadoPor");
+  const aprobadoRow = document.getElementById("cvEmitirAprobadoPorRow");
+  const aprobadoEl = document.getElementById("cvEmitirAprobadoPor");
+  const creado = data?.creadoPorNombre || data?.usuarioNombre || "-";
+  const aprobado = data?.aprobadoPorNombre || data?.emitidoPorNombre || "";
+  if (creadoEl) creadoEl.textContent = creado || "-";
+  if (aprobado && aprobadoRow && aprobadoEl) {
+    aprobadoEl.textContent = aprobado;
+    aprobadoRow.classList.remove("d-none");
+  } else if (aprobadoRow) {
+    if (aprobadoEl) aprobadoEl.textContent = "-";
+    aprobadoRow.classList.add("d-none");
+  }
+}
+
+function renderEmitirAjusteResumen(data) {
+  const block = document.getElementById("cvEmitirAjusteBlock");
+  if (!block) return;
+  const monto = Number(data?.ajusteMonto || 0);
+  if (!monto) {
+    block.classList.add("d-none");
+    return;
+  }
+  const tipo = String(data.ajusteTipo || "").toUpperCase();
+  const forma = String(data.ajusteForma || "").toUpperCase();
+  const valor = data.ajusteValor != null
+    ? (forma === "PORCENTAJE"
+      ? `${Number(data.ajusteValor).toFixed(0)}%`
+      : formatearMoneda(data.ajusteValor))
+    : "-";
+  const montoFmt = `${monto >= 0 ? "+" : "-"}${formatearMoneda(Math.abs(monto))}`;
+  document.getElementById("cvEmitirAjusteTipo").textContent = tipo || "-";
+  document.getElementById("cvEmitirAjusteForma").textContent = forma || "-";
+  document.getElementById("cvEmitirAjusteValor").textContent = valor;
+  document.getElementById("cvEmitirAjusteMonto").textContent = montoFmt;
+  block.classList.remove("d-none");
+}
+
+function renderEmitirDetalleTabla(detalles) {
+  const tbody = document.getElementById("cvEmitirDetalleBody");
+  if (!tbody) return;
+  if (!detalles.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Sin detalles</td></tr>';
+    return;
+  }
+  tbody.innerHTML = detalles.map(d => {
+    const codigo = (d.productoCodigoInventario || d.codigoInventario || d.productoCodigo || "").toString().trim();
+    const nombre = (d.productoNombre || d.productoId || "-").toString().trim();
+    const etiqueta = codigo ? `${codigo} - ${nombre || "-"}` : (nombre || "-");
+    return `
+      <tr>
+        <td>${esc(etiqueta)}</td>
+        <td class="text-center">${d.cantidad || 0}</td>
+        <td class="text-end">${formatearMoneda(d.precioUnitario)}</td>
+        <td class="text-end">${formatearMoneda(d.total)}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function setEmitirValor(id, valor) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const safe = valor == null ? "" : valor;
+  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+    el.value = safe;
+  } else {
+    el.textContent = safe;
   }
 }
 
@@ -789,6 +992,13 @@ function formatearFechaHora(valor) {
   return String(valor);
 }
 
+function formatearFechaInput(valor) {
+  if (!valor) return "";
+  const d = parseFecha(valor);
+  if (!d || Number.isNaN(d.getTime())) return String(valor);
+  return d.toISOString().substring(0, 10);
+}
+
 function formatearMoneda(valor) {
   const num = Number(valor || 0);
   return `S/ ${num.toFixed(2)}`;
@@ -812,6 +1022,19 @@ function esc(texto) {
     .replace(/'/g, "&#039;");
 }
 
+function parseFecha(valor) {
+  if (!valor) return null;
+  if (typeof valor === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(valor)) {
+    const [fecha, hora] = valor.split(" ");
+    const [dd, mm, yyyy] = fecha.split("/");
+    const time = hora || "00:00:00";
+    return new Date(`${yyyy}-${mm}-${dd}T${time}`);
+  }
+  return new Date(valor);
+}
+
+let emitirModalInstance;
+let emitirContext = null;
 let guiaModalInstance;
 let guiaContext = null;
 let bajaModalInstance;

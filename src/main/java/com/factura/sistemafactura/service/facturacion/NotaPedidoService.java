@@ -72,11 +72,14 @@ import org.springframework.dao.DataIntegrityViolationException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -97,6 +100,8 @@ public class NotaPedidoService {
     private static final String DOCUMENTO_TIPO_NOTA_PEDIDO = "NOTA_PEDIDO";
     private static final List<EstadoComprobanteVenta> ESTADOS_COMPROBANTE_ACTIVO =
             List.of(EstadoComprobanteVenta.BORRADOR, EstadoComprobanteVenta.EMITIDA);
+    private static final Pattern SERIE_CORRELATIVO_PATTERN =
+            Pattern.compile("(?i)^([A-Z0-9]{1,4})-(\\d+)$");
 
     private final NotaPedidoRepository notaPedidoRepository;
     private final ClienteRepository clienteRepository;
@@ -205,6 +210,9 @@ public class NotaPedidoService {
 
     @Transactional
     public NotaPedidoResponse crear(NotaPedidoRequest request) {
+        if (request.getId() != null) {
+            return actualizar(request.getId(), request);
+        }
         if (request.getDetalles() == null || request.getDetalles().isEmpty()) {
             throw new IllegalArgumentException("La nota de pedido requiere al menos un detalle");
         }
@@ -230,17 +238,27 @@ public class NotaPedidoService {
             throw new IllegalArgumentException("Debe seleccionar un vendedor");
         }
 
+        List<DetalleBuildInput> detalleInputs = new ArrayList<>();
         for (NotaPedidoDetalleRequest detReq : request.getDetalles()) {
             Producto producto = productoRepository.findById(detReq.getProductoId())
                     .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado: " + detReq.getProductoId()));
             validarRetiros(detReq, producto.getId());
+            detalleInputs.add(new DetalleBuildInput(detReq, producto));
+        }
+
+        for (DetalleBuildInput input : detalleInputs) {
+            NotaPedidoDetalleRequest detReq = input.request;
+            Producto producto = input.producto;
             NotaPedidoDetalle det = new NotaPedidoDetalle();
             det.setNotaPedido(nota);
             det.setProducto(producto);
             TipoPrecioProducto precioTipo = resolverPrecioTipo(detReq.getPrecioTipo());
             validarPrecioOferta(cliente, precioTipo);
             validarPrecioDisponible(producto, precioTipo);
-            BigDecimal precioBase = obtenerPrecioBaseProducto(producto);
+            BigDecimal precioBase = obtenerPrecioBaseProducto(producto, detReq.getPrecioUnitario());
+            if (precioBase == null) {
+                throw new IllegalArgumentException("Precio base no definido para producto: " + detReq.getProductoId());
+            }
             int cantidadTotal = detReq.getCantidad();
             if (detReq.getRetiros() != null && !detReq.getRetiros().isEmpty()) {
                 cantidadTotal = detReq.getRetiros().stream().mapToInt(r -> r.getCantidad() == null ? 0 : r.getCantidad()).sum();
@@ -324,6 +342,138 @@ public class NotaPedidoService {
     }
 
     @Transactional
+    public NotaPedidoResponse actualizar(Long id, NotaPedidoRequest request) {
+        if (id == null) {
+            throw new IllegalArgumentException("Nota de pedido no encontrada");
+        }
+        if (request.getDetalles() == null || request.getDetalles().isEmpty()) {
+            throw new IllegalArgumentException("La nota de pedido requiere al menos un detalle");
+        }
+        if (request.getDetalles().size() > MAX_DETALLES) {
+            throw new IllegalArgumentException("Máximo 38 productos por Nota de Pedido");
+        }
+        NotaPedido nota = notaPedidoRepository.findWithDetallesById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Nota de pedido no encontrada"));
+        if (nota.getEstado() != EstadoNotaPedido.PENDIENTE) {
+            throw new IllegalStateException("Solo se pueden editar notas pendientes");
+        }
+        validarNotaNoCerrada(id);
+        Cliente cliente = clienteRepository.findById(request.getClienteId())
+                .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado"));
+
+        nota.setCliente(cliente);
+        receptorSnapshotService.aplicarSnapshot(nota, cliente);
+        if (request.getFuncionarioId() != null) {
+            nota.setVendedor(validarVendedor(request.getFuncionarioId()));
+        } else {
+            throw new IllegalArgumentException("Debe seleccionar un vendedor");
+        }
+
+        List<DetalleBuildInput> detalleInputs = new ArrayList<>();
+        for (NotaPedidoDetalleRequest detReq : request.getDetalles()) {
+            Producto producto = productoRepository.findById(detReq.getProductoId())
+                    .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado: " + detReq.getProductoId()));
+            validarRetiros(detReq, producto.getId());
+            detalleInputs.add(new DetalleBuildInput(detReq, producto));
+        }
+
+        nota.getDetalles().clear();
+        for (DetalleBuildInput input : detalleInputs) {
+            NotaPedidoDetalleRequest detReq = input.request;
+            Producto producto = input.producto;
+            NotaPedidoDetalle det = new NotaPedidoDetalle();
+            det.setNotaPedido(nota);
+            det.setProducto(producto);
+            TipoPrecioProducto precioTipo = resolverPrecioTipo(detReq.getPrecioTipo());
+            validarPrecioOferta(cliente, precioTipo);
+            validarPrecioDisponible(producto, precioTipo);
+            BigDecimal precioBase = obtenerPrecioBaseProducto(producto, detReq.getPrecioUnitario());
+            if (precioBase == null) {
+                throw new IllegalArgumentException("Precio base no definido para producto: " + detReq.getProductoId());
+            }
+            int cantidadTotal = detReq.getCantidad();
+            if (detReq.getRetiros() != null && !detReq.getRetiros().isEmpty()) {
+                cantidadTotal = detReq.getRetiros().stream().mapToInt(r -> r.getCantidad() == null ? 0 : r.getCantidad()).sum();
+            }
+            det.setCantidad(cantidadTotal);
+            det.setPrecioTipo(precioTipo);
+            det.setPrecioBase(precioBase);
+            det.setPrecioUnitario(detReq.getPrecioUnitario());
+            trace100("NP_INPUT_REQUEST",
+                    nota,
+                    null,
+                    producto,
+                    cantidadTotal,
+                    detReq.getPrecioUnitario(),
+                    null,
+                    null,
+                    null,
+                    null);
+            BigDecimal total = detReq.getPrecioUnitario()
+                    .multiply(BigDecimal.valueOf(cantidadTotal))
+                    .setScale(2, RoundingMode.HALF_UP);
+            det.setTotal(total);
+            if (detReq.getRetiros() != null) {
+                for (NotaPedidoDetalleRetiroRequest retiroReq : detReq.getRetiros()) {
+                    if (retiroReq.getCantidad() != null && retiroReq.getCantidad() > 0) {
+                        NotaPedidoDetalleAlmacen retiro = new NotaPedidoDetalleAlmacen();
+                        retiro.setDetalle(det);
+                        Almacen alm = almacenRepository.findById(retiroReq.getAlmacenId())
+                                .orElseThrow(() -> new IllegalArgumentException("Almacén no encontrado: " + retiroReq.getAlmacenId()));
+                        retiro.setAlmacen(alm);
+                        retiro.setCantidad(retiroReq.getCantidad());
+                        det.getRetirosPorAlmacen().add(retiro);
+                    }
+                }
+            }
+            nota.getDetalles().add(det);
+        }
+
+        asignarAjuste(nota, request, BigDecimal.ZERO);
+        TotalesNota totales = recalcularNotaPedidoConAjuste(nota, nota.getDetalles());
+        logDetallesNotaPedido(nota);
+        logTotalesNotaPedido(nota, "APROBAR");
+        logDetallesNotaPedido(nota);
+        logTotalesNotaPedido(nota, "ACTUALIZAR");
+        boolean aprobar = Boolean.TRUE.equals(request.getAprobar());
+        EstadoNotaPedido estadoBefore = nota.getEstado();
+        String serieBefore = nota.getSerie();
+        Integer corrBefore = nota.getCorrelativo();
+        nota.setEstado(aprobar ? EstadoNotaPedido.CONFIRMADA : EstadoNotaPedido.PENDIENTE);
+        if (aprobar && nota.getFechaAprobacion() == null) {
+            nota.setFechaAprobacion(LocalDateTime.now(ZONA_LIMA));
+        }
+
+        NotaPedido guardado;
+        if (aprobar) {
+            if (nota.getSerie() == null || nota.getCorrelativo() == null) {
+                NumeroDocumento numero = obtenerNumeroNotaPedidoC001();
+                nota.setSerie(numero.getSerie());
+                nota.setCorrelativo(numero.getCorrelativo());
+            }
+            guardado = guardarNotaPedidoConReintento(nota);
+            log.info("[NP_NUM] source=UI_EDITAR notaId={} beforeSerie={} beforeCorr={} afterSerie={} afterCorr={} estadoBefore={} estadoAfter={}",
+                    guardado.getId(),
+                    serieBefore,
+                    corrBefore,
+                    guardado.getSerie(),
+                    guardado.getCorrelativo(),
+                    estadoBefore,
+                    guardado.getEstado());
+        } else {
+            trace100NotaDetalles("NP_BEFORE_SAVE", nota);
+            guardado = notaPedidoRepository.save(nota);
+        }
+        log.debug("[DEV][NotaPedido] notaId={} total_bruto={} ajuste_monto={} total_final={} diff_centavos={}",
+                guardado.getId(),
+                totales.totalBruto,
+                totales.ajusteMonto,
+                totales.total,
+                totales.diffCentavos);
+        return mapearRespuesta(guardado);
+    }
+
+    @Transactional
     public ComprobanteVentaResponse guardarBorrador(Long notaPedidoId, NotaPedidoFacturarRequest request) {
         if (request == null || request.getTipo() == null) {
             throw new IllegalArgumentException("Tipo de comprobante es obligatorio");
@@ -379,9 +529,10 @@ public class NotaPedidoService {
         borrador.setSerie(null);
         borrador.setCorrelativo(null);
         borrador.setAlmacen(almacenPrincipal);
+        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
         LocalDateTime fechaEmision = request.getFechaEmision() != null
-                ? request.getFechaEmision().atStartOfDay(ZONA_LIMA).toLocalDateTime()
-                : LocalDate.now(ZONA_LIMA).atStartOfDay();
+                ? request.getFechaEmision().atTime(ahora.toLocalTime())
+                : ahora;
         borrador.setFechaEmision(fechaEmision);
         borrador.setFechaEmisionReal(null);
         borrador.setFechaAnulacion(null);
@@ -889,6 +1040,16 @@ public class NotaPedidoService {
         }
     }
 
+    private static final class DetalleBuildInput {
+        private final NotaPedidoDetalleRequest request;
+        private final Producto producto;
+
+        private DetalleBuildInput(NotaPedidoDetalleRequest request, Producto producto) {
+            this.request = request;
+            this.producto = producto;
+        }
+    }
+
     private List<StockPorAlmacenResponse> obtenerStockProducto(Long productoId) {
         if (productoId == null) {
             return List.of();
@@ -913,8 +1074,9 @@ public class NotaPedidoService {
         }
     }
 
-    private BigDecimal obtenerPrecioBaseProducto(Producto producto) {
-        return producto != null ? producto.getPrecioUnitario() : null;
+    private BigDecimal obtenerPrecioBaseProducto(Producto producto, BigDecimal precioFallback) {
+        BigDecimal base = producto != null ? producto.getPrecioUnitario() : null;
+        return base != null ? base : precioFallback;
     }
 
     private void validarPrecioDisponible(Producto producto, TipoPrecioProducto tipo) {
@@ -1267,7 +1429,7 @@ public class NotaPedidoService {
                                                   String texto,
                                                   List<String> estadosRaw,
                                                   Long clienteId,
-                                                  String clienteDocumento,
+                                                  Boolean ventaConfirmada,
                                                   LocalDate fechaInicio,
                                                   LocalDate fechaFin) {
         long totalStart = System.nanoTime();
@@ -1285,21 +1447,47 @@ public class NotaPedidoService {
         LocalDateTime inicioDt = inicio != null ? inicio.atStartOfDay() : null;
         LocalDateTime finDt = fin != null ? fin.plusDays(1).atStartOfDay().minusNanos(1) : null;
 
-        String textoLike = normalizarFiltroLike(texto);
-        String documentoLike = normalizarFiltroLike(clienteDocumento);
+        String textoLike = null;
+        Integer correlativoExacto = null;
+        String serieFiltro = null;
+        if (texto != null) {
+            String limpio = texto.trim();
+            if (!limpio.isBlank()) {
+                Matcher matcher = SERIE_CORRELATIVO_PATTERN.matcher(limpio);
+                if (matcher.matches()) {
+                    serieFiltro = matcher.group(1).toUpperCase(Locale.ROOT);
+                    String correlativoRaw = matcher.group(2);
+                    try {
+                        correlativoExacto = Integer.valueOf(correlativoRaw);
+                    } catch (NumberFormatException ex) {
+                        correlativoExacto = -1;
+                    }
+                } else if (limpio.matches("\\d+")) {
+                    try {
+                        correlativoExacto = Integer.valueOf(limpio);
+                    } catch (NumberFormatException ex) {
+                        correlativoExacto = -1;
+                    }
+                } else {
+                    textoLike = normalizarFiltroLike(limpio);
+                }
+            }
+        }
         List<EstadoNotaPedido> estados = parsearEstados(estadosRaw);
         boolean estadoVacio = estados.isEmpty();
         if (estadoVacio) {
-            estados = Collections.singletonList(EstadoNotaPedido.PENDIENTE);
+            estados = Arrays.asList(EstadoNotaPedido.values());
         }
 
         long findStart = System.nanoTime();
         Page<NotaPedido> page = notaPedidoRepository.buscarListado(
                 textoLike,
+                correlativoExacto,
+                serieFiltro,
+                ventaConfirmada,
                 estadoVacio,
                 estados,
                 clienteId,
-                documentoLike,
                 inicioDt,
                 finDt,
                 effective);
@@ -2913,6 +3101,7 @@ public class NotaPedidoService {
         ComprobanteVentaDetalleResponse d = new ComprobanteVentaDetalleResponse();
         d.setDetalleId(det.getId());
         d.setProductoId(det.getProducto() != null ? det.getProducto().getId() : null);
+        d.setProductoCodigoInventario(det.getProducto() != null ? det.getProducto().getCodigoInventario() : null);
         d.setProductoNombre(det.getProducto() != null ? det.getProducto().getNombre() : null);
         d.setCantidad(det.getCantidad());
         d.setPrecioUnitario(det.getPrecioUnitario());

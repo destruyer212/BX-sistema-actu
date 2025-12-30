@@ -34,6 +34,8 @@
                   <label class="form-label small fw-semibold">Estado</label>
                   <select class="form-select form-select-sm npn-filter-input" id="cvEstadoSelect">
                     <option value="TODOS" selected>Todos</option>
+                    <option value="PENDIENTE_SUNAT">Pendientes SUNAT</option>
+                    <option value="BAJAS_PENDIENTES_SUNAT">Bajas Pendientes SUNAT</option>
                     <option value="BORRADOR">Borrador</option>
                     <option value="EMITIDA">Emitida</option>
                     <option value="ANULADO_POR_BAJA">Anulado por baja</option>
@@ -122,6 +124,155 @@
         </section>
       </div>
     </main>
+  </div>
+
+  <div class="modal fade npn-modal npn-facturacion-modal cv-emitir-modal" id="cvEmitirModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-0 npn-modal-header">
+          <div>
+            <div class="npn-pill text-uppercase mb-1">Comprobante</div>
+            <h5 class="modal-title fw-bold mb-0">Emitir comprobante</h5>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <div id="cvEmitirLoader" class="text-center py-5 text-muted">Cargando comprobante...</div>
+          <div id="cvEmitirError" class="text-center text-danger small d-none"></div>
+          <div id="cvEmitirContent" class="d-none">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <p class="npn-listado-title mb-1" id="cvEmitirTitulo">-</p>
+                <p class="text-muted small mb-0" id="cvEmitirSubtitulo">-</p>
+              </div>
+              <span id="cvEmitirEstadoBadge" class="npn-listado-estado"></span>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-4">
+                <label class="form-label small text-uppercase">Tipo</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirTipo" disabled>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-uppercase">Número</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirNumero" disabled>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-uppercase">Fecha emisión</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirFechaEmision" disabled>
+              </div>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-4">
+                <label class="form-label small text-uppercase">Forma de pago</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirFormaPago" disabled>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-uppercase">Tipo de pago</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirTipoPago" disabled>
+              </div>
+              <div class="col-md-4 cv-emitir-credito d-none">
+                <label class="form-label small text-uppercase">Fecha vencimiento</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirFechaVencimiento" disabled>
+              </div>
+            </div>
+            <div class="row g-3 mb-3 cv-emitir-credito d-none">
+              <div class="col-md-6">
+                <label class="form-label small text-uppercase">Abonos</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirCuotas" disabled>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-uppercase">Frecuencia (días)</label>
+                <input type="text" class="form-control form-control-sm" id="cvEmitirFrecuencia" disabled>
+              </div>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <div class="npn-block rounded-2xl border border-slate-200 bg-slate-50 h-100">
+                  <p class="text-muted small text-uppercase mb-1">Cliente</p>
+                  <div class="fw-semibold" id="cvEmitirCliente">-</div>
+                  <div class="small text-muted" id="cvEmitirClienteDoc">-</div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="npn-block rounded-2xl border border-slate-200 bg-slate-50 h-100">
+                  <p class="text-muted small text-uppercase mb-1">Vendedor</p>
+                  <div class="fw-semibold" id="cvEmitirVendedor">-</div>
+                  <div class="small text-muted">Nota Pedido: <span id="cvEmitirNotaNumero">-</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-12">
+                <div class="npn-block rounded-2xl border border-slate-200 bg-slate-50 h-100">
+                  <p class="text-muted small text-uppercase mb-1">Auditoría</p>
+                  <div class="small"><span class="fw-semibold">Creado por:</span> <span id="cvEmitirCreadoPor">-</span></div>
+                  <div class="small d-none" id="cvEmitirAprobadoPorRow"><span class="fw-semibold">Aprobado por:</span> <span id="cvEmitirAprobadoPor">-</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small text-uppercase">Observaciones</label>
+              <textarea class="form-control form-control-sm" rows="2" id="cvEmitirObservaciones" placeholder="Opcional" disabled></textarea>
+            </div>
+            <div class="table-responsive mb-3 npn-table-wrapper border border-slate-200 rounded-2xl">
+              <table class="table table-sm align-middle npn-table npn-table--detalle mb-0">
+                <thead class="npn-table-head">
+                  <tr>
+                    <th>Producto</th>
+                    <th class="text-center">Cantidad</th>
+                    <th class="text-end">Precio</th>
+                    <th class="text-end">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="cvEmitirDetalleBody">
+                  <tr><td colspan="4" class="text-center text-muted py-3">Sin detalles</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="cvEmitirAjusteBlock" class="npn-block rounded-2xl border border-slate-200 bg-warning bg-opacity-10 d-none mb-3">
+              <div class="fw-semibold mb-1">Ajuste aplicado</div>
+              <div class="small text-muted">
+                <span class="fw-semibold">Tipo:</span> <span id="cvEmitirAjusteTipo">-</span>
+                <span class="mx-2">|</span>
+                <span class="fw-semibold">Forma:</span> <span id="cvEmitirAjusteForma">-</span>
+                <span class="mx-2">|</span>
+                <span class="fw-semibold">Valor:</span> <span id="cvEmitirAjusteValor">-</span>
+              </div>
+              <div class="small">
+                <span class="fw-semibold">Monto aplicado:</span> <span id="cvEmitirAjusteMonto">-</span>
+              </div>
+            </div>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <div class="npn-summary text-end">
+                  <div class="text-muted small">Subtotal</div>
+                  <div class="fw-semibold" id="cvEmitirSubtotal">S/ 0.00</div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="npn-summary text-end">
+                  <div class="text-muted small">IGV</div>
+                  <div class="fw-semibold" id="cvEmitirIgv">S/ 0.00</div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="npn-summary text-end bg-slate-50">
+                  <div class="text-muted small">Total</div>
+                  <div class="fw-bold fs-5" id="cvEmitirTotal">S/ 0.00</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer npn-footer-actions npn-facturacion-footer d-flex justify-content-between w-100">
+          <button type="button" class="btn npn-footer-btn npn-footer-success" id="cvEmitirAprobarBtn">Aprobar</button>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn npn-footer-btn npn-footer-secondary" id="cvEmitirEditarBtn">Editar</button>
+            <button type="button" class="btn npn-footer-btn npn-footer-outline" data-bs-dismiss="modal">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>

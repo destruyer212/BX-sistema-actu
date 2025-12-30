@@ -41,6 +41,8 @@ let npnPageLoading = false;
 let npnActionInProgress = false;
 let npnRedirecting = false;
 const CATALOGO_PAGE_SIZE = 30;
+const NPN_CART_VISIBLE_ROWS = 3;
+let npnCarritoHeightRaf = null;
 let npnCatalogScrollBound = false;
 const MAX_NP_PRODUCTOS = 38;
 const npnCatalogState = {
@@ -94,6 +96,7 @@ function bindEvents() {
   document.getElementById("npnCatalogModal")?.addEventListener("hidden.bs.modal", () => {
     abortCatalogRequest();
   });
+  window.addEventListener("resize", scheduleCarritoHeightUpdate);
   document.getElementById("npnClienteBuscar")?.addEventListener("input", programarBusquedaCliente);
   document.getElementById("npnClienteBuscar")?.addEventListener("focus", () => {
     if (clienteHideTimer) clearTimeout(clienteHideTimer);
@@ -103,6 +106,11 @@ function bindEvents() {
   document.getElementById("npnClienteBuscar")?.addEventListener("input", markDirty);
   document.getElementById("npnClienteBuscar")?.addEventListener("blur", () => {
     clienteHideTimer = setTimeout(() => mostrarResultadosClientes(false), 160);
+  });
+  document.getElementById("npnClienteDocumento")?.addEventListener("change", (ev) => {
+    if (npnState.readOnly) return;
+    aplicarDocumentoSeleccion(ev?.target?.value || "");
+    markDirty();
   });
   document.getElementById("npnConfirmarPrecio")?.addEventListener("click", confirmarSeleccionPrecio);
   document.getElementById("npnPriceValor")?.addEventListener("input", recalcularPrecioModal);
@@ -337,19 +345,32 @@ async function cargarNotaExistente(id, loadToken) {
       const fechaFormateada = formatFechaInput(nota.fechaCreacion);
       if (fechaFormateada) fechaInput.value = fechaFormateada;
     }
+    const clienteCache = clientesCache.find(c => Number(c.id) === Number(nota.clienteId));
+    const personaCodigo = nota.clienteTipoPersonaCodigo || clienteCache?.tipoPersonaCodigo || "";
+    const docNumero = clienteCache?.numeroDocumento || nota.clienteDocumento || "";
+    const docTipoNombre = clienteCache?.tipoDocumentoNombre || "Documento";
+    const rucCliente = nota.clienteRuc || clienteCache?.ruc || "";
+    const docInicial = resolveDocumentoInicial({
+      tipoPersonaCodigo: personaCodigo,
+      numeroDocumento: docNumero,
+      docTipoNombre,
+      ruc: rucCliente
+    });
     npnState.cliente = {
       id: nota.clienteId,
       nombre: nota.clienteNombre || "",
-      doc: nota.clienteDocumento || "",
+      doc: docInicial.numero,
+      docTipo: docInicial.tipo,
+      docTipoNombre,
+      numeroDocumento: docNumero,
       direccion: nota.clienteDireccion || "",
       tipoClienteId: nota.clienteTipoId != null ? Number(nota.clienteTipoId) : null,
-      tipoPersonaCodigo: nota.clienteTipoPersonaCodigo || "",
-      ruc: nota.clienteRuc || ""
+      tipoPersonaCodigo: personaCodigo || "",
+      ruc: rucCliente
     };
     const buscarInput = document.getElementById("npnClienteBuscar");
     if (buscarInput) buscarInput.value = npnState.cliente.nombre || "";
-    const docInput = document.getElementById("npnClienteDocumento");
-    if (docInput) docInput.value = npnState.cliente.doc || "";
+    renderDocumentoClienteSelect();
     const nombreInput = document.getElementById("npnClienteNombre");
     if (nombreInput) nombreInput.value = npnState.cliente.nombre || "";
     const dirInput = document.getElementById("npnDireccion");
@@ -654,19 +675,22 @@ function renderResultadosClientes(lista) {
   }
   cont.innerHTML = lista.map(c => {
     const nombre = resolverNombreCliente(c);
-    const doc = c.ruc || c.numeroDocumento || "-";
+    const docNumero = (c.numeroDocumento || "").toString().trim();
+    const docTipo = (c.tipoDocumentoNombre || "Documento").toString().trim();
+    const docPreview = docNumero || (c.ruc || "-");
     const direccion = c.direccion || "";
     const persona = (c.tipoPersonaCodigo || "").toUpperCase();
-    const ruc = persona === "JURIDICA" ? (c.numeroDocumento || "") : (c.ruc || "");
+    const ruc = persona === "JURIDICA" ? (docNumero || "") : (c.ruc || "");
     return `<button type="button" class="list-group-item list-group-item-action"
               data-id="${escAttr(c.id)}"
               data-nombre="${escAttr(nombre)}"
-              data-doc="${escAttr(doc)}"
+              data-doc-numero="${escAttr(docNumero)}"
+              data-doc-tipo="${escAttr(docTipo)}"
               data-dir="${escAttr(direccion)}"
               data-tipo-cliente="${c.tipoClienteId != null ? c.tipoClienteId : ""}"
               data-tipo-persona="${escAttr(persona)}"
               data-ruc="${escAttr(ruc)}">
-              ${esc(nombre)} <span class="text-muted small">(${esc(doc)})</span>
+              ${esc(nombre)} <span class="text-muted small">(${esc(docPreview)})</span>
             </button>`;
   }).join("");
   cont.classList.add("show");
@@ -681,18 +705,31 @@ function renderResultadosClientes(lista) {
 function seleccionarCliente(btn) {
   if (npnState.readOnly) return;
   const id = Number(btn.getAttribute("data-id"));
+  const personaCodigo = btn.getAttribute("data-tipo-persona") || "";
+  const docNumero = btn.getAttribute("data-doc-numero") || "";
+  const docTipoNombre = btn.getAttribute("data-doc-tipo") || "Documento";
+  const ruc = btn.getAttribute("data-ruc") || "";
+  const docInicial = resolveDocumentoInicial({
+    tipoPersonaCodigo: personaCodigo,
+    numeroDocumento: docNumero,
+    docTipoNombre,
+    ruc
+  });
   npnState.cliente = {
     id,
     nombre: btn.getAttribute("data-nombre") || "",
-    doc: btn.getAttribute("data-doc") || "",
+    doc: docInicial.numero,
+    docTipo: docInicial.tipo,
+    docTipoNombre,
+    numeroDocumento: docNumero,
     direccion: btn.getAttribute("data-dir") || "",
     tipoClienteId: Number(btn.getAttribute("data-tipo-cliente")) || null,
-    tipoPersonaCodigo: btn.getAttribute("data-tipo-persona") || "",
-    ruc: btn.getAttribute("data-ruc") || ""
+    tipoPersonaCodigo: personaCodigo,
+    ruc
   };
   const idInput = document.getElementById("npnClienteId");
   if (idInput) idInput.value = id ? String(id) : "";
-  document.getElementById("npnClienteDocumento").value = npnState.cliente.doc;
+  renderDocumentoClienteSelect();
   document.getElementById("npnClienteNombre").value = npnState.cliente.nombre;
   const dirInput = document.getElementById("npnDireccion");
   if (dirInput) {
@@ -702,6 +739,104 @@ function seleccionarCliente(btn) {
   if (clienteHideTimer) clearTimeout(clienteHideTimer);
   limpiarResultadosClientes();
   renderProductos(npnState.catalogLista || []);
+}
+
+function resolveDocumentoInicial(info) {
+  if (!info) return { tipo: "", numero: "" };
+  const persona = (info.tipoPersonaCodigo || "").toUpperCase();
+  const docNumero = (info.numeroDocumento || "").toString().trim();
+  const docTipo = (info.docTipoNombre || info.docTipo || "Documento").toString().trim() || "Documento";
+  const ruc = (info.ruc || "").toString().trim();
+  if (persona === "JURIDICA") {
+    const numero = docNumero || ruc;
+    return { tipo: numero ? "RUC" : "", numero };
+  }
+  if (docNumero) {
+    return { tipo: docTipo, numero: docNumero };
+  }
+  if (ruc) {
+    return { tipo: "RUC", numero: ruc };
+  }
+  return { tipo: "", numero: "" };
+}
+
+function obtenerDocumentosCliente(cliente) {
+  if (!cliente) return { persona: "", docs: [] };
+  const persona = (cliente.tipoPersonaCodigo || "").toUpperCase();
+  const docNumero = (cliente.numeroDocumento || "").toString().trim();
+  const docTipo = (cliente.docTipoNombre || cliente.docTipo || "Documento").toString().trim() || "Documento";
+  const ruc = (cliente.ruc || "").toString().trim();
+  const docs = [];
+  if (persona === "JURIDICA") {
+    const numero = docNumero || ruc;
+    if (numero) docs.push({ tipo: "RUC", numero });
+  } else {
+    if (docNumero) docs.push({ tipo: docTipo, numero: docNumero });
+    if (ruc && ruc !== docNumero) docs.push({ tipo: "RUC", numero: ruc });
+    if (!docs.length && ruc) docs.push({ tipo: "RUC", numero: ruc });
+  }
+  return { persona, docs };
+}
+
+function buildDocOptionValue(tipo, numero) {
+  const tipoTexto = (tipo || "").toString().trim().toUpperCase();
+  const numeroTexto = (numero || "").toString().trim();
+  if (!numeroTexto) return "";
+  return `${tipoTexto}:${numeroTexto}`;
+}
+
+function parseDocOptionValue(value) {
+  const raw = String(value || "");
+  const idx = raw.indexOf(":");
+  if (idx === -1) return { tipo: "", numero: raw };
+  return { tipo: raw.slice(0, idx), numero: raw.slice(idx + 1) };
+}
+
+function aplicarDocumentoSeleccion(value) {
+  if (!npnState.cliente) return;
+  const { tipo, numero } = parseDocOptionValue(value);
+  npnState.cliente.doc = numero || "";
+  npnState.cliente.docTipo = tipo || "";
+}
+
+function renderDocumentoClienteSelect() {
+  const select = document.getElementById("npnClienteDocumento");
+  if (!select) return;
+  if (!npnState.cliente) {
+    resetDocumentoClienteSelect();
+    return;
+  }
+  const { persona, docs } = obtenerDocumentosCliente(npnState.cliente);
+  const opciones = ['<option value="">Opcional</option>']
+    .concat(docs.map(doc => {
+      const value = buildDocOptionValue(doc.tipo, doc.numero);
+      const label = `${doc.tipo} - ${doc.numero}`;
+      return `<option value="${escAttr(value)}">${esc(label)}</option>`;
+    }));
+  select.innerHTML = opciones.join("");
+  select.disabled = npnState.readOnly || persona === "JURIDICA";
+  const preferValue = npnState.cliente.doc
+    ? buildDocOptionValue(npnState.cliente.docTipo || docs[0]?.tipo || "", npnState.cliente.doc)
+    : "";
+  const hasPrefer = preferValue && Array.from(select.options).some(opt => opt.value === preferValue);
+  if (hasPrefer) {
+    select.value = preferValue;
+  } else if (!npnState.cliente.doc) {
+    select.value = "";
+  } else if (docs.length) {
+    select.value = buildDocOptionValue(docs[0].tipo, docs[0].numero);
+  } else {
+    select.value = "";
+  }
+  aplicarDocumentoSeleccion(select.value);
+}
+
+function resetDocumentoClienteSelect() {
+  const select = document.getElementById("npnClienteDocumento");
+  if (!select) return;
+  select.innerHTML = '<option value="">Opcional</option>';
+  select.value = "";
+  select.disabled = true;
 }
 
 function clientePuedeUsarOferta() {
@@ -720,10 +855,9 @@ function limpiarSeleccionCliente() {
   npnState.cliente = null;
   const buscarInput = document.getElementById("npnClienteBuscar");
   if (buscarInput && buscarInput.value) return;
-  const docInput = document.getElementById("npnClienteDocumento");
   const nombreInput = document.getElementById("npnClienteNombre");
   const idInput = document.getElementById("npnClienteId");
-  if (docInput) docInput.value = "";
+  resetDocumentoClienteSelect();
   if (nombreInput) nombreInput.value = "";
   if (idInput) idInput.value = "";
 }
@@ -1536,6 +1670,52 @@ function fusionarRetiros(a, b) {
   return Array.from(mapa.entries()).map(([almacenId, cantidad]) => ({ almacenId, cantidad }));
 }
 
+function scheduleCarritoHeightUpdate() {
+  if (npnCarritoHeightRaf) {
+    cancelAnimationFrame(npnCarritoHeightRaf);
+  }
+  npnCarritoHeightRaf = requestAnimationFrame(() => {
+    npnCarritoHeightRaf = null;
+    ajustarAlturaCarrito();
+  });
+}
+
+function resetCarritoHeight() {
+  const wrapper = document.querySelector(".npn-cart-table");
+  if (wrapper) {
+    wrapper.style.maxHeight = "";
+  }
+}
+
+function ajustarAlturaCarrito() {
+  const wrapper = document.querySelector(".npn-cart-table");
+  if (!wrapper) return;
+  if (!window.matchMedia || !window.matchMedia("(min-width: 992px)").matches) {
+    wrapper.style.maxHeight = "";
+    return;
+  }
+  const tbody = wrapper.querySelector("tbody");
+  if (!tbody) return;
+  const rows = Array.from(tbody.querySelectorAll("tr"));
+  if (!rows.length) {
+    wrapper.style.maxHeight = "";
+    return;
+  }
+  const header = wrapper.querySelector("thead");
+  const visibleRows = rows.slice(0, NPN_CART_VISIBLE_ROWS);
+  let rowsHeight = 0;
+  visibleRows.forEach(row => {
+    rowsHeight += row.offsetHeight;
+  });
+  if (!rowsHeight) {
+    wrapper.style.maxHeight = "";
+    return;
+  }
+  const headerHeight = header ? header.offsetHeight : 0;
+  const borderOffset = wrapper.offsetHeight - wrapper.clientHeight;
+  wrapper.style.maxHeight = `${Math.ceil(headerHeight + rowsHeight + borderOffset)}px`;
+}
+
 function renderCarrito() {
   const tbody = document.getElementById("npnCarritoBody");
   const cards = document.getElementById("npnCarritoCards");
@@ -1549,6 +1729,7 @@ function renderCarrito() {
     if (cards) {
       cards.innerHTML = `<div class="npn-carrito-card npn-carrito-card--empty text-muted text-center">Agrega productos para continuar.</div>`;
     }
+    resetCarritoHeight();
     return;
   }
   const rows = [];
@@ -1614,6 +1795,7 @@ function renderCarrito() {
     bindCarritoActions(tbody);
     bindCarritoActions(cards);
   }
+  scheduleCarritoHeightUpdate();
 }
 
 function bindCarritoActions(container) {
@@ -1894,6 +2076,9 @@ async function guardarNota(aprobar) {
     ajusteMonto: Number((npnState.ajuste.monto || 0).toFixed(2)),
     funcionarioId: npnState.vendedorId
   };
+  if (npnState.notaId) {
+    payload.id = npnState.notaId;
+  }
   // DEBUG: activar temporalmente para verificar payload de edicion.
   const DEBUG = false;
   if (DEBUG) {
@@ -2008,6 +2193,10 @@ async function confirmarAccion(tipo) {
 
 function toggleCrearOtraNota(visible) {
   const btn = document.getElementById("npnCrearOtraNota");
+  const wrapper = document.getElementById("npnCrearOtraWrapper");
+  if (wrapper) {
+    wrapper.classList.toggle("d-none", !visible);
+  }
   if (!btn) return;
   btn.classList.toggle("d-none", !visible);
   btn.disabled = !visible;
@@ -2070,6 +2259,7 @@ function aplicarModoLectura(readOnly) {
   if (npnState.readOnly) {
     mostrarResultadosClientes(false);
   }
+  renderDocumentoClienteSelect();
   renderCarrito();
   validarBotonesAccion();
 }

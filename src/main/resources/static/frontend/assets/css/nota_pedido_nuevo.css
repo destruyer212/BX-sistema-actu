@@ -644,7 +644,94 @@
   }
 }
 
+.npn-nuevo-page .bx-content {
+  padding-top: 0.25rem !important;
+}
+
 @media (min-width: 992px) {
+  .npn-nuevo-page {
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .npn-nuevo-page .bx-wrapper {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .bx-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .bx-content > .mx-auto {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-nuevo-card {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-nuevo-card > .card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-nuevo-card > .card-footer {
+    flex: 0 0 auto;
+  }
+
+  .npn-nuevo-page .npn-nuevo-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-product-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-product-body {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-product-body > [class*="col"] {
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-product-list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .npn-nuevo-page .npn-product-list .npn-cart-table {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .npn-body-light .npn-catalog-modal .modal-dialog {
+    max-width: 1400px;
+    width: min(1400px, 96vw);
+  }
+
   .npn-body-light .npn-catalog-modal .modal-content {
     border-radius: 20px;
   }
@@ -734,6 +821,35 @@
   .npn-body-light .npn-catalog-modal .npn-btn-trasladar {
     border-radius: 12px;
     box-shadow: 0 10px 20px rgba(245, 158, 11, 0.22);
+  }
+
+  .npn-body-light .npn-facturacion-modal .modal-content,
+  .npn-body-light .npn-aprobacion-modal .modal-content {
+    border-radius: 20px;
+  }
+
+  .npn-body-light .npn-facturacion-modal .modal-header,
+  .npn-body-light .npn-aprobacion-modal .modal-header {
+    padding: 18px 24px;
+    border-bottom: 1px solid #e2e8f0;
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(14, 165, 233, 0.06));
+  }
+
+  .npn-body-light .npn-facturacion-modal .modal-title,
+  .npn-body-light .npn-aprobacion-modal .modal-title {
+    font-size: 1.1rem;
+  }
+
+  .npn-body-light .npn-facturacion-modal .modal-footer,
+  .npn-body-light .npn-aprobacion-modal .modal-footer {
+    padding: 16px 24px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+  }
+
+  .npn-body-light .npn-facturacion-modal .npn-modal-badge,
+  .npn-body-light .npn-aprobacion-modal .npn-modal-badge {
+    margin-top: 6px;
   }
 }
 
@@ -1167,7 +1283,19 @@
   color: #e5ecf5;
 }
 
+.npn-modal .form-select {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e5ecf5;
+}
+
 .npn-modal .form-control:focus {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--npn-primary);
+  box-shadow: none;
+}
+
+.npn-modal .form-select:focus {
   background: rgba(255, 255, 255, 0.08);
   border-color: var(--npn-primary);
   box-shadow: none;
@@ -1319,6 +1447,10 @@
 .npn-body-light .npn-block {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
+}
+
+.npn-body-light .npn-block--compact {
+  padding: 10px 12px;
 }
 
 .npn-body-light .npn-summary {
@@ -1521,6 +1653,18 @@
   border-color: #b6c2db;
 }
 
+.npn-body-light .npn-footer-actions .npn-footer-secondary {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 12px 22px rgba(2, 132, 199, 0.28);
+}
+
+.npn-body-light .npn-footer-actions .npn-footer-secondary:hover {
+  background: #0369a1;
+  border-color: #0369a1;
+}
+
 .npn-body-light .npn-catalog-toolbar {
   background: rgba(248, 250, 252, 0.96);
 }
@@ -1704,9 +1848,39 @@
   color: #0f172a;
 }
 
+.npn-body-light .npn-modal .form-select {
+  background: #ffffff;
+  border-color: #cbd5f5;
+  color: #0f172a;
+}
+
 .npn-body-light .npn-modal .form-control:focus {
   border-color: #0ea5e9;
   box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+}
+
+.npn-body-light .npn-modal .form-select:focus {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+}
+
+.npn-body-light .npn-facturacion-modal .npn-facturacion-ajuste {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.npn-body-light .npn-facturacion-modal .npn-facturacion-ajuste .text-muted {
+  color: #b45309;
+}
+
+.npn-body-light .npn-facturacion-modal .npn-facturacion-total {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.npn-body-light .npn-facturacion-modal .npn-facturacion-doc {
+  color: #15803d;
 }
 
 .npn-nuevo-page .form-control,
