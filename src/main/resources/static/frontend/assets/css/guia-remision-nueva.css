@@ -13,6 +13,28 @@
   gap: 0.75rem;
 }
 
+.guia-remision-form {
+  --gr-panel-gap: 12px;
+}
+
+.guia-remision-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.guia-panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gr-panel-gap);
+}
+
+.guia-panel {
+  height: auto;
+  overflow: visible;
+}
+
 .guia-remision-detalle {
   border-radius: 1rem;
 }
@@ -59,5 +81,29 @@
   .gr-detalle-meta {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 991.98px) {
+  .guia-remision-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 992px) {
+  .guia-remision-page.npn-nuevo-page {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+  }
+
+  .guia-remision-page.npn-nuevo-page .bx-wrapper,
+  .guia-remision-page.npn-nuevo-page .bx-content,
+  .guia-remision-page.npn-nuevo-page .bx-content > .mx-auto {
+    min-height: 0;
+  }
+
+  .guia-remision-page.npn-nuevo-page .bx-content {
+    overflow: visible;
   }
 }

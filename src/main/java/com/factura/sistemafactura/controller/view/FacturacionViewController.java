@@ -99,6 +99,21 @@ public class FacturacionViewController {
         return "forward:/frontend/pages/facturacion/notas_credito_aceptadas_sunat/json.html";
     }
 
+    @GetMapping("/guias-remision-sunat")
+    public String guiasRemisionSunat() {
+        return "forward:/frontend/pages/facturacion/guia_remision_sunat/index.html";
+    }
+
+    @GetMapping("/guias-remision-sunat/{id}/xml")
+    public String guiasRemisionSunatXml(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/guia_remision_sunat/xml.html";
+    }
+
+    @GetMapping("/guias-remision-sunat/{id}/json")
+    public String guiasRemisionSunatJson(@PathVariable Long id) {
+        return "forward:/frontend/pages/facturacion/guia_remision_sunat/json.html";
+    }
+
     @GetMapping("/notas-debito/{id}/xml")
     public String notasDebitoXml(@PathVariable Long id) {
         return "forward:/frontend/pages/facturacion/notas_debito/xml.html";
@@ -137,6 +152,11 @@ public class FacturacionViewController {
     @GetMapping("/cuotasv3/deudas")
     public String gestionDeudas() {
         return "facturacion/cuotasv3/deudas";
+    }
+
+    @GetMapping("/cuotasv3/abonos-registrados")
+    public String abonosRegistrados() {
+        return "facturacion/cuotasv3/abonos_registrados";
     }
 
     @GetMapping("/inventariov3/inventario")

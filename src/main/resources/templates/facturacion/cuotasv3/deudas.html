@@ -35,7 +35,6 @@
                 <div class="deudas-panel-title">
                   <h2>Clientes credito</h2>
                   <span class="deudas-chip deudas-chip--muted" id="clientesCount">0</span>
-                  <span class="deudas-chip deudas-chip--muted" id="vendedorSeleccionadoLabel">Sin vendedor</span>
                 </div>
                 <div class="deudas-panel-tools">
                   <div class="input-group input-group-sm deudas-search">
@@ -63,7 +62,6 @@
                 <div class="deudas-panel-title">
                   <h2>Comprobantes credito</h2>
                   <span class="deudas-chip deudas-chip--muted" id="comprobantesCount">0</span>
-                  <span class="deudas-chip deudas-chip--muted" id="clienteSeleccionadoLabel">Sin cliente</span>
                 </div>
                 <div class="deudas-panel-tools">
                   <div class="input-group input-group-sm deudas-search">
@@ -85,7 +83,6 @@
               <div class="deudas-panel-header">
                 <div class="deudas-panel-title">
                   <h2>Abonos</h2>
-                  <span class="deudas-chip deudas-chip--muted" id="comprobanteSeleccionadoLabel">Sin comprobante</span>
                 </div>
                 <div class="deudas-panel-tools deudas-panel-tools--actions">
                   <div class="deudas-panel-tools-row">
@@ -101,6 +98,9 @@
                     </button>
                     <button class="btn btn-primary btn-sm deudas-btn" id="abrirPagoBtn" disabled>
                       <i class="bi bi-cash-coin me-1"></i>Registrar abono
+                    </button>
+                    <button class="btn btn-outline-primary btn-sm deudas-btn" id="verAbonosBtn" disabled>
+                      <i class="bi bi-box-arrow-up-right me-1"></i>Ver abonos registrados
                     </button>
                     <button class="btn btn-outline-danger btn-sm deudas-btn" id="eliminarDeudaBtn" disabled>
                       <i class="bi bi-trash me-1"></i>Eliminar deuda
@@ -124,53 +124,13 @@
                 </div>
               </div>
               <div class="deudas-panel-body deudas-panel-body--table">
-                <div class="table-responsive deudas-table-wrap">
-                  <table class="table table-sm align-middle deudas-table">
-                    <thead>
-                      <tr>
-                        <th></th>
-                        <th>Nro. abono</th>
-                        <th>Vencimiento</th>
-                        <th>Monto</th>
-                        <th>Pagado</th>
-                        <th>Saldo</th>
-                        <th>Estado</th>
-                        <th>Codigo banco</th>
-                        <th>Fuente</th>
-                        <th>Fecha codigo</th>
-                        <th class="text-end"></th>
-                      </tr>
-                    </thead>
-                    <tbody id="cuotasTable">
-                      <tr>
-                        <td colspan="11" class="deudas-empty-cell">Seleccione un comprobante</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div id="cuotaSecuencialInfo" class="deudas-secuencia text-warning small hidden"></div>
-              </div>
-            </section>
-
-            <section class="deudas-panel deudas-panel--pagos" aria-label="Abonos registrados">
-              <div class="deudas-panel-header">
-                <div class="deudas-panel-title">
-                  <h2>Abonos registrados</h2>
-                  <span class="deudas-chip deudas-chip--muted" id="pagosComprobanteLabel">Sin comprobante</span>
-                </div>
-                <div class="deudas-panel-tools">
-                  <div class="input-group input-group-sm deudas-search">
-                    <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input type="text" class="form-control form-control-sm npn-filter-input" id="pagoSearch"
-                      placeholder="Codigo, banco o fecha...">
+                <div class="cuotas-grid" id="cuotasList">
+                  <div class="deudas-empty">
+                    <i class="bi bi-receipt"></i>
+                    <span>Seleccione un comprobante</span>
                   </div>
                 </div>
-              </div>
-              <div class="deudas-panel-body" id="pagosList">
-                <div class="deudas-empty">
-                  <i class="bi bi-receipt"></i>
-                  <span>Seleccione un comprobante</span>
-                </div>
+                <div id="cuotaSecuencialInfo" class="deudas-secuencia text-warning small hidden"></div>
               </div>
             </section>
           </div>

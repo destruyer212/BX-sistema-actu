@@ -4,6 +4,7 @@ import com.factura.sistemafactura.entity.enums.GuiaRemisionEstado;
 import com.factura.sistemafactura.entity.enums.GuiaRemisionModalidadTraslado;
 import com.factura.sistemafactura.entity.enums.GuiaRemisionMotivoTraslado;
 import com.factura.sistemafactura.entity.enums.GuiaRemisionOrigenTipo;
+import com.factura.sistemafactura.entity.enums.SunatEstadoGuia;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.entity.personas.Conductor;
 import com.factura.sistemafactura.entity.personas.Funcionario;
@@ -140,6 +141,37 @@ public class GuiaRemision {
     @Column(nullable = false, length = 12)
     private GuiaRemisionEstado estado;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sunat_estado", length = 15)
+    private SunatEstadoGuia sunatEstado;
+
+    @Column(name = "sunat_ticket", length = 50)
+    private String sunatTicket;
+
+    @Column(name = "sunat_hash", columnDefinition = "TEXT")
+    private String sunatHash;
+
+    @Column(name = "sunat_cdr_nombre", length = 255)
+    private String sunatCdrNombre;
+
+    @Column(name = "sunat_cdr_path", length = 512)
+    private String sunatCdrPath;
+
+    @Column(name = "sunat_xml_path", length = 512)
+    private String sunatXmlPath;
+
+    @Column(name = "sunat_zip_path", length = 512)
+    private String sunatZipPath;
+
+    @Column(name = "sunat_mensaje", length = 255)
+    private String sunatMensaje;
+
+    @Column(name = "sunat_fecha_envio")
+    private LocalDateTime sunatFechaEnvio;
+
+    @Column(name = "sunat_fecha_respuesta")
+    private LocalDateTime sunatFechaRespuesta;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "creado_por", nullable = false,
             foreignKey = @ForeignKey(name = "fk_guia_creado_por"))
@@ -173,6 +205,9 @@ public class GuiaRemision {
     public void prePersist() {
         if (estado == null) {
             estado = GuiaRemisionEstado.REGISTRADA;
+        }
+        if (sunatEstado == null) {
+            sunatEstado = SunatEstadoGuia.PENDIENTE;
         }
         if (unidadMedida == null) {
             unidadMedida = "KGM";
@@ -412,6 +447,86 @@ public class GuiaRemision {
 
     public void setEstado(GuiaRemisionEstado estado) {
         this.estado = estado;
+    }
+
+    public SunatEstadoGuia getSunatEstado() {
+        return sunatEstado;
+    }
+
+    public void setSunatEstado(SunatEstadoGuia sunatEstado) {
+        this.sunatEstado = sunatEstado;
+    }
+
+    public String getSunatTicket() {
+        return sunatTicket;
+    }
+
+    public void setSunatTicket(String sunatTicket) {
+        this.sunatTicket = sunatTicket;
+    }
+
+    public String getSunatHash() {
+        return sunatHash;
+    }
+
+    public void setSunatHash(String sunatHash) {
+        this.sunatHash = sunatHash;
+    }
+
+    public String getSunatCdrNombre() {
+        return sunatCdrNombre;
+    }
+
+    public void setSunatCdrNombre(String sunatCdrNombre) {
+        this.sunatCdrNombre = sunatCdrNombre;
+    }
+
+    public String getSunatCdrPath() {
+        return sunatCdrPath;
+    }
+
+    public void setSunatCdrPath(String sunatCdrPath) {
+        this.sunatCdrPath = sunatCdrPath;
+    }
+
+    public String getSunatXmlPath() {
+        return sunatXmlPath;
+    }
+
+    public void setSunatXmlPath(String sunatXmlPath) {
+        this.sunatXmlPath = sunatXmlPath;
+    }
+
+    public String getSunatZipPath() {
+        return sunatZipPath;
+    }
+
+    public void setSunatZipPath(String sunatZipPath) {
+        this.sunatZipPath = sunatZipPath;
+    }
+
+    public String getSunatMensaje() {
+        return sunatMensaje;
+    }
+
+    public void setSunatMensaje(String sunatMensaje) {
+        this.sunatMensaje = sunatMensaje;
+    }
+
+    public LocalDateTime getSunatFechaEnvio() {
+        return sunatFechaEnvio;
+    }
+
+    public void setSunatFechaEnvio(LocalDateTime sunatFechaEnvio) {
+        this.sunatFechaEnvio = sunatFechaEnvio;
+    }
+
+    public LocalDateTime getSunatFechaRespuesta() {
+        return sunatFechaRespuesta;
+    }
+
+    public void setSunatFechaRespuesta(LocalDateTime sunatFechaRespuesta) {
+        this.sunatFechaRespuesta = sunatFechaRespuesta;
     }
 
     public Usuario getCreadoPor() {

@@ -127,6 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const pagoSearch = document.getElementById("pagoSearch");
   const abrirPagoBtn = document.getElementById("abrirPagoBtn");
   const abrirDeudaBtn = document.getElementById("abrirDeudaBtn");
+  const verAbonosBtn = document.getElementById("verAbonosBtn");
   const eliminarDeudaBtn = document.getElementById("eliminarDeudaBtn");
   const evidenciaInput = document.getElementById("evidenciaFiles");
   const evidenciaUploadBtn = document.getElementById("evidenciaUploadBtn");
@@ -171,6 +172,7 @@ document.addEventListener("DOMContentLoaded", () => {
   pagoSearch?.addEventListener("input", renderPagos);
   abrirPagoBtn?.addEventListener("click", abrirModalPago);
   abrirDeudaBtn?.addEventListener("click", abrirModalDeuda);
+  verAbonosBtn?.addEventListener("click", abrirAbonosRegistrados);
   eliminarDeudaBtn?.addEventListener("click", eliminarDeuda);
   evidenciaUploadBtn?.addEventListener("click", () => evidenciaInput?.click());
   evidenciaInput?.addEventListener("change", manejarEvidenciasSeleccionadas);
@@ -325,6 +327,26 @@ function actualizarHintAcciones(comprobante) {
   hint.classList.add("hidden");
 }
 
+function abrirAbonosRegistrados() {
+  const comprobante = deudasState.comprobanteSeleccionado;
+  if (!comprobante?.comprobanteId) return;
+  const params = new URLSearchParams();
+  params.set("comprobanteId", comprobante.comprobanteId);
+  if (comprobante.numero) {
+    params.set("numero", comprobante.numero);
+  }
+  if (comprobante.origenLocal) {
+    params.set("origen", comprobante.origenLocal);
+  }
+  const url = `/facturacion/cuotasv3/abonos-registrados?${params.toString()}`;
+  const win = window.open(url, "_blank");
+  if (win) {
+    win.opener = null;
+  } else {
+    window.location.href = url;
+  }
+}
+
 function obtenerPagoContexto(tipo) {
   const resolved = tipo || deudasState.pagoModalTipo || (esOrigenLocalLetras() ? "LETRAS" : "ABONOS");
   return PAGO_MODAL_CONFIG[resolved] || PAGO_MODAL_CONFIG.ABONOS;
@@ -389,13 +411,9 @@ function renderVendedores() {
     if (seleccionado) {
       card.classList.add("active");
     }
-    const selectedChip = seleccionado
-      ? '<span class="deudas-chip deudas-chip--selected">Seleccionado</span>'
-      : "";
     card.innerHTML = `
       <div class="deudas-card-title-row">
         <h6 class="deudas-card-title">${escapeHtml(vendedor.nombreCompleto || vendedor.nombre || "")}</h6>
-        ${selectedChip}
       </div>
     `;
     card.addEventListener("click", () => seleccionarVendedor(vendedor));
@@ -453,11 +471,7 @@ function renderClientes() {
 
   const vendedor = deudasState.vendedorSeleccionado;
   const vendedorNombre = vendedor?.nombreCompleto || vendedor?.nombre || "";
-  actualizarChipSeleccion(
-    label,
-    vendedorNombre ? `Vendedor: ${vendedorNombre}` : "Sin vendedor",
-    Boolean(vendedorNombre)
-  );
+  actualizarChipSeleccion(label, vendedorNombre || "Sin vendedor", Boolean(vendedorNombre));
   if (!vendedor) {
     count.textContent = "0";
     list.innerHTML = renderEmptyState("bi-person", "Seleccione un vendedor");
@@ -565,7 +579,7 @@ function renderComprobantes() {
   const list = document.getElementById("comprobantesList");
   const count = document.getElementById("comprobantesCount");
   const label = document.getElementById("clienteSeleccionadoLabel");
-  if (!list || !count || !label) return;
+  if (!list || !count) return;
 
   if (!deudasState.vendedorSeleccionado) {
     actualizarChipSeleccion(label, "Sin cliente", false);
@@ -582,7 +596,7 @@ function renderComprobantes() {
     return;
   }
 
-  actualizarChipSeleccion(label, `Cliente: ${cliente.nombre || "Cliente seleccionado"}`, true);
+  actualizarChipSeleccion(label, cliente.nombre || "Cliente seleccionado", true);
   const term = getSearchValue("comprobanteSearch");
   let comprobantes = deudasState.comprobantes || [];
   if (term) {
@@ -652,10 +666,10 @@ async function seleccionarComprobante(comprobante) {
 }
 
 async function cargarCuotas(comprobanteId) {
-  const tbody = document.getElementById("cuotasTable");
+  const list = document.getElementById("cuotasList");
   const pagoCopy = resolvePagoCopy();
-  if (tbody) {
-    tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">Cargando ${pagoCopy.plural}...</td></tr>`;
+  if (list) {
+    list.innerHTML = renderEmptyState("bi-hourglass-split", `Cargando ${pagoCopy.plural}...`);
   }
   try {
     const http = await getHttp();
@@ -667,8 +681,8 @@ async function cargarCuotas(comprobanteId) {
     renderCuotas();
   } catch (error) {
     showError(error, `No se pudieron cargar los ${pagoCopy.plural}`);
-    if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">Error al cargar ${pagoCopy.plural}</td></tr>`;
+    if (list) {
+      list.innerHTML = renderEmptyState("bi-exclamation-triangle", `Error al cargar ${pagoCopy.plural}`);
     }
   }
 }
@@ -684,35 +698,31 @@ async function cargarResumenDeuda(comprobanteId) {
 }
 
 function renderCuotas() {
-  const tbody = document.getElementById("cuotasTable");
+  const list = document.getElementById("cuotasList");
   const label = document.getElementById("comprobanteSeleccionadoLabel");
-  const resumenTotal = document.getElementById("resumenTotal");
-  const resumenPagado = document.getElementById("resumenPagado");
-  const resumenSaldo = document.getElementById("resumenSaldo");
   const abrirPagoBtn = document.getElementById("abrirPagoBtn");
   const abrirDeudaBtn = document.getElementById("abrirDeudaBtn");
+  const verAbonosBtn = document.getElementById("verAbonosBtn");
   const secuenciaInfo = document.getElementById("cuotaSecuencialInfo");
 
-  if (!tbody || !label) return;
+  if (!list) return;
 
   const comprobante = deudasState.comprobanteSeleccionado;
   actualizarUiPagoOrigen();
   actualizarHintAcciones(comprobante);
   if (!comprobante) {
     actualizarChipSeleccion(label, "Sin comprobante", false);
-    tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">${renderEmptyState("bi-receipt", "Seleccione un comprobante")}</td></tr>`;
+    list.innerHTML = renderEmptyState("bi-receipt", "Seleccione un comprobante");
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
     if (abrirDeudaBtn) abrirDeudaBtn.disabled = true;
+    if (verAbonosBtn) verAbonosBtn.disabled = true;
     actualizarResumen(null);
     actualizarEliminarDeudaBtn();
     return;
   }
 
-  actualizarChipSeleccion(
-    label,
-    `Comprobante: ${comprobante.numero || "Comprobante seleccionado"}`,
-    true
-  );
+  actualizarChipSeleccion(label, comprobante.numero || "Comprobante", true);
+  if (verAbonosBtn) verAbonosBtn.disabled = !comprobante.comprobanteId;
   const cuotas = deudasState.cuotas || [];
   const primeraPendiente = obtenerPrimeraPendiente(cuotas);
   const pagoCopy = resolvePagoCopy();
@@ -724,7 +734,7 @@ function renderCuotas() {
     const mensajeVacio = comprobante.estado === "PENDIENTE_DEUDA"
       ? "Sin deuda generada"
       : `Sin ${pagoCopy.plural} registrados`;
-    tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">${mensajeVacio}</td></tr>`;
+    list.innerHTML = renderEmptyState("bi-cash-coin", mensajeVacio);
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
     if (abrirDeudaBtn) {
       const puedeGenerar = comprobante.estado === "PENDIENTE_DEUDA";
@@ -743,7 +753,7 @@ function renderCuotas() {
     : cuotas;
 
   if (!cuotasFiltradas.length) {
-    tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">Sin resultados</td></tr>`;
+    list.innerHTML = renderEmptyState("bi-search", "Sin resultados");
     if (abrirPagoBtn) {
       abrirPagoBtn.disabled = deudasState.seleccionCuotas.size === 0;
     }
@@ -763,9 +773,9 @@ function renderCuotas() {
     return;
   }
 
-  tbody.innerHTML = "";
+  list.innerHTML = "";
   cuotasFiltradas.forEach((cuota) => {
-    const tr = document.createElement("tr");
+    const card = document.createElement("div");
     const saldo = Number(cuota.saldo || 0);
     const mostrarLetras = esOrigenLetras(cuota.origenDeuda);
     const estaSeleccionada = deudasState.seleccionCuotas.has(cuota.cuotaId);
@@ -777,9 +787,6 @@ function renderCuotas() {
     const puedeEditarCodigo = true;
     if (bloqueada && estaSeleccionada) {
       deudasState.seleccionCuotas.delete(cuota.cuotaId);
-    }
-    if (estaSeleccionada) {
-      tr.classList.add("is-selected");
     }
     const puedeSeleccionar = saldo > 0 && cuota.estado !== "ANULADA" && !bloqueada;
     const diasPorVencer = obtenerDiasPorVencer(cuota);
@@ -798,28 +805,58 @@ function renderCuotas() {
       ? '<button type="button" class="btn btn-outline-danger btn-sm deudas-btn btn-pdf-letras" title="PDF letras">' +
         '<i class="bi bi-file-earmark-pdf"></i></button>'
       : "";
-    tr.innerHTML = `
-      <td>
-        <input type="checkbox" class="form-check-input deudas-check" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"} ${bloqueada ? `title="Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente}"` : ""}>
-      </td>
-      <td>${cuota.nroCuota}</td>
-      <td>${formatDate(cuota.fechaVencimiento)} ${alertaHtml}</td>
-      <td>${formatMoney(cuota.monto)}</td>
-      <td>${formatMoney(cuota.montoPagado)}</td>
-      <td>${formatMoney(cuota.saldo)}</td>
-      <td>${estadoPill(cuota.estado)}</td>
-      <td class="codigo-banco-cell">${codigoBanco}</td>
-      <td>${fuenteBadge}</td>
-      <td class="text-nowrap">${fechaCodigo}</td>
-      <td class="text-end">
-        <div class="deudas-table-actions">
-          <button type="button" class="btn btn-outline-secondary btn-sm deudas-btn btn-edit-codigo" ${puedeEditarCodigo ? "" : "disabled"}>Editar</button>
-          ${confirmarBtn}
-          ${pdfBtn}
+    card.className = "cuota-card";
+    if (estaSeleccionada) {
+      card.classList.add("is-selected");
+    }
+    if (bloqueada) {
+      card.classList.add("is-locked");
+    }
+    card.innerHTML = `
+      <div class="cuota-card-header">
+        <label class="cuota-card-title">
+          <input type="checkbox" class="form-check-input deudas-check" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"} ${bloqueada ? `title="Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente}"` : ""}>
+          <span>${pagoCopy.capital} ${cuota.nroCuota}</span>
+        </label>
+        ${estadoPill(cuota.estado)}
+      </div>
+      <div class="cuota-card-meta">
+        <div>
+          <span class="cuota-card-label">Vencimiento</span>
+          <span>${formatDate(cuota.fechaVencimiento)} ${alertaHtml}</span>
         </div>
-      </td>
+        <div>
+          <span class="cuota-card-label">Monto</span>
+          <span>${formatMoney(cuota.monto)}</span>
+        </div>
+        <div>
+          <span class="cuota-card-label">Pagado</span>
+          <span>${formatMoney(cuota.montoPagado)}</span>
+        </div>
+        <div>
+          <span class="cuota-card-label">Saldo</span>
+          <span>${formatMoney(cuota.saldo)}</span>
+        </div>
+        <div>
+          <span class="cuota-card-label">Codigo banco</span>
+          <span class="codigo-banco-cell">${codigoBanco}</span>
+        </div>
+        <div>
+          <span class="cuota-card-label">Fuente</span>
+          <span>${fuenteBadge}</span>
+        </div>
+        <div>
+          <span class="cuota-card-label">Fecha codigo</span>
+          <span>${fechaCodigo}</span>
+        </div>
+      </div>
+      <div class="deudas-table-actions cuota-card-actions">
+        <button type="button" class="btn btn-outline-secondary btn-sm deudas-btn btn-edit-codigo" ${puedeEditarCodigo ? "" : "disabled"}>Editar</button>
+        ${confirmarBtn}
+        ${pdfBtn}
+      </div>
     `;
-    const checkbox = tr.querySelector("input");
+    const checkbox = card.querySelector("input");
     if (checkbox) {
       checkbox.addEventListener("change", (event) => {
         if (event.target.checked) {
@@ -830,19 +867,19 @@ function renderCuotas() {
         renderCuotas();
       });
     }
-    const editarBtn = tr.querySelector(".btn-edit-codigo");
+    const editarBtn = card.querySelector(".btn-edit-codigo");
     if (editarBtn) {
       editarBtn.addEventListener("click", () => abrirModalCodigoBanco(cuota));
     }
-    const confirmarBtnEl = tr.querySelector(".btn-confirmar-letra");
+    const confirmarBtnEl = card.querySelector(".btn-confirmar-letra");
     if (confirmarBtnEl) {
       confirmarBtnEl.addEventListener("click", () => confirmarLetraCuota(cuota));
     }
-    const pdfBtnEl = tr.querySelector(".btn-pdf-letras");
+    const pdfBtnEl = card.querySelector(".btn-pdf-letras");
     if (pdfBtnEl) {
       pdfBtnEl.addEventListener("click", () => abrirPdfLetrasCuota(cuota));
     }
-    tbody.appendChild(tr);
+    list.appendChild(card);
   });
 
   if (abrirPagoBtn) {
@@ -1621,10 +1658,9 @@ function actualizarBotonGuardarDeuda() {
 
 async function cargarPagos(comprobanteId) {
   const list = document.getElementById("pagosList");
+  if (!list) return;
   const pagoCopy = resolvePagoCopy();
-  if (list) {
-    list.innerHTML = renderEmptyState("bi-hourglass-split", `Cargando ${pagoCopy.plural}...`);
-  }
+  list.innerHTML = renderEmptyState("bi-hourglass-split", `Cargando ${pagoCopy.plural}...`);
   try {
     const http = await getHttp();
     const response = http ? await http.get(`/api/deudas/comprobantes/${comprobanteId}/pagos`)
@@ -1651,11 +1687,7 @@ function renderPagos() {
     return;
   }
 
-  actualizarChipSeleccion(
-    label,
-    `Comprobante: ${comprobante.numero || "Comprobante seleccionado"}`,
-    true
-  );
+  actualizarChipSeleccion(label, comprobante.numero || "Comprobante", true);
   const pagoCopy = resolvePagoCopy();
   const origenLocal = obtenerOrigenLocalActual();
   const puedeEditarPago = origenLocal === "LETRAS" || origenLocal === "ABONOS";

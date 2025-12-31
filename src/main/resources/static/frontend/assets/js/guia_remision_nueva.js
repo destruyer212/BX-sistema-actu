@@ -11,7 +11,22 @@ const grState = {
   llegadaInvalida: false,
   isSubmitting: false,
   guiaId: null,
+  serie: null,
+  correlativo: null,
+  numero: null,
   guiaEstado: null,
+  sunatEstado: null,
+  sunatMensaje: null,
+  sunatTicket: null,
+  sunatHash: null,
+  sunatCdrNombre: null,
+  sunatCdrPath: null,
+  sunatXmlPath: null,
+  sunatZipPath: null,
+  sunatFechaEnvio: null,
+  sunatFechaRespuesta: null,
+  cdrCodigo: null,
+  cdrDescripcion: null,
   descripcionMotivo: null,
   detalles: []
 };
@@ -28,6 +43,11 @@ const DESCRIPCIONES_MOTIVO = {
     "Otro"
   ]
 };
+
+const SUNAT_ESTADOS_FINALES = ["ACEPTADO", "RECHAZADO", "OBSERVADO", "ERROR"];
+const SUNAT_ESTADOS_ERROR = ["RECHAZADO", "OBSERVADO", "ERROR"];
+
+let grSunatModalInstance = null;
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.httpReady) {
@@ -65,7 +85,12 @@ function bindEvents() {
   });
   document.getElementById("grGuardarBtn")?.addEventListener("click", guardarGuia);
   document.getElementById("grEmitirBtn")?.addEventListener("click", emitirGuia);
+  document.getElementById("grEnviarSunatBtn")?.addEventListener("click", () => enviarSunat(false));
+  document.getElementById("grSunatBtn")?.addEventListener("click", abrirSunatModal);
   document.getElementById("grCancelarBtn")?.addEventListener("click", () => window.history.back());
+  document.getElementById("grSunatXmlDownloadBtn")?.addEventListener("click", (e) => descargarSunatArchivo("xml", e.currentTarget));
+  document.getElementById("grSunatZipDownloadBtn")?.addEventListener("click", (e) => descargarSunatArchivo("zip", e.currentTarget));
+  document.getElementById("grSunatCdrDownloadBtn")?.addEventListener("click", (e) => descargarSunatArchivo("cdr", e.currentTarget));
 }
 
 async function cargarDatosIniciales() {
@@ -243,12 +268,6 @@ function actualizarOrigenBtn() {
   if (grState.comprobanteId) {
     btn.href = `/facturacion/borradores/editar?id=${grState.comprobanteId}`;
     btn.textContent = "Editar comprobante";
-    btn.classList.remove("d-none");
-    return;
-  }
-  if (grState.notaPedidoId) {
-    btn.href = `/nota-pedido/nuevo?id=${grState.notaPedidoId}`;
-    btn.textContent = "Editar nota pedido";
     btn.classList.remove("d-none");
     return;
   }
@@ -667,6 +686,7 @@ function validarFormulario() {
   if (emitirBtn) {
     emitirBtn.disabled = !valido || grState.isSubmitting || !grState.guiaId || grState.guiaEstado !== "REGISTRADA";
   }
+  actualizarAccionesSunat();
   return valido;
 }
 
@@ -713,6 +733,9 @@ async function guardarGuia() {
     actualizarGuiaInfo(resp.data);
     const numero = resp.data?.numero || construirNumero(resp.data?.serie, resp.data?.correlativo);
     toastSuccess(esEdicion ? `Guia actualizada: ${numero || "OK"}` : `Guia registrada: ${numero || "OK"}`);
+    setTimeout(() => {
+      window.location.href = "/guia-remision";
+    }, 300);
   } catch (e) {
     console.error("Error guardando guia", e?.response || e);
     const apiErrors = e?.response?.data?.errors;
@@ -741,6 +764,9 @@ async function emitirGuia() {
     actualizarGuiaInfo(resp.data);
     const numero = resp.data?.numero || construirNumero(resp.data?.serie, resp.data?.correlativo);
     toastSuccess(`Guia emitida: ${numero || "OK"}`);
+    mostrarInfo("Guia emitida. Falta enviar a SUNAT.");
+    setFormularioEditable(false);
+    actualizarAccionesSunat();
   } catch (e) {
     console.error("Error emitiendo guia", e?.response || e);
     const apiErrors = e?.response?.data?.errors;
@@ -752,6 +778,56 @@ async function emitirGuia() {
     }
   } finally {
     grState.isSubmitting = false;
+    validarFormulario();
+  }
+}
+
+async function enviarSunat(reenviar) {
+  if (!grState.guiaId) {
+    toastError("Debe registrar la guia antes de enviar a SUNAT.");
+    return;
+  }
+  const estadoLocal = normalizarEstado(grState.guiaEstado);
+  if (!["EMITIDA", "APROBADA"].includes(estadoLocal)) {
+    toastError("La guia debe estar EMITIDA para enviar a SUNAT.");
+    return;
+  }
+  grState.isSubmitting = true;
+  actualizarAccionesSunat();
+  const btn = document.getElementById("grEnviarSunatBtn");
+  const originalHtml = btn?.innerHTML || "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Enviando...';
+  }
+  try {
+    const resp = await window.http.post(`/api/guias-remision/${grState.guiaId}/enviar-sunat?reenviar=${reenviar ? "true" : "false"}`);
+    actualizarSunatInfo(resp.data);
+    const numero = resp.data?.numero || grState.numero || construirNumero(grState.serie, grState.correlativo);
+    const estadoSunat = normalizarEstado(resp.data?.sunatEstado);
+    const mensaje = resp.data?.sunatMensaje || "";
+    if (estadoSunat === "ACEPTADO") {
+      toastSuccess(`SUNAT acepto la guia ${numero || ""}`.trim());
+    } else if (SUNAT_ESTADOS_ERROR.includes(estadoSunat)) {
+      toastError(mensaje ? `SUNAT ${sunatLabel(estadoSunat)}: ${mensaje}` : `SUNAT ${sunatLabel(estadoSunat)}`);
+    } else {
+      toastSuccess(mensaje ? `SUNAT ${sunatLabel(estadoSunat)}: ${mensaje}` : `SUNAT ${sunatLabel(estadoSunat)}`);
+    }
+    await refrescarGuia();
+    actualizarAccionesSunat();
+    setTimeout(() => {
+      window.location.href = "/guia-remision";
+    }, 800);
+  } catch (e) {
+    console.error("Error enviando a SUNAT", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo enviar a SUNAT";
+    toastError(msg);
+  } finally {
+    grState.isSubmitting = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml || "Enviar a SUNAT";
+    }
     validarFormulario();
   }
 }
@@ -816,12 +892,104 @@ function actualizarGuiaInfo(data) {
   if (!data) return;
   if (data.id) grState.guiaId = data.id;
   if (data.estado) grState.guiaEstado = data.estado;
-  const numero = data.numero || "Pendiente";
+  if (Object.prototype.hasOwnProperty.call(data, "serie")) {
+    grState.serie = data.serie;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "correlativo")) {
+    grState.correlativo = data.correlativo;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "numero")) {
+    grState.numero = data.numero;
+  }
+  const numero = data.numero || construirNumero(data.serie, data.correlativo) || "Pendiente";
   if (grState.guiaId) {
     setText("grGuiaNumero", `Guia: ${numero}`);
   }
   if (grState.guiaEstado) {
     setEstadoCarga(grState.guiaEstado);
+  }
+  actualizarSunatInfo(data);
+  actualizarAccionesSunat();
+}
+
+function actualizarSunatInfo(data) {
+  if (!data) return;
+  if (Object.prototype.hasOwnProperty.call(data, "sunatEstado")) {
+    grState.sunatEstado = data.sunatEstado;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatMensaje")) {
+    grState.sunatMensaje = data.sunatMensaje;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatTicket")) {
+    grState.sunatTicket = data.sunatTicket;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatHash")) {
+    grState.sunatHash = data.sunatHash;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatCdrNombre")) {
+    grState.sunatCdrNombre = data.sunatCdrNombre;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatCdrPath")) {
+    grState.sunatCdrPath = data.sunatCdrPath;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatXmlPath")) {
+    grState.sunatXmlPath = data.sunatXmlPath;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatZipPath")) {
+    grState.sunatZipPath = data.sunatZipPath;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatFechaEnvio")) {
+    grState.sunatFechaEnvio = data.sunatFechaEnvio;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "sunatFechaRespuesta")) {
+    grState.sunatFechaRespuesta = data.sunatFechaRespuesta;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "fechaEnvioSunat")) {
+    grState.sunatFechaEnvio = data.fechaEnvioSunat;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "fechaRespuestaSunat")) {
+    grState.sunatFechaRespuesta = data.fechaRespuestaSunat;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "cdrCodigo")) {
+    grState.cdrCodigo = data.cdrCodigo;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, "cdrDescripcion")) {
+    grState.cdrDescripcion = data.cdrDescripcion;
+  }
+  renderSunatEstadoLabel();
+}
+
+function actualizarAccionesSunat() {
+  const estadoLocal = normalizarEstado(grState.guiaEstado);
+  const sunatEstado = normalizarEstado(grState.sunatEstado);
+  const emitida = ["EMITIDA", "APROBADA"].includes(estadoLocal);
+  const anulada = estadoLocal === "ANULADA";
+  const enviarVisible = emitida && !anulada && sunatEstado !== "ACEPTADO";
+  const enviarBtn = document.getElementById("grEnviarSunatBtn");
+  if (enviarBtn) {
+    enviarBtn.classList.toggle("d-none", !enviarVisible);
+    enviarBtn.disabled = grState.isSubmitting || !enviarVisible;
+  }
+  const emitirBtn = document.getElementById("grEmitirBtn");
+  if (emitirBtn) {
+    emitirBtn.classList.toggle("d-none", emitida);
+  }
+  const sunatBtn = document.getElementById("grSunatBtn");
+  const sunatVisible = SUNAT_ESTADOS_FINALES.includes(sunatEstado);
+  if (sunatBtn) {
+    sunatBtn.classList.toggle("d-none", !sunatVisible);
+  }
+}
+
+async function refrescarGuia() {
+  if (!grState.guiaId) return null;
+  try {
+    const resp = await window.http.get(`/api/guias-remision/${grState.guiaId}`);
+    actualizarGuiaInfo(resp.data || {});
+    return resp.data || null;
+  } catch (e) {
+    console.error("Error refrescando guia", e?.response || e);
+    return null;
   }
 }
 
@@ -831,11 +999,29 @@ function mostrarError(msg) {
     alertEl.textContent = msg || "Error inesperado";
     alertEl.classList.remove("d-none");
   }
+  ocultarInfo();
   setEstadoCarga("Error");
   const btn = document.getElementById("grGuardarBtn");
   if (btn) btn.disabled = true;
   const emitirBtn = document.getElementById("grEmitirBtn");
   if (emitirBtn) emitirBtn.disabled = true;
+  const enviarBtn = document.getElementById("grEnviarSunatBtn");
+  if (enviarBtn) enviarBtn.disabled = true;
+}
+
+function mostrarInfo(msg, variant = "info") {
+  const infoEl = document.getElementById("grInfoAlert");
+  if (!infoEl) return;
+  infoEl.textContent = msg || "";
+  infoEl.classList.remove("d-none", "alert-info", "alert-success", "alert-warning");
+  infoEl.classList.add(`alert-${variant}`);
+}
+
+function ocultarInfo() {
+  const infoEl = document.getElementById("grInfoAlert");
+  if (!infoEl) return;
+  infoEl.textContent = "";
+  infoEl.classList.add("d-none");
 }
 
 function getValue(id) {
@@ -898,6 +1084,224 @@ function obtenerEstadoInfo(texto) {
     variant = "danger";
   }
   return { label, variant };
+}
+
+function normalizarEstado(valor) {
+  return String(valor || "").trim().toUpperCase();
+}
+
+function sunatLabel(estado) {
+  const labels = {
+    PENDIENTE: "PENDIENTE",
+    ENVIADO: "ENVIADO",
+    ACEPTADO: "ACEPTADO",
+    OBSERVADO: "OBSERVADO",
+    RECHAZADO: "RECHAZADO",
+    ERROR: "ERROR"
+  };
+  return labels[estado] || (estado ? estado : "-");
+}
+
+function sunatClase(estado) {
+  if (estado === "ACEPTADO") return "npn-listado-estado--success";
+  if (estado === "RECHAZADO" || estado === "ERROR") return "npn-listado-estado--danger";
+  return "npn-listado-estado--warning";
+}
+
+function renderSunatEstadoLabel() {
+  const labelEl = document.getElementById("grSunatEstadoLabel");
+  if (!labelEl) return;
+  if (!grState.guiaId) {
+    labelEl.textContent = "";
+    return;
+  }
+  const estado = normalizarEstado(grState.sunatEstado || "PENDIENTE");
+  const label = sunatLabel(estado);
+  labelEl.textContent = `SUNAT: ${label}`;
+}
+
+function formatSunatValue(value) {
+  if (value == null) return "-";
+  const texto = String(value);
+  return texto.trim() ? texto : "-";
+}
+
+function formatSunatDate(value) {
+  if (!value) return "-";
+  if (window.DateUtils?.formatDateTime) {
+    const formatted = window.DateUtils.formatDateTime(value);
+    return formatted || "-";
+  }
+  return String(value);
+}
+
+function ensureSunatModal() {
+  const modalEl = document.getElementById("grSunatModal");
+  if (!modalEl || !window.bootstrap?.Modal) return null;
+  grSunatModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+  return grSunatModalInstance;
+}
+
+function abrirSunatModal() {
+  if (!grState.guiaId) return;
+  ensureSunatModal();
+  resetSunatModal();
+  renderSunatModal(grState);
+  grSunatModalInstance?.show();
+}
+
+function resetSunatModal() {
+  setText("grSunatModalNumero", grState.numero ? `(${grState.numero})` : (grState.guiaId ? `(#${grState.guiaId})` : ""));
+  const loader = document.getElementById("grSunatModalLoader");
+  const errorEl = document.getElementById("grSunatModalError");
+  const content = document.getElementById("grSunatModalContent");
+  if (loader) loader.classList.remove("d-none");
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.classList.add("d-none");
+  }
+  if (content) content.classList.add("d-none");
+}
+
+function renderSunatModal(data) {
+  const loader = document.getElementById("grSunatModalLoader");
+  const errorEl = document.getElementById("grSunatModalError");
+  const content = document.getElementById("grSunatModalContent");
+  if (loader) loader.classList.add("d-none");
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.classList.add("d-none");
+  }
+  if (content) content.classList.remove("d-none");
+
+  const numero = data?.numero || construirNumero(data?.serie, data?.correlativo);
+  setSunatText("grSunatNumeroValue", numero);
+  setSunatText("grSunatSerieValue", data?.serie);
+  setSunatText("grSunatCorrelativoValue", data?.correlativo != null ? String(data.correlativo).padStart(8, "0") : null);
+  setSunatEstadoValue(data?.sunatEstado);
+  setSunatText("grSunatMensajeValue", data?.sunatMensaje);
+  setSunatText("grSunatTicketValue", data?.sunatTicket);
+  setSunatText("grSunatHashValue", data?.sunatHash);
+  setSunatText("grSunatFechaEnvioValue", formatSunatDate(data?.sunatFechaEnvio || data?.fechaEnvioSunat));
+  setSunatText("grSunatFechaRespuestaValue", formatSunatDate(data?.sunatFechaRespuesta || data?.fechaRespuestaSunat));
+  setSunatText("grSunatXmlPathValue", data?.sunatXmlPath);
+  setSunatText("grSunatZipPathValue", data?.sunatZipPath);
+  setSunatText("grSunatCdrNombreValue", data?.sunatCdrNombre);
+  setSunatText("grSunatCdrPathValue", data?.sunatCdrPath);
+
+  toggleCdrRow("grSunatCdrCodigoRow", "grSunatCdrCodigoValue", data?.cdrCodigo);
+  toggleCdrRow("grSunatCdrDescripcionRow", "grSunatCdrDescripcionValue", data?.cdrDescripcion);
+
+  toggleDownloadButton("grSunatXmlDownloadBtn", Boolean(data?.sunatXmlPath));
+  toggleDownloadButton("grSunatZipDownloadBtn", Boolean(data?.sunatZipPath));
+  toggleDownloadButton("grSunatCdrDownloadBtn", Boolean(data?.sunatCdrPath || data?.sunatCdrNombre));
+}
+
+function setSunatText(id, value) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = formatSunatValue(value);
+}
+
+function setSunatEstadoValue(value) {
+  const el = document.getElementById("grSunatEstadoValue");
+  if (!el) return;
+  const estado = normalizarEstado(value);
+  if (!estado) {
+    el.className = "text-muted fw-semibold";
+    el.textContent = "-";
+    return;
+  }
+  el.className = `npn-listado-estado ${sunatClase(estado)}`;
+  el.textContent = sunatLabel(estado);
+}
+
+function toggleCdrRow(rowId, valueId, value) {
+  const row = document.getElementById(rowId);
+  const hasValue = value != null && String(value).trim() !== "";
+  if (row) row.classList.toggle("d-none", !hasValue);
+  setSunatText(valueId, value);
+}
+
+function toggleDownloadButton(btnId, enabled) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.disabled = !enabled;
+}
+
+async function descargarSunatArchivo(tipo, btn) {
+  if (!grState.guiaId) return;
+  const rutas = {
+    xml: "signed-xml",
+    zip: "zip",
+    cdr: "cdr"
+  };
+  const endpoint = rutas[tipo];
+  if (!endpoint) return;
+  const originalHtml = btn?.innerHTML || "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Descargando';
+  }
+  try {
+    const resp = await window.http.get(`/api/guias-remision/${grState.guiaId}/sunat-evidence/${endpoint}`, {
+      responseType: "blob"
+    });
+    const contentType = tipo === "xml" ? "application/xml" : "application/zip";
+    const blob = new Blob([resp.data], { type: contentType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const fallbackName = resolveSunatFileName(tipo);
+    link.href = url;
+    link.download = resolveFileName(resp.headers, fallbackName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error("Error descargando evidencia SUNAT", e?.response || e);
+    const msg = e?.response?.data?.message || "No se pudo descargar evidencia SUNAT";
+    toastError(msg);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml || "Descargar";
+    }
+  }
+}
+
+function resolveSunatFileName(tipo) {
+  if (tipo === "xml") {
+    return filenameFromPath(grState.sunatXmlPath, "gre.xml");
+  }
+  if (tipo === "zip") {
+    return filenameFromPath(grState.sunatZipPath, "gre.zip");
+  }
+  if (tipo === "cdr") {
+    const fallback = grState.sunatCdrNombre || "cdr.zip";
+    return filenameFromPath(grState.sunatCdrPath, fallback);
+  }
+  return "evidencia.zip";
+}
+
+function resolveFileName(headers, fallback) {
+  const disposition = headers?.["content-disposition"] || headers?.["Content-Disposition"];
+  if (disposition) {
+    const match = /filename=\"?([^\";]+)\"?/i.exec(disposition);
+    if (match && match[1]) {
+      return match[1];
+    }
+  }
+  return fallback;
+}
+
+function filenameFromPath(path, fallback) {
+  if (!path) return fallback;
+  const idx = path.lastIndexOf("/");
+  if (idx >= 0 && idx + 1 < path.length) {
+    return path.slice(idx + 1);
+  }
+  return path;
 }
 
 function esc(texto) {

@@ -17,6 +17,7 @@ public class SunatProperties {
     private String departamento;
     private String provincia;
     private String distrito;
+    private GreProperties gre = new GreProperties();
     private DebugProperties debug = new DebugProperties();
     private EvidenceProperties evidence = new EvidenceProperties();
 
@@ -124,6 +125,14 @@ public class SunatProperties {
         this.distrito = distrito;
     }
 
+    public GreProperties getGre() {
+        return gre;
+    }
+
+    public void setGre(GreProperties gre) {
+        this.gre = gre;
+    }
+
     public DebugProperties getDebug() {
         return debug;
     }
@@ -138,6 +147,45 @@ public class SunatProperties {
 
     public void setEvidence(EvidenceProperties evidence) {
         this.evidence = evidence;
+    }
+
+    public static class GreProperties {
+        private String remitenteUrl;
+        private String transportistaUrl;
+        private String remitenteTipo = "09";
+        private String transportistaTipo = "31";
+
+        public String getRemitenteUrl() {
+            return remitenteUrl;
+        }
+
+        public void setRemitenteUrl(String remitenteUrl) {
+            this.remitenteUrl = remitenteUrl;
+        }
+
+        public String getTransportistaUrl() {
+            return transportistaUrl;
+        }
+
+        public void setTransportistaUrl(String transportistaUrl) {
+            this.transportistaUrl = transportistaUrl;
+        }
+
+        public String getRemitenteTipo() {
+            return remitenteTipo;
+        }
+
+        public void setRemitenteTipo(String remitenteTipo) {
+            this.remitenteTipo = remitenteTipo;
+        }
+
+        public String getTransportistaTipo() {
+            return transportistaTipo;
+        }
+
+        public void setTransportistaTipo(String transportistaTipo) {
+            this.transportistaTipo = transportistaTipo;
+        }
     }
 
     public static class EvidenceProperties {

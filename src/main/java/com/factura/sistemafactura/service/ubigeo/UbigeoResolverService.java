@@ -2,6 +2,8 @@ package com.factura.sistemafactura.service.ubigeo;
 
 import com.factura.sistemafactura.config.properties.GuiaRemisionProperties;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
+import com.factura.sistemafactura.entity.guias.GuiaRemision;
+import com.factura.sistemafactura.entity.ubigeo.Distrito;
 import com.factura.sistemafactura.repository.ubigeo.DistritoRepository;
 import com.factura.sistemafactura.sunat.model.AddressInfo;
 import org.springframework.stereotype.Service;
@@ -58,6 +60,42 @@ public class UbigeoResolverService {
         }
         return new AddressInfo(
                 partida.getDireccion(),
+                info.getUbigeo(),
+                info.getDistrito(),
+                info.getProvincia(),
+                info.getDepartamento(),
+                PAIS
+        );
+    }
+
+    public AddressInfo resolvePartidaFromGuia(GuiaRemision guia) {
+        if (guia == null) {
+            throw new IllegalStateException("Guia no valida para partida");
+        }
+        return resolveFromDistrito(guia.getDistritoPartida(), guia.getDireccionPartida(), "partida");
+    }
+
+    public AddressInfo resolveLlegadaFromGuia(GuiaRemision guia) {
+        if (guia == null) {
+            throw new IllegalStateException("Guia no valida para llegada");
+        }
+        return resolveFromDistrito(guia.getDistritoLlegada(), guia.getDireccionLlegada(), "llegada");
+    }
+
+    private AddressInfo resolveFromDistrito(Distrito distrito, String direccion, String label) {
+        if (distrito == null || distrito.getId() == null) {
+            throw new IllegalStateException("Falta distrito valido (UBIGEO) para " + label);
+        }
+        if (direccion == null || direccion.isBlank()) {
+            throw new IllegalStateException("Falta direccion para " + label);
+        }
+        var info = distritoRepository.findUbigeoInfoByDistritoId(distrito.getId())
+                .orElseThrow(() -> new IllegalStateException("Falta distrito valido (UBIGEO) para " + label));
+        if (info.getUbigeo() == null || info.getUbigeo().length() != 6) {
+            throw new IllegalStateException("Distrito sin UBIGEO valido para " + label);
+        }
+        return new AddressInfo(
+                direccion,
                 info.getUbigeo(),
                 info.getDistrito(),
                 info.getProvincia(),

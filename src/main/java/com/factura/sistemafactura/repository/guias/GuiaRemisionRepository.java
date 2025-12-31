@@ -6,11 +6,12 @@ import com.factura.sistemafactura.entity.enums.GuiaRemisionOrigenTipo;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.List;
 import java.util.Optional;
 
-public interface GuiaRemisionRepository extends JpaRepository<GuiaRemision, Long> {
+public interface GuiaRemisionRepository extends JpaRepository<GuiaRemision, Long>, JpaSpecificationExecutor<GuiaRemision> {
 
     List<GuiaRemision> findByEstado(GuiaRemisionEstado estado, Sort sort);
 

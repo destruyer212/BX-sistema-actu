@@ -100,6 +100,12 @@ public class SunatSoapClient {
         }
     }
 
+    public SoapResult sendGreRemitenteWithTrace(String traceId, String url, String username, String password,
+                                                String fileName, byte[] zipBytes) {
+        log.info("[SUNAT][GRE][SOAP] traceId={} endpoint={} action=sendBill file={}", traceId, url, fileName);
+        return sendBillWithTrace(url, username, password, fileName, zipBytes);
+    }
+
     public SoapTicketResult sendSummaryWithTrace(String url, String username, String password, String fileName, byte[] zipBytes) {
         SOAPConnection connection = null;
         SOAPMessage requestMessage = null;

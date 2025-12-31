@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Abonos registrados - Facturacion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/frontend/assets/css/main.css">
+  <link rel="stylesheet" href="/frontend/assets/css/nota_pedido_nuevo.css">
+  <link rel="stylesheet" href="/frontend/assets/css/comprobantes_borradores.css">
+  <link rel="stylesheet" href="/frontend/assets/css/cuotasv3/deudas.css">
+  <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
+</head>
+<body class="npn-body npn-body-light npn-listado-page bg-slate-50 text-slate-900">
+<div th:replace="fragments/header_tailwind :: header"></div>
+<div class="d-flex bx-wrapper">
+  <main class="bx-content flex-grow-1 p-3 p-md-4">
+    <div class="mx-auto w-full max-w-6xl space-y-4">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+          <h1 class="h5 mb-1" id="abonosTitle">Abonos registrados</h1>
+          <small class="text-muted" id="abonosComprobanteInfo">Comprobante</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <a class="btn btn-outline-secondary btn-sm" href="/facturacion/cuotasv3/deudas">
+            <i class="bi bi-arrow-left me-1"></i>Volver
+          </a>
+        </div>
+      </div>
+
+      <section class="deudas-panel" aria-label="Abonos registrados">
+        <div class="deudas-panel-header">
+          <div class="deudas-panel-title">
+            <h2 id="abonosPanelTitle">Abonos registrados</h2>
+            <span class="deudas-chip deudas-chip--muted" id="pagosCount">0</span>
+          </div>
+          <div class="deudas-panel-tools">
+            <div class="input-group input-group-sm deudas-search">
+              <span class="input-group-text"><i class="bi bi-search"></i></span>
+              <input type="text" class="form-control form-control-sm npn-filter-input" id="pagoSearch"
+                     placeholder="Codigo, banco o fecha...">
+            </div>
+          </div>
+        </div>
+        <div class="deudas-panel-body pagos-grid" id="pagosList">
+          <div class="deudas-empty">
+            <i class="bi bi-receipt"></i>
+            <span>Seleccione un comprobante</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="modal fade" id="evidenciaPreviewModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title" id="evidenciaPreviewNombre">Evidencia</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <img id="evidenciaPreviewImg" class="evidencia-preview img-fluid" src="" alt="Evidencia">
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/frontend/assets/js/layout.js"></script>
+<script src="/frontend/assets/js/ui/feedback.js"></script>
+<script src="/frontend/assets/js/http.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/frontend/assets/js/cuotasv3/abonos_registrados.js"></script>
+</body>
+</html>
