@@ -8,174 +8,171 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/frontend/assets/css/main.css">
+  <link rel="stylesheet" href="/frontend/assets/css/nota_pedido_nuevo.css">
+  <link rel="stylesheet" href="/frontend/assets/css/comprobantes_borradores.css">
   <link rel="stylesheet" href="/frontend/assets/css/cuotasv3/deudas.css">
   <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
 </head>
-<body class="bg-light">
+<body class="npn-body npn-body-light npn-listado-page bg-slate-50 text-slate-900">
+<div th:replace="fragments/header_tailwind :: header"></div>
 <div class="d-flex bx-wrapper">
   <main class="bx-content flex-grow-1 p-3 p-md-4">
-    <div class="deudas-grid">
-      <section class="deudas-panel deudas-panel--vendedores" aria-label="Vendedores">
-        <div class="deudas-panel-header">
-          <div class="deudas-panel-title">
-            <h6 class="mb-0">Vendedores</h6>
-            <span class="badge text-bg-secondary" id="vendedoresCount">0</span>
-          </div>
-          <div class="deudas-panel-tools">
-            <div class="input-group input-group-sm deudas-search">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" class="form-control" id="vendedorSearch" placeholder="Buscar vendedor...">
-            </div>
-            <select class="form-select form-select-sm deudas-filter" id="vendedorFilter">
-              <option value="todos">Todos</option>
-              <option value="activos">Activos</option>
-              <option value="inactivos">Inactivos</option>
-            </select>
-          </div>
-        </div>
-        <div class="deudas-panel-body" id="vendedoresList">
-          <div class="deudas-empty">Cargando vendedores...</div>
-        </div>
-      </section>
-
-      <section class="deudas-panel deudas-panel--clientes" aria-label="Clientes con deuda">
-        <div class="deudas-panel-header">
-          <div class="deudas-panel-title">
-            <h6 class="mb-0">Clientes credito</h6>
-            <span class="badge text-bg-secondary" id="clientesCount">0</span>
-            <span class="deudas-chip deudas-chip--muted" id="vendedorSeleccionadoLabel">Sin vendedor</span>
-          </div>
-          <div class="deudas-panel-tools">
-            <div class="input-group input-group-sm deudas-search">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" class="form-control" id="clienteSearch" placeholder="Buscar cliente...">
-            </div>
-            <select class="form-select form-select-sm deudas-filter" id="clienteFilter">
-              <option value="todos">Todos</option>
-              <option value="vencidos">Solo abonos vencidos</option>
-              <option value="pendientes">Solo abonos pendientes</option>
-            </select>
-          </div>
-        </div>
-        <div class="deudas-panel-body" id="clientesList">
-          <div class="deudas-empty">Cargando clientes...</div>
-        </div>
-      </section>
-
-      <section class="deudas-panel deudas-panel--comprobantes" aria-label="Comprobantes del cliente">
-        <div class="deudas-panel-header">
-          <div class="deudas-panel-title">
-            <h6 class="mb-0">Comprobantes credito</h6>
-            <span class="badge text-bg-secondary" id="comprobantesCount">0</span>
-            <span class="deudas-chip deudas-chip--muted" id="clienteSeleccionadoLabel">Sin cliente</span>
-          </div>
-          <div class="deudas-panel-tools">
-            <div class="input-group input-group-sm deudas-search">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" class="form-control" id="comprobanteSearch" placeholder="Buscar comprobante...">
-            </div>
-          </div>
-        </div>
-        <div class="deudas-panel-body" id="comprobantesList">
-          <div class="deudas-empty">
-            <i class="bi bi-person"></i>
-            <span>Seleccione un vendedor</span>
-          </div>
-        </div>
-      </section>
-
-      <section class="deudas-panel deudas-panel--abonos" aria-label="Abonos del comprobante">
-        <div class="deudas-panel-header">
-          <div class="deudas-panel-title">
-            <h6 class="mb-0">Abonos</h6>
-            <span class="deudas-chip deudas-chip--muted" id="comprobanteSeleccionadoLabel">Sin comprobante</span>
-          </div>
-          <div class="deudas-panel-tools deudas-panel-tools--actions">
-            <div class="deudas-panel-tools-row">
-              <div class="input-group input-group-sm deudas-search">
-                <span class="input-group-text"><i class="bi bi-search"></i></span>
-                <input type="text" class="form-control" id="cuotaSearch" placeholder="Buscar abono...">
+    <div class="mx-auto w-full max-w-7xl space-y-6">
+      <section class="card border-0 shadow-sm npn-panel npn-listado-panel rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div class="card-body space-y-4 bg-white npn-listado-body">
+          <div class="deudas-grid">
+            <section class="deudas-panel deudas-panel--vendedores" aria-label="Vendedores">
+              <div class="deudas-panel-body" id="vendedoresList">
+                <div class="deudas-empty">
+                  <i class="bi bi-hourglass-split"></i>
+                  <span>Cargando vendedores...</span>
+                </div>
               </div>
-              <div class="deudas-panel-actions">
-                <button class="btn btn-sm btn-outline-primary" id="abrirDeudaBtn" disabled>
-                  <i class="bi bi-journal-plus me-1"></i>Registrar deuda
-                </button>
-                <button class="btn btn-sm btn-primary" id="abrirPagoBtn" disabled>
-                  <i class="bi bi-cash-coin me-1"></i>Registrar abono
-                </button>
-                <button class="btn btn-sm btn-outline-danger" id="eliminarDeudaBtn" disabled>
-                  <i class="bi bi-trash me-1"></i>Eliminar deuda
-                </button>
+            </section>
+
+            <section class="deudas-panel deudas-panel--clientes" aria-label="Clientes con deuda">
+              <div class="deudas-panel-header">
+                <div class="deudas-panel-title">
+                  <h2>Clientes credito</h2>
+                  <span class="deudas-chip deudas-chip--muted" id="clientesCount">0</span>
+                  <span class="deudas-chip deudas-chip--muted" id="vendedorSeleccionadoLabel">Sin vendedor</span>
+                </div>
+                <div class="deudas-panel-tools">
+                  <div class="input-group input-group-sm deudas-search">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control form-control-sm npn-filter-input" id="clienteSearch"
+                      placeholder="Buscar cliente...">
+                  </div>
+                  <select class="form-select form-select-sm npn-filter-input deudas-filter" id="clienteFilter">
+                    <option value="todos">Todos</option>
+                    <option value="vencidos">Solo abonos vencidos</option>
+                    <option value="pendientes">Solo abonos pendientes</option>
+                  </select>
+                </div>
               </div>
-            </div>
-            <small class="text-muted deudas-action-hint d-none" id="abonosActionHint">Seleccione un comprobante</small>
-          </div>
-        </div>
-        <div class="deudas-summary" id="cuotasResumen">
-          <div>
-            <span>Total</span>
-            <strong id="resumenTotal">-</strong>
-          </div>
-          <div>
-            <span>Pagado</span>
-            <strong id="resumenPagado">-</strong>
-          </div>
-          <div>
-            <span>Saldo</span>
-            <strong id="resumenSaldo">-</strong>
-          </div>
-        </div>
-        <div class="deudas-panel-body">
-          <div class="table-responsive">
-            <table class="table table-sm align-middle deudas-table">
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Nro. abono</th>
-                  <th>Vencimiento</th>
-                  <th>Monto</th>
-                  <th>Pagado</th>
-                  <th>Saldo</th>
-                  <th>Estado</th>
-                  <th>Codigo banco</th>
-                  <th>Fuente</th>
-                  <th>Fecha codigo</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="cuotasTable">
-                <tr>
-                  <td colspan="11" class="deudas-empty-cell">
-                    <div class="deudas-empty">
-                      <i class="bi bi-receipt"></i>
-                      <span>Seleccione un comprobante</span>
+              <div class="deudas-panel-body" id="clientesList">
+                <div class="deudas-empty">
+                  <i class="bi bi-hourglass-split"></i>
+                  <span>Cargando clientes...</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="deudas-panel deudas-panel--comprobantes" aria-label="Comprobantes del cliente">
+              <div class="deudas-panel-header">
+                <div class="deudas-panel-title">
+                  <h2>Comprobantes credito</h2>
+                  <span class="deudas-chip deudas-chip--muted" id="comprobantesCount">0</span>
+                  <span class="deudas-chip deudas-chip--muted" id="clienteSeleccionadoLabel">Sin cliente</span>
+                </div>
+                <div class="deudas-panel-tools">
+                  <div class="input-group input-group-sm deudas-search">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control form-control-sm npn-filter-input" id="comprobanteSearch"
+                      placeholder="F001-123 | Cliente...">
+                  </div>
+                </div>
+              </div>
+              <div class="deudas-panel-body" id="comprobantesList">
+                <div class="deudas-empty">
+                  <i class="bi bi-receipt"></i>
+                  <span>Seleccione un vendedor</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="deudas-panel deudas-panel--abonos" aria-label="Abonos del comprobante">
+              <div class="deudas-panel-header">
+                <div class="deudas-panel-title">
+                  <h2>Abonos</h2>
+                  <span class="deudas-chip deudas-chip--muted" id="comprobanteSeleccionadoLabel">Sin comprobante</span>
+                </div>
+                <div class="deudas-panel-tools deudas-panel-tools--actions">
+                  <div class="deudas-panel-tools-row">
+                    <div class="input-group input-group-sm deudas-search">
+                      <span class="input-group-text"><i class="bi bi-search"></i></span>
+                      <input type="text" class="form-control form-control-sm npn-filter-input" id="cuotaSearch"
+                        placeholder="Nro abono, codigo o banco...">
                     </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div id="cuotaSecuencialInfo" class="deudas-secuencia text-warning small d-none"></div>
-        </div>
-      </section>
+                  </div>
+                  <div class="deudas-panel-actions">
+                    <button class="btn btn-outline-secondary btn-sm deudas-btn" id="abrirDeudaBtn" disabled>
+                      <i class="bi bi-journal-plus me-1"></i>Registrar deuda
+                    </button>
+                    <button class="btn btn-primary btn-sm deudas-btn" id="abrirPagoBtn" disabled>
+                      <i class="bi bi-cash-coin me-1"></i>Registrar abono
+                    </button>
+                    <button class="btn btn-outline-danger btn-sm deudas-btn" id="eliminarDeudaBtn" disabled>
+                      <i class="bi bi-trash me-1"></i>Eliminar deuda
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <p class="deudas-action-hint text-muted small hidden" id="abonosActionHint">Seleccione un comprobante</p>
+              <div class="deudas-summary" id="cuotasResumen">
+                <div>
+                  <span>Total</span>
+                  <strong id="resumenTotal">-</strong>
+                </div>
+                <div>
+                  <span>Pagado</span>
+                  <strong id="resumenPagado">-</strong>
+                </div>
+                <div>
+                  <span>Saldo</span>
+                  <strong id="resumenSaldo">-</strong>
+                </div>
+              </div>
+              <div class="deudas-panel-body deudas-panel-body--table">
+                <div class="table-responsive deudas-table-wrap">
+                  <table class="table table-sm align-middle deudas-table">
+                    <thead>
+                      <tr>
+                        <th></th>
+                        <th>Nro. abono</th>
+                        <th>Vencimiento</th>
+                        <th>Monto</th>
+                        <th>Pagado</th>
+                        <th>Saldo</th>
+                        <th>Estado</th>
+                        <th>Codigo banco</th>
+                        <th>Fuente</th>
+                        <th>Fecha codigo</th>
+                        <th class="text-end"></th>
+                      </tr>
+                    </thead>
+                    <tbody id="cuotasTable">
+                      <tr>
+                        <td colspan="11" class="deudas-empty-cell">Seleccione un comprobante</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div id="cuotaSecuencialInfo" class="deudas-secuencia text-warning small hidden"></div>
+              </div>
+            </section>
 
-      <section class="deudas-panel deudas-panel--pagos" aria-label="Abonos registrados">
-        <div class="deudas-panel-header">
-          <div class="deudas-panel-title">
-            <h6 class="mb-0">Abonos registrados</h6>
-            <span class="deudas-chip deudas-chip--muted" id="pagosComprobanteLabel">Sin comprobante</span>
-          </div>
-          <div class="deudas-panel-tools">
-            <div class="input-group input-group-sm deudas-search">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" class="form-control" id="pagoSearch" placeholder="Buscar pago...">
-            </div>
-          </div>
-        </div>
-        <div class="deudas-panel-body" id="pagosList">
-          <div class="deudas-empty">
-            <i class="bi bi-receipt"></i>
-            <span>Seleccione un comprobante</span>
+            <section class="deudas-panel deudas-panel--pagos" aria-label="Abonos registrados">
+              <div class="deudas-panel-header">
+                <div class="deudas-panel-title">
+                  <h2>Abonos registrados</h2>
+                  <span class="deudas-chip deudas-chip--muted" id="pagosComprobanteLabel">Sin comprobante</span>
+                </div>
+                <div class="deudas-panel-tools">
+                  <div class="input-group input-group-sm deudas-search">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control form-control-sm npn-filter-input" id="pagoSearch"
+                      placeholder="Codigo, banco o fecha...">
+                  </div>
+                </div>
+              </div>
+              <div class="deudas-panel-body" id="pagosList">
+                <div class="deudas-empty">
+                  <i class="bi bi-receipt"></i>
+                  <span>Seleccione un comprobante</span>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </section>
@@ -210,13 +207,13 @@
               <option value="CAJA">CAJA</option>
               <option value="OTRO">OTRO</option>
             </select>
-            <input type="text" class="form-control form-control-sm mt-2 d-none" id="pagoBancoOtro" placeholder="Nombre del banco">
+            <input type="text" class="form-control form-control-sm mt-2 hidden" id="pagoBancoOtro" placeholder="Nombre del banco">
           </div>
           <div class="col-md-4">
             <label class="form-label">Referencia</label>
             <input type="text" class="form-control form-control-sm" id="pagoReferencia" placeholder="ABC123">
             <small class="text-muted" id="pagoReferenciaHelp">Nro. operacion / Nro. deposito / Codigo unico</small>
-            <div class="form-text text-warning d-none" id="pagoReferenciaWarning">
+            <div class="form-text text-warning hidden" id="pagoReferenciaWarning">
               Estas ingresando un numero diferente al guardado. El codigo banco se reescribira con este.
             </div>
           </div>
@@ -252,13 +249,13 @@
               <tbody id="pagoDetalle"></tbody>
             </table>
           </div>
-          <div id="cuotaSecuencialModalMsg" class="text-warning small d-none"></div>
+          <div id="cuotaSecuencialModalMsg" class="text-warning small hidden"></div>
         </div>
 
         <div class="mb-2 d-flex align-items-center justify-content-between">
           <h6 class="mb-0">Evidencias</h6>
           <div class="d-flex gap-2">
-            <input type="file" id="evidenciaFiles" class="d-none" accept="image/jpeg,image/png,image/webp" multiple>
+            <input type="file" id="evidenciaFiles" class="hidden" accept="image/jpeg,image/png,image/webp" multiple>
             <button class="btn btn-outline-primary btn-sm" id="evidenciaUploadBtn" type="button">
               <i class="bi bi-cloud-arrow-up me-1"></i>Subir evidencia
             </button>
@@ -309,7 +306,7 @@
               </button>
             </div>
             <small class="text-muted">Copiar elimina guiones automaticamente</small>
-            <div class="form-text text-warning d-none" id="pagoAbonoCuentaWarning">
+            <div class="form-text text-warning hidden" id="pagoAbonoCuentaWarning">
               Estas seleccionando un numero de cuenta distinto al guardado. Se actualizara con este.
             </div>
           </div>
@@ -345,13 +342,13 @@
               <tbody id="pagoAbonoDetalle"></tbody>
             </table>
           </div>
-          <div id="cuotaSecuencialAbonoMsg" class="text-warning small d-none"></div>
+          <div id="cuotaSecuencialAbonoMsg" class="text-warning small hidden"></div>
         </div>
 
         <div class="mb-2 d-flex align-items-center justify-content-between">
           <h6 class="mb-0">Evidencias</h6>
           <div class="d-flex gap-2">
-            <input type="file" id="evidenciasAbonoInput" class="d-none" accept="image/jpeg,image/png,image/webp" multiple>
+            <input type="file" id="evidenciasAbonoInput" class="hidden" accept="image/jpeg,image/png,image/webp" multiple>
             <button class="btn btn-outline-primary btn-sm" id="evidenciasAbonoUploadBtn" type="button">
               <i class="bi bi-cloud-arrow-up me-1"></i>Subir evidencia
             </button>
@@ -409,7 +406,7 @@
               <option value="CAJA">CAJA</option>
               <option value="OTRO">OTRO</option>
             </select>
-            <input type="text" class="form-control form-control-sm mt-2 d-none" id="pagoEditBancoOtro" placeholder="Nombre del banco">
+            <input type="text" class="form-control form-control-sm mt-2 hidden" id="pagoEditBancoOtro" placeholder="Nombre del banco">
           </div>
           <div class="col-md-4">
             <label class="form-label">Referencia</label>
@@ -429,8 +426,8 @@
               <i class="bi bi-plus-lg me-1"></i>Agregar
             </button>
           </div>
-          <input type="file" id="pagoEditEvidenciasInput" class="d-none" multiple accept="image/png,image/jpeg,image/jpg,image/webp">
-          <div id="pagoEditEvidenciasList" class="mt-2"></div>
+          <input type="file" id="pagoEditEvidenciasInput" class="hidden" multiple accept="image/png,image/jpeg,image/jpg,image/webp">
+          <div id="pagoEditEvidenciasList" class="evidencias-list mt-2"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -488,7 +485,7 @@
                 <i class="bi bi-clipboard"></i>
               </button>
             </div>
-            <div class="form-text text-warning d-none" id="pagoEditAbonoCuentaWarning">
+            <div class="form-text text-warning hidden" id="pagoEditAbonoCuentaWarning">
               Estas seleccionando un numero de cuenta distinto al guardado. Se actualizara con este.
             </div>
           </div>
@@ -505,8 +502,8 @@
               <i class="bi bi-plus-lg me-1"></i>Agregar
             </button>
           </div>
-          <input type="file" id="pagoEditAbonoEvidenciasInput" class="d-none" multiple accept="image/png,image/jpeg,image/jpg,image/webp">
-          <div id="pagoEditAbonoEvidenciasList" class="mt-2"></div>
+          <input type="file" id="pagoEditAbonoEvidenciasInput" class="hidden" multiple accept="image/png,image/jpeg,image/jpg,image/webp">
+          <div id="pagoEditAbonoEvidenciasList" class="evidencias-list mt-2"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -528,7 +525,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
-        <div id="deudaResumenAlerta" class="alert alert-warning py-2 d-none"></div>
+        <div id="deudaResumenAlerta" class="alert alert-warning py-2 hidden"></div>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <div class="border rounded p-2 bg-light">
@@ -571,7 +568,7 @@
             <div class="border rounded p-2 bg-light h-100">
               <div class="small text-muted">Origen real (segun comprobante)</div>
               <div class="fw-semibold" id="deudaOrigenReal">-</div>
-              <div class="small text-muted d-none" id="deudaOrigenInfo"></div>
+              <div class="small text-muted hidden" id="deudaOrigenInfo"></div>
             </div>
           </div>
           <div class="col-md-3">
@@ -588,7 +585,7 @@
             <small class="text-muted">Si se deja vacío se usa la fecha de emisión o hoy.</small>
           </div>
         </div>
-        <div id="deudaOrigenWarning" class="alert alert-warning py-2 mt-2 d-none"></div>
+        <div id="deudaOrigenWarning" class="alert alert-warning py-2 mt-2 hidden"></div>
         <div class="mt-3">
           <h6 class="mb-2">Previsualización de cuotas</h6>
           <div class="table-responsive">
@@ -669,7 +666,7 @@
               <input type="text" class="form-control form-control-sm" id="codigoBancoInput" placeholder="Ingrese codigo" maxlength="60">
               <div class="form-text">Maximo 60 caracteres. Deja vacio para limpiar el codigo.</div>
             </div>
-            <div class="col-lg-7 d-none" id="codigoBancoAbonoFields">
+            <div class="col-lg-7 hidden" id="codigoBancoAbonoFields">
               <label class="form-label">Banco</label>
               <select class="form-select form-select-sm" id="codigoBancoAbonoBanco">
                 <option value="">Seleccione banco</option>
@@ -737,7 +734,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
-        <img id="evidenciaPreviewImg" class="evidencia-preview" src="" alt="Evidencia">
+        <img id="evidenciaPreviewImg" class="evidencia-preview img-fluid" src="" alt="Evidencia">
       </div>
     </div>
   </div>

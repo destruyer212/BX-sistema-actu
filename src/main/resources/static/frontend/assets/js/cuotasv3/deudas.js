@@ -230,14 +230,29 @@ function getSearchValue(id) {
 
 function renderEmptyState(icon, text) {
   const safeText = escapeHtml(text || "");
-  return `<div class="deudas-empty"><i class="bi ${icon}"></i><span>${safeText}</span></div>`;
+  return `
+    <div class="deudas-empty">
+      <i class="bi ${icon}"></i>
+      <span>${safeText}</span>
+    </div>
+  `;
 }
 
 function actualizarChipSeleccion(element, text, activo) {
   if (!element) return;
   element.textContent = text;
-  element.classList.toggle("deudas-chip--selected", Boolean(activo));
-  element.classList.toggle("deudas-chip--muted", !activo);
+  element.classList.add("deudas-chip");
+  element.classList.remove(
+    "bg-slate-100",
+    "text-slate-500",
+    "bg-sky-50",
+    "text-sky-700",
+    "ring-1",
+    "ring-sky-200",
+    "deudas-chip--selected",
+    "deudas-chip--muted"
+  );
+  element.classList.add(activo ? "deudas-chip--selected" : "deudas-chip--muted");
 }
 
 function esVendedorActivo(vendedor) {
@@ -303,11 +318,11 @@ function actualizarHintAcciones(comprobante) {
   if (!hint) return;
   if (!comprobante) {
     hint.textContent = "Seleccione un comprobante";
-    hint.classList.remove("d-none");
+    hint.classList.remove("hidden");
     return;
   }
   hint.textContent = "";
-  hint.classList.add("d-none");
+  hint.classList.add("hidden");
 }
 
 function obtenerPagoContexto(tipo) {
@@ -343,7 +358,7 @@ async function cargarVendedores() {
 function renderVendedores() {
   const list = document.getElementById("vendedoresList");
   const count = document.getElementById("vendedoresCount");
-  if (!list || !count) return;
+  if (!list) return;
 
   const term = getSearchValue("vendedorSearch");
   const filtro = document.getElementById("vendedorFilter")?.value || "todos";
@@ -357,7 +372,9 @@ function renderVendedores() {
     return nombre.includes(term);
   });
 
-  count.textContent = vendedores.length;
+  if (count) {
+    count.textContent = vendedores.length;
+  }
   if (!vendedores.length) {
     const mensaje = term || filtro !== "todos" ? "Sin resultados" : "Sin vendedores";
     list.innerHTML = renderEmptyState("bi-person-x", mensaje);
@@ -377,7 +394,7 @@ function renderVendedores() {
       : "";
     card.innerHTML = `
       <div class="deudas-card-title-row">
-        <h6>${escapeHtml(vendedor.nombreCompleto || vendedor.nombre || "")}</h6>
+        <h6 class="deudas-card-title">${escapeHtml(vendedor.nombreCompleto || vendedor.nombre || "")}</h6>
         ${selectedChip}
       </div>
     `;
@@ -479,18 +496,24 @@ function renderClientes() {
       card.classList.add("active");
     }
     card.innerHTML = `
-      <h6>${escapeHtml(cliente.nombre || "")}</h6>
-      <small>${escapeHtml(cliente.documento || "")}</small>
-      <div class="deudas-meta mt-2">
-        <span>Deuda: ${formatMoney(cliente.totalDeudaPendiente)}</span>
-        <span>Abonos vencidos: ${cliente.cantCuotasVencidas || 0}</span>
+      <div class="deudas-card-title-row">
+        <div class="min-w-0">
+          <h6 class="deudas-card-title">${escapeHtml(cliente.nombre || "")}</h6>
+          <small>${escapeHtml(cliente.documento || "")}</small>
+        </div>
       </div>
-      <div class="deudas-meta mt-1">
-        <span>Abonos pendientes: ${cliente.cantCuotasPendientes || 0}</span>
-        <span>Ult. venc.: ${formatDate(cliente.ultimoVencimiento)}</span>
-      </div>
-      <div class="deudas-meta mt-1">
-        <span>Prox. venc.: ${formatDate(cliente.proximoVencimiento)}</span>
+      <div class="deudas-card-meta">
+        <div class="deudas-meta">
+          <span>Deuda: ${formatMoney(cliente.totalDeudaPendiente)}</span>
+          <span>Abonos vencidos: ${cliente.cantCuotasVencidas || 0}</span>
+        </div>
+        <div class="deudas-meta">
+          <span>Abonos pendientes: ${cliente.cantCuotasPendientes || 0}</span>
+          <span>Ult. venc.: ${formatDate(cliente.ultimoVencimiento)}</span>
+        </div>
+        <div class="deudas-meta">
+          <span>Prox. venc.: ${formatDate(cliente.proximoVencimiento)}</span>
+        </div>
       </div>
     `;
     card.addEventListener("click", () => seleccionarCliente(cliente));
@@ -585,21 +608,29 @@ function renderComprobantes() {
       card.classList.add("active");
     }
     card.innerHTML = `
-      <h6>${escapeHtml(comp.numero || "")}</h6>
-      <small>Emision: ${formatDateTime(comp.fechaEmisionReal)}</small>
-      <div class="deudas-meta mt-2">
-        <span>Total: ${formatMoney(comp.total)}</span>
-        <span>Pagado: ${formatMoney(comp.totalPagado)}</span>
+      <div class="deudas-card-title-row">
+        <div class="min-w-0">
+          <h6 class="deudas-card-title">${escapeHtml(comp.numero || "")}</h6>
+          <small>Emision: ${formatDateTime(comp.fechaEmisionReal)}</small>
+        </div>
       </div>
-      <div class="deudas-meta mt-1">
-        <span>Saldo: ${formatMoney(comp.saldo)}</span>
-        <span>${renderEstado(comp.estado)}</span>
-      </div>
-      <div class="deudas-meta mt-1">
-        <span>Origen: <strong class="origen-deuda-tag">${renderOrigenDeudaBadge(comp.origenDeuda, comp.origenOverride)}</strong></span>
-      </div>
-      <div class="deudas-meta mt-1">
-        <span>Origen local: <strong class="origen-deuda-tag">${renderOrigenDeuda(comp.origenLocal)}</strong></span>
+      <div class="deudas-card-meta">
+        <div class="deudas-meta">
+          <span>Total: ${formatMoney(comp.total)}</span>
+          <span>Pagado: ${formatMoney(comp.totalPagado)}</span>
+        </div>
+        <div class="deudas-meta">
+          <span>Saldo: ${formatMoney(comp.saldo)}</span>
+          <span>Estado: <span class="deudas-chip deudas-chip--muted">${renderEstado(comp.estado)}</span></span>
+        </div>
+        <div class="deudas-meta">
+          <span>Origen:</span>
+          ${renderOrigenDeudaBadge(comp.origenDeuda, comp.origenOverride)}
+        </div>
+        <div class="deudas-meta">
+          <span>Origen local:</span>
+          <span class="deudas-chip deudas-chip--muted">${renderOrigenDeuda(comp.origenLocal)}</span>
+        </div>
       </div>
     `;
     card.addEventListener("click", () => seleccionarComprobante(comp));
@@ -624,7 +655,7 @@ async function cargarCuotas(comprobanteId) {
   const tbody = document.getElementById("cuotasTable");
   const pagoCopy = resolvePagoCopy();
   if (tbody) {
-    tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted">Cargando ${pagoCopy.plural}...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">Cargando ${pagoCopy.plural}...</td></tr>`;
   }
   try {
     const http = await getHttp();
@@ -637,7 +668,7 @@ async function cargarCuotas(comprobanteId) {
   } catch (error) {
     showError(error, `No se pudieron cargar los ${pagoCopy.plural}`);
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted">Error al cargar ${pagoCopy.plural}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">Error al cargar ${pagoCopy.plural}</td></tr>`;
     }
   }
 }
@@ -693,7 +724,7 @@ function renderCuotas() {
     const mensajeVacio = comprobante.estado === "PENDIENTE_DEUDA"
       ? "Sin deuda generada"
       : `Sin ${pagoCopy.plural} registrados`;
-    tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted">${mensajeVacio}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">${mensajeVacio}</td></tr>`;
     if (abrirPagoBtn) abrirPagoBtn.disabled = true;
     if (abrirDeudaBtn) {
       const puedeGenerar = comprobante.estado === "PENDIENTE_DEUDA";
@@ -701,7 +732,7 @@ function renderCuotas() {
     }
     if (secuenciaInfo) {
       secuenciaInfo.textContent = "";
-      secuenciaInfo.classList.add("d-none");
+      secuenciaInfo.classList.add("hidden");
     }
     actualizarEliminarDeudaBtn();
     return;
@@ -712,7 +743,7 @@ function renderCuotas() {
     : cuotas;
 
   if (!cuotasFiltradas.length) {
-    tbody.innerHTML = `<tr><td colspan="11" class="text-center text-muted">Sin resultados</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="deudas-empty-cell">Sin resultados</td></tr>`;
     if (abrirPagoBtn) {
       abrirPagoBtn.disabled = deudasState.seleccionCuotas.size === 0;
     }
@@ -723,10 +754,10 @@ function renderCuotas() {
     if (secuenciaInfo) {
       if (primeraPendiente != null) {
         secuenciaInfo.textContent = `Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente} antes de registrar ${pagoCopy.plural} posteriores.`;
-        secuenciaInfo.classList.remove("d-none");
+        secuenciaInfo.classList.remove("hidden");
       } else {
         secuenciaInfo.textContent = "";
-        secuenciaInfo.classList.add("d-none");
+        secuenciaInfo.classList.add("hidden");
       }
     }
     return;
@@ -753,23 +784,23 @@ function renderCuotas() {
     const puedeSeleccionar = saldo > 0 && cuota.estado !== "ANULADA" && !bloqueada;
     const diasPorVencer = obtenerDiasPorVencer(cuota);
     const alertaHtml = diasPorVencer != null
-      ? `<span class="cuota-alert" title="${pagoCopy.capital} por vencer en ${diasPorVencer} días">⚠️</span>`
+      ? `<span class="deudas-alert" title="${pagoCopy.capital} por vencer en ${diasPorVencer} días">⚠️</span>`
       : "";
     const letraId = cuota.letraId;
     const confirmarBtn = mostrarLetras
       ? (letraId
-        ? `<button type="button" class="btn btn-outline-success btn-sm" disabled title="Letra ${letraId}">` +
+        ? `<button type="button" class="btn btn-outline-success btn-sm deudas-btn" disabled title="Letra ${letraId}">` +
           `Letra ${letraId}</button>`
-        : '<button type="button" class="btn btn-outline-success btn-sm btn-confirmar-letra" title="Confirmar letra">' +
-          '<i class="bi bi-check2-circle"></i> Confirmar</button>')
+        : '<button type="button" class="btn btn-outline-success btn-sm deudas-btn btn-confirmar-letra" title="Confirmar letra">' +
+          '<i class="bi bi-check2-circle me-1"></i>Confirmar</button>')
       : "";
     const pdfBtn = mostrarLetras
-      ? '<button type="button" class="btn btn-outline-danger btn-sm btn-pdf-letras" title="PDF letras">' +
+      ? '<button type="button" class="btn btn-outline-danger btn-sm deudas-btn btn-pdf-letras" title="PDF letras">' +
         '<i class="bi bi-file-earmark-pdf"></i></button>'
       : "";
     tr.innerHTML = `
       <td>
-        <input type="checkbox" class="form-check-input" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"} ${bloqueada ? `title="Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente}"` : ""}>
+        <input type="checkbox" class="form-check-input deudas-check" ${estaSeleccionada ? "checked" : ""} ${puedeSeleccionar ? "" : "disabled"} ${bloqueada ? `title="Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente}"` : ""}>
       </td>
       <td>${cuota.nroCuota}</td>
       <td>${formatDate(cuota.fechaVencimiento)} ${alertaHtml}</td>
@@ -780,9 +811,9 @@ function renderCuotas() {
       <td class="codigo-banco-cell">${codigoBanco}</td>
       <td>${fuenteBadge}</td>
       <td class="text-nowrap">${fechaCodigo}</td>
-      <td>
-        <div class="d-flex gap-1">
-          <button type="button" class="btn btn-outline-secondary btn-sm btn-edit-codigo" ${puedeEditarCodigo ? "" : "disabled"}>Editar</button>
+      <td class="text-end">
+        <div class="deudas-table-actions">
+          <button type="button" class="btn btn-outline-secondary btn-sm deudas-btn btn-edit-codigo" ${puedeEditarCodigo ? "" : "disabled"}>Editar</button>
           ${confirmarBtn}
           ${pdfBtn}
         </div>
@@ -825,10 +856,10 @@ function renderCuotas() {
   if (secuenciaInfo) {
     if (primeraPendiente != null) {
       secuenciaInfo.textContent = `Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente} antes de registrar ${pagoCopy.plural} posteriores.`;
-      secuenciaInfo.classList.remove("d-none");
+      secuenciaInfo.classList.remove("hidden");
     } else {
       secuenciaInfo.textContent = "";
-      secuenciaInfo.classList.add("d-none");
+      secuenciaInfo.classList.add("hidden");
     }
   }
 }
@@ -948,16 +979,16 @@ function actualizarAdvertenciaReferenciaPago() {
   const warning = document.getElementById("pagoReferenciaWarning");
   if (!input || !warning) return;
   if (!esOrigenLocalLetras()) {
-    warning.classList.add("d-none");
+    warning.classList.add("hidden");
     return;
   }
   const original = (input.dataset.codigoBancoOriginal || "").trim();
   const actual = (input.value || "").trim();
   if (!original || !actual || original === actual) {
-    warning.classList.add("d-none");
+    warning.classList.add("hidden");
     return;
   }
-  warning.classList.remove("d-none");
+  warning.classList.remove("hidden");
 }
 
 async function confirmarLetraCuota(cuota) {
@@ -1070,13 +1101,13 @@ async function eliminarDeuda() {
 
 function renderCodigoPagoBancoFuenteBadge(fuente) {
   const label = resolveCodigoPagoBancoFuenteLabel(fuente);
-  let clase = "codigo-banco-legacy";
+  let clase = "codigo-banco-badge codigo-banco-legacy";
   if (fuente === "MANUAL_CUOTA") {
-    clase = "codigo-banco-manual";
+    clase = "codigo-banco-badge codigo-banco-manual";
   } else if (fuente === "AUTOCOMPLETADO_PAGO") {
-    clase = "codigo-banco-auto";
+    clase = "codigo-banco-badge codigo-banco-auto";
   }
-  return `<span class="codigo-banco-badge ${clase}">${label}</span>`;
+  return `<span class="${clase}">${label}</span>`;
 }
 
 function resolveCodigoPagoBancoFuenteLabel(fuente) {
@@ -1233,10 +1264,10 @@ function toggleCodigoBancoTipo(esAbonos) {
   const titulo = document.getElementById("codigoBancoSectionTitle");
   deudasState.codigoBancoTipo = esAbonos ? "ABONOS" : "LETRAS";
   if (letraFields) {
-    letraFields.classList.toggle("d-none", esAbonos);
+    letraFields.classList.toggle("hidden", esAbonos);
   }
   if (abonoFields) {
-    abonoFields.classList.toggle("d-none", !esAbonos);
+    abonoFields.classList.toggle("hidden", !esAbonos);
   }
   if (titulo) {
     titulo.textContent = esAbonos ? "Cuenta de abono" : "Codigo banco";
@@ -1389,7 +1420,7 @@ function setCodigoBancoLoadingState(isLoading, label) {
       btn.dataset.originalLabel = btn.innerHTML;
     }
     btn.disabled = true;
-    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${label || "Guardando..."}`;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${label || "Guardando..."}`;
     return;
   }
   actualizarEstadoGuardarCodigoBanco();
@@ -1444,7 +1475,7 @@ function actualizarResumenDeuda(resumen) {
     igv.textContent = "S/ 0.00";
     total.textContent = "S/ 0.00";
     saldo.textContent = "S/ 0.00";
-    alerta.classList.add("d-none");
+    alerta.classList.add("hidden");
     guardarBtn.disabled = true;
     toggleInputsDeuda(true);
     deudasState.deudaOrigenReal = null;
@@ -1464,11 +1495,11 @@ function actualizarResumenDeuda(resumen) {
 
   if (resumen.tieneDeudaGenerada) {
     alerta.textContent = "Este comprobante ya tiene deuda generada.";
-    alerta.classList.remove("d-none");
+    alerta.classList.remove("hidden");
     guardarBtn.disabled = true;
     toggleInputsDeuda(true);
   } else {
-    alerta.classList.add("d-none");
+    alerta.classList.add("hidden");
     guardarBtn.disabled = false;
     toggleInputsDeuda(false);
   }
@@ -1503,10 +1534,10 @@ function actualizarOrigenRegistro() {
   if (origenInfoEl) {
     if (!conocido) {
       origenInfoEl.textContent = "El comprobante no tiene tipo de pago definido.";
-      origenInfoEl.classList.remove("d-none");
+      origenInfoEl.classList.remove("hidden");
     } else {
       origenInfoEl.textContent = "";
-      origenInfoEl.classList.add("d-none");
+      origenInfoEl.classList.add("hidden");
     }
   }
 
@@ -1531,12 +1562,12 @@ function actualizarAdvertenciaOrigenRegistro(mismatch, origenReal, origenSelecci
   if (!alerta) return;
   if (!mismatch) {
     alerta.textContent = "";
-    alerta.classList.add("d-none");
+    alerta.classList.add("hidden");
     return;
   }
   alerta.textContent = `⚠️ El comprobante indica origen ${origenReal}. ` +
     `Vas a registrar la deuda como ${origenSeleccionado}.`;
-  alerta.classList.remove("d-none");
+  alerta.classList.remove("hidden");
 }
 
 function iniciarConfirmacionOrigenRegistro() {
@@ -1652,29 +1683,25 @@ function renderPagos() {
     }).join("");
 
     const editarBtn = puedeEditarPago
-      ? '<button type="button" class="btn btn-outline-primary btn-sm btn-editar-pago">Editar</button>'
+      ? '<button type="button" class="btn btn-outline-secondary btn-sm deudas-btn btn-editar-pago">Editar</button>'
       : "";
     card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-start">
-        <div>
-          <h6 class="mb-1">${formatDateTime(pago.fechaPago)}</h6>
-          <small class="text-muted">${escapeHtml(pago.banco || "-")} - ${refLabel}: ${escapeHtml(pago.referenciaBanco || "-")}</small>
+      <div class="pago-card-header">
+        <div class="min-w-0">
+          <h6>${formatDateTime(pago.fechaPago)}</h6>
+          <small>${escapeHtml(pago.banco || "-")} - ${refLabel}: ${escapeHtml(pago.referenciaBanco || "-")}</small>
         </div>
-        <div class="d-flex flex-column align-items-end gap-2">
-          <strong>${formatMoney(pago.montoTotal)}</strong>
+        <div class="pago-card-actions">
+          <span class="pago-card-amount">${formatMoney(pago.montoTotal)}</span>
           ${editarBtn}
         </div>
       </div>
-      <div class="mt-2">
-        <small class="text-muted">Usuario: ${escapeHtml(pago.usuarioNombre || "-")}</small>
+      <div class="pago-card-meta">Usuario: ${escapeHtml(pago.usuarioNombre || "-")}</div>
+      ${pago.observacion ? `<div class="pago-card-meta">Obs: ${escapeHtml(pago.observacion)}</div>` : ""}
+      <div class="pago-card-evidencias">
+        <div class="d-flex flex-wrap gap-2">${evidenciasHtml || '<span class="text-muted small">Sin evidencias</span>'}</div>
       </div>
-      ${pago.observacion ? `<div class="mt-1"><small class="text-muted">Obs: ${escapeHtml(pago.observacion)}</small></div>` : ""}
-      <div class="mt-2">
-        <div class="pago-evidencias">${evidenciasHtml || '<span class="text-muted">Sin evidencias</span>'}</div>
-      </div>
-      <div class="mt-2">
-        <ul class="mb-0">${detalleHtml}</ul>
-      </div>
+      <ul class="pago-card-detalle">${detalleHtml}</ul>
     `;
     const editarBtnEl = card.querySelector(".btn-editar-pago");
     if (editarBtnEl) {
@@ -1778,15 +1805,16 @@ function renderPagoEditEvidencias(context) {
     const nombre = ev.nombre || ev.url || "Evidencia";
     const meta = ev.mime ? `${ev.mime}` : "";
     const linkHtml = ev.url
-      ? `<a href="#" class="pago-evidencia-link" data-pago-id="${deudasState.pagoEdit?.pagoId}" data-evidencia-index="${ev.indice}">${escapeHtml(nombre)}</a>`
-      : `<span class="text-muted">${escapeHtml(nombre)} (pendiente)</span>`;
+      ? `<a href="#" class="pago-evidencia-link deudas-chip deudas-chip--muted" data-pago-id="${deudasState.pagoEdit?.pagoId}" data-evidencia-index="${ev.indice}"><i class="bi bi-paperclip"></i>${escapeHtml(nombre)}</a>`
+      : `<span class="deudas-chip deudas-chip--muted"><i class="bi bi-clock"></i>${escapeHtml(nombre)} (pendiente)</span>`;
     item.innerHTML = `
+      <div class="evidencia-thumb evidencia-thumb--icon"><i class="bi bi-file-earmark-image"></i></div>
       <div class="evidencia-info">
         <div class="evidencia-nombre">${linkHtml}</div>
         ${meta ? `<div class="evidencia-meta">${escapeHtml(meta)}</div>` : ""}
-      </div>
-      <div class="evidencia-actions">
-        <button type="button" class="btn btn-outline-danger btn-sm" data-evidencia-id="${ev.id}">Eliminar</button>
+        <div class="evidencia-actions">
+          <button type="button" class="btn btn-link btn-sm text-danger p-0" data-evidencia-id="${ev.id}">Eliminar</button>
+        </div>
       </div>
     `;
     const btn = item.querySelector("button");
@@ -1930,7 +1958,7 @@ function setPagoEditLoadingState(isLoading, label, context) {
       btn.dataset.originalLabel = btn.innerHTML;
     }
     btn.disabled = true;
-    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${label || "Guardando..."}`;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${label || "Guardando..."}`;
     return;
   }
   btn.disabled = false;
@@ -1959,7 +1987,7 @@ function limpiarPagoEdicion() {
     }
     const warning = document.getElementById(context.warningId);
     if (warning) {
-      warning.classList.add("d-none");
+      warning.classList.add("hidden");
     }
   }
   renderPagoEditEvidencias(context);
@@ -1998,7 +2026,7 @@ function abrirModalPagoLetra() {
       <td>${cuota.nroCuota}</td>
       <td>${formatMoney(cuota.saldo)}</td>
       <td>
-        <input type="number" class="form-control form-control-sm" min="0" step="0.01" value="${formatNumber(cuota.saldo)}" ${bloqueada ? "disabled" : ""}>
+        <input type="number" class="form-control form-control-sm deudas-input-amount text-end" min="0" step="0.01" value="${formatNumber(cuota.saldo)}" ${bloqueada ? "disabled" : ""}>
       </td>
     `;
     const input = tr.querySelector("input");
@@ -2035,10 +2063,10 @@ function abrirModalPagoLetra() {
   if (secuenciaMsg) {
     if (primeraPendiente != null) {
       secuenciaMsg.textContent = `Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente} antes de registrar ${pagoCopy.plural} posteriores.`;
-      secuenciaMsg.classList.remove("d-none");
+      secuenciaMsg.classList.remove("hidden");
     } else {
       secuenciaMsg.textContent = "";
-      secuenciaMsg.classList.add("d-none");
+      secuenciaMsg.classList.add("hidden");
     }
   }
   const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -2070,7 +2098,7 @@ function abrirModalPagoAbono() {
       <td>${cuota.nroCuota}</td>
       <td>${formatMoney(cuota.saldo)}</td>
       <td>
-        <input type="number" class="form-control form-control-sm" min="0" step="0.01" value="${formatNumber(cuota.saldo)}" ${bloqueada ? "disabled" : ""}>
+        <input type="number" class="form-control form-control-sm deudas-input-amount text-end" min="0" step="0.01" value="${formatNumber(cuota.saldo)}" ${bloqueada ? "disabled" : ""}>
       </td>
     `;
     const input = tr.querySelector("input");
@@ -2102,10 +2130,10 @@ function abrirModalPagoAbono() {
   if (secuenciaMsg) {
     if (primeraPendiente != null) {
       secuenciaMsg.textContent = `Debes registrar primero ${pagoCopy.articulo} ${pagoCopy.singular} ${primeraPendiente} antes de registrar ${pagoCopy.plural} posteriores.`;
-      secuenciaMsg.classList.remove("d-none");
+      secuenciaMsg.classList.remove("hidden");
     } else {
       secuenciaMsg.textContent = "";
-      secuenciaMsg.classList.add("d-none");
+      secuenciaMsg.classList.add("hidden");
     }
   }
   const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -2193,8 +2221,8 @@ function renderEvidenciasPreview(context) {
         <div class="evidencia-nombre">${escapeHtml(ev.nombre || "")}</div>
         <div class="evidencia-meta">${formatDateTimeLocal(ev.fecha)}</div>
         <div class="evidencia-actions">
-          <button type="button" class="btn btn-link btn-sm p-0 me-2" data-action="ver">Ver</button>
-          <button type="button" class="btn btn-link btn-sm p-0 text-danger" data-action="eliminar">Eliminar</button>
+          <button type="button" class="btn btn-link btn-sm text-primary p-0 me-2" data-action="ver">Ver</button>
+          <button type="button" class="btn btn-link btn-sm text-danger p-0" data-action="eliminar">Eliminar</button>
         </div>
       </div>
     `;
@@ -2236,7 +2264,7 @@ function toggleBancoOtro() {
   const bancoOtro = document.getElementById("pagoBancoOtro");
   if (!bancoSelect || !bancoOtro) return;
   const esOtro = bancoSelect.value === "OTRO";
-  bancoOtro.classList.toggle("d-none", !esOtro);
+  bancoOtro.classList.toggle("hidden", !esOtro);
   bancoOtro.disabled = !esOtro;
   if (!esOtro) {
     bancoOtro.value = "";
@@ -2248,7 +2276,7 @@ function toggleBancoOtroEditar() {
   const bancoOtro = document.getElementById("pagoEditBancoOtro");
   if (!bancoSelect || !bancoOtro) return;
   const esOtro = bancoSelect.value === "OTRO";
-  bancoOtro.classList.toggle("d-none", !esOtro);
+  bancoOtro.classList.toggle("hidden", !esOtro);
   bancoOtro.disabled = !esOtro;
   if (!esOtro) {
     bancoOtro.value = "";
@@ -2309,10 +2337,10 @@ function actualizarAdvertenciaCuentaAbono() {
   const originalRaw = cuentaInput.dataset.originalAccountRaw || "";
   const actualRaw = cuentaInput.dataset.raw || normalizarCuenta(cuentaInput.value);
   if (!originalRaw || !actualRaw || originalRaw === actualRaw) {
-    warning.classList.add("d-none");
+    warning.classList.add("hidden");
     return;
   }
-  warning.classList.remove("d-none");
+  warning.classList.remove("hidden");
 }
 
 function actualizarCuentaAbonoCodigoBanco() {
@@ -2366,9 +2394,9 @@ function actualizarCuentaAbonoEdit() {
     const originalRaw = cuentaInput.dataset.originalAccountRaw || "";
     const actualRaw = cuentaInput.dataset.raw || "";
     if (!originalRaw || !actualRaw || originalRaw === actualRaw) {
-      warning.classList.add("d-none");
+      warning.classList.add("hidden");
     } else {
-      warning.classList.remove("d-none");
+      warning.classList.remove("hidden");
     }
   }
 }
@@ -2678,11 +2706,11 @@ function renderEvidencias(evidencias, pagoId) {
     const indice = ev.indice != null ? ev.indice : "";
     const url = ev.url || "";
     const meta = [ev.mime, formatDateTime(ev.fecha)].filter(Boolean).join(" | ");
-    const metaHtml = meta ? `<small class="text-muted ms-1">${escapeHtml(meta)}</small>` : "";
+    const metaHtml = meta ? `<span class="deudas-evidencia-meta">${escapeHtml(meta)}</span>` : "";
     const safePagoId = pagoId != null ? String(pagoId) : "";
     const indiceAttr = indice !== "" ? String(indice) : "";
     const dataAttrs = `data-pago-id="${escapeAttr(safePagoId)}" data-evidencia-index="${escapeAttr(indiceAttr)}" data-evidencia-url="${escapeAttr(url)}"`;
-    return `<a href="#" class="pago-evidencia-link" ${dataAttrs}>` +
+    return `<a href="#" class="pago-evidencia-link deudas-chip deudas-chip--muted" ${dataAttrs}>` +
       `<i class="bi bi-paperclip"></i>${escapeHtml(label)}</a>${metaHtml}`;
   }).join(" ");
 }
@@ -2731,12 +2759,12 @@ async function fetchEvidenciaPresign(pagoId, indice) {
 
 function estadoPill(estado) {
   const clase = {
-    PAGADA: "estado-pagada",
-    PENDIENTE: "estado-pendiente",
-    VENCIDA: "estado-vencida",
-    ANULADA: "estado-anulada"
-  }[estado] || "estado-anulada";
-  return `<span class="estado-pill ${clase}">${estado || "-"}</span>`;
+    PAGADA: "estado-pill estado-pagada",
+    PENDIENTE: "estado-pill estado-pendiente",
+    VENCIDA: "estado-pill estado-vencida",
+    ANULADA: "estado-pill estado-anulada"
+  }[estado] || "estado-pill estado-anulada";
+  return `<span class="${clase}">${escapeHtml(estado || "-")}</span>`;
 }
 
 function renderEstado(estado) {
@@ -2755,7 +2783,7 @@ function renderOrigenDeudaBadge(origen, override) {
   const icon = override
     ? ' <span class="origen-deuda-alert" title="origen modificado manualmente">⚠️</span>'
     : "";
-  return `${label}${icon}`;
+  return `<span class="deudas-chip deudas-chip--muted"><span class="origen-deuda-tag">${escapeHtml(label)}</span>${icon}</span>`;
 }
 
 function limpiarFormularioDeuda() {
@@ -2770,9 +2798,9 @@ function limpiarFormularioDeuda() {
   if (dias) dias.value = "";
   if (fecha) fecha.value = "";
   toggleInputsDeuda(false);
-  if (alerta) alerta.classList.add("d-none");
+  if (alerta) alerta.classList.add("hidden");
   if (previewBody) {
-    previewBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted" id="deudaPreviewEmpty">Complete los datos</td></tr>';
+    previewBody.innerHTML = '<tr><td colspan="3" class="deudas-empty-cell" id="deudaPreviewEmpty">Complete los datos</td></tr>';
   }
   deudasState.deudaOrigenReal = null;
   deudasState.deudaOrigenConocido = false;
@@ -2823,7 +2851,7 @@ function renderPreviewDeuda() {
   const total = Number(resumen?.total || 0);
 
   if (!resumen || !cuotas || cuotas < 1 || !dias || dias < 1 || !fechaBase || Number.isNaN(total) || total <= 0) {
-    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted" id="deudaPreviewEmpty">Complete los datos</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="3" class="deudas-empty-cell" id="deudaPreviewEmpty">Complete los datos</td></tr>';
     return;
   }
 
@@ -2832,7 +2860,7 @@ function renderPreviewDeuda() {
   let acumulado = 0;
   const baseDate = parseFechaLocalISO(fechaBase);
   if (!baseDate) {
-    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted" id="deudaPreviewEmpty">Fecha inválida</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="3" class="deudas-empty-cell" id="deudaPreviewEmpty">Fecha inválida</td></tr>';
     return;
   }
 
@@ -2846,9 +2874,9 @@ function renderPreviewDeuda() {
 
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td>${i}</td>
-      <td>${fechaTexto}</td>
-      <td class="text-end">S/ ${monto}</td>
+      <td class="px-2 py-2">${i}</td>
+      <td class="px-2 py-2 text-muted">${fechaTexto}</td>
+      <td class="px-2 py-2 text-end">S/ ${monto}</td>
     `;
     tbody.appendChild(tr);
   }
