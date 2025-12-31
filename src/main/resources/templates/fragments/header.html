@@ -1,6 +1,6 @@
 <div class="bx-header-wrapper" xmlns:th="http://www.thymeleaf.org" th:fragment="header">
   <header class="bx-navbar text-white">
-    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-6">
+    <div class="flex w-full items-center justify-between gap-4 px-4 py-3 lg:px-6">
       <div class="header-left flex min-w-0 items-center gap-3">
         <a class="navbar-brand flex items-center gap-2 font-semibold tracking-wide text-white no-underline" href="/dashboard" th:href="@{/dashboard}">
           <span class="logo-mini inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-xs font-bold uppercase tracking-widest">BX</span>
@@ -117,7 +117,7 @@
       id="mobileMenu"
       class="hidden border-t border-white/10 bg-slate-950/95 backdrop-blur lg:hidden"
       onclick="const link=event.target.closest('a');if(!link)return;this.classList.add('hidden');const btn=document.getElementById('mobileMenuBtn');if(btn){btn.setAttribute('aria-expanded','false');}">
-      <div class="mx-auto max-w-7xl space-y-6 px-4 py-4">
+      <div class="w-full space-y-6 px-4 py-4">
         <div class="grid gap-2">
           <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/dashboard" th:href="@{/dashboard}">Dashboard</a>
           <a class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10" href="/nota-pedido">Nota de Pedido</a>

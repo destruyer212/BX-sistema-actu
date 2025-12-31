@@ -12,6 +12,7 @@ import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteCuotasResume
 import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteDeudaResponse;
 import com.factura.sistemafactura.dto.facturacion.deudas.ComprobanteDeudaResumenResponse;
 import com.factura.sistemafactura.dto.facturacion.deudas.GenerarDeudaRequest;
+import com.factura.sistemafactura.dto.facturacion.pagos.ActualizarPagoRequest;
 import com.factura.sistemafactura.dto.facturacion.pagos.ComprobantePagoDetalleResponse;
 import com.factura.sistemafactura.dto.facturacion.pagos.ComprobantePagoResponse;
 import com.factura.sistemafactura.dto.facturacion.pagos.PagoAplicacionRequest;
@@ -22,12 +23,14 @@ import com.factura.sistemafactura.dto.facturacion.pagos.RegistrarPagoRequest;
 import com.factura.sistemafactura.dto.facturacion.pagos.RegistrarPagoResponse;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteCuota;
+import com.factura.sistemafactura.entity.facturacion.ComprobanteCuotaLetra;
 import com.factura.sistemafactura.entity.facturacion.ComprobantePago;
 import com.factura.sistemafactura.entity.facturacion.ComprobantePagoDetalle;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.CodigoPagoBancoFuente;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
+import com.factura.sistemafactura.entity.enums.EstadoLetra;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.OrigenDeuda;
@@ -36,6 +39,7 @@ import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.repository.personas.ClienteRepository;
+import com.factura.sistemafactura.repository.facturacion.ComprobanteCuotaLetraRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteCuotaRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobantePagoDetalleRepository;
 import com.factura.sistemafactura.repository.facturacion.ComprobantePagoRepository;
@@ -87,6 +91,7 @@ public class DeudasService {
     private static final String ESTADO_PENDIENTE_DEUDA = "PENDIENTE_DEUDA";
 
     private final ComprobanteCuotaRepository comprobanteCuotaRepository;
+    private final ComprobanteCuotaLetraRepository comprobanteCuotaLetraRepository;
     private final ComprobantePagoRepository comprobantePagoRepository;
     private final ComprobantePagoDetalleRepository comprobantePagoDetalleRepository;
     private final ClienteRepository clienteRepository;
@@ -102,6 +107,7 @@ public class DeudasService {
     private String awsRegion;
 
     public DeudasService(ComprobanteCuotaRepository comprobanteCuotaRepository,
+            ComprobanteCuotaLetraRepository comprobanteCuotaLetraRepository,
             ComprobantePagoRepository comprobantePagoRepository,
             ComprobantePagoDetalleRepository comprobantePagoDetalleRepository,
             ClienteRepository clienteRepository,
@@ -110,6 +116,7 @@ public class DeudasService {
             StorageService storageService,
             ObjectMapper objectMapper) {
         this.comprobanteCuotaRepository = comprobanteCuotaRepository;
+        this.comprobanteCuotaLetraRepository = comprobanteCuotaLetraRepository;
         this.comprobantePagoRepository = comprobantePagoRepository;
         this.comprobantePagoDetalleRepository = comprobantePagoDetalleRepository;
         this.clienteRepository = clienteRepository;
@@ -166,6 +173,76 @@ public class DeudasService {
 
         List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
                 .findByFormaPagoAndEstadoAndSunatEstado(FormaPagoComprobante.CREDITO,
+                        EstadoComprobanteVenta.EMITIDA,
+                        SunatEstado.ACEPTADA);
+        for (ComprobanteVenta comprobante : comprobantesCredito) {
+            Cliente cliente = comprobante != null ? comprobante.getCliente() : null;
+            if (cliente == null || cliente.getId() == null) {
+                continue;
+            }
+            if (!esComprobanteCreditoActivo(comprobante)) {
+                continue;
+            }
+            acumulado.computeIfAbsent(cliente.getId(), id -> crearClienteDeudaResponse(cliente));
+        }
+
+        List<ClienteDeudaResponse> respuesta = new ArrayList<>(acumulado.values());
+        respuesta.forEach(item -> item.setTotalDeudaPendiente(normalizar(item.getTotalDeudaPendiente())));
+        return respuesta;
+    }
+
+    @Transactional
+    public List<ClienteDeudaResponse> listarClientesConDeudaPorVendedor(Long vendedorId) {
+        if (vendedorId == null) {
+            throw new IllegalArgumentException("Vendedor invalido");
+        }
+        List<ComprobanteCuota> cuotas = comprobanteCuotaRepository
+                .findConSaldoByFormaPagoAndFuncionario(FormaPagoComprobante.CREDITO,
+                        EstadoComprobanteCuota.ANULADA, vendedorId);
+        LocalDate hoy = LocalDate.now(ZONA_LIMA);
+        List<ComprobanteCuota> cuotasActualizadas = actualizarEstados(cuotas, hoy, hoy, null);
+
+        Map<Long, ClienteDeudaResponse> acumulado = new LinkedHashMap<>();
+        for (ComprobanteCuota cuota : cuotasActualizadas) {
+            if (cuota.getEstado() == EstadoComprobanteCuota.ANULADA
+                    || cuota.getEstado() == EstadoComprobanteCuota.PAGADA) {
+                continue;
+            }
+            ComprobanteVenta comprobante = cuota.getComprobante();
+            if (!esComprobanteCreditoActivo(comprobante)) {
+                continue;
+            }
+            BigDecimal saldo = calcularSaldo(cuota.getMonto(), cuota.getMontoPagado());
+            if (saldo.compareTo(ZERO) <= 0) {
+                continue;
+            }
+            Cliente cliente = comprobante != null ? comprobante.getCliente() : null;
+            if (cliente == null || cliente.getId() == null) {
+                continue;
+            }
+            ClienteDeudaResponse item = acumulado.computeIfAbsent(cliente.getId(),
+                    id -> crearClienteDeudaResponse(cliente));
+            item.setTotalDeudaPendiente(item.getTotalDeudaPendiente().add(saldo));
+            if (cuota.getEstado() == EstadoComprobanteCuota.VENCIDA) {
+                item.setCantCuotasVencidas(item.getCantCuotasVencidas() + 1);
+            } else {
+                item.setCantCuotasPendientes(item.getCantCuotasPendientes() + 1);
+            }
+            LocalDate fechaVencimiento = cuota.getFechaVencimiento();
+            if (fechaVencimiento != null) {
+                if (item.getUltimoVencimiento() == null || fechaVencimiento.isAfter(item.getUltimoVencimiento())) {
+                    item.setUltimoVencimiento(fechaVencimiento);
+                }
+                if (!fechaVencimiento.isBefore(hoy)
+                        && (item.getProximoVencimiento() == null || fechaVencimiento.isBefore(item.getProximoVencimiento()))) {
+                    item.setProximoVencimiento(fechaVencimiento);
+                }
+            }
+        }
+
+        List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
+                .findByFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(vendedorId,
+                        FormaPagoComprobante.CREDITO,
                         EstadoComprobanteVenta.EMITIDA,
                         SunatEstado.ACEPTADA);
         for (ComprobanteVenta comprobante : comprobantesCredito) {
@@ -244,6 +321,90 @@ public class DeudasService {
             });
             item.sinCuotas = false;
             actualizarOrigenAcumulado(item, cuota.getOrigenDeuda(), Boolean.TRUE.equals(cuota.getOrigenOverride()));
+            actualizarOrigenLocal(item, cuota.getOrigenDeuda());
+            if (cuota.getEstado() == EstadoComprobanteCuota.ANULADA) {
+                continue;
+            }
+            BigDecimal saldo = calcularSaldo(cuota.getMonto(), cuota.getMontoPagado());
+            item.saldo = item.saldo.add(saldo);
+            item.totalPagado = item.totalPagado.add(normalizar(cuota.getMontoPagado()));
+            if (cuota.getEstado() == EstadoComprobanteCuota.VENCIDA) {
+                item.tieneVencidas = true;
+            }
+        }
+
+        return acumulado.values().stream()
+                .map(this::mapearComprobanteDeuda)
+                .sorted(Comparator.comparing(ComprobanteDeudaResponse::getFechaEmisionReal,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public List<ComprobanteDeudaResponse> listarComprobantesClientePorVendedor(Long vendedorId, Long clienteId) {
+        if (vendedorId == null) {
+            throw new IllegalArgumentException("Vendedor invalido");
+        }
+        if (clienteId == null) {
+            throw new IllegalArgumentException("Cliente invalido");
+        }
+        if (!clienteRepository.existsById(clienteId)) {
+            throw new IllegalArgumentException("Cliente no encontrado");
+        }
+        Map<Long, ComprobanteDeudaAcumulado> acumulado = new HashMap<>();
+        List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
+                .findByClienteIdAndFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(clienteId, vendedorId,
+                        FormaPagoComprobante.CREDITO,
+                        EstadoComprobanteVenta.EMITIDA,
+                        SunatEstado.ACEPTADA);
+        for (ComprobanteVenta comprobante : comprobantesCredito) {
+            if (!esComprobanteCreditoActivo(comprobante)) {
+                continue;
+            }
+            ComprobanteDeudaAcumulado item = acumulado.computeIfAbsent(comprobante.getId(), id -> {
+                ComprobanteDeudaAcumulado acc = new ComprobanteDeudaAcumulado();
+                acc.comprobante = comprobante;
+                acc.sinCuotas = true;
+                return acc;
+            });
+            item.sinCuotas = true;
+            if (item.origenDeuda == null) {
+                item.origenDeuda = resolverOrigenReal(comprobante);
+            }
+        }
+
+        List<ComprobanteCuota> cuotas = comprobanteCuotaRepository
+                .findByComprobanteClienteIdAndComprobanteFuncionarioIdAndComprobanteFormaPago(clienteId, vendedorId,
+                        FormaPagoComprobante.CREDITO);
+        if (cuotas.isEmpty()) {
+            if (acumulado.isEmpty()) {
+                return List.of();
+            }
+            return acumulado.values().stream()
+                    .map(this::mapearComprobanteDeuda)
+                    .sorted(Comparator.comparing(ComprobanteDeudaResponse::getFechaEmisionReal,
+                            Comparator.nullsLast(Comparator.reverseOrder())))
+                    .collect(Collectors.toList());
+        }
+        LocalDate hoy = LocalDate.now(ZONA_LIMA);
+        List<ComprobanteCuota> cuotasActualizadas = actualizarEstados(cuotas, hoy, hoy, null);
+        for (ComprobanteCuota cuota : cuotasActualizadas) {
+            ComprobanteVenta comprobante = cuota.getComprobante();
+            if (comprobante == null || comprobante.getId() == null) {
+                continue;
+            }
+            if (!esComprobanteCreditoActivo(comprobante)) {
+                continue;
+            }
+            ComprobanteDeudaAcumulado item = acumulado.computeIfAbsent(comprobante.getId(), id -> {
+                ComprobanteDeudaAcumulado acc = new ComprobanteDeudaAcumulado();
+                acc.comprobante = comprobante;
+                acc.sinCuotas = false;
+                return acc;
+            });
+            item.sinCuotas = false;
+            actualizarOrigenAcumulado(item, cuota.getOrigenDeuda(), Boolean.TRUE.equals(cuota.getOrigenOverride()));
+            actualizarOrigenLocal(item, cuota.getOrigenDeuda());
             if (cuota.getEstado() == EstadoComprobanteCuota.ANULADA) {
                 continue;
             }
@@ -277,8 +438,9 @@ public class DeudasService {
         LocalDate hoy = LocalDate.now(ZONA_LIMA);
         List<ComprobanteCuota> cuotasActualizadas = actualizarEstados(cuotas, hoy, hoy, null);
 
+        Map<Long, Long> letrasPorCuota = obtenerLetraIds(cuotasActualizadas);
         List<ComprobanteCuotaItemResponse> items = cuotasActualizadas.stream()
-                .map(this::mapearCuota)
+                .map(cuota -> mapearCuotaConLetra(cuota, letrasPorCuota.get(cuota.getId())))
                 .collect(Collectors.toList());
 
         ComprobanteCuotasResumenResponse resumen = cuotasActualizadas.isEmpty()
@@ -295,14 +457,18 @@ public class DeudasService {
     public ComprobanteCuotaItemResponse actualizarCodigoPagoBanco(Long cuotaId,
                                                                   ActualizarCodigoPagoBancoRequest request) {
         ComprobanteCuota guardada = actualizarCodigoPagoBancoInterno(cuotaId, request);
-        return mapearCuota(guardada);
+        ComprobanteCuotaItemResponse resp = mapearCuota(guardada);
+        resp.setLetraId(obtenerLetraId(guardada.getId()));
+        return resp;
     }
 
     @Transactional
     public ComprobanteCuotaDetalleResponse actualizarCodigoPagoBancoDetalle(Long cuotaId,
                                                                             ActualizarCodigoPagoBancoRequest request) {
         ComprobanteCuota guardada = actualizarCodigoPagoBancoInterno(cuotaId, request);
-        return mapearCuotaDetalle(guardada);
+        ComprobanteCuotaDetalleResponse resp = mapearCuotaDetalle(guardada);
+        resp.setLetraId(obtenerLetraId(guardada.getId()));
+        return resp;
     }
 
     @Transactional
@@ -321,6 +487,15 @@ public class DeudasService {
         }
 
         OrigenDeuda origenDeuda = parseOrigenDeuda(request.getOrigenDeuda());
+        if (cuota.getOrigenDeuda() != origenDeuda) {
+            BigDecimal pagado = normalizar(cuota.getMontoPagado());
+            if (pagado.compareTo(ZERO) > 0) {
+                throw new ConflictException("No se puede cambiar el origen con pagos registrados");
+            }
+            if (comprobanteCuotaLetraRepository.findByCuotaId(cuotaId).isPresent()) {
+                throw new ConflictException("No se puede cambiar el origen con letra confirmada");
+            }
+        }
         OrigenDeuda origenReal = resolverOrigenReal(cuota.getComprobante());
         Usuario usuario = obtenerUsuarioActual();
         if (usuario == null || usuario.getId() == null) {
@@ -342,7 +517,9 @@ public class DeudasService {
         }
 
         cuota = comprobanteCuotaRepository.save(cuota);
-        return mapearCuotaDetalle(cuota);
+        ComprobanteCuotaDetalleResponse resp = mapearCuotaDetalle(cuota);
+        resp.setLetraId(obtenerLetraId(cuota.getId()));
+        return resp;
     }
 
     @Transactional(readOnly = true)
@@ -352,7 +529,9 @@ public class DeudasService {
         }
         ComprobanteCuota cuota = comprobanteCuotaRepository.findById(cuotaId)
                 .orElseThrow(() -> new IllegalArgumentException("Cuota no encontrada"));
-        return mapearCuotaDetalle(cuota);
+        ComprobanteCuotaDetalleResponse resp = mapearCuotaDetalle(cuota);
+        resp.setLetraId(obtenerLetraId(cuotaId));
+        return resp;
     }
 
     private ComprobanteCuota actualizarCodigoPagoBancoInterno(Long cuotaId,
@@ -449,6 +628,95 @@ public class DeudasService {
         response.setOrigenReal(resolverOrigenRealLabel(comprobante));
         response.setTipoPago(comprobante.getTipoPago() != null ? comprobante.getTipoPago().name() : null);
         return response;
+    }
+
+    @Transactional
+    public ComprobanteCuotaItemResponse confirmarLetraCuota(Long cuotaId) {
+        if (cuotaId == null) {
+            throw new IllegalArgumentException("Cuota invalida");
+        }
+        ComprobanteCuota cuota = comprobanteCuotaRepository.findById(cuotaId)
+                .orElseThrow(() -> new IllegalArgumentException("Cuota no encontrada"));
+        if (!esComprobanteCreditoActivo(cuota.getComprobante())) {
+            throw new IllegalArgumentException("Comprobante no habilitado para letras");
+        }
+        if (cuota.getEstado() == EstadoComprobanteCuota.ANULADA) {
+            throw new ConflictException("La cuota esta anulada");
+        }
+        if (cuota.getOrigenDeuda() != OrigenDeuda.LETRAS) {
+            throw new ConflictException("La cuota no es de letras");
+        }
+
+        ComprobanteCuotaLetra existente = comprobanteCuotaLetraRepository.findByCuotaId(cuotaId).orElse(null);
+        if (existente != null) {
+            return mapearCuotaConLetra(cuota, existente.getId());
+        }
+
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+        Usuario usuarioRef = crearReferenciaUsuario(usuario.getId());
+
+        ComprobanteCuotaLetra letra = new ComprobanteCuotaLetra();
+        letra.setCuota(cuota);
+        letra.setEstado(EstadoLetra.ASIGNADA);
+        letra.setAsignadaPor(usuarioRef);
+        letra.setFechaAsignacion(LocalDateTime.now(ZONA_LIMA));
+        try {
+            letra = comprobanteCuotaLetraRepository.save(letra);
+        } catch (DataIntegrityViolationException ex) {
+            ComprobanteCuotaLetra existenteEnDb = comprobanteCuotaLetraRepository.findByCuotaId(cuotaId).orElse(null);
+            if (existenteEnDb != null) {
+                return mapearCuotaConLetra(cuota, existenteEnDb.getId());
+            }
+            throw ex;
+        }
+
+        return mapearCuotaConLetra(cuota, letra.getId());
+    }
+
+    @Transactional
+    public void eliminarDeudaComprobante(Long comprobanteId) {
+        if (comprobanteId == null) {
+            throw new IllegalArgumentException("Comprobante invalido");
+        }
+        ComprobanteVenta comprobante = comprobanteVentaRepository.findByIdForUpdate(comprobanteId)
+                .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
+        if (!esComprobanteCreditoActivo(comprobante)) {
+            throw new IllegalArgumentException("Comprobante no habilitado para eliminar deuda");
+        }
+
+        List<ComprobanteCuota> cuotas = comprobanteCuotaRepository
+                .findByComprobanteIdOrderByNroCuotaAscForUpdate(comprobanteId);
+        if (cuotas.isEmpty()) {
+            return;
+        }
+
+        for (ComprobanteCuota cuota : cuotas) {
+            BigDecimal pagado = normalizar(cuota.getMontoPagado());
+            if (pagado.compareTo(ZERO) > 0) {
+                throw new ConflictException("No se puede eliminar deuda con pagos registrados");
+            }
+        }
+
+        List<Long> cuotaIds = cuotas.stream()
+                .map(ComprobanteCuota::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        if (!cuotaIds.isEmpty() && comprobanteCuotaLetraRepository.existsByCuotaIdIn(cuotaIds)) {
+            throw new ConflictException("No se puede eliminar deuda con letras confirmadas");
+        }
+
+        if (!cuotaIds.isEmpty()) {
+            comprobanteCuotaLetraRepository.deleteByCuotaIdIn(cuotaIds);
+        }
+        comprobanteCuotaRepository.deleteAll(cuotas);
+
+        comprobante.setCuotas(null);
+        comprobante.setFrecuenciaDias(null);
+        comprobante.setFechaVencimiento(null);
+        comprobanteVentaRepository.save(comprobante);
     }
 
     @Transactional
@@ -665,9 +933,6 @@ public class DeudasService {
         validarRegistrarPago(request);
         String referenciaBanco = request.getReferenciaBanco() != null ? request.getReferenciaBanco().trim() : null;
         request.setReferenciaBanco(referenciaBanco);
-        if (referenciaBanco != null && comprobantePagoRepository.existsByReferenciaBanco(referenciaBanco)) {
-            throw new ConflictException("Referencia bancaria ya registrada");
-        }
         ComprobanteVenta comprobante = comprobanteVentaRepository.findById(request.getComprobanteId())
                 .orElseThrow(() -> new IllegalArgumentException("Comprobante no encontrado"));
         Cliente cliente = comprobante.getCliente();
@@ -802,9 +1067,82 @@ public class DeudasService {
 
         RegistrarPagoResponse response = new RegistrarPagoResponse();
         response.setPago(mapearPago(pagoGuardado, detalles));
-        response.setCuotas(cuotasActualizadas.stream().map(this::mapearCuota).collect(Collectors.toList()));
+        Map<Long, Long> letrasPorCuota = obtenerLetraIds(cuotasActualizadas);
+        response.setCuotas(cuotasActualizadas.stream()
+                .map(cuota -> mapearCuotaConLetra(cuota, letrasPorCuota.get(cuota.getId())))
+                .collect(Collectors.toList()));
         response.setResumen(construirResumen(cuotasActualizadas));
         return response;
+    }
+
+    @Transactional
+    public ComprobantePagoResponse actualizarPago(Long pagoId, ActualizarPagoRequest request) {
+        if (pagoId == null) {
+            throw new IllegalArgumentException("Pago invalido");
+        }
+        if (request == null) {
+            throw new IllegalArgumentException("Solicitud invalida");
+        }
+        ComprobantePago pago = comprobantePagoRepository.findById(pagoId)
+                .orElseThrow(() -> new IllegalArgumentException("Pago no encontrado"));
+        ComprobanteVenta comprobante = pago.getComprobante();
+        if (!esComprobanteCreditoActivo(comprobante)) {
+            throw new IllegalArgumentException("Comprobante no habilitado para pagos");
+        }
+
+        List<ComprobantePagoDetalle> detalles = comprobantePagoDetalleRepository.findByPagoIdOrderByIdAsc(pagoId);
+        if (detalles.isEmpty()) {
+            throw new IllegalArgumentException("Pago sin detalle asociado");
+        }
+        boolean esLetras = detalles.stream()
+                .allMatch(det -> det.getCuota() != null && det.getCuota().getOrigenDeuda() == OrigenDeuda.LETRAS);
+        boolean esAbonos = detalles.stream()
+                .allMatch(det -> det.getCuota() != null && det.getCuota().getOrigenDeuda() == OrigenDeuda.ABONOS);
+        if (!esLetras && !esAbonos) {
+            throw new ConflictException("Solo se permite editar pagos de letras o abonos");
+        }
+
+        String referenciaBanco = request.getReferenciaBanco() != null ? request.getReferenciaBanco().trim() : null;
+        if (esVacio(referenciaBanco)) {
+            throw new ValidationException(Map.of("referenciaBanco", "referenciaBanco requerido"));
+        }
+        String banco = request.getBanco() != null ? request.getBanco().trim() : null;
+        if (esVacio(banco)) {
+            throw new ValidationException(Map.of("banco", "banco requerido"));
+        }
+
+        Usuario usuario = obtenerUsuarioActual();
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalStateException("No se pudo resolver el usuario autenticado");
+        }
+        Usuario usuarioRef = crearReferenciaUsuario(usuario.getId());
+
+        List<PagoEvidenciaRequest> evidencias = validarEvidencias(request.getEvidencias());
+        List<String> urlsActuales = obtenerUrlsEvidencias(pago);
+        List<String> urlsNuevas = evidencias.stream()
+                .map(PagoEvidenciaRequest::getUrl)
+                .filter(u -> u != null && !u.isBlank())
+                .collect(Collectors.toList());
+        List<String> urlsEliminadas = urlsActuales.stream()
+                .filter(url -> !urlsNuevas.contains(url))
+                .collect(Collectors.toList());
+        if (!urlsEliminadas.isEmpty()) {
+            eliminarEvidenciasStorage(urlsEliminadas);
+        }
+
+        pago.setBanco(banco);
+        pago.setReferenciaBanco(referenciaBanco);
+        pago.setObservacion(request.getObservacion());
+        aplicarEvidencias(pago, evidencias);
+        if (!evidencias.isEmpty()) {
+            pago.setEvidenciaFecha(LocalDateTime.now(ZONA_LIMA));
+            pago.setEvidenciaUsuario(usuarioRef);
+        } else {
+            pago.setEvidenciaFecha(null);
+            pago.setEvidenciaUsuario(null);
+        }
+        ComprobantePago guardado = comprobantePagoRepository.save(pago);
+        return mapearPago(guardado, detalles);
     }
 
     private void validarRegistrarPago(RegistrarPagoRequest request) {
@@ -935,10 +1273,14 @@ public class DeudasService {
         if (cuota == null || esVacio(codigoPagoBanco)) {
             return;
         }
-        if (!esVacio(cuota.getCodigoPagoBanco())) {
+        String codigoLimpio = codigoPagoBanco.trim();
+        String codigoActual = cuota.getCodigoPagoBanco();
+        String codigoActualLimpio = codigoActual != null ? codigoActual.trim() : "";
+        if (!esVacio(codigoActualLimpio)
+                && codigoActualLimpio.equalsIgnoreCase(codigoLimpio)) {
             return;
         }
-        cuota.setCodigoPagoBanco(codigoPagoBanco.trim());
+        cuota.setCodigoPagoBanco(codigoLimpio);
         cuota.setCodigoPagoBancoFuente(CodigoPagoBancoFuente.AUTOCOMPLETADO_PAGO);
         cuota.setCodigoPagoBancoFecha(fechaRegistro);
         cuota.setCodigoPagoBancoUsuario(usuarioRef);
@@ -966,6 +1308,13 @@ public class DeudasService {
                 ? cuota.getCodigoPagoBancoFuente().name()
                 : null);
         resp.setCodigoPagoBancoFecha(cuota.getCodigoPagoBancoFecha());
+        resp.setOrigenDeuda(cuota.getOrigenDeuda() != null ? cuota.getOrigenDeuda().name() : null);
+        return resp;
+    }
+
+    private ComprobanteCuotaItemResponse mapearCuotaConLetra(ComprobanteCuota cuota, Long letraId) {
+        ComprobanteCuotaItemResponse resp = mapearCuota(cuota);
+        resp.setLetraId(letraId);
         return resp;
     }
 
@@ -1006,6 +1355,33 @@ public class DeudasService {
             resp.setOrigenReal(resolverOrigenReal(comprobante).name());
         }
         return resp;
+    }
+
+    private Long obtenerLetraId(Long cuotaId) {
+        if (cuotaId == null) {
+            return null;
+        }
+        return comprobanteCuotaLetraRepository.findByCuotaId(cuotaId)
+                .map(ComprobanteCuotaLetra::getId)
+                .orElse(null);
+    }
+
+    private Map<Long, Long> obtenerLetraIds(List<ComprobanteCuota> cuotas) {
+        if (cuotas == null || cuotas.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = cuotas.stream()
+                .map(ComprobanteCuota::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return comprobanteCuotaLetraRepository.findByCuotaIdIn(ids).stream()
+                .filter(letra -> letra.getCuota() != null && letra.getCuota().getId() != null)
+                .collect(Collectors.toMap(letra -> letra.getCuota().getId(),
+                        ComprobanteCuotaLetra::getId,
+                        (a, b) -> a));
     }
 
     private ComprobanteCuotasResumenResponse construirResumen(List<ComprobanteCuota> cuotas) {
@@ -1112,6 +1488,7 @@ public class DeudasService {
             resp.setEstado(ESTADO_PENDIENTE_DEUDA);
             resp.setOrigenDeuda(acc.origenDeuda != null ? acc.origenDeuda.name() : null);
             resp.setOrigenOverride(acc.origenOverride);
+            resp.setOrigenLocal(null);
             return resp;
         }
         if (saldo.compareTo(ZERO) <= 0) {
@@ -1125,6 +1502,11 @@ public class DeudasService {
             resp.setOrigenDeuda("MIXTO");
         } else {
             resp.setOrigenDeuda(acc.origenDeuda != null ? acc.origenDeuda.name() : null);
+        }
+        if (acc.origenLocalMixto) {
+            resp.setOrigenLocal("MIXTO");
+        } else {
+            resp.setOrigenLocal(acc.origenLocal != null ? acc.origenLocal.name() : null);
         }
         resp.setOrigenOverride(acc.origenOverride);
         return resp;
@@ -1290,6 +1672,19 @@ public class DeudasService {
         }
     }
 
+    private void actualizarOrigenLocal(ComprobanteDeudaAcumulado acc, OrigenDeuda origenDeuda) {
+        if (acc == null) {
+            return;
+        }
+        OrigenDeuda valor = origenDeuda != null ? origenDeuda : OrigenDeuda.LETRAS;
+        if (acc.origenLocal == null) {
+            acc.origenLocal = valor;
+        }
+        if (acc.origenLocal != valor) {
+            acc.origenLocalMixto = true;
+        }
+    }
+
     private void aplicarEvidencias(ComprobantePago pago, List<PagoEvidenciaRequest> evidencias) {
         if (evidencias == null || evidencias.isEmpty()) {
             pago.setEvidenciaUrl(null);
@@ -1307,6 +1702,28 @@ public class DeudasService {
         pago.setEvidenciaUrl(writeJson(urls));
         pago.setEvidenciaNombre(writeJson(nombres));
         pago.setEvidenciaMime(writeJson(mimes));
+    }
+
+    private void eliminarEvidenciasStorage(List<String> urls) {
+        if (urls == null || urls.isEmpty()) {
+            return;
+        }
+        for (String url : urls) {
+            if (!StringUtils.hasText(url)) {
+                continue;
+            }
+            String key = normalizeEvidenciaKey(url);
+            if (!StringUtils.hasText(key)) {
+                continue;
+            }
+            try {
+                storageService.deleteObject(key);
+            } catch (Exception ex) {
+                log.error("[EVIDENCIA_DELETE] No se pudo eliminar key={} url={}", key, url, ex);
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "No se pudo eliminar la evidencia", ex);
+            }
+        }
     }
 
     private List<PagoEvidenciaResponse> mapearEvidencias(ComprobantePago pago) {
@@ -1534,6 +1951,8 @@ public class DeudasService {
         private OrigenDeuda origenDeuda;
         private boolean origenMixto;
         private boolean origenOverride;
+        private OrigenDeuda origenLocal;
+        private boolean origenLocalMixto;
     }
 
 }

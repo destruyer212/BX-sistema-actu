@@ -28,10 +28,23 @@ public interface ComprobanteCuotaRepository extends JpaRepository<ComprobanteCuo
     List<ComprobanteCuota> findByComprobanteClienteIdAndComprobanteFormaPago(Long clienteId,
                                                                               FormaPagoComprobante formaPago);
 
+    List<ComprobanteCuota> findByComprobanteClienteIdAndComprobanteFuncionarioIdAndComprobanteFormaPago(Long clienteId,
+                                                                                                         Long funcionarioId,
+                                                                                                         FormaPagoComprobante formaPago);
+
     @Query("select cc from ComprobanteCuota cc join cc.comprobante cv "
             + "where cv.formaPago = :formaPago and cc.monto > cc.montoPagado and cc.estado <> :estadoAnulada")
     List<ComprobanteCuota> findConSaldoByFormaPago(@Param("formaPago") FormaPagoComprobante formaPago,
                                                    @Param("estadoAnulada") EstadoComprobanteCuota estadoAnulada);
+
+    @Query("select cc from ComprobanteCuota cc join cc.comprobante cv "
+            + "where cv.formaPago = :formaPago "
+            + "and cv.funcionario.id = :funcionarioId "
+            + "and cc.monto > cc.montoPagado "
+            + "and cc.estado <> :estadoAnulada")
+    List<ComprobanteCuota> findConSaldoByFormaPagoAndFuncionario(@Param("formaPago") FormaPagoComprobante formaPago,
+                                                                 @Param("estadoAnulada") EstadoComprobanteCuota estadoAnulada,
+                                                                 @Param("funcionarioId") Long funcionarioId);
 
     @Query("select count(cc) from ComprobanteCuota cc "
             + "where cc.comprobante.id = :comprobanteId "

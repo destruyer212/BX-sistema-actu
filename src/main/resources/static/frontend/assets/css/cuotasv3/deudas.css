@@ -1,55 +1,156 @@
-.deudas-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-
-.deudas-actions {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
 .deudas-grid {
   display: grid;
-  grid-template-columns: 1.1fr 1.2fr 1.7fr 1.6fr;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(280px, 1fr) minmax(360px, 1.5fr);
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "vendedores vendedores vendedores"
+    "clientes comprobantes abonos"
+    "clientes comprobantes pagos";
   gap: 16px;
 }
 
 .deudas-panel {
   background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 14px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   display: flex;
   flex-direction: column;
-  min-height: 520px;
+  height: 100%;
+  min-height: 0;
+}
+
+.deudas-panel--vendedores {
+  grid-area: vendedores;
+}
+
+.deudas-panel--clientes {
+  grid-area: clientes;
+}
+
+.deudas-panel--comprobantes {
+  grid-area: comprobantes;
+}
+
+.deudas-panel--abonos {
+  grid-area: abonos;
+}
+
+.deudas-panel--pagos {
+  grid-area: pagos;
+}
+
+.deudas-panel--vendedores .deudas-panel-body {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+}
+
+.deudas-panel--vendedores .deudas-card {
+  flex: 0 0 180px;
+  margin-bottom: 0;
+}
+
+.deudas-panel--vendedores .deudas-empty {
+  margin: auto;
 }
 
 .deudas-panel-header {
-  padding: 14px 16px;
+  padding: 12px 14px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.deudas-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.deudas-panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.deudas-panel-tools--actions {
+  flex: 1;
+  align-items: flex-end;
+  flex-direction: column;
+}
+
+.deudas-panel-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.deudas-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.deudas-panel-actions .btn {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.deudas-action-hint {
+  margin-right: 2px;
+  font-size: 0.75rem;
+}
+
+.deudas-search {
+  min-width: 180px;
+}
+
+.deudas-filter {
+  min-width: 140px;
 }
 
 .deudas-panel-body {
   padding: 12px 14px;
   overflow: auto;
   flex: 1;
+  min-height: 0;
 }
 
 .deudas-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
   text-align: center;
   color: #94a3b8;
-  font-size: 0.9rem;
-  padding: 30px 10px;
+  font-size: 0.85rem;
+  padding: 18px 10px;
+}
+
+.deudas-empty i {
+  font-size: 1.2rem;
+  color: #cbd5e1;
+}
+
+.deudas-empty-cell {
+  padding: 12px !important;
 }
 
 .deudas-card {
@@ -72,7 +173,7 @@
 }
 
 .deudas-card h6 {
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   margin-bottom: 4px;
 }
 
@@ -104,7 +205,7 @@
   gap: 8px;
   padding: 10px 14px 0 14px;
   text-align: center;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: #475569;
 }
 
@@ -260,17 +361,211 @@
   border-radius: 8px;
 }
 
+.codigo-banco-modal {
+  border-radius: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+}
+
+.codigo-banco-modal-header {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(248, 250, 252, 0.95));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.codigo-banco-modal-body {
+  background: #fff;
+}
+
+.codigo-banco-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(14, 165, 233, 0.16);
+  color: #0284c7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+
+.codigo-banco-summary {
+  background: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.codigo-banco-summary-title {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.codigo-banco-summary-value {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.codigo-banco-summary-sub {
+  font-size: 0.85rem;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.codigo-banco-section {
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: #fff;
+}
+
+.codigo-banco-section-title {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  margin-bottom: 10px;
+}
+
+.codigo-banco-meta {
+  border: 1px dashed rgba(148, 163, 184, 0.3);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  display: grid;
+  gap: 8px;
+}
+
+.codigo-banco-modal .form-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.codigo-banco-modal-footer {
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  background: #f8fafc;
+}
+
+.codigo-banco-btn-cancel,
+.codigo-banco-btn-save {
+  border-radius: 999px;
+  padding: 6px 18px;
+  font-weight: 600;
+}
+
+.codigo-banco-btn-save {
+  box-shadow: 0 10px 20px rgba(14, 116, 144, 0.2);
+}
+
+.deudas-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: rgba(226, 232, 240, 0.9);
+  color: #475569;
+}
+
+.deudas-panel-title .deudas-chip {
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deudas-chip--muted {
+  background: rgba(226, 232, 240, 0.6);
+  color: #64748b;
+}
+
+.deudas-chip--selected {
+  background: rgba(14, 165, 233, 0.18);
+  color: #0369a1;
+}
+
+.deudas-panel--vendedores .deudas-card {
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.deudas-panel--vendedores .deudas-card h6 {
+  font-size: 0.86rem;
+  margin-bottom: 0;
+}
+
+.deudas-panel--vendedores .deudas-card.active {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(248, 250, 252, 0.9);
+  box-shadow: none;
+}
+
+.deudas-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+@media (min-width: 1200px) {
+  .deudas-grid {
+    height: calc(100vh - 200px);
+  }
+}
+
 @media (max-width: 1400px) {
   .deudas-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "vendedores vendedores"
+      "clientes comprobantes"
+      "abonos abonos"
+      "pagos pagos";
   }
 }
 
 @media (max-width: 900px) {
+  .deudas-panel-tools,
+  .deudas-panel-tools-row {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  .deudas-panel-tools--actions {
+    align-items: stretch;
+  }
+  .deudas-panel-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .deudas-search,
+  .deudas-filter {
+    width: 100%;
+  }
   .deudas-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    grid-template-areas:
+      "vendedores"
+      "clientes"
+      "comprobantes"
+      "abonos"
+      "pagos";
+    height: auto;
   }
   .deudas-panel {
     min-height: unset;
+  }
+  .deudas-panel--vendedores .deudas-panel-body {
+    overflow-x: auto;
   }
 }

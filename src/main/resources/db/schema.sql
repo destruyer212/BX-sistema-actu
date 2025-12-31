@@ -189,6 +189,32 @@ CREATE TABLE `comprobante_cuota` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `comprobante_cuota_letra`
+--
+
+DROP TABLE IF EXISTS `comprobante_cuota_letra`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `comprobante_cuota_letra` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `cuota_id` int NOT NULL,
+  `estado` enum('ASIGNADA','ANULADA') NOT NULL DEFAULT 'ASIGNADA',
+  `fecha_asignacion` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `asignada_por` int DEFAULT NULL,
+  `anulado_por` int DEFAULT NULL,
+  `fecha_anulacion` datetime DEFAULT NULL,
+  `anulado_motivo` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ccl_cuota` (`cuota_id`),
+  KEY `fk_ccl_asignada_por` (`asignada_por`),
+  KEY `fk_ccl_anulado_por` (`anulado_por`),
+  CONSTRAINT `fk_ccl_cuota` FOREIGN KEY (`cuota_id`) REFERENCES `comprobante_cuota` (`id`),
+  CONSTRAINT `fk_ccl_asignada_por` FOREIGN KEY (`asignada_por`) REFERENCES `usuarios` (`id`),
+  CONSTRAINT `fk_ccl_anulado_por` FOREIGN KEY (`anulado_por`) REFERENCES `usuarios` (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=501 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `comprobante_nota`
 --
 
@@ -282,7 +308,6 @@ CREATE TABLE `comprobante_pago` (
   `evidencia_fecha` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `evidencia_usuario_id` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_cp_referencia` (`referencia_banco`),
   KEY `fk_cp_cliente` (`cliente_id`),
   KEY `fk_cp_comprobante` (`comprobante_id`),
   KEY `fk_cp_usuario` (`registrado_por`),

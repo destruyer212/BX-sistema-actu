@@ -18,4 +18,9 @@ public interface StorageService {
      * Valida si un objeto existe y es accesible en storage.
      */
     void headObject(String key);
+
+    /**
+     * Elimina un objeto de storage.
+     */
+    void deleteObject(String key);
 }

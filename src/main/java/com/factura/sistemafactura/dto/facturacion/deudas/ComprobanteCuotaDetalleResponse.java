@@ -25,6 +25,7 @@ public class ComprobanteCuotaDetalleResponse {
     private String codigoPagoBancoUsuarioNombre;
     private String origenDeuda;
     private String origenReal;
+    private Long letraId;
 
     public Long getCuotaId() {
         return cuotaId;
@@ -176,5 +177,13 @@ public class ComprobanteCuotaDetalleResponse {
 
     public void setOrigenReal(String origenReal) {
         this.origenReal = origenReal;
+    }
+
+    public Long getLetraId() {
+        return letraId;
+    }
+
+    public void setLetraId(Long letraId) {
+        this.letraId = letraId;
     }
 }

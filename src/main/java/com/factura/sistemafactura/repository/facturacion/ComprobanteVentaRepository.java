@@ -81,6 +81,19 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
                                                                               EstadoComprobanteVenta estado,
                                                                               SunatEstado sunatEstado);
 
+    @EntityGraph(attributePaths = {"cliente"})
+    List<ComprobanteVenta> findByFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(Long funcionarioId,
+                                                                                  FormaPagoComprobante formaPago,
+                                                                                  EstadoComprobanteVenta estado,
+                                                                                  SunatEstado sunatEstado);
+
+    @EntityGraph(attributePaths = {"cliente"})
+    List<ComprobanteVenta> findByClienteIdAndFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(Long clienteId,
+                                                                                              Long funcionarioId,
+                                                                                              FormaPagoComprobante formaPago,
+                                                                                              EstadoComprobanteVenta estado,
+                                                                                              SunatEstado sunatEstado);
+
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     @Query("select distinct cv from ComprobanteVenta cv join ComprobanteCuota cc on cc.comprobante = cv "
             + "where cv.tipo = :tipo "

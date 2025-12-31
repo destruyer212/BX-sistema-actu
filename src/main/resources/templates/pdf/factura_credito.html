@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <title>PDF Factura Credito</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 20mm;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Helvetica", "Arial", sans-serif;
+      color: #000;
+    }
+
+    .titulo {
+      margin-top: 40mm;
+      text-align: center;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .subtitulo {
+      margin-top: 6mm;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="titulo" th:text="${titulo}">FACTURA CREDITO</div>
+  <div class="subtitulo">
+    ID LETRA:
+    <span th:text="${detalle != null and detalle.letraId != null ? detalle.letraId : 'PENDIENTE'}">PENDIENTE</span>
+  </div>
+</body>
+</html>

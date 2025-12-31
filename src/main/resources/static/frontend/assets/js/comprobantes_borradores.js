@@ -906,8 +906,11 @@ async function cvReenviarSunat(id) {
   });
   if (!ok) return;
   try {
-    await window.http.post(`/api/comprobantes/${id}/enviar-sunat`);
-    toastSuccess("Envío a SUNAT en proceso");
+    const resp = await window.http.post(`/api/comprobantes/${id}/enviar-sunat`);
+    const estado = resp?.data?.sunatEstado || "";
+    const mensaje = resp?.data?.sunatMensaje || "";
+    const label = estado ? `SUNAT ${sunatLabel(estado)}` : "SUNAT enviado";
+    toastSuccess(mensaje ? `${label}: ${mensaje}` : label);
     cargarComprobantes();
   } catch (e) {
     console.error("Error reenviando a SUNAT", e?.response || e);

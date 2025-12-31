@@ -6,6 +6,13 @@ const DashboardState = {
     almacenId: ""
   },
   summary: null,
+  activities: {
+    items: [],
+    offset: 0,
+    limit: 20,
+    loading: false,
+    hasMore: true
+  },
   charts: {
     timeseries: null,
     ranking: null,
@@ -15,7 +22,8 @@ const DashboardState = {
     summary: null,
     timeseries: null,
     ranking: null,
-    distribution: null
+    distribution: null,
+    activities: null
   },
   debounceTimer: null
 };
@@ -24,6 +32,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initFilters();
   initKpiCards();
   initCharts();
+  initActivities();
   loadFilterOptions();
   refreshAll();
 });
@@ -127,6 +136,15 @@ function initCharts() {
   document.getElementById("distributionType")?.addEventListener("change", () => loadDistribution());
 }
 
+function initActivities() {
+  document.querySelectorAll('input[name="dashboardActivityType"]').forEach((input) => {
+    input.addEventListener("change", () => loadActivities(true));
+  });
+  document.getElementById("dashboardActivitiesMore")?.addEventListener("click", () => {
+    loadActivities(false);
+  });
+}
+
 async function loadFilterOptions() {
   await window.httpReady;
   loadVendedores();
@@ -184,6 +202,7 @@ function refreshAll() {
   loadTimeSeries();
   loadRanking();
   loadDistribution();
+  loadActivities(true);
 }
 
 function resetFilters() {
@@ -393,6 +412,170 @@ async function loadDistribution() {
   }
 }
 
+async function loadActivities(reset = false) {
+  const tbody = document.getElementById("dashboardActivitiesBody");
+  if (!tbody) return;
+  syncFilters();
+  const tipos = getSelectedActivityTypes();
+  if (!tipos.length) {
+    DashboardState.activities.items = [];
+    DashboardState.activities.hasMore = false;
+    DashboardState.activities.loading = false;
+    renderActivities("Selecciona al menos un tipo.");
+    return;
+  }
+
+  if (reset) {
+    DashboardState.activities.items = [];
+    DashboardState.activities.offset = 0;
+    DashboardState.activities.hasMore = true;
+  }
+  if (!DashboardState.activities.hasMore && !reset) {
+    return;
+  }
+
+  abortRequest("activities");
+  const controller = new AbortController();
+  DashboardState.controllers.activities = controller;
+  DashboardState.activities.loading = true;
+  renderActivities();
+
+  try {
+    await window.httpReady;
+    const params = buildParams();
+    if (params.fechaInicio) {
+      params.desde = params.fechaInicio;
+      delete params.fechaInicio;
+    }
+    if (params.fechaFin) {
+      params.hasta = params.fechaFin;
+      delete params.fechaFin;
+    }
+    params.tipos = tipos.join(",");
+    params.offset = DashboardState.activities.offset;
+    params.limit = DashboardState.activities.limit;
+
+    const resp = await window.http.get("/api/dashboard/actividades-recientes", {
+      params,
+      signal: controller.signal
+    });
+    const data = Array.isArray(resp?.data) ? resp.data : [];
+    if (reset) {
+      DashboardState.activities.items = data;
+    } else {
+      DashboardState.activities.items = DashboardState.activities.items.concat(data);
+    }
+    DashboardState.activities.offset = DashboardState.activities.items.length;
+    DashboardState.activities.hasMore = data.length >= DashboardState.activities.limit;
+    DashboardState.activities.loading = false;
+    renderActivities();
+  } catch (e) {
+    if (e?.code === "ERR_CANCELED") return;
+    console.error("Error cargando actividades", e?.response || e);
+    DashboardState.activities.loading = false;
+    renderActivities("No se pudieron cargar actividades.");
+  }
+}
+
+function renderActivities(emptyMessage) {
+  const tbody = document.getElementById("dashboardActivitiesBody");
+  const moreBtn = document.getElementById("dashboardActivitiesMore");
+  if (!tbody) return;
+  const { items, loading, hasMore } = DashboardState.activities;
+
+  if (loading && !items.length && !emptyMessage) {
+    tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-sm text-slate-400">Cargando actividades...</td></tr>';
+  } else if (!items.length) {
+    const mensaje = emptyMessage || "Sin actividades recientes.";
+    tbody.innerHTML = `<tr><td colspan="6" class="px-3 py-6 text-center text-sm text-slate-400">${escapeHtml(mensaje)}</td></tr>`;
+  } else {
+    tbody.innerHTML = items.map((item) => {
+      const fecha = formatActividadFecha(item.fecha);
+      const tipoBadge = renderActivityTypeBadge(item.tipo);
+      const referencia = escapeHtml(item.referencia || "-");
+      const usuario = escapeHtml(item.usuarioNombre || "-");
+      const estado = item.estado
+        ? `<span class="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">${escapeHtml(item.estado)}</span>`
+        : "-";
+      const url = item.urlDetalle || "";
+      const action = url
+        ? `<a class="inline-flex items-center justify-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Ver</a>`
+        : "-";
+      return `
+        <tr class="transition hover:bg-slate-50">
+          <td class="px-3 py-3 text-slate-700">${escapeHtml(fecha)}</td>
+          <td class="px-3 py-3">${tipoBadge}</td>
+          <td class="px-3 py-3 text-slate-700">${referencia}</td>
+          <td class="px-3 py-3 text-slate-600">${usuario}</td>
+          <td class="px-3 py-3 text-slate-600">${estado}</td>
+          <td class="px-3 py-3 text-right">${action}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  if (moreBtn) {
+    if (hasMore && !emptyMessage) {
+      moreBtn.classList.remove("hidden");
+      moreBtn.disabled = loading;
+      moreBtn.textContent = loading ? "Cargando..." : "Ver mas";
+    } else {
+      moreBtn.classList.add("hidden");
+    }
+  }
+}
+
+function getSelectedActivityTypes() {
+  const inputs = document.querySelectorAll('input[name="dashboardActivityType"]:checked');
+  return Array.from(inputs).map((input) => String(input.value || "").trim()).filter(Boolean);
+}
+
+function labelForActivityType(value) {
+  switch (String(value || "").toLowerCase()) {
+    case "nota_pedido":
+      return "Nota pedido";
+    case "comprobantes":
+      return "Comprobante";
+    case "guia_remision":
+      return "Guia remision";
+    case "kardex":
+      return "Kardex";
+    default:
+      return value || "-";
+  }
+}
+
+function renderActivityTypeBadge(value) {
+  const label = labelForActivityType(value);
+  const normalized = String(value || "").toLowerCase();
+  let classes = "bg-slate-100 text-slate-600 ring-slate-200";
+  if (normalized === "nota_pedido") {
+    classes = "bg-sky-50 text-sky-700 ring-sky-200";
+  } else if (normalized === "comprobantes") {
+    classes = "bg-emerald-50 text-emerald-700 ring-emerald-200";
+  } else if (normalized === "guia_remision") {
+    classes = "bg-amber-100 text-amber-700 ring-amber-200";
+  } else if (normalized === "kardex") {
+    classes = "bg-slate-100 text-slate-600 ring-slate-200";
+  }
+  return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${classes}">${escapeHtml(label)}</span>`;
+}
+
+function formatActividadFecha(value) {
+  if (!value) return "-";
+  if (typeof value === "string") {
+    if (value.includes("T")) {
+      return value.replace("T", " ").slice(0, 16);
+    }
+    return value;
+  }
+  try {
+    return new Date(value).toLocaleString("es-PE");
+  } catch (e) {
+    return "-";
+  }
+}
+
 function updateChart(chart, labels, values) {
   if (!chart) return;
   chart.data.labels = labels;
@@ -440,4 +623,14 @@ function labelForMetric(metric) {
     default:
       return "Ventas (S/)";
   }
+}
+
+function escapeHtml(value) {
+  const str = value == null ? "" : String(value);
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }

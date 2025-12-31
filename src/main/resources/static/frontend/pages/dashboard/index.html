@@ -6,295 +6,362 @@
     <title>Dashboard | Importaciones BX</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" th:href="@{/frontend/assets/css/main.css}" href="/frontend/assets/css/main.css">
     <link rel="stylesheet" href="/frontend/assets/css/index.css">
-    <link rel="stylesheet" href="/frontend/assets/css/dashboard.css">
     <link rel="stylesheet" th:href="@{/frontend/assets/css/tailwind.css}" href="/frontend/assets/css/tailwind.css">
-    </head>
+</head>
 
-<body class="dashboard-page">
+<body class="min-h-screen bg-gradient-to-br from-slate-50 via-white to-sky-50 text-slate-900">
     <div th:replace="fragments/header_tailwind :: header"></div>
 
-    <div class="d-flex bx-wrapper">
+    <div class="bx-wrapper relative flex min-h-0">
+        <main class="bx-content relative flex-1 min-h-0 px-4 pb-10 pt-6 lg:px-6">
+            <div class="pointer-events-none absolute inset-0 overflow-hidden">
+                <div class="absolute -left-24 top-16 h-64 w-64 rounded-full bg-sky-100/70 blur-3xl"></div>
+                <div class="absolute right-0 top-40 h-72 w-72 rounded-full bg-amber-100/60 blur-3xl"></div>
+                <div class="absolute left-1/2 top-80 h-64 w-64 -translate-x-1/2 rounded-full bg-emerald-50/70 blur-3xl"></div>
+            </div>
 
-        <main class="bx-content flex-grow-1 p-4 p-md-4">
-            <div class="dashboard-container">
-                <div
-                    class="dashboard-header d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between mb-4 gap-2">
-                    <div>
-                        <p class="text-muted mb-1">Panel dinamico</p>
-                        <h4 class="fw-bold mb-0 text-dark">Dashboard de Ventas y Operacion</h4>
+            <div class="relative z-10 mx-auto w-full max-w-7xl space-y-6">
+                <section class="relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white/80 p-5 shadow-sm backdrop-blur">
+                    <div class="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-sky-100/70 blur-3xl"></div>
+                    <div class="pointer-events-none absolute -left-20 -bottom-20 h-44 w-44 rounded-full bg-amber-100/60 blur-3xl"></div>
+                    <div class="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                        <div class="space-y-2">
+                            <span class="inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-sky-700 ring-1 ring-sky-100">
+                                <span class="h-2 w-2 rounded-full bg-sky-500"></span>
+                                Panel dinamico
+                            </span>
+                            <h1 class="text-2xl font-semibold text-slate-900">Dashboard de Ventas y Operacion</h1>
+                            <p class="text-sm text-slate-500">Resumen de ventas, operaciones y actividad reciente.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-500 shadow-sm">
+                                <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                                <span id="dashboardLastUpdated">Actualizando...</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="text-muted small" id="dashboardLastUpdated">Actualizando...</div>
-                </div>
+                </section>
 
-                <section class="card dashboard-card dashboard-filter-card border-0 shadow-sm mb-4">
-                    <div class="card-body">
-                        <div class="row g-2 align-items-end">
-                            <div class="col-sm-6 col-md-3">
-                                <label class="form-label small fw-semibold">Desde</label>
-                                <input type="date" class="form-control form-control-sm" id="dashboardFechaInicio">
+                <section class="relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white/80 p-4 shadow-sm backdrop-blur">
+                    <div class="pointer-events-none absolute -right-20 top-0 h-36 w-36 rounded-full bg-slate-100/80 blur-3xl"></div>
+                    <div class="relative space-y-4">
+                        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-600">Filtros</span>
+                                <span class="text-xs text-slate-500">Ajusta el rango, vendedor y almacen.</span>
                             </div>
-                            <div class="col-sm-6 col-md-3">
-                                <label class="form-label small fw-semibold">Hasta</label>
-                                <input type="date" class="form-control form-control-sm" id="dashboardFechaFin">
-                            </div>
-                            <div class="col-sm-6 col-md-3">
-                                <label class="form-label small fw-semibold">Vendedor</label>
-                                <select class="form-select form-select-sm" id="dashboardVendedor">
-                                    <option value="">Todos</option>
-                                </select>
-                            </div>
-                            <div class="col-sm-6 col-md-3">
-                                <label class="form-label small fw-semibold">Almacen</label>
-                                <select class="form-select form-select-sm" id="dashboardAlmacen">
-                                    <option value="">Todos</option>
-                                </select>
-                            </div>
-                            <div class="col-12 d-flex gap-2 justify-content-end dashboard-actions">
-                                <button type="button" class="btn btn-outline-secondary btn-sm dashboard-action-btn"
+                            <div class="flex flex-wrap items-center justify-end gap-2">
+                                <button type="button"
+                                    class="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800"
                                     id="dashboardLimpiar">Limpiar</button>
-                                <button type="button" class="btn btn-primary btn-sm dashboard-action-btn"
+                                <button type="button"
+                                    class="inline-flex h-9 items-center justify-center rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-200"
                                     id="dashboardAplicar">Aplicar</button>
                             </div>
                         </div>
-                    </div>
-                </section>
-
-                <section class="row g-3 mb-4 dashboard-kpi-grid" id="dashboardKpis">
-                    <div class="col-xl-2 col-lg-4 col-md-6">
-                        <div class="card dashboard-card shadow-sm border-0 dashboard-kpi" data-kpi="kpi-1"
-                            data-metric="totalVentas">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="kpi-title text-muted small">Ventas (S/)</div>
-                                        <div class="kpi-value" data-kpi-value>--</div>
-                                        <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
-                                    </div>
-                                    <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
-                                        <option value="totalVentas">Ventas (S/)</option>
-                                        <option value="cantidadNotas"># Notas</option>
-                                        <option value="ticketPromedio">Ticket Promedio</option>
-                                        <option value="topVendedor">Top Vendedor</option>
-                                        <option value="topCliente">Top Cliente</option>
-                                        <option value="crecimientoPct">% Crecimiento</option>
-                                    </select>
-                                </div>
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                            <div class="space-y-1">
+                                <label class="text-xs font-semibold text-slate-500">Desde</label>
+                                <input type="date"
+                                    class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    id="dashboardFechaInicio">
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-xl-2 col-lg-4 col-md-6">
-                        <div class="card dashboard-card shadow-sm border-0 dashboard-kpi" data-kpi="kpi-2"
-                            data-metric="cantidadNotas">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="kpi-title text-muted small"># Notas</div>
-                                        <div class="kpi-value" data-kpi-value>--</div>
-                                        <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
-                                    </div>
-                                    <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
-                                        <option value="totalVentas">Ventas (S/)</option>
-                                        <option value="cantidadNotas"># Notas</option>
-                                        <option value="ticketPromedio">Ticket Promedio</option>
-                                        <option value="topVendedor">Top Vendedor</option>
-                                        <option value="topCliente">Top Cliente</option>
-                                        <option value="crecimientoPct">% Crecimiento</option>
-                                    </select>
-                                </div>
+                            <div class="space-y-1">
+                                <label class="text-xs font-semibold text-slate-500">Hasta</label>
+                                <input type="date"
+                                    class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    id="dashboardFechaFin">
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-xl-2 col-lg-4 col-md-6">
-                        <div class="card dashboard-card shadow-sm border-0 dashboard-kpi" data-kpi="kpi-3"
-                            data-metric="ticketPromedio">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="kpi-title text-muted small">Ticket Promedio</div>
-                                        <div class="kpi-value" data-kpi-value>--</div>
-                                        <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
-                                    </div>
-                                    <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
-                                        <option value="totalVentas">Ventas (S/)</option>
-                                        <option value="cantidadNotas"># Notas</option>
-                                        <option value="ticketPromedio">Ticket Promedio</option>
-                                        <option value="topVendedor">Top Vendedor</option>
-                                        <option value="topCliente">Top Cliente</option>
-                                        <option value="crecimientoPct">% Crecimiento</option>
-                                    </select>
-                                </div>
+                            <div class="space-y-1">
+                                <label class="text-xs font-semibold text-slate-500">Vendedor</label>
+                                <select
+                                    class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    id="dashboardVendedor">
+                                    <option value="">Todos</option>
+                                </select>
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-xl-2 col-lg-4 col-md-6">
-                        <div class="card dashboard-card shadow-sm border-0 dashboard-kpi" data-kpi="kpi-4"
-                            data-metric="topVendedor">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="kpi-title text-muted small">Top Vendedor</div>
-                                        <div class="kpi-value" data-kpi-value>--</div>
-                                        <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
-                                    </div>
-                                    <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
-                                        <option value="totalVentas">Ventas (S/)</option>
-                                        <option value="cantidadNotas"># Notas</option>
-                                        <option value="ticketPromedio">Ticket Promedio</option>
-                                        <option value="topVendedor">Top Vendedor</option>
-                                        <option value="topCliente">Top Cliente</option>
-                                        <option value="crecimientoPct">% Crecimiento</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-xl-2 col-lg-4 col-md-6">
-                        <div class="card dashboard-card shadow-sm border-0 dashboard-kpi" data-kpi="kpi-5"
-                            data-metric="topCliente">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="kpi-title text-muted small">Top Cliente</div>
-                                        <div class="kpi-value" data-kpi-value>--</div>
-                                        <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
-                                    </div>
-                                    <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
-                                        <option value="totalVentas">Ventas (S/)</option>
-                                        <option value="cantidadNotas"># Notas</option>
-                                        <option value="ticketPromedio">Ticket Promedio</option>
-                                        <option value="topVendedor">Top Vendedor</option>
-                                        <option value="topCliente">Top Cliente</option>
-                                        <option value="crecimientoPct">% Crecimiento</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-xl-2 col-lg-4 col-md-6">
-                        <div class="card dashboard-card shadow-sm border-0 dashboard-kpi" data-kpi="kpi-6"
-                            data-metric="crecimientoPct">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="kpi-title text-muted small">% Crecimiento</div>
-                                        <div class="kpi-value" data-kpi-value>--</div>
-                                        <div class="kpi-subtext text-muted" data-kpi-subtext>--</div>
-                                    </div>
-                                    <select class="form-select form-select-sm dashboard-kpi-select" data-kpi-select>
-                                        <option value="totalVentas">Ventas (S/)</option>
-                                        <option value="cantidadNotas"># Notas</option>
-                                        <option value="ticketPromedio">Ticket Promedio</option>
-                                        <option value="topVendedor">Top Vendedor</option>
-                                        <option value="topCliente">Top Cliente</option>
-                                        <option value="crecimientoPct">% Crecimiento</option>
-                                    </select>
-                                </div>
+                            <div class="space-y-1">
+                                <label class="text-xs font-semibold text-slate-500">Almacen</label>
+                                <select
+                                    class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    id="dashboardAlmacen">
+                                    <option value="">Todos</option>
+                                </select>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <section class="row g-4">
-                    <div class="col-lg-7">
-                        <div class="card dashboard-card dashboard-chart-card shadow-sm border-0 h-100">
-                            <div class="card-header bg-white border-0 pt-4 px-4 dashboard-chart-header">
-                                <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
-                                    <div>
-                                        <h5 class="fw-bold mb-1">Serie Temporal</h5>
-                                        <div class="text-muted chart-status" id="timeseriesStatus">Cargando...</div>
-                                    </div>
-                                    <div class="d-flex gap-2 flex-wrap">
-                                        <select class="form-select form-select-sm dashboard-chart-select"
-                                            id="timeseriesMetric">
-                                            <option value="totalVentas">Ventas (S/)</option>
-                                            <option value="cantidadNotas"># Notas</option>
-                                        </select>
-                                        <select class="form-select form-select-sm dashboard-chart-select"
-                                            id="timeseriesGroup">
-                                            <option value="day">Dia</option>
-                                            <option value="week">Semana</option>
-                                            <option value="month">Mes</option>
-                                        </select>
-                                    </div>
+                <section class="space-y-3">
+                    <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <h2 class="text-lg font-semibold text-slate-900">Indicadores clave</h2>
+                            <p class="text-xs text-slate-500">Resumen del periodo seleccionado.</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" id="dashboardKpis">
+                        <div class="dashboard-kpi flex h-36 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 border-t-4 border-sky-500 bg-white/90 p-4 shadow-sm ring-1 ring-slate-100 transition hover:shadow-md"
+                            data-kpi="kpi-1" data-metric="totalVentas">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="kpi-title text-xs font-semibold uppercase tracking-wide text-slate-500 truncate">Ventas (S/)</div>
+                                    <div class="kpi-value mt-2 text-2xl font-semibold text-slate-900 truncate" data-kpi-value>--</div>
+                                    <div class="kpi-subtext mt-1 text-xs text-slate-500 truncate" data-kpi-subtext>--</div>
+                                </div>
+                                <select class="dashboard-kpi-select h-8 w-32 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    data-kpi-select>
+                                    <option value="totalVentas">Ventas (S/)</option>
+                                    <option value="cantidadNotas"># Notas</option>
+                                    <option value="ticketPromedio">Ticket Promedio</option>
+                                    <option value="topVendedor">Top Vendedor</option>
+                                    <option value="topCliente">Top Cliente</option>
+                                    <option value="crecimientoPct">% Crecimiento</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="dashboard-kpi flex h-36 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 border-t-4 border-emerald-500 bg-white/90 p-4 shadow-sm ring-1 ring-slate-100 transition hover:shadow-md"
+                            data-kpi="kpi-2" data-metric="cantidadNotas">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="kpi-title text-xs font-semibold uppercase tracking-wide text-slate-500 truncate"># Notas</div>
+                                    <div class="kpi-value mt-2 text-2xl font-semibold text-slate-900 truncate" data-kpi-value>--</div>
+                                    <div class="kpi-subtext mt-1 text-xs text-slate-500 truncate" data-kpi-subtext>--</div>
+                                </div>
+                                <select class="dashboard-kpi-select h-8 w-32 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    data-kpi-select>
+                                    <option value="totalVentas">Ventas (S/)</option>
+                                    <option value="cantidadNotas"># Notas</option>
+                                    <option value="ticketPromedio">Ticket Promedio</option>
+                                    <option value="topVendedor">Top Vendedor</option>
+                                    <option value="topCliente">Top Cliente</option>
+                                    <option value="crecimientoPct">% Crecimiento</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="dashboard-kpi flex h-36 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 border-t-4 border-amber-500 bg-white/90 p-4 shadow-sm ring-1 ring-slate-100 transition hover:shadow-md"
+                            data-kpi="kpi-3" data-metric="ticketPromedio">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="kpi-title text-xs font-semibold uppercase tracking-wide text-slate-500 truncate">Ticket Promedio</div>
+                                    <div class="kpi-value mt-2 text-2xl font-semibold text-slate-900 truncate" data-kpi-value>--</div>
+                                    <div class="kpi-subtext mt-1 text-xs text-slate-500 truncate" data-kpi-subtext>--</div>
+                                </div>
+                                <select class="dashboard-kpi-select h-8 w-32 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    data-kpi-select>
+                                    <option value="totalVentas">Ventas (S/)</option>
+                                    <option value="cantidadNotas"># Notas</option>
+                                    <option value="ticketPromedio">Ticket Promedio</option>
+                                    <option value="topVendedor">Top Vendedor</option>
+                                    <option value="topCliente">Top Cliente</option>
+                                    <option value="crecimientoPct">% Crecimiento</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="dashboard-kpi flex h-36 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 border-t-4 border-indigo-500 bg-white/90 p-4 shadow-sm ring-1 ring-slate-100 transition hover:shadow-md"
+                            data-kpi="kpi-4" data-metric="topVendedor">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="kpi-title text-xs font-semibold uppercase tracking-wide text-slate-500 truncate">Top Vendedor</div>
+                                    <div class="kpi-value mt-2 text-2xl font-semibold text-slate-900 truncate" data-kpi-value>--</div>
+                                    <div class="kpi-subtext mt-1 text-xs text-slate-500 truncate" data-kpi-subtext>--</div>
+                                </div>
+                                <select class="dashboard-kpi-select h-8 w-32 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    data-kpi-select>
+                                    <option value="totalVentas">Ventas (S/)</option>
+                                    <option value="cantidadNotas"># Notas</option>
+                                    <option value="ticketPromedio">Ticket Promedio</option>
+                                    <option value="topVendedor">Top Vendedor</option>
+                                    <option value="topCliente">Top Cliente</option>
+                                    <option value="crecimientoPct">% Crecimiento</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="dashboard-kpi flex h-36 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 border-t-4 border-sky-400 bg-white/90 p-4 shadow-sm ring-1 ring-slate-100 transition hover:shadow-md"
+                            data-kpi="kpi-5" data-metric="topCliente">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="kpi-title text-xs font-semibold uppercase tracking-wide text-slate-500 truncate">Top Cliente</div>
+                                    <div class="kpi-value mt-2 text-2xl font-semibold text-slate-900 truncate" data-kpi-value>--</div>
+                                    <div class="kpi-subtext mt-1 text-xs text-slate-500 truncate" data-kpi-subtext>--</div>
+                                </div>
+                                <select class="dashboard-kpi-select h-8 w-32 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    data-kpi-select>
+                                    <option value="totalVentas">Ventas (S/)</option>
+                                    <option value="cantidadNotas"># Notas</option>
+                                    <option value="ticketPromedio">Ticket Promedio</option>
+                                    <option value="topVendedor">Top Vendedor</option>
+                                    <option value="topCliente">Top Cliente</option>
+                                    <option value="crecimientoPct">% Crecimiento</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="dashboard-kpi flex h-36 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 border-t-4 border-teal-500 bg-white/90 p-4 shadow-sm ring-1 ring-slate-100 transition hover:shadow-md"
+                            data-kpi="kpi-6" data-metric="crecimientoPct">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="kpi-title text-xs font-semibold uppercase tracking-wide text-slate-500 truncate">% Crecimiento</div>
+                                    <div class="kpi-value mt-2 text-2xl font-semibold text-slate-900 truncate" data-kpi-value>--</div>
+                                    <div class="kpi-subtext mt-1 text-xs text-slate-500 truncate" data-kpi-subtext>--</div>
+                                </div>
+                                <select class="dashboard-kpi-select h-8 w-32 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                    data-kpi-select>
+                                    <option value="totalVentas">Ventas (S/)</option>
+                                    <option value="cantidadNotas"># Notas</option>
+                                    <option value="ticketPromedio">Ticket Promedio</option>
+                                    <option value="topVendedor">Top Vendedor</option>
+                                    <option value="topCliente">Top Cliente</option>
+                                    <option value="crecimientoPct">% Crecimiento</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    <div class="lg:col-span-7">
+                        <div class="rounded-2xl border border-slate-200/70 bg-white/80 shadow-sm backdrop-blur">
+                            <div class="flex flex-col gap-3 border-b border-slate-100/80 bg-slate-50/70 px-4 py-4 md:flex-row md:items-center md:justify-between">
+                                <div class="space-y-1">
+                                    <h2 class="text-lg font-semibold text-slate-900">Serie Temporal</h2>
+                                    <span class="inline-flex w-fit items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500" id="timeseriesStatus">Cargando...</span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <select class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                        id="timeseriesMetric">
+                                        <option value="totalVentas">Ventas (S/)</option>
+                                        <option value="cantidadNotas"># Notas</option>
+                                    </select>
+                                    <select class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                        id="timeseriesGroup">
+                                        <option value="day">Dia</option>
+                                        <option value="week">Semana</option>
+                                        <option value="month">Mes</option>
+                                    </select>
                                 </div>
                             </div>
-                            <div class="card-body px-4 dashboard-chart-body">
+                            <div class="px-4 pb-5 pt-3 min-h-64">
                                 <canvas id="timeseriesChart" height="260"></canvas>
                             </div>
                         </div>
                     </div>
 
-                    <div class="col-lg-5">
-                        <div class="card dashboard-card dashboard-chart-card shadow-sm border-0 h-100">
-                            <div class="card-header bg-white border-0 pt-4 px-4 dashboard-chart-header">
-                                <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
-                                    <div>
-                                        <h5 class="fw-bold mb-1">Ranking</h5>
-                                        <div class="text-muted chart-status" id="rankingStatus">Cargando...</div>
-                                    </div>
-                                    <div class="d-flex gap-2 flex-wrap">
-                                        <select class="form-select form-select-sm dashboard-chart-select"
-                                            id="rankingDimension">
-                                            <option value="vendedores">Vendedores</option>
-                                            <option value="clientes">Clientes</option>
-                                            <option value="productos">Productos</option>
-                                        </select>
-                                        <select class="form-select form-select-sm dashboard-chart-select"
-                                            id="rankingMetric">
-                                            <option value="totalVentas">Ventas (S/)</option>
-                                            <option value="cantidad">Cantidad</option>
-                                        </select>
-                                        <select class="form-select form-select-sm dashboard-chart-select"
-                                            id="rankingTop">
-                                            <option value="5">Top 5</option>
-                                            <option value="10" selected>Top 10</option>
-                                            <option value="20">Top 20</option>
-                                        </select>
-                                    </div>
+                    <div class="lg:col-span-5 space-y-6">
+                        <div class="rounded-2xl border border-slate-200/70 bg-white/80 shadow-sm backdrop-blur">
+                            <div class="flex flex-col gap-3 border-b border-slate-100/80 bg-slate-50/70 px-4 py-4 md:flex-row md:items-center md:justify-between">
+                                <div class="space-y-1">
+                                    <h2 class="text-lg font-semibold text-slate-900">Ranking</h2>
+                                    <span class="inline-flex w-fit items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500" id="rankingStatus">Cargando...</span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <select class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                        id="rankingDimension">
+                                        <option value="vendedores">Vendedores</option>
+                                        <option value="clientes">Clientes</option>
+                                        <option value="productos">Productos</option>
+                                    </select>
+                                    <select class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                        id="rankingMetric">
+                                        <option value="totalVentas">Ventas (S/)</option>
+                                        <option value="cantidad">Cantidad</option>
+                                    </select>
+                                    <select class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                        id="rankingTop">
+                                        <option value="5">Top 5</option>
+                                        <option value="10" selected>Top 10</option>
+                                        <option value="20">Top 20</option>
+                                    </select>
                                 </div>
                             </div>
-                            <div class="card-body dashboard-chart-body">
+                            <div class="px-4 pb-5 pt-3 min-h-72">
                                 <canvas id="rankingChart" height="320"></canvas>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="col-lg-5">
-                        <div class="card dashboard-card dashboard-chart-card shadow-sm border-0">
-                            <div class="card-header bg-white border-0 pt-4 px-4 dashboard-chart-header">
-                                <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
-                                    <div>
-                                        <h5 class="fw-bold mb-1">Distribucion</h5>
-                                        <div class="text-muted chart-status" id="distributionStatus">Cargando...</div>
-                                    </div>
-                                    <div>
-                                        <select class="form-select form-select-sm dashboard-chart-select"
-                                            id="distributionType">
-                                            <option value="estado_nota">Estados de Nota</option>
-                                            <option value="notas_pendientes_vs_facturadas">Pendientes vs Facturadas
-                                            </option>
-                                            <option value="contado_credito">Contado vs Credito</option>
-                                            <option value="tipo_pago">Tipos de Pago</option>
-                                        </select>
-                                    </div>
+                        <div class="rounded-2xl border border-slate-200/70 bg-white/80 shadow-sm backdrop-blur">
+                            <div class="flex flex-col gap-3 border-b border-slate-100/80 bg-slate-50/70 px-4 py-4 md:flex-row md:items-center md:justify-between">
+                                <div class="space-y-1">
+                                    <h2 class="text-lg font-semibold text-slate-900">Distribucion</h2>
+                                    <span class="inline-flex w-fit items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500" id="distributionStatus">Cargando...</span>
+                                </div>
+                                <div>
+                                    <select class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                                        id="distributionType">
+                                        <option value="estado_nota">Estados de Nota</option>
+                                        <option value="notas_pendientes_vs_facturadas">Pendientes vs Facturadas</option>
+                                        <option value="contado_credito">Contado vs Credito</option>
+                                        <option value="tipo_pago">Tipos de Pago</option>
+                                    </select>
                                 </div>
                             </div>
-                            <div class="card-body dashboard-chart-body">
+                            <div class="px-4 pb-5 pt-3 min-h-64">
                                 <canvas id="distributionChart" height="280"></canvas>
                             </div>
                         </div>
+                    </div>
+                </section>
+
+                <section class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 shadow-sm backdrop-blur">
+                    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                        <div class="space-y-1">
+                            <h2 class="text-lg font-semibold text-slate-900">Actividades recientes</h2>
+                            <span class="inline-flex w-fit items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">Movimientos recientes vinculados al panel dinamico.</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2" id="dashboardActivityFilters">
+                            <span class="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-600">Que actividades ver</span>
+                            <label class="cursor-pointer">
+                                <input type="checkbox" class="peer sr-only" name="dashboardActivityType" value="nota_pedido" checked>
+                                <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800 peer-checked:border-sky-300 peer-checked:bg-sky-50 peer-checked:text-sky-700">Nota pedido</span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="checkbox" class="peer sr-only" name="dashboardActivityType" value="comprobantes" checked>
+                                <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800 peer-checked:border-sky-300 peer-checked:bg-sky-50 peer-checked:text-sky-700">Comprobante</span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="checkbox" class="peer sr-only" name="dashboardActivityType" value="guia_remision" checked>
+                                <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800 peer-checked:border-sky-300 peer-checked:bg-sky-50 peer-checked:text-sky-700">Guia remision</span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="checkbox" class="peer sr-only" name="dashboardActivityType" value="kardex" checked>
+                                <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800 peer-checked:border-sky-300 peer-checked:bg-sky-50 peer-checked:text-sky-700">Kardex</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 overflow-hidden rounded-2xl border border-slate-200">
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-left text-sm">
+                                <thead class="bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                    <tr>
+                                        <th class="px-3 py-2">Fecha/Hora</th>
+                                        <th class="px-3 py-2">Tipo</th>
+                                        <th class="px-3 py-2">Referencia</th>
+                                        <th class="px-3 py-2">Usuario</th>
+                                        <th class="px-3 py-2">Estado</th>
+                                        <th class="px-3 py-2 text-right">Accion</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 bg-white" id="dashboardActivitiesBody">
+                                    <tr>
+                                        <td colspan="6" class="px-3 py-6 text-center text-sm text-slate-400">Cargando actividades...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex justify-center">
+                        <button type="button"
+                            class="hidden items-center justify-center rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800"
+                            id="dashboardActivitiesMore">Ver mas</button>
                     </div>
                 </section>
             </div>
         </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="/frontend/assets/js/http.js"></script>
     <script src="/frontend/assets/js/layout.js"></script>

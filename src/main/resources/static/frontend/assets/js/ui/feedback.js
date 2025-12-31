@@ -7,6 +7,7 @@
   let modalResolver = null;
   let activeToast = null;
   let hideTimer = null;
+  let confirmCountdownTimer = null;
 
   function ensureToastStyles() {
     if (document.getElementById("ui-feedback-toast-style")) return;
@@ -115,6 +116,19 @@
     }
   }
 
+  function stopConfirmCountdown(okBtn, label) {
+    if (confirmCountdownTimer) {
+      clearInterval(confirmCountdownTimer);
+      confirmCountdownTimer = null;
+    }
+    if (okBtn) {
+      okBtn.disabled = false;
+      if (label) {
+        okBtn.textContent = label;
+      }
+    }
+  }
+
   function ensureConfirmModal() {
     let modalEl = document.getElementById(MODAL_ID);
     if (!modalEl) {
@@ -162,6 +176,7 @@
       });
       modalEl.addEventListener("hidden.bs.modal", () => {
         resolveModal(false);
+        stopConfirmCountdown();
       });
       modalEl.dataset.uiFeedbackBound = "true";
     }
@@ -209,11 +224,28 @@
     const okBtn = modalEl.querySelector("#uiFeedbackConfirmOk");
     const cancelBtn = modalEl.querySelector("#uiFeedbackConfirmCancel");
 
+    const confirmText = options?.confirmText || "Confirmar";
     titleEl.textContent = options?.title || "Confirmar accion";
     msgEl.textContent = options?.message || "Confirmas esta accion?";
-    okBtn.textContent = options?.confirmText || "Confirmar";
+    okBtn.textContent = confirmText;
     cancelBtn.textContent = options?.cancelText || "Cancelar";
     applyVariant(modalEl, options?.variant);
+
+    stopConfirmCountdown(okBtn, confirmText);
+    const confirmDelay = Number(options?.confirmDelay || 0);
+    if (confirmDelay > 0 && okBtn) {
+      let remaining = Math.ceil(confirmDelay);
+      okBtn.disabled = true;
+      okBtn.textContent = `${confirmText} (${remaining})`;
+      confirmCountdownTimer = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          stopConfirmCountdown(okBtn, confirmText);
+        } else {
+          okBtn.textContent = `${confirmText} (${remaining})`;
+        }
+      }, 1000);
+    }
 
     return new Promise((resolve) => {
       modalResolver = resolve;

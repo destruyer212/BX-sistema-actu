@@ -18,6 +18,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetUrlRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
@@ -126,6 +127,26 @@ public class S3StorageServiceImpl implements StorageService {
         } catch (S3Exception ex) {
             String code = ex.awsErrorDetails() != null ? ex.awsErrorDetails().errorCode() : null;
             log.warn("[S3_HEAD] Error head key={} status={} code={}", key, ex.statusCode(), code);
+            throw ex;
+        }
+    }
+
+    @Override
+    public void deleteObject(String key) {
+        if (!StringUtils.hasText(key)) {
+            throw new IllegalArgumentException("Key inválida para delete");
+        }
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(key)
+                    .build());
+        } catch (S3Exception ex) {
+            String code = ex.awsErrorDetails() != null ? ex.awsErrorDetails().errorCode() : null;
+            log.warn("[S3_DELETE] Error delete key={} status={} code={}", key, ex.statusCode(), code);
+            throw ex;
+        } catch (Exception ex) {
+            log.error("[S3_DELETE] Error delete key={}", key, ex);
             throw ex;
         }
     }

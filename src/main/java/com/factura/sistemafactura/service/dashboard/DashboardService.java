@@ -1,5 +1,6 @@
 package com.factura.sistemafactura.service.dashboard;
 
+import com.factura.sistemafactura.dto.dashboard.DashboardActividadResponse;
 import com.factura.sistemafactura.dto.dashboard.DashboardKpiResponse;
 import com.factura.sistemafactura.dto.dashboard.DashboardSeriesResponse;
 import com.factura.sistemafactura.dto.dashboard.DashboardSummaryResponse;
@@ -15,7 +16,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class DashboardService {
@@ -131,6 +134,51 @@ public class DashboardService {
         return buildSeriesResponse(data, data.isEmpty() ? "Sin datos para la distribución" : null);
     }
 
+    @Transactional(readOnly = true)
+    public List<DashboardActividadResponse> obtenerActividadesRecientes(LocalDate desde,
+                                                                        LocalDate hasta,
+                                                                        Long vendedorId,
+                                                                        Long almacenId,
+                                                                        String tipos,
+                                                                        Integer offset,
+                                                                        Integer limit) {
+        DashboardDateRange range = normalizeRange(desde, hasta);
+        List<String> tiposSafe = parseTipos(tipos);
+        if (tiposSafe.isEmpty()) {
+            return new ArrayList<>();
+        }
+        int limitSafe = limit == null ? 20 : Math.min(Math.max(limit, 1), 100);
+        int offsetSafe = offset == null ? 0 : Math.max(offset, 0);
+        List<DashboardQueryRepository.DashboardActividadRow> rows = dashboardQueryRepository.fetchRecentActivities(
+                range.getInicio(),
+                range.getFin(),
+                vendedorId,
+                almacenId,
+                tiposSafe,
+                offsetSafe,
+                limitSafe);
+        List<DashboardActividadResponse> resp = new ArrayList<>();
+        for (DashboardQueryRepository.DashboardActividadRow row : rows) {
+            String usuario = row.getUsuarioNombre();
+            if (usuario == null || usuario.isBlank()) {
+                usuario = "-";
+            }
+            String referencia = row.getReferencia();
+            if (referencia == null || referencia.isBlank()) {
+                referencia = "-";
+            }
+            resp.add(new DashboardActividadResponse(
+                    row.getFecha(),
+                    row.getTipo(),
+                    referencia,
+                    usuario,
+                    row.getEstado(),
+                    row.getUrlDetalle()
+            ));
+        }
+        return resp;
+    }
+
     private DashboardSeriesResponse buildSeriesResponse(List<DashboardQueryRepository.LabelValue> data, String message) {
         List<String> labels = new ArrayList<>();
         List<BigDecimal> values = new ArrayList<>();
@@ -234,6 +282,29 @@ public class DashboardService {
             throw new IllegalArgumentException("Tipo invalido");
         }
         return value;
+    }
+
+    private List<String> parseTipos(String tipos) {
+        List<String> defaults = List.of("nota_pedido", "comprobantes", "guia_remision", "kardex");
+        if (tipos == null || tipos.isBlank()) {
+            return new ArrayList<>(defaults);
+        }
+        Set<String> result = new LinkedHashSet<>();
+        String[] tokens = tipos.split(",");
+        for (String token : tokens) {
+            String value = token == null ? "" : token.trim().toLowerCase();
+            if (value.isEmpty()) {
+                continue;
+            }
+            if ("movimiento_stock".equals(value)) {
+                value = "kardex";
+            }
+            if (!defaults.contains(value)) {
+                throw new IllegalArgumentException("Tipo invalido");
+            }
+            result.add(value);
+        }
+        return new ArrayList<>(result);
     }
 
     private DashboardDateRange normalizeRange(LocalDate inicio, LocalDate fin) {

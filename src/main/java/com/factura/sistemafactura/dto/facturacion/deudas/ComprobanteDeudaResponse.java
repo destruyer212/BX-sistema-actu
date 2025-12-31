@@ -13,6 +13,7 @@ public class ComprobanteDeudaResponse {
     private BigDecimal saldo;
     private String estado;
     private String origenDeuda;
+    private String origenLocal;
     private Boolean origenOverride;
 
     public Long getComprobanteId() {
@@ -77,6 +78,14 @@ public class ComprobanteDeudaResponse {
 
     public void setOrigenDeuda(String origenDeuda) {
         this.origenDeuda = origenDeuda;
+    }
+
+    public String getOrigenLocal() {
+        return origenLocal;
+    }
+
+    public void setOrigenLocal(String origenLocal) {
+        this.origenLocal = origenLocal;
     }
 
     public Boolean getOrigenOverride() {

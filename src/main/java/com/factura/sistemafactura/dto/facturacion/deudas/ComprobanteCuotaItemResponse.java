@@ -18,6 +18,8 @@ public class ComprobanteCuotaItemResponse {
     private String codigoPagoBanco;
     private String codigoPagoBancoFuente;
     private LocalDateTime codigoPagoBancoFecha;
+    private Long letraId;
+    private String origenDeuda;
 
     public Long getCuotaId() {
         return cuotaId;
@@ -113,5 +115,21 @@ public class ComprobanteCuotaItemResponse {
 
     public void setCodigoPagoBancoFecha(LocalDateTime codigoPagoBancoFecha) {
         this.codigoPagoBancoFecha = codigoPagoBancoFecha;
+    }
+
+    public Long getLetraId() {
+        return letraId;
+    }
+
+    public void setLetraId(Long letraId) {
+        this.letraId = letraId;
+    }
+
+    public String getOrigenDeuda() {
+        return origenDeuda;
+    }
+
+    public void setOrigenDeuda(String origenDeuda) {
+        this.origenDeuda = origenDeuda;
     }
 }

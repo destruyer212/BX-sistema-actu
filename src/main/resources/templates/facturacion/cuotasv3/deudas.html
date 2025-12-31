@@ -14,64 +14,101 @@
 <body class="bg-light">
 <div class="d-flex bx-wrapper">
   <main class="bx-content flex-grow-1 p-3 p-md-4">
-    <div class="deudas-header">
-      <div>
-        <h4 class="mb-1 fw-bold">Gestion de Deudas</h4>
-        <p class="text-muted mb-0">Control de cuentas por cobrar (credito)</p>
-      </div>
-      <div class="deudas-actions">
-        <div class="input-group input-group-sm">
-          <span class="input-group-text"><i class="bi bi-search"></i></span>
-          <input type="text" class="form-control" id="clienteSearch" placeholder="Buscar cliente por doc o nombre">
-        </div>
-        <select class="form-select form-select-sm" id="clienteFilter">
-          <option value="todos">Todos</option>
-          <option value="vencidos">Solo abonos vencidos</option>
-          <option value="pendientes">Solo abonos pendientes</option>
-        </select>
-      </div>
-    </div>
-
     <div class="deudas-grid">
-      <section class="deudas-panel" aria-label="Clientes con deuda">
+      <section class="deudas-panel deudas-panel--vendedores" aria-label="Vendedores">
         <div class="deudas-panel-header">
-          <div>
-            <h6 class="mb-0">Clientes con deuda</h6>
-            <small class="text-muted">Credito emitido y aceptado</small>
+          <div class="deudas-panel-title">
+            <h6 class="mb-0">Vendedores</h6>
+            <span class="badge text-bg-secondary" id="vendedoresCount">0</span>
           </div>
-          <span class="badge text-bg-secondary" id="clientesCount">0</span>
+          <div class="deudas-panel-tools">
+            <div class="input-group input-group-sm deudas-search">
+              <span class="input-group-text"><i class="bi bi-search"></i></span>
+              <input type="text" class="form-control" id="vendedorSearch" placeholder="Buscar vendedor...">
+            </div>
+            <select class="form-select form-select-sm deudas-filter" id="vendedorFilter">
+              <option value="todos">Todos</option>
+              <option value="activos">Activos</option>
+              <option value="inactivos">Inactivos</option>
+            </select>
+          </div>
+        </div>
+        <div class="deudas-panel-body" id="vendedoresList">
+          <div class="deudas-empty">Cargando vendedores...</div>
+        </div>
+      </section>
+
+      <section class="deudas-panel deudas-panel--clientes" aria-label="Clientes con deuda">
+        <div class="deudas-panel-header">
+          <div class="deudas-panel-title">
+            <h6 class="mb-0">Clientes credito</h6>
+            <span class="badge text-bg-secondary" id="clientesCount">0</span>
+            <span class="deudas-chip deudas-chip--muted" id="vendedorSeleccionadoLabel">Sin vendedor</span>
+          </div>
+          <div class="deudas-panel-tools">
+            <div class="input-group input-group-sm deudas-search">
+              <span class="input-group-text"><i class="bi bi-search"></i></span>
+              <input type="text" class="form-control" id="clienteSearch" placeholder="Buscar cliente...">
+            </div>
+            <select class="form-select form-select-sm deudas-filter" id="clienteFilter">
+              <option value="todos">Todos</option>
+              <option value="vencidos">Solo abonos vencidos</option>
+              <option value="pendientes">Solo abonos pendientes</option>
+            </select>
+          </div>
         </div>
         <div class="deudas-panel-body" id="clientesList">
           <div class="deudas-empty">Cargando clientes...</div>
         </div>
       </section>
 
-      <section class="deudas-panel" aria-label="Comprobantes del cliente">
+      <section class="deudas-panel deudas-panel--comprobantes" aria-label="Comprobantes del cliente">
         <div class="deudas-panel-header">
-          <div>
+          <div class="deudas-panel-title">
             <h6 class="mb-0">Comprobantes credito</h6>
-            <small class="text-muted" id="clienteSeleccionadoLabel">Selecciona un cliente</small>
+            <span class="badge text-bg-secondary" id="comprobantesCount">0</span>
+            <span class="deudas-chip deudas-chip--muted" id="clienteSeleccionadoLabel">Sin cliente</span>
           </div>
-          <span class="badge text-bg-secondary" id="comprobantesCount">0</span>
+          <div class="deudas-panel-tools">
+            <div class="input-group input-group-sm deudas-search">
+              <span class="input-group-text"><i class="bi bi-search"></i></span>
+              <input type="text" class="form-control" id="comprobanteSearch" placeholder="Buscar comprobante...">
+            </div>
+          </div>
         </div>
         <div class="deudas-panel-body" id="comprobantesList">
-          <div class="deudas-empty">Sin cliente seleccionado</div>
+          <div class="deudas-empty">
+            <i class="bi bi-person"></i>
+            <span>Seleccione un vendedor</span>
+          </div>
         </div>
       </section>
 
-      <section class="deudas-panel" aria-label="Abonos del comprobante">
+      <section class="deudas-panel deudas-panel--abonos" aria-label="Abonos del comprobante">
         <div class="deudas-panel-header">
-          <div>
+          <div class="deudas-panel-title">
             <h6 class="mb-0">Abonos</h6>
-            <small class="text-muted" id="comprobanteSeleccionadoLabel">Selecciona un comprobante</small>
+            <span class="deudas-chip deudas-chip--muted" id="comprobanteSeleccionadoLabel">Sin comprobante</span>
           </div>
-          <div class="d-flex gap-2">
-            <button class="btn btn-sm btn-outline-primary" id="abrirDeudaBtn" disabled>
-              <i class="bi bi-journal-plus me-1"></i>Registrar deuda
-            </button>
-            <button class="btn btn-sm btn-primary" id="abrirPagoBtn" disabled>
-              <i class="bi bi-cash-coin me-1"></i>Registrar abono
-            </button>
+          <div class="deudas-panel-tools deudas-panel-tools--actions">
+            <div class="deudas-panel-tools-row">
+              <div class="input-group input-group-sm deudas-search">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control" id="cuotaSearch" placeholder="Buscar abono...">
+              </div>
+              <div class="deudas-panel-actions">
+                <button class="btn btn-sm btn-outline-primary" id="abrirDeudaBtn" disabled>
+                  <i class="bi bi-journal-plus me-1"></i>Registrar deuda
+                </button>
+                <button class="btn btn-sm btn-primary" id="abrirPagoBtn" disabled>
+                  <i class="bi bi-cash-coin me-1"></i>Registrar abono
+                </button>
+                <button class="btn btn-sm btn-outline-danger" id="eliminarDeudaBtn" disabled>
+                  <i class="bi bi-trash me-1"></i>Eliminar deuda
+                </button>
+              </div>
+            </div>
+            <small class="text-muted deudas-action-hint d-none" id="abonosActionHint">Seleccione un comprobante</small>
           </div>
         </div>
         <div class="deudas-summary" id="cuotasResumen">
@@ -108,7 +145,12 @@
               </thead>
               <tbody id="cuotasTable">
                 <tr>
-                  <td colspan="11" class="text-center text-muted">Sin comprobante seleccionado</td>
+                  <td colspan="11" class="deudas-empty-cell">
+                    <div class="deudas-empty">
+                      <i class="bi bi-receipt"></i>
+                      <span>Seleccione un comprobante</span>
+                    </div>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -117,15 +159,24 @@
         </div>
       </section>
 
-      <section class="deudas-panel" aria-label="Abonos registrados">
+      <section class="deudas-panel deudas-panel--pagos" aria-label="Abonos registrados">
         <div class="deudas-panel-header">
-          <div>
+          <div class="deudas-panel-title">
             <h6 class="mb-0">Abonos registrados</h6>
-            <small class="text-muted">Historial + evidencias</small>
+            <span class="deudas-chip deudas-chip--muted" id="pagosComprobanteLabel">Sin comprobante</span>
+          </div>
+          <div class="deudas-panel-tools">
+            <div class="input-group input-group-sm deudas-search">
+              <span class="input-group-text"><i class="bi bi-search"></i></span>
+              <input type="text" class="form-control" id="pagoSearch" placeholder="Buscar pago...">
+            </div>
           </div>
         </div>
         <div class="deudas-panel-body" id="pagosList">
-          <div class="deudas-empty">Selecciona un comprobante</div>
+          <div class="deudas-empty">
+            <i class="bi bi-receipt"></i>
+            <span>Seleccione un comprobante</span>
+          </div>
         </div>
       </section>
     </div>
@@ -137,7 +188,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <div>
-          <h5 class="modal-title">Registrar abono</h5>
+          <h5 class="modal-title" id="pagoModalTitle">Registrar letra</h5>
           <small class="text-muted" id="pagoModalComprobante"></small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
@@ -145,7 +196,7 @@
       <div class="modal-body">
         <div class="row g-3 mb-3">
           <div class="col-md-4">
-            <label class="form-label">Fecha de abono</label>
+            <label class="form-label" id="pagoFechaLabel">Fecha de letra</label>
             <input type="datetime-local" class="form-control form-control-sm" id="pagoFecha">
           </div>
           <div class="col-md-4">
@@ -164,7 +215,10 @@
           <div class="col-md-4">
             <label class="form-label">Referencia</label>
             <input type="text" class="form-control form-control-sm" id="pagoReferencia" placeholder="ABC123">
-            <small class="text-muted">Nro. operacion / Nro. deposito / Codigo unico</small>
+            <small class="text-muted" id="pagoReferenciaHelp">Nro. operacion / Nro. deposito / Codigo unico</small>
+            <div class="form-text text-warning d-none" id="pagoReferenciaWarning">
+              Estas ingresando un numero diferente al guardado. El codigo banco se reescribira con este.
+            </div>
           </div>
         </div>
         <div class="row g-3 mb-3">
@@ -185,14 +239,14 @@
         </div>
 
         <div class="mb-3">
-          <h6 class="mb-2">Detalle de abonos</h6>
+          <h6 class="mb-2" id="pagoDetalleTitle">Detalle de letras</h6>
           <div class="table-responsive">
             <table class="table table-sm align-middle">
               <thead>
                 <tr>
-                  <th>Nro. abono</th>
+                  <th id="pagoDetalleNroHeader">Nro. letra</th>
                   <th>Saldo</th>
-                  <th>Monto del abono</th>
+                  <th id="pagoDetalleMontoHeader">Monto de la letra</th>
                 </tr>
               </thead>
               <tbody id="pagoDetalle"></tbody>
@@ -215,7 +269,249 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Cancelar</button>
-        <button class="btn btn-primary" id="guardarPagoBtn" type="button">Registrar abono</button>
+        <button class="btn btn-primary" id="guardarPagoBtn" type="button">Registrar letra</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pagoAbonoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title">Registrar abono</h5>
+          <small class="text-muted" id="pagoAbonoModalComprobante"></small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Fecha de abono</label>
+            <input type="datetime-local" class="form-control form-control-sm" id="pagoAbonoFecha">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Banco</label>
+            <select class="form-select form-select-sm" id="pagoAbonoBanco">
+              <option value="">Seleccione banco</option>
+              <option value="BCP">BCP</option>
+              <option value="BBVA">BBVA</option>
+              <option value="INTERBANK">INTERBANK</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Nro. de cuenta</label>
+            <div class="input-group input-group-sm">
+              <input type="text" class="form-control form-control-sm" id="pagoAbonoCuenta" readonly>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="pagoAbonoCuentaCopyBtn" disabled>
+                <i class="bi bi-clipboard"></i>
+              </button>
+            </div>
+            <small class="text-muted">Copiar elimina guiones automaticamente</small>
+            <div class="form-text text-warning d-none" id="pagoAbonoCuentaWarning">
+              Estas seleccionando un numero de cuenta distinto al guardado. Se actualizara con este.
+            </div>
+          </div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Moneda</label>
+            <select class="form-select form-select-sm" id="pagoAbonoMoneda">
+              <option value="PEN">PEN</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Monto total</label>
+            <input type="text" class="form-control form-control-sm" id="pagoAbonoMonto" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Observacion</label>
+            <input type="text" class="form-control form-control-sm" id="pagoAbonoObservacion" placeholder="Abono parcial">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <h6 class="mb-2">Detalle de abonos</h6>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Nro. abono</th>
+                  <th>Saldo</th>
+                  <th>Monto del abono</th>
+                </tr>
+              </thead>
+              <tbody id="pagoAbonoDetalle"></tbody>
+            </table>
+          </div>
+          <div id="cuotaSecuencialAbonoMsg" class="text-warning small d-none"></div>
+        </div>
+
+        <div class="mb-2 d-flex align-items-center justify-content-between">
+          <h6 class="mb-0">Evidencias</h6>
+          <div class="d-flex gap-2">
+            <input type="file" id="evidenciasAbonoInput" class="d-none" accept="image/jpeg,image/png,image/webp" multiple>
+            <button class="btn btn-outline-primary btn-sm" id="evidenciasAbonoUploadBtn" type="button">
+              <i class="bi bi-cloud-arrow-up me-1"></i>Subir evidencia
+            </button>
+          </div>
+        </div>
+        <div id="evidenciasAbonoList" class="evidencias-list"></div>
+        <div class="small text-muted mt-1">Maximo 5 imagenes (jpg/png/webp) de hasta 5MB.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal" type="button">Cancelar</button>
+        <button class="btn btn-primary" id="guardarAbonoBtn" type="button">Registrar abono</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pagoEditarModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title">Editar letra pagada</h5>
+          <small class="text-muted" id="pagoEditComprobante">-</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Fecha pago</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditFecha" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Monto</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditMonto" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Usuario</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditUsuario" readonly>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Cuotas aplicadas</label>
+          <div id="pagoEditDetalle" class="border rounded p-2 bg-light small text-muted">-</div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Banco</label>
+            <select class="form-select form-select-sm" id="pagoEditBanco">
+              <option value="">Seleccione banco</option>
+              <option value="BCP">BCP</option>
+              <option value="INTERBANK">INTERBANK</option>
+              <option value="BBVA">BBVA</option>
+              <option value="SCOTIABANK">SCOTIABANK</option>
+              <option value="CAJA">CAJA</option>
+              <option value="OTRO">OTRO</option>
+            </select>
+            <input type="text" class="form-control form-control-sm mt-2 d-none" id="pagoEditBancoOtro" placeholder="Nombre del banco">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Referencia</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditReferencia" placeholder="ABC123">
+            <small class="text-muted">Nro. operacion / Nro. deposito / Codigo unico</small>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Observacion</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditObservacion" placeholder="Detalle">
+          </div>
+        </div>
+
+        <div class="mb-2">
+          <div class="d-flex align-items-center justify-content-between">
+            <h6 class="mb-0">Evidencias</h6>
+            <button class="btn btn-outline-primary btn-sm" type="button" id="pagoEditAgregarEvidenciaBtn">
+              <i class="bi bi-plus-lg me-1"></i>Agregar
+            </button>
+          </div>
+          <input type="file" id="pagoEditEvidenciasInput" class="d-none" multiple accept="image/png,image/jpeg,image/jpg,image/webp">
+          <div id="pagoEditEvidenciasList" class="mt-2"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="pagoEditGuardarBtn">Guardar cambios</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pagoEditarAbonoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title">Editar abono registrado</h5>
+          <small class="text-muted" id="pagoEditAbonoComprobante">-</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Fecha pago</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditAbonoFecha" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Monto</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditAbonoMonto" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Usuario</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditAbonoUsuario" readonly>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Cuotas aplicadas</label>
+          <div id="pagoEditAbonoDetalle" class="border rounded p-2 bg-light small text-muted">-</div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Banco</label>
+            <select class="form-select form-select-sm" id="pagoEditAbonoBanco">
+              <option value="">Seleccione banco</option>
+              <option value="BCP">BCP</option>
+              <option value="BBVA">BBVA</option>
+              <option value="INTERBANK">INTERBANK</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Nro. de cuenta</label>
+            <div class="input-group input-group-sm">
+              <input type="text" class="form-control form-control-sm" id="pagoEditAbonoCuenta" readonly>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="pagoEditAbonoCuentaCopyBtn" disabled>
+                <i class="bi bi-clipboard"></i>
+              </button>
+            </div>
+            <div class="form-text text-warning d-none" id="pagoEditAbonoCuentaWarning">
+              Estas seleccionando un numero de cuenta distinto al guardado. Se actualizara con este.
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Observacion</label>
+            <input type="text" class="form-control form-control-sm" id="pagoEditAbonoObservacion" placeholder="Detalle">
+          </div>
+        </div>
+
+        <div class="mb-2">
+          <div class="d-flex align-items-center justify-content-between">
+            <h6 class="mb-0">Evidencias</h6>
+            <button class="btn btn-outline-primary btn-sm" type="button" id="pagoEditAbonoAgregarEvidenciaBtn">
+              <i class="bi bi-plus-lg me-1"></i>Agregar
+            </button>
+          </div>
+          <input type="file" id="pagoEditAbonoEvidenciasInput" class="d-none" multiple accept="image/png,image/jpeg,image/jpg,image/webp">
+          <div id="pagoEditAbonoEvidenciasList" class="mt-2"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="pagoEditAbonoGuardarBtn">Guardar cambios</button>
       </div>
     </div>
   </div>
@@ -323,114 +619,111 @@
 
 <div class="modal fade" id="codigoBancoModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <div>
-          <h6 class="modal-title">Editar codigo banco</h6>
-          <small class="text-muted" id="codigoBancoModalLabel">Abono -</small>
+    <div class="modal-content codigo-banco-modal">
+      <div class="modal-header codigo-banco-modal-header">
+        <div class="d-flex align-items-center gap-3">
+          <div class="codigo-banco-icon">
+            <i class="bi bi-bank"></i>
+          </div>
+          <div>
+            <h6 class="modal-title mb-0">Editar codigo banco</h6>
+            <small class="text-muted" id="codigoBancoModalLabel">Abono -</small>
+          </div>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
-      <div class="modal-body">
-        <div class="border rounded p-2 bg-light mb-3">
-          <div class="small text-muted">Comprobante</div>
-          <div class="fw-semibold" id="codigoBancoComprobante">-</div>
-          <div class="small text-muted mt-1" id="codigoBancoCliente">-</div>
+      <div class="modal-body codigo-banco-modal-body">
+        <div class="codigo-banco-summary">
+          <div class="codigo-banco-summary-title">Comprobante</div>
+          <div class="codigo-banco-summary-value" id="codigoBancoComprobante">-</div>
+          <div class="codigo-banco-summary-sub" id="codigoBancoCliente">-</div>
         </div>
 
-        <div class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label">Nro cuota</label>
-            <input type="text" class="form-control form-control-sm" id="codigoBancoNroCuota" readonly>
+        <div class="codigo-banco-section">
+          <div class="codigo-banco-section-title">Datos de cuota</div>
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label">Nro cuota</label>
+              <input type="text" class="form-control form-control-sm" id="codigoBancoNroCuota" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Estado</label>
+              <div id="codigoBancoEstadoBadge" class="pt-1"></div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Fecha vencimiento</label>
+              <input type="text" class="form-control form-control-sm" id="codigoBancoFechaVencimiento" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Monto cuota</label>
+              <input type="text" class="form-control form-control-sm" id="codigoBancoMonto" readonly>
+            </div>
           </div>
-          <div class="col-md-4">
-            <label class="form-label">Estado</label>
-            <div id="codigoBancoEstadoBadge" class="pt-1"></div>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Fecha vencimiento</label>
-            <input type="text" class="form-control form-control-sm" id="codigoBancoFechaVencimiento" readonly>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Monto cuota</label>
-            <input type="text" class="form-control form-control-sm" id="codigoBancoMonto" readonly>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Fecha pago</label>
-            <input type="text" class="form-control form-control-sm" id="codigoBancoFechaPago" readonly>
-          </div>
-          <div class="col-12">
-            <label class="form-label">Observacion</label>
-            <textarea class="form-control form-control-sm" id="codigoBancoObservacion" rows="2" readonly></textarea>
-          </div>
-          <div class="col-12">
-            <label class="form-label">Codigo banco</label>
-            <input type="text" class="form-control form-control-sm" id="codigoBancoInput" placeholder="Ingrese codigo" maxlength="60">
-            <div class="form-text">Maximo 60 caracteres. Deja vacio para limpiar el codigo.</div>
-          </div>
-          <div class="col-12">
-            <div class="border rounded p-2 bg-light">
-              <div class="row g-2">
-                <div class="col-md-4">
+        </div>
+
+        <div class="codigo-banco-section">
+          <div class="codigo-banco-section-title" id="codigoBancoSectionTitle">Codigo banco</div>
+          <div class="row g-3 align-items-start">
+            <div class="col-lg-7" id="codigoBancoLetraFields">
+              <label class="form-label">Codigo banco</label>
+              <input type="text" class="form-control form-control-sm" id="codigoBancoInput" placeholder="Ingrese codigo" maxlength="60">
+              <div class="form-text">Maximo 60 caracteres. Deja vacio para limpiar el codigo.</div>
+            </div>
+            <div class="col-lg-7 d-none" id="codigoBancoAbonoFields">
+              <label class="form-label">Banco</label>
+              <select class="form-select form-select-sm" id="codigoBancoAbonoBanco">
+                <option value="">Seleccione banco</option>
+                <option value="BCP">BCP</option>
+                <option value="BBVA">BBVA</option>
+                <option value="INTERBANK">INTERBANK</option>
+              </select>
+              <label class="form-label mt-2">Nro. de cuenta</label>
+              <div class="input-group input-group-sm">
+                <input type="text" class="form-control form-control-sm" id="codigoBancoAbonoCuenta" readonly>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="codigoBancoAbonoCuentaCopyBtn" disabled>
+                  <i class="bi bi-clipboard"></i>
+                </button>
+              </div>
+              <div class="form-text">Selecciona un banco para completar la cuenta.</div>
+            </div>
+            <div class="col-lg-5">
+              <div class="codigo-banco-meta">
+                <div>
                   <div class="small text-muted">Fuente actual</div>
                   <div class="fw-semibold" id="codigoBancoFuenteActual">-</div>
                 </div>
-                <div class="col-md-4">
+                <div>
                   <div class="small text-muted">Fecha actual</div>
                   <div class="fw-semibold" id="codigoBancoFechaActual">-</div>
                 </div>
-                <div class="col-md-4">
+                <div>
                   <div class="small text-muted">Usuario</div>
                   <div class="fw-semibold" id="codigoBancoUsuarioActual">-</div>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-12">
-            <div class="border rounded p-2 bg-light">
-              <div class="row g-2 align-items-end">
-                <div class="col-md-4">
-                  <div class="small text-muted">Origen real</div>
-                  <div class="fw-bold" id="codigoBancoOrigenReal">-</div>
-                </div>
-                <div class="col-md-4">
-                  <div class="small text-muted">Origen registrado</div>
-                  <div class="fw-semibold" id="codigoBancoOrigenActual">-</div>
-                </div>
-                <div class="col-md-4">
-                  <label class="form-label mb-1">Cambiar origen</label>
-                  <select class="form-select form-select-sm" id="codigoBancoOrigenSelect">
-                    <option value="LETRAS">LETRAS</option>
-                    <option value="ABONOS">ABONOS</option>
-                  </select>
-                  <div class="form-text text-danger d-none" id="codigoBancoOrigenNoEditable">No editable</div>
-                </div>
-              </div>
+        </div>
+
+        <div class="codigo-banco-section">
+          <div class="codigo-banco-section-title">Origen</div>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <div class="small text-muted">Origen real</div>
+              <div class="fw-bold" id="codigoBancoOrigenReal">-</div>
+            </div>
+            <div class="col-md-6">
+              <div class="small text-muted">Origen registrado</div>
+              <div class="fw-semibold" id="codigoBancoOrigenActual">-</div>
             </div>
           </div>
         </div>
       </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-        <button type="button" class="btn btn-primary btn-sm" id="guardarCodigoBancoBtn">Guardar</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="modal fade" id="origenConfirmModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h6 class="modal-title">Confirmar cambio de origen</h6>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-      </div>
-      <div class="modal-body">
-        <p class="mb-0" id="origenConfirmMensaje"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-        <button type="button" class="btn btn-warning btn-sm" id="origenConfirmBtn" disabled>Confirmar (5)</button>
+      <div class="modal-footer codigo-banco-modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm codigo-banco-btn-cancel" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm codigo-banco-btn-save" id="guardarCodigoBancoBtn">
+          <i class="bi bi-save me-1"></i>Guardar
+        </button>
       </div>
     </div>
   </div>

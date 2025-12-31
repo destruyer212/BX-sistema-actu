@@ -1,5 +1,6 @@
 package com.factura.sistemafactura.controller.dashboard;
 
+import com.factura.sistemafactura.dto.dashboard.DashboardActividadResponse;
 import com.factura.sistemafactura.dto.dashboard.DashboardSeriesResponse;
 import com.factura.sistemafactura.dto.dashboard.DashboardSummaryResponse;
 import com.factura.sistemafactura.service.dashboard.DashboardService;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -93,6 +95,26 @@ public class DashboardController {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (Exception ex) {
             return ResponseEntity.status(500).body(Map.of("message", "Error obteniendo distribucion"));
+        }
+    }
+
+    @GetMapping("/actividades-recientes")
+    public ResponseEntity<?> actividadesRecientes(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) Long vendedorId,
+            @RequestParam(required = false) Long almacenId,
+            @RequestParam(required = false) String tipos,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(required = false) Integer limit) {
+        try {
+            List<DashboardActividadResponse> resp = dashboardService.obtenerActividadesRecientes(
+                    desde, hasta, vendedorId, almacenId, tipos, offset, limit);
+            return ResponseEntity.ok(resp);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (Exception ex) {
+            return ResponseEntity.status(500).body(Map.of("message", "Error obteniendo actividades"));
         }
     }
 }
