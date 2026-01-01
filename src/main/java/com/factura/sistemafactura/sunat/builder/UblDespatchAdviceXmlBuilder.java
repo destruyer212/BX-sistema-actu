@@ -21,6 +21,10 @@ import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 public class UblDespatchAdviceXmlBuilder {
@@ -31,14 +35,23 @@ public class UblDespatchAdviceXmlBuilder {
     private static final String NS_EXT = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
     private static final String NS_SAC = "urn:sunat:names:specification:ubl:peru:schema:xsd:SunatAggregateComponents-1";
     private static final String NS_DS = "http://www.w3.org/2000/09/xmldsig#";
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private static final String TRANSPORTE_PUBLICO = "01";
     private static final String TRANSPORTE_PRIVADO = "02";
 
     private final EmisorProperties emisorProperties;
+    private final boolean includeAdditionalReferences;
+    private final String customizationId;
 
-    public UblDespatchAdviceXmlBuilder(EmisorProperties emisorProperties) {
+    public UblDespatchAdviceXmlBuilder(EmisorProperties emisorProperties,
+            boolean includeAdditionalReferences,
+            String customizationId) {
         this.emisorProperties = emisorProperties;
+        this.includeAdditionalReferences = includeAdditionalReferences;
+        this.customizationId = (customizationId == null || customizationId.isBlank())
+                ? "1.0"
+                : customizationId.trim();
     }
 
     public String buildDespatchAdviceXml(GuiaRemision guia,
@@ -59,20 +72,24 @@ public class UblDespatchAdviceXmlBuilder {
             appendExtensions(doc, root);
 
             appendText(doc, root, NS_CBC, "UBLVersionID", "2.1");
-            appendText(doc, root, NS_CBC, "CustomizationID", "2.0");
+            appendText(doc, root, NS_CBC, "CustomizationID", customizationId);
             appendText(doc, root, NS_CBC, "ID", guia.getSerie() + "-" + String.format("%08d", guia.getCorrelativo()));
             appendText(doc, root, NS_CBC, "IssueDate", resolveIssueDate(guia).toString());
+            appendText(doc, root, NS_CBC, "IssueTime", resolveIssueTime(guia));
             if (tipoDocumento != null && !tipoDocumento.isBlank()) {
                 appendText(doc, root, NS_CBC, "DespatchAdviceTypeCode", tipoDocumento);
             }
             appendTextIfPresent(doc, root, NS_CBC, "Note", guia.getDescripcionMotivo());
+            appendText(doc, root, NS_CBC, "LineCountNumeric", String.valueOf(countLines(guia)));
 
+            if (includeAdditionalReferences) {
+                appendReferencia(doc, root, referencia);
+            }
             appendSignature(doc, root, emisorProperties);
             appendSupplier(doc, root, emisorProperties);
             appendCustomer(doc, root, guia.getCliente(), llegada);
-            appendReferencia(doc, root, referencia);
             appendShipment(doc, root, guia, partida, llegada);
-            appendLines(doc, root, guia.getDetalles());
+            appendLines(doc, root, guia.getDetalles(), resolveUnitCode(guia));
 
             return serialize(doc);
         } catch (Exception ex) {
@@ -296,17 +313,22 @@ public class UblDespatchAdviceXmlBuilder {
         appendTextIfPresent(doc, driver, NS_CBC, "FamilyName", conductor.getApellidos());
     }
 
-    private void appendLines(Document doc, Element root, List<GuiaRemisionDetalle> detalles) {
+    private void appendLines(Document doc, Element root, List<GuiaRemisionDetalle> detalles, String unitCode) {
         if (detalles == null || detalles.isEmpty()) {
             return;
         }
         int idx = 1;
+        String safeUnitCode = (unitCode == null || unitCode.isBlank()) ? "KGM" : unitCode;
         for (GuiaRemisionDetalle det : detalles) {
             Element line = doc.createElementNS(NS_CAC, "cac:DespatchLine");
             root.appendChild(line);
-            appendText(doc, line, NS_CBC, "ID", String.valueOf(idx++));
+            String lineId = String.valueOf(idx++);
+            appendText(doc, line, NS_CBC, "ID", lineId);
             Element qty = appendText(doc, line, NS_CBC, "DeliveredQuantity", formatAmount(det.getCantidad()));
-            qty.setAttribute("unitCode", "NIU");
+            qty.setAttribute("unitCode", safeUnitCode);
+            Element orderLineRef = doc.createElementNS(NS_CAC, "cac:OrderLineReference");
+            line.appendChild(orderLineRef);
+            appendText(doc, orderLineRef, NS_CBC, "LineID", lineId);
             Element item = doc.createElementNS(NS_CAC, "cac:Item");
             line.appendChild(item);
             if (det.getProducto() != null) {
@@ -326,6 +348,33 @@ public class UblDespatchAdviceXmlBuilder {
             return guia.getFechaInicioTraslado();
         }
         return LocalDate.now();
+    }
+
+    private String resolveIssueTime(GuiaRemision guia) {
+        LocalDate issueDate = resolveIssueDate(guia);
+        LocalDateTime timestamp = null;
+        if (guia != null) {
+            if (guia.getSunatFechaEnvio() != null) {
+                timestamp = guia.getSunatFechaEnvio();
+            } else if (guia.getCreadoEn() != null) {
+                timestamp = guia.getCreadoEn();
+            }
+        }
+        LocalTime time = null;
+        if (timestamp != null && issueDate != null && issueDate.equals(timestamp.toLocalDate())) {
+            time = timestamp.toLocalTime();
+        }
+        if (time == null) {
+            time = LocalTime.now();
+        }
+        return TIME_FORMATTER.format(time.truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    private String resolveUnitCode(GuiaRemision guia) {
+        if (guia == null || guia.getUnidadMedida() == null || guia.getUnidadMedida().isBlank()) {
+            return "KGM";
+        }
+        return guia.getUnidadMedida().trim();
     }
 
     private String resolveMotivoCode(GuiaRemisionMotivoTraslado motivo) {
@@ -362,6 +411,13 @@ public class UblDespatchAdviceXmlBuilder {
             return "0.00";
         }
         return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private int countLines(GuiaRemision guia) {
+        if (guia == null || guia.getDetalles() == null) {
+            return 0;
+        }
+        return guia.getDetalles().size();
     }
 
     private String safe(String... values) {

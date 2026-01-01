@@ -29,7 +29,7 @@ public class GuiaRemisionController {
     private final GuiaRemisionSunatService guiaRemisionSunatService;
 
     public GuiaRemisionController(GuiaRemisionService guiaRemisionService,
-                                  GuiaRemisionSunatService guiaRemisionSunatService) {
+            GuiaRemisionSunatService guiaRemisionSunatService) {
         this.guiaRemisionService = guiaRemisionService;
         this.guiaRemisionSunatService = guiaRemisionSunatService;
     }
@@ -45,7 +45,8 @@ public class GuiaRemisionController {
     }
 
     @GetMapping
-    public ResponseEntity<List<GuiaRemisionListadoResponse>> listar(@RequestParam(value = "estado", required = false) GuiaRemisionEstado estado) {
+    public ResponseEntity<List<GuiaRemisionListadoResponse>> listar(
+            @RequestParam(value = "estado", required = false) GuiaRemisionEstado estado) {
         return ResponseEntity.ok(guiaRemisionService.listar(estado));
     }
 
@@ -56,7 +57,7 @@ public class GuiaRemisionController {
 
     @PutMapping("/{id}")
     public ResponseEntity<GuiaRemisionResponse> actualizar(@PathVariable Long id,
-                                                           @RequestBody GuiaRemisionCreateRequest request) {
+            @RequestBody GuiaRemisionCreateRequest request) {
         return ResponseEntity.ok(guiaRemisionService.actualizar(id, request));
     }
 
@@ -79,6 +80,22 @@ public class GuiaRemisionController {
             return ResponseEntity.status(ex.getStatus()).body(java.util.Map.of("message", ex.getReason()));
         } catch (Exception ex) {
             return ResponseEntity.status(500).body(java.util.Map.of("message", "Error enviando GRE a SUNAT"));
+        }
+    }
+
+    @PostMapping("/{id}/consultar-ticket")
+    public ResponseEntity<?> consultarTicket(@PathVariable Long id) {
+        try {
+            GuiaRemisionSunatResponse resp = guiaRemisionSunatService.consultarTicket(id);
+            return ResponseEntity.ok(resp);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(409).body(java.util.Map.of("message", ex.getMessage()));
+        } catch (org.springframework.web.server.ResponseStatusException ex) {
+            return ResponseEntity.status(ex.getStatus()).body(java.util.Map.of("message", ex.getReason()));
+        } catch (Exception ex) {
+            return ResponseEntity.status(500).body(java.util.Map.of("message", "Error consultando ticket GRE en SUNAT"));
         }
     }
 

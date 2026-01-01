@@ -25,35 +25,35 @@ public class SunatEvidenceWriter {
     }
 
     public void saveIfAccepted(String traceId,
-                               String flow,
-                               String docId,
-                               boolean accepted,
-                               String signedXml,
-                               byte[] zipBytes,
-                               byte[] cdrZip,
-                               SunatProperties.EvidenceProperties evidence) {
+            String flow,
+            String docId,
+            boolean accepted,
+            String signedXml,
+            byte[] zipBytes,
+            byte[] cdrZip,
+            SunatProperties.EvidenceProperties evidence) {
         saveIfOutcome(traceId, flow, docId, accepted, signedXml, zipBytes, cdrZip, evidence);
     }
 
     public SaveResult saveIfAcceptedWithResult(String traceId,
-                                               String flow,
-                                               String docId,
-                                               boolean accepted,
-                                               String signedXml,
-                                               byte[] zipBytes,
-                                               byte[] cdrZip,
-                                               SunatProperties.EvidenceProperties evidence) {
+            String flow,
+            String docId,
+            boolean accepted,
+            String signedXml,
+            byte[] zipBytes,
+            byte[] cdrZip,
+            SunatProperties.EvidenceProperties evidence) {
         return saveIfOutcomeWithResult(traceId, flow, docId, accepted, signedXml, zipBytes, cdrZip, evidence);
     }
 
     public SaveResult saveIfOutcomeWithResult(String traceId,
-                                              String flow,
-                                              String docId,
-                                              boolean shouldSave,
-                                              String signedXml,
-                                              byte[] zipBytes,
-                                              byte[] cdrZip,
-                                              SunatProperties.EvidenceProperties evidence) {
+            String flow,
+            String docId,
+            boolean shouldSave,
+            String signedXml,
+            byte[] zipBytes,
+            byte[] cdrZip,
+            SunatProperties.EvidenceProperties evidence) {
         SaveResult result = new SaveResult();
         if (!shouldSave) {
             return result;
@@ -67,7 +67,8 @@ public class SunatEvidenceWriter {
         }
         if (shouldSave(evidence.isSaveSigned()) && signedXml != null) {
             String key = keyResolver.buildSentXmlKey(flow, docId);
-            saveWithResult(result, traceId, flow, key, signedXml.getBytes(java.nio.charset.StandardCharsets.UTF_8), CT_XML);
+            saveWithResult(result, traceId, flow, key, signedXml.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    CT_XML);
         }
         if (shouldSave(evidence.isSaveZip()) && zipBytes != null) {
             String key = keyResolver.buildSentZipKey(flow, docId);
@@ -81,13 +82,13 @@ public class SunatEvidenceWriter {
     }
 
     private void saveIfOutcome(String traceId,
-                               String flow,
-                               String docId,
-                               boolean shouldSave,
-                               String signedXml,
-                               byte[] zipBytes,
-                               byte[] cdrZip,
-                               SunatProperties.EvidenceProperties evidence) {
+            String flow,
+            String docId,
+            boolean shouldSave,
+            String signedXml,
+            byte[] zipBytes,
+            byte[] cdrZip,
+            SunatProperties.EvidenceProperties evidence) {
         saveIfOutcomeWithResult(traceId, flow, docId, shouldSave, signedXml, zipBytes, cdrZip, evidence);
     }
 
@@ -129,7 +130,8 @@ public class SunatEvidenceWriter {
         }
     }
 
-    private void saveWithResult(SaveResult result, String traceId, String flow, String key, byte[] data, String contentType) {
+    private void saveWithResult(SaveResult result, String traceId, String flow, String key, byte[] data,
+            String contentType) {
         if (!StringUtils.hasText(key) || data == null) {
             return;
         }

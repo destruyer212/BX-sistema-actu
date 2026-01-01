@@ -188,13 +188,6 @@
             <version>2.4.0</version>
         </dependency>
 
-        <!-- Cloudinary (subidas firmadas desde backend) -->
-        <dependency>
-            <groupId>com.cloudinary</groupId>
-            <artifactId>cloudinary-http44</artifactId>
-            <version>1.37.0</version>
-        </dependency>
-
         <!-- AWS S3 SDK -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>

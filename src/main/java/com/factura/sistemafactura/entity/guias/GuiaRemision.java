@@ -142,7 +142,7 @@ public class GuiaRemision {
     private GuiaRemisionEstado estado;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "sunat_estado", length = 15)
+    @Column(name = "sunat_estado", length = 20)
     private SunatEstadoGuia sunatEstado;
 
     @Column(name = "sunat_ticket", length = 50)

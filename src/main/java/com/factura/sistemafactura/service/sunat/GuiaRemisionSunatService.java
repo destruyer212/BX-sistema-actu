@@ -50,6 +50,7 @@ public class GuiaRemisionSunatService {
     private static final Logger log = LoggerFactory.getLogger(GuiaRemisionSunatService.class);
     private static final String FLOW_GRE = "gre";
     private static final String GRE_TIPO_DOC_REMITENTE = "09";
+    private static final String MENSAJE_PENDIENTE_TICKET = "ENVIADO_A_SUNAT_PENDIENTE_CDR";
 
     private final GuiaRemisionRepository guiaRemisionRepository;
     private final ComprobanteVentaRepository comprobanteVentaRepository;
@@ -66,20 +67,26 @@ public class GuiaRemisionSunatService {
     private final SunatEvidenceKeyResolver evidenceKeyResolver;
 
     public GuiaRemisionSunatService(GuiaRemisionRepository guiaRemisionRepository,
-                                    ComprobanteVentaRepository comprobanteVentaRepository,
-                                    NotaPedidoRepository notaPedidoRepository,
-                                    SunatProperties sunatProperties,
-                                    EmisorProperties emisorProperties,
-                                    UbigeoResolverService ubigeoResolverService,
-                                    SunatEvidenceWriter evidenceWriter,
-                                    SunatEvidenceKeyResolver evidenceKeyResolver) {
+            ComprobanteVentaRepository comprobanteVentaRepository,
+            NotaPedidoRepository notaPedidoRepository,
+            SunatProperties sunatProperties,
+            EmisorProperties emisorProperties,
+            UbigeoResolverService ubigeoResolverService,
+            SunatEvidenceWriter evidenceWriter,
+            SunatEvidenceKeyResolver evidenceKeyResolver) {
         this.guiaRemisionRepository = guiaRemisionRepository;
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.notaPedidoRepository = notaPedidoRepository;
         this.sunatProperties = sunatProperties;
         this.emisorProperties = emisorProperties;
         this.ubigeoResolverService = ubigeoResolverService;
-        this.xmlBuilder = new UblDespatchAdviceXmlBuilder(emisorProperties);
+        SunatProperties.GreProperties gre = sunatProperties != null ? sunatProperties.getGre() : null;
+        boolean includeAdditionalReferences = gre != null && gre.isIncludeAdditionalReferences();
+        String customizationId = "1.0";
+        if (gre != null && gre.getCustomizationId() != null && !gre.getCustomizationId().isBlank()) {
+            customizationId = gre.getCustomizationId().trim();
+        }
+        this.xmlBuilder = new UblDespatchAdviceXmlBuilder(emisorProperties, includeAdditionalReferences, customizationId);
         this.xmlSigner = new XmlSigner();
         this.zipUtil = new ZipUtil();
         this.soapClient = new SunatSoapClient();
@@ -177,9 +184,11 @@ public class GuiaRemisionSunatService {
 
             String ticket = extraerTicketDesdeSoap(soapResult.getResponseXml());
             byte[] cdrZip = soapResult.getCdrZip();
+            boolean hasCdr = cdrZip != null && cdrZip.length > 0;
+            boolean hasTicket = ticket != null && !ticket.isBlank();
             String descripcion = null;
 
-            if (cdrZip != null && cdrZip.length > 0) {
+            if (hasCdr) {
                 CdrParser.ZipExtraction extraction = cdrParser.extractXmlFromZip(cdrZip);
                 byte[] cdrXml = extraction.getXmlBytes();
                 if (cdrXml != null && cdrXml.length > 0) {
@@ -193,21 +202,37 @@ public class GuiaRemisionSunatService {
                 descripcion = "SIN_CDR (sin applicationResponse)";
             }
 
-            responseMessage = descripcion;
             guia.setSunatHash(signed.getSignatureValue());
-            guia.setSunatTicket(ticket != null && !ticket.isBlank() ? ticket : null);
-            guia.setSunatMensaje(acortar(descripcion));
+            guia.setSunatTicket(hasTicket ? ticket : null);
             guia.setSunatFechaRespuesta(LocalDateTime.now(ZONA_LIMA));
-            guia.setSunatCdrNombre(cdrZip != null ? "R-" + baseName + ".zip" : null);
-            guia.setSunatEstado(resolveEstado(responseCode, cdrZip));
+            guia.setSunatCdrNombre(hasCdr ? "R-" + baseName + ".zip" : null);
+
+            if (!hasCdr && hasTicket) {
+                responseMessage = MENSAJE_PENDIENTE_TICKET;
+                guia.setSunatMensaje(MENSAJE_PENDIENTE_TICKET);
+                guia.setSunatEstado(SunatEstadoGuia.PENDIENTE_TICKET);
+            } else {
+                responseMessage = descripcion;
+                guia.setSunatMensaje(acortar(descripcion));
+                guia.setSunatEstado(resolveEstado(responseCode, cdrZip));
+            }
 
             log.info("[SUNAT_GRE_RESP] guiaId={} status={} code={} message={}",
-                    guia.getId(), guia.getSunatEstado(), responseCode, acortar(descripcion));
+                    guia.getId(), guia.getSunatEstado(), responseCode, acortar(responseMessage));
 
             saveEvidence(traceId, docId, signed.getXmlFirmado(), zipBytes, cdrZip, guia);
         } catch (SunatSoapFaultException ex) {
+            String faultCode = ex.getFaultCode();
+            String faultString = ex.getFaultString();
+            String detail = ex.getDetail();
+            log.error("[SUNAT_GRE][SOAPFAULT] traceId={} guiaId={} faultCode={} faultString={} detail={}",
+                    traceId, guia.getId(), faultCode, faultString, detail, ex);
+            String responseXml = ex.getResponseXml();
+            if (responseXml != null && !responseXml.isBlank()) {
+                log.error("[SUNAT_GRE][SOAPFAULT_RESPONSE] traceId={} guiaId={} xml={}",
+                        traceId, guia.getId(), responseXml);
+            }
             String fault = acortar(ex.getMessage());
-            log.warn("[SUNAT_GRE] SOAPFault: {}", fault);
             registrarErrorSunat(guia, "SOAPFault SUNAT: " + fault);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "SOAPFault SUNAT: " + fault);
         } catch (IllegalStateException ex) {
@@ -228,6 +253,87 @@ public class GuiaRemisionSunatService {
             }
             registrarErrorSunat(guia, "Error enviando a SUNAT");
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error enviando a SUNAT");
+        }
+
+        GuiaRemision guardada = guiaRemisionRepository.save(guia);
+        return mapearRespuesta(guardada, responseCode, responseMessage);
+    }
+
+    @Transactional
+    public GuiaRemisionSunatResponse consultarTicket(Long guiaId) {
+        GuiaRemision guia = guiaRemisionRepository.findById(guiaId)
+                .orElseThrow(() -> new IllegalArgumentException("Guia de remision no encontrada"));
+        if (guia.getSunatTicket() == null || guia.getSunatTicket().isBlank()) {
+            throw new IllegalStateException("No existe ticket SUNAT para la guia");
+        }
+        if (guia.getSunatEstado() == SunatEstadoGuia.ACEPTADO
+                || guia.getSunatEstado() == SunatEstadoGuia.OBSERVADO
+                || guia.getSunatEstado() == SunatEstadoGuia.RECHAZADO) {
+            return mapearRespuesta(guia, null, guia.getSunatMensaje());
+        }
+
+        GreConfig config = resolveGreConfig(guia);
+        validarGreConfig(config);
+        String baseName = buildBaseName(config.tipoDoc, guia);
+        String docId = evidenceKeyResolver.buildDocId(config.tipoDoc, guia.getSerie(), guia.getCorrelativo());
+        if (baseName == null || docId == null) {
+            throw new IllegalStateException("No se pudo construir nombre de archivo GRE");
+        }
+
+        String traceId = UUID.randomUUID().toString();
+        log.info("[SUNAT_GRE_TICKET] traceId={} guiaId={} ticket={}", traceId, guia.getId(), guia.getSunatTicket());
+
+        SunatSoapClient.SoapStatusResult statusResult;
+        try {
+            String username = sunatProperties.getRuc() + sunatProperties.getUsuario();
+            statusResult = soapClient.getStatusWithTrace(
+                    traceId,
+                    config.url,
+                    username,
+                    sunatProperties.getClave(),
+                    guia.getSunatTicket());
+        } catch (SunatSoapFaultException ex) {
+            String fault = acortar(ex.getMessage());
+            log.warn("[SUNAT_GRE_TICKET] SOAPFault: {}", fault);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "SOAPFault SUNAT: " + fault);
+        } catch (Exception ex) {
+            if (esTimeout(ex)) {
+                throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "Timeout consultando SUNAT");
+            }
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error consultando SUNAT");
+        }
+
+        byte[] cdrZip = statusResult != null ? statusResult.getContent() : null;
+        boolean hasCdr = cdrZip != null && cdrZip.length > 0;
+        String responseCode = null;
+        String responseMessage = null;
+        LocalDateTime now = LocalDateTime.now(ZONA_LIMA);
+
+        if (hasCdr) {
+            CdrParser.ZipExtraction extraction = cdrParser.extractXmlFromZip(cdrZip);
+            byte[] cdrXml = extraction.getXmlBytes();
+            if (cdrXml != null && cdrXml.length > 0) {
+                CdrParser.CdrResponse cdr = cdrParser.parse(cdrXml);
+                responseCode = cdr.getResponseCode();
+                responseMessage = cdr.getDescription();
+            } else {
+                responseMessage = "CDR XML vacio";
+            }
+
+            guia.setSunatCdrNombre("R-" + baseName + ".zip");
+            guia.setSunatEstado(resolveEstado(responseCode, cdrZip));
+            guia.setSunatMensaje(acortar(responseMessage));
+            guia.setSunatFechaRespuesta(now);
+            saveCdrEvidence(traceId, docId, cdrZip, guia);
+        } else {
+            String statusMessage = statusResult != null ? statusResult.getStatusMessage() : null;
+            String mensaje = (statusMessage != null && !statusMessage.isBlank())
+                    ? acortar(statusMessage)
+                    : MENSAJE_PENDIENTE_TICKET;
+            guia.setSunatEstado(SunatEstadoGuia.PENDIENTE_TICKET);
+            guia.setSunatMensaje(mensaje);
+            guia.setSunatFechaRespuesta(now);
+            responseMessage = mensaje;
         }
 
         GuiaRemision guardada = guiaRemisionRepository.save(guia);
@@ -261,11 +367,11 @@ public class GuiaRemisionSunatService {
     }
 
     private void saveEvidence(String traceId,
-                              String docId,
-                              String signedXml,
-                              byte[] zipBytes,
-                              byte[] cdrZip,
-                              GuiaRemision guia) {
+            String docId,
+            String signedXml,
+            byte[] zipBytes,
+            byte[] cdrZip,
+            GuiaRemision guia) {
         SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
         if (docId == null || evidence == null || !evidence.isEnabled()) {
             return;
@@ -281,6 +387,18 @@ public class GuiaRemisionSunatService {
             guia.setSunatZipPath(zipKey);
         }
         if (cdrZip != null && cdrKey != null) {
+            guia.setSunatCdrPath(cdrKey);
+        }
+    }
+
+    private void saveCdrEvidence(String traceId, String docId, byte[] cdrZip, GuiaRemision guia) {
+        SunatProperties.EvidenceProperties evidence = sunatProperties.getEvidence();
+        if (docId == null || evidence == null || !evidence.isEnabled() || cdrZip == null || cdrZip.length == 0) {
+            return;
+        }
+        String cdrKey = evidenceKeyResolver.buildCdrZipKey(FLOW_GRE, docId);
+        evidenceWriter.saveIfOutcomeWithResult(traceId, FLOW_GRE, docId, true, null, null, cdrZip, evidence);
+        if (cdrKey != null) {
             guia.setSunatCdrPath(cdrKey);
         }
     }
@@ -343,8 +461,7 @@ public class GuiaRemisionSunatService {
     }
 
     private GreConfig resolveGreConfig(GuiaRemision guia) {
-        SunatProperties.GreProperties gre = sunatProperties.getGre();
-        String remitenteUrl = gre != null ? gre.getRemitenteUrl() : null;
+        String remitenteUrl = resolveGreRemitenteUrl();
         return new GreConfig(remitenteUrl, GRE_TIPO_DOC_REMITENTE);
     }
 
@@ -355,9 +472,10 @@ public class GuiaRemisionSunatService {
         if (!GRE_TIPO_DOC_REMITENTE.equals(config.tipoDoc)) {
             throw new IllegalStateException("Tipo de CPE GRE invalido. Debe ser 09 (Remitente)");
         }
-        String remitenteUrl = sunatProperties.getGre() != null ? sunatProperties.getGre().getRemitenteUrl() : null;
+        String remitenteUrl = resolveGreRemitenteUrl();
         if (remitenteUrl == null || remitenteUrl.isBlank()) {
-            throw new IllegalStateException("Endpoint GRE remitente no configurado (sunat.gre.remitente-url)");
+            throw new IllegalStateException(
+                    "Endpoint GRE remitente no configurado (sunat.gre.remitente-url o sunat.gre.base-url)");
         }
         if (config.url == null || !config.url.trim().equals(remitenteUrl.trim())) {
             throw new IllegalStateException("Endpoint GRE invalido. Debe usarse greRemitenteService");
@@ -372,7 +490,8 @@ public class GuiaRemisionSunatService {
     }
 
     private String buildBaseName(String tipoDoc, GuiaRemision guia) {
-        if (tipoDoc == null || guia.getSerie() == null || guia.getCorrelativo() == null || sunatProperties.getRuc() == null) {
+        if (tipoDoc == null || guia.getSerie() == null || guia.getCorrelativo() == null
+                || sunatProperties.getRuc() == null) {
             return null;
         }
         String numero = guia.getSerie() + "-" + String.format("%08d", guia.getCorrelativo());
@@ -382,7 +501,7 @@ public class GuiaRemisionSunatService {
     private List<String> validarDatosSunat(String endpoint) {
         List<String> faltantes = new ArrayList<>();
         if (endpoint == null || endpoint.isBlank()) {
-            faltantes.add("sunat.gre.remitente-url");
+            faltantes.add("sunat.gre.remitente-url/sunat.gre.base-url");
         }
         if (sunatProperties.getRuc() == null || sunatProperties.getRuc().isBlank()) {
             faltantes.add("sunat.ruc");
@@ -428,9 +547,22 @@ public class GuiaRemisionSunatService {
         return faltantes;
     }
 
+    private String resolveGreRemitenteUrl() {
+        SunatProperties.GreProperties gre = sunatProperties.getGre();
+        if (gre == null) {
+            return null;
+        }
+        String remitenteUrl = gre.getRemitenteUrl();
+        if (remitenteUrl == null || remitenteUrl.isBlank()) {
+            remitenteUrl = gre.getBaseUrl();
+        }
+        return remitenteUrl;
+    }
+
     private XmlSigner.SignedXmlResult buildSignedXml(String xml, String certPathResolved) {
         if (!sunatProperties.isMock()) {
-            String certPath = certPathResolved != null ? certPathResolved : resolveCertPathOrThrow(sunatProperties.getCertPath());
+            String certPath = certPathResolved != null ? certPathResolved
+                    : resolveCertPathOrThrow(sunatProperties.getCertPath());
             return xmlSigner.signXml(xml, certPath, sunatProperties.getCertPassword());
         }
         if (certPathResolved != null) {
@@ -560,6 +692,7 @@ public class GuiaRemisionSunatService {
     private static class GreConfig {
         private final String url;
         private final String tipoDoc;
+
         private GreConfig(String url, String tipoDoc) {
             this.url = url;
             this.tipoDoc = tipoDoc;

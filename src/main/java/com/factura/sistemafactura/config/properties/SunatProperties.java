@@ -152,8 +152,11 @@ public class SunatProperties {
     public static class GreProperties {
         private String remitenteUrl;
         private String transportistaUrl;
+        private String baseUrl;
         private String remitenteTipo = "09";
         private String transportistaTipo = "31";
+        private String customizationId = "1.0";
+        private boolean includeAdditionalReferences = false;
 
         public String getRemitenteUrl() {
             return remitenteUrl;
@@ -171,6 +174,14 @@ public class SunatProperties {
             this.transportistaUrl = transportistaUrl;
         }
 
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
         public String getRemitenteTipo() {
             return remitenteTipo;
         }
@@ -185,6 +196,22 @@ public class SunatProperties {
 
         public void setTransportistaTipo(String transportistaTipo) {
             this.transportistaTipo = transportistaTipo;
+        }
+
+        public String getCustomizationId() {
+            return customizationId;
+        }
+
+        public void setCustomizationId(String customizationId) {
+            this.customizationId = customizationId;
+        }
+
+        public boolean isIncludeAdditionalReferences() {
+            return includeAdditionalReferences;
+        }
+
+        public void setIncludeAdditionalReferences(boolean includeAdditionalReferences) {
+            this.includeAdditionalReferences = includeAdditionalReferences;
         }
     }
 

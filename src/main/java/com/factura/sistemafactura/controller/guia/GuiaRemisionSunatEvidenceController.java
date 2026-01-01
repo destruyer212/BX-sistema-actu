@@ -26,8 +26,8 @@ public class GuiaRemisionSunatEvidenceController {
     private final Environment environment;
 
     public GuiaRemisionSunatEvidenceController(GuiaRemisionSunatService guiaRemisionSunatService,
-                                               SunatProperties sunatProperties,
-                                               Environment environment) {
+            SunatProperties sunatProperties,
+            Environment environment) {
         this.guiaRemisionSunatService = guiaRemisionSunatService;
         this.sunatProperties = sunatProperties;
         this.environment = environment;
@@ -45,7 +45,8 @@ public class GuiaRemisionSunatEvidenceController {
         String xml = new String(payload.getData(), java.nio.charset.StandardCharsets.UTF_8);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_XML);
-        headers.set(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filenameFromKey(payload.getKey(), "gre.xml") + "\"");
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "inline; filename=\"" + filenameFromKey(payload.getKey(), "gre.xml") + "\"");
         return new ResponseEntity<>(xml, headers, HttpStatus.OK);
     }
 
@@ -73,7 +74,8 @@ public class GuiaRemisionSunatEvidenceController {
         }
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("application/zip"));
-        headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filenameFromKey(payload.getKey(), "evidencia.zip") + "\"");
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"" + filenameFromKey(payload.getKey(), "evidencia.zip") + "\"");
         return new ResponseEntity<>(payload.getData(), headers, HttpStatus.OK);
     }
 
