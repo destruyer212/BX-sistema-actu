@@ -145,7 +145,7 @@
             <scope>compile</scope>
         </dependency>
 
-        <!-- Apache HttpClient for SUNAT XML submission (if applicable) -->
+        <!-- Apache HttpClient for XML submission (if applicable) -->
         <dependency>
             <groupId>org.apache.httpcomponents</groupId>
             <artifactId>httpclient</artifactId>

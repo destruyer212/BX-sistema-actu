@@ -14,7 +14,6 @@ import com.factura.sistemafactura.entity.facturacion.NotaDebito;
 import com.factura.sistemafactura.entity.facturacion.NotaDebitoDetalle;
 import com.factura.sistemafactura.entity.almacen.Producto;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
@@ -28,7 +27,6 @@ import com.factura.sistemafactura.repository.facturacion.ComprobanteVentaReposit
 import com.factura.sistemafactura.repository.facturacion.NotaDebitoRepository;
 import com.factura.sistemafactura.repository.almacen.ProductoRepository;
 import com.factura.sistemafactura.repository.personas.UsuarioRepository;
-import com.factura.sistemafactura.service.sunat.NotaSunatService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
@@ -65,7 +63,7 @@ public class NotaDebitoService {
     private static final String DESCRIPCION_MORA = "INTERESES POR MORA";
     private static final String DESCRIPCION_AUMENTO = "AUMENTO EN EL VALOR";
     private static final String MSG_MORA_NO_APLICA =
-            "ND01 solo aplica a FACTURA CREDITO ACEPTADA con cuotas vencidas y saldo pendiente.";
+            "ND01 solo aplica a FACTURA CREDITO con cuotas vencidas y saldo pendiente.";
 
     private final NotaDebitoRepository notaDebitoRepository;
     private final ComprobanteVentaRepository comprobanteVentaRepository;
@@ -73,27 +71,24 @@ public class NotaDebitoService {
     private final ProductoRepository productoRepository;
     private final SeriesService seriesService;
     private final UsuarioRepository usuarioRepository;
-    private final NotaSunatService notaSunatService;
 
     public NotaDebitoService(NotaDebitoRepository notaDebitoRepository,
             ComprobanteVentaRepository comprobanteVentaRepository,
             ComprobanteCuotaRepository comprobanteCuotaRepository,
             ProductoRepository productoRepository,
             SeriesService seriesService,
-            UsuarioRepository usuarioRepository,
-            NotaSunatService notaSunatService) {
+            UsuarioRepository usuarioRepository) {
         this.notaDebitoRepository = notaDebitoRepository;
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.comprobanteCuotaRepository = comprobanteCuotaRepository;
         this.productoRepository = productoRepository;
         this.seriesService = seriesService;
         this.usuarioRepository = usuarioRepository;
-        this.notaSunatService = notaSunatService;
     }
 
     @Transactional(readOnly = true)
     public List<NotaListResponse> listar(String texto, String cliente, LocalDate fechaInicio, LocalDate fechaFin,
-            String sunatEstado, String motivoCodigo, String estadoEnvio) {
+            String motivoCodigo) {
         Specification<NotaDebito> spec = Specification.where(null);
         if (texto != null && !texto.isBlank()) {
             String term = texto.trim().toLowerCase(Locale.ROOT);
@@ -150,44 +145,9 @@ public class NotaDebitoService {
                         cb.like(cb.lower(cli.get("numeroDocumento")), "%" + clienteTerm + "%"));
             });
         }
-        if (sunatEstado != null && !sunatEstado.isBlank()) {
-            SunatEstado estado = parseSunatEstado(sunatEstado);
-            if (estado != null) {
-                spec = spec.and((root, query, cb) -> cb.equal(root.get("sunatEstado"), estado));
-            }
-        }
         if (motivoCodigo != null && !motivoCodigo.isBlank()) {
             String codigo = motivoCodigo.trim();
             spec = spec.and((root, query, cb) -> cb.equal(root.get("motivoCodigo"), codigo));
-        }
-        if (estadoEnvio != null && !estadoEnvio.isBlank()) {
-            String estadoDerivado = normalizeEstadoEnvio(estadoEnvio);
-            spec = spec.and((root, query, cb) -> {
-                Path<EstadoComprobanteNota> estado = root.get("estado");
-                Path<SunatEstado> sunat = root.get("sunatEstado");
-                Path<LocalDateTime> fechaEnvio = root.get("fechaEnvioSunat");
-                switch (estadoDerivado) {
-                    case "BORRADOR":
-                        return cb.equal(estado, EstadoComprobanteNota.BORRADOR);
-                    case "ANULADA":
-                        return cb.equal(estado, EstadoComprobanteNota.ANULADA);
-                    case "ACEPTADA":
-                        return cb.and(cb.equal(sunat, SunatEstado.ACEPTADA),
-                                cb.notEqual(estado, EstadoComprobanteNota.ANULADA));
-                    case "RECHAZADA":
-                        return cb.and(cb.equal(sunat, SunatEstado.RECHAZADA),
-                                cb.notEqual(estado, EstadoComprobanteNota.ANULADA));
-                    case "ENVIADA":
-                        return cb.and(cb.equal(estado, EstadoComprobanteNota.EMITIDA),
-                                cb.isNotNull(fechaEnvio),
-                                cb.equal(sunat, SunatEstado.PENDIENTE));
-                    case "LISTA_PARA_ENVIAR":
-                        return cb.and(cb.equal(estado, EstadoComprobanteNota.EMITIDA),
-                                cb.isNull(fechaEnvio));
-                    default:
-                        return cb.conjunction();
-                }
-            });
         }
         if (fechaInicio != null) {
             spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("fechaEmision"), fechaInicio.atStartOfDay()));
@@ -257,23 +217,6 @@ public class NotaDebitoService {
         return mapearDetalle(guardada);
     }
 
-    @Transactional
-    public NotaResponse enviarSunat(Long id) {
-        NotaDebito nota = notaDebitoRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Nota de débito no encontrada"));
-        NotaSunatService.SunatNotaResultado resultado = notaSunatService.enviarNotaDebito(nota);
-        nota.setSunatEstado(resultado.getSunatEstado());
-        nota.setSunatMensaje(resultado.getSunatMensaje());
-        nota.setSunatHash(resultado.getSunatHash());
-        nota.setSunatTicket(resultado.getSunatTicket());
-        nota.setFechaEnvioSunat(resultado.getFechaEnvio());
-        nota.setFechaRespuestaSunat(resultado.getFechaRespuesta());
-        NotaDebito guardada = notaDebitoRepository.save(nota);
-        NotaResponse response = mapearDetalle(guardada);
-        response.setSunatWarning(resultado.getWarning());
-        return response;
-    }
-
     private NotaDebito guardar(NotaRequest request, boolean emitir) {
         if (request == null) {
             throw new IllegalArgumentException("Solicitud inválida");
@@ -317,18 +260,12 @@ public class NotaDebitoService {
             }
             throw new IllegalStateException("Solo se permiten notas sobre comprobantes emitidos");
         }
-        if (comprobante.getSunatEstado() != SunatEstado.ACEPTADA) {
-            if (esMora) {
-                throw new IllegalStateException(MSG_MORA_NO_APLICA);
-            }
-            throw new IllegalStateException("Solo se permiten notas sobre comprobantes aceptados por SUNAT");
-        }
         MoraResumen moraResumen = null;
         if (esMora) {
             moraResumen = validarElegibilidadMora(comprobante);
         } else if (esAumentoValor) {
             if (comprobante.getTipo() != TipoComprobanteVenta.FACTURA) {
-                throw new IllegalStateException("ND02 solo aplica a FACTURA aceptada");
+                throw new IllegalStateException("ND02 solo aplica a FACTURA");
             }
         } else if (comprobante.getTipo() != TipoComprobanteVenta.FACTURA && comprobante.getTipo() != TipoComprobanteVenta.BOLETA) {
             throw new IllegalArgumentException("Tipo de comprobante no válido para nota de débito");
@@ -631,11 +568,6 @@ public class NotaDebitoService {
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
-        resp.setEstadoEnvio(resolveEstadoEnvio(nota));
-        resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
-        resp.setSunatMensaje(nota.getSunatMensaje());
-        resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
-        resp.setFechaRespuestaSunat(nota.getFechaRespuestaSunat());
         return resp;
     }
 
@@ -664,8 +596,6 @@ public class NotaDebitoService {
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
-        resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
-        resp.setSunatMensaje(nota.getSunatMensaje());
         List<NotaDetalleResponse> dets = nota.getDetalles() == null ? List.of()
                 : nota.getDetalles().stream().map(det -> {
                     NotaDetalleResponse d = new NotaDetalleResponse();
@@ -727,51 +657,6 @@ public class NotaDebitoService {
     private String obtenerTipoDocumentoCliente(Cliente cliente) {
         if (cliente == null || cliente.getTipoDocumento() == null) return null;
         return cliente.getTipoDocumento().getCodigo();
-    }
-
-    private String resolveEstadoEnvio(NotaDebito nota) {
-        if (nota == null) {
-            return null;
-        }
-        EstadoComprobanteNota estado = nota.getEstado();
-        SunatEstado sunatEstado = nota.getSunatEstado();
-        if (estado == EstadoComprobanteNota.ANULADA) {
-            return "ANULADA";
-        }
-        if (estado == EstadoComprobanteNota.BORRADOR) {
-            return "BORRADOR";
-        }
-        if (sunatEstado == SunatEstado.ACEPTADA) {
-            return "ACEPTADA";
-        }
-        if (sunatEstado == SunatEstado.RECHAZADA) {
-            return "RECHAZADA";
-        }
-        if (estado == EstadoComprobanteNota.EMITIDA) {
-            if (nota.getFechaEnvioSunat() != null && sunatEstado == SunatEstado.PENDIENTE) {
-                return "ENVIADA";
-            }
-            if (nota.getFechaEnvioSunat() == null) {
-                return "LISTA_PARA_ENVIAR";
-            }
-        }
-        return sunatEstado != null ? sunatEstado.name() : null;
-    }
-
-    private SunatEstado parseSunatEstado(String estado) {
-        try {
-            return SunatEstado.valueOf(estado.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-    }
-
-    private String normalizeEstadoEnvio(String value) {
-        if (value == null) {
-            return "";
-        }
-        String normalized = value.trim().toUpperCase(Locale.ROOT).replace(" ", "_");
-        return normalized.isBlank() ? "" : normalized;
     }
 
     private Usuario obtenerUsuarioActual() {

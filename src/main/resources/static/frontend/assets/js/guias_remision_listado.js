@@ -1,10 +1,5 @@
 const GR_PAGE_SIZE = 24;
 const GR_SCROLL_MARGIN = 240;
-const SUNAT_ESTADOS_FINALES = ["ACEPTADO", "RECHAZADO", "OBSERVADO", "ERROR"];
-const SUNAT_ESTADOS_ERROR = ["RECHAZADO", "OBSERVADO", "ERROR"];
-
-let grSunatModalInstance = null;
-let grSunatContext = null;
 
 const grListState = {
   estado: "REGISTRADA",
@@ -21,7 +16,6 @@ const grListState = {
 
 document.addEventListener("DOMContentLoaded", () => {
   bindFiltros();
-  bindSunatModal();
   activarEstado("REGISTRADA");
 });
 
@@ -44,12 +38,6 @@ function bindFiltros() {
     grListState.filtro = "";
     aplicarFiltro();
   });
-}
-
-function bindSunatModal() {
-  document.getElementById("grSunatXmlDownloadBtn")?.addEventListener("click", (e) => descargarSunatArchivo("xml", e.currentTarget));
-  document.getElementById("grSunatZipDownloadBtn")?.addEventListener("click", (e) => descargarSunatArchivo("zip", e.currentTarget));
-  document.getElementById("grSunatCdrDownloadBtn")?.addEventListener("click", (e) => descargarSunatArchivo("cdr", e.currentTarget));
 }
 
 function activarEstado(estado) {
@@ -193,18 +181,8 @@ function construirOrigen(item) {
 
 function construirAcciones(item) {
   const estado = normalizarEstado(item.estado);
-  const sunatEstado = normalizarEstado(item.sunatEstado || "PENDIENTE");
   const acciones = [];
   const esEmitida = ["EMITIDA", "APROBADA"].includes(estado);
-  const tieneInfoSunat = tieneEvidenciaSunat(item);
-  const mostrarEnviarSunat = esEmitida && sunatEstado === "PENDIENTE";
-  const mostrarReenviar = esEmitida && SUNAT_ESTADOS_ERROR.includes(sunatEstado);
-  let mostrarSunat = false;
-  if (SUNAT_ESTADOS_FINALES.includes(sunatEstado) || sunatEstado === "ENVIADO") {
-    mostrarSunat = true;
-  } else if (["ANULADA", "REGISTRADA"].includes(estado) && tieneInfoSunat) {
-    mostrarSunat = true;
-  }
 
   if (estado === "REGISTRADA") {
     acciones.push(`
@@ -242,28 +220,6 @@ function construirAcciones(item) {
     acciones.push(`
       <button class="btn btn-sm btn-outline-secondary" onclick="verGuia(${item.id})" title="Ver">
         <i class="bi bi-eye"></i>
-      </button>
-    `);
-  }
-
-  if (mostrarEnviarSunat) {
-    acciones.push(`
-      <button class="btn btn-sm btn-primary" id="grEnviarSunatBtn-${item.id}" onclick="enviarSunat(${item.id}, false)" title="Enviar a SUNAT">
-        <i class="bi bi-cloud-arrow-up"></i> Enviar SUNAT
-      </button>
-    `);
-  }
-
-  if (mostrarSunat) {
-    acciones.push(`
-      <button class="btn btn-sm btn-outline-dark" onclick="verSunat(${item.id})" title="SUNAT">SUNAT</button>
-    `);
-  }
-
-  if (mostrarReenviar) {
-    acciones.push(`
-      <button class="btn btn-sm btn-outline-primary" id="grReenviarSunatBtn-${item.id}" onclick="enviarSunat(${item.id}, true)" title="Reenviar a SUNAT">
-        <i class="bi bi-arrow-repeat"></i>
       </button>
     `);
   }
@@ -367,71 +323,6 @@ function verGuia(id) {
   window.location.href = `/guia-remision/nueva?id=${id}`;
 }
 
-function verSunat(id) {
-  const item = obtenerGuiaPorId(id);
-  if (!item) {
-    toastError("No se encontro informacion SUNAT para la guia");
-    return;
-  }
-  grSunatContext = item;
-  ensureSunatModal();
-  resetSunatModal(item);
-  renderSunatModal(item);
-  grSunatModalInstance?.show();
-}
-
-async function enviarSunat(id, reenviar) {
-  const item = obtenerGuiaPorId(id);
-  if (!item) {
-    toastError("No se encontro la guia para enviar a SUNAT");
-    return;
-  }
-  if (reenviar) {
-    const ok = await uiConfirm({
-      title: "Reenviar a SUNAT",
-      message: "Se reenviara la guia a SUNAT. ¿Deseas continuar?",
-      confirmText: "Reenviar",
-      cancelText: "Cancelar",
-      variant: "warning"
-    });
-    if (!ok) return;
-  }
-  limpiarAlerta();
-  const btnId = reenviar ? `grReenviarSunatBtn-${id}` : `grEnviarSunatBtn-${id}`;
-  const btn = document.getElementById(btnId);
-  const originalHtml = btn?.innerHTML || "";
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enviando';
-  }
-  setRowLoading(id, true);
-  try {
-    const resp = await window.http.post(`/api/guias-remision/${id}/enviar-sunat?reenviar=${reenviar ? "true" : "false"}`);
-    const estado = normalizarEstado(resp?.data?.sunatEstado);
-    const mensaje = resp?.data?.sunatMensaje || "";
-    const numero = resp?.data?.numero || item.numeroDisplay || item.numero || construirNumero(item.serie, item.correlativo);
-    if (estado === "ACEPTADO") {
-      toastSuccess(`SUNAT acepto la guia ${numero || ""}`.trim());
-    } else if (SUNAT_ESTADOS_ERROR.includes(estado)) {
-      toastError(mensaje ? `SUNAT ${sunatLabel(estado)}: ${mensaje}` : `SUNAT ${sunatLabel(estado)}`);
-    } else {
-      toastSuccess(mensaje ? `SUNAT ${sunatLabel(estado)}: ${mensaje}` : `SUNAT ${sunatLabel(estado)}`);
-    }
-    cargarGuias();
-  } catch (e) {
-    console.error("Error enviando a SUNAT", e?.response || e);
-    const msg = e?.response?.data?.message || "No se pudo enviar a SUNAT";
-    mostrarAlerta(msg);
-    toastError(msg);
-  } finally {
-    setRowLoading(id, false);
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = originalHtml || "Enviar SUNAT";
-    }
-  }
-}
-
 async function emitirGuia(id) {
   const ok = await uiConfirm({
     title: "Emitir guía",
@@ -510,15 +401,6 @@ function formatearFecha(valor) {
   return String(valor);
 }
 
-function formatSunatDate(valor) {
-  if (!valor) return "-";
-  if (window.DateUtils?.formatDateTime) {
-    const formatted = window.DateUtils.formatDateTime(valor);
-    return formatted || "-";
-  }
-  return String(valor);
-}
-
 function construirNumero(serie, correlativo) {
   if (!serie || correlativo == null) return "";
   return `${serie}-${String(correlativo).padStart(8, "0")}`;
@@ -526,35 +408,6 @@ function construirNumero(serie, correlativo) {
 
 function normalizarEstado(valor) {
   return String(valor || "").trim().toUpperCase();
-}
-
-function sunatLabel(estado) {
-  const labels = {
-    PENDIENTE: "PENDIENTE",
-    ENVIADO: "ENVIADO",
-    ACEPTADO: "ACEPTADO",
-    OBSERVADO: "OBSERVADO",
-    RECHAZADO: "RECHAZADO",
-    ERROR: "ERROR"
-  };
-  return labels[estado] || (estado ? estado : "-");
-}
-
-function sunatClase(estado) {
-  if (estado === "ACEPTADO") return "npn-listado-estado--success";
-  if (estado === "RECHAZADO" || estado === "ERROR") return "npn-listado-estado--danger";
-  return "npn-listado-estado--warning";
-}
-
-function tieneEvidenciaSunat(item) {
-  return Boolean(
-    item?.sunatXmlPath
-      || item?.sunatZipPath
-      || item?.sunatCdrPath
-      || item?.sunatFechaEnvio
-      || item?.sunatFechaRespuesta
-      || item?.sunatMensaje
-  );
 }
 
 function obtenerGuiaPorId(id) {
@@ -570,168 +423,6 @@ function setRowLoading(id, loading) {
   card.querySelectorAll("button").forEach(btn => {
     btn.disabled = loading;
   });
-}
-
-function ensureSunatModal() {
-  const modalEl = document.getElementById("grSunatModal");
-  if (!modalEl || !window.bootstrap?.Modal) return null;
-  grSunatModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
-  return grSunatModalInstance;
-}
-
-function resetSunatModal(item) {
-  const numero = item?.numeroDisplay || item?.numero || construirNumero(item?.serie, item?.correlativo);
-  setText("grSunatModalNumero", numero ? `(${numero})` : (item?.id ? `(#${item.id})` : ""));
-  const loader = document.getElementById("grSunatModalLoader");
-  const errorEl = document.getElementById("grSunatModalError");
-  const content = document.getElementById("grSunatModalContent");
-  if (loader) loader.classList.remove("d-none");
-  if (errorEl) {
-    errorEl.textContent = "";
-    errorEl.classList.add("d-none");
-  }
-  if (content) content.classList.add("d-none");
-}
-
-function renderSunatModal(item) {
-  const loader = document.getElementById("grSunatModalLoader");
-  const errorEl = document.getElementById("grSunatModalError");
-  const content = document.getElementById("grSunatModalContent");
-  if (loader) loader.classList.add("d-none");
-  if (errorEl) {
-    errorEl.textContent = "";
-    errorEl.classList.add("d-none");
-  }
-  if (content) content.classList.remove("d-none");
-
-  const numero = item?.numeroDisplay || item?.numero || construirNumero(item?.serie, item?.correlativo);
-  setSunatText("grSunatNumeroValue", numero);
-  setSunatText("grSunatSerieValue", item?.serie);
-  setSunatText("grSunatCorrelativoValue", item?.correlativo != null ? String(item.correlativo).padStart(8, "0") : null);
-  setSunatEstadoValue(item?.sunatEstado);
-  setSunatText("grSunatMensajeValue", item?.sunatMensaje);
-  setSunatText("grSunatTicketValue", item?.sunatTicket);
-  setSunatText("grSunatHashValue", item?.sunatHash);
-  setSunatText("grSunatFechaEnvioValue", formatSunatDate(item?.sunatFechaEnvio));
-  setSunatText("grSunatFechaRespuestaValue", formatSunatDate(item?.sunatFechaRespuesta));
-  setSunatText("grSunatXmlPathValue", item?.sunatXmlPath);
-  setSunatText("grSunatZipPathValue", item?.sunatZipPath);
-  setSunatText("grSunatCdrNombreValue", item?.sunatCdrNombre);
-  setSunatText("grSunatCdrPathValue", item?.sunatCdrPath);
-
-  toggleCdrRow("grSunatCdrCodigoRow", "grSunatCdrCodigoValue", item?.cdrCodigo);
-  toggleCdrRow("grSunatCdrDescripcionRow", "grSunatCdrDescripcionValue", item?.cdrDescripcion);
-
-  toggleDownloadButton("grSunatXmlDownloadBtn", Boolean(item?.sunatXmlPath));
-  toggleDownloadButton("grSunatZipDownloadBtn", Boolean(item?.sunatZipPath));
-  toggleDownloadButton("grSunatCdrDownloadBtn", Boolean(item?.sunatCdrPath || item?.sunatCdrNombre));
-}
-
-function setSunatText(id, value) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.textContent = value == null || String(value).trim() === "" ? "-" : String(value);
-}
-
-function setSunatEstadoValue(value) {
-  const el = document.getElementById("grSunatEstadoValue");
-  if (!el) return;
-  const estado = normalizarEstado(value);
-  if (!estado) {
-    el.className = "text-muted fw-semibold";
-    el.textContent = "-";
-    return;
-  }
-  el.className = `npn-listado-estado ${sunatClase(estado)}`;
-  el.textContent = sunatLabel(estado);
-}
-
-function toggleCdrRow(rowId, valueId, value) {
-  const row = document.getElementById(rowId);
-  const hasValue = value != null && String(value).trim() !== "";
-  if (row) row.classList.toggle("d-none", !hasValue);
-  setSunatText(valueId, value);
-}
-
-function toggleDownloadButton(btnId, enabled) {
-  const btn = document.getElementById(btnId);
-  if (!btn) return;
-  btn.disabled = !enabled;
-}
-
-async function descargarSunatArchivo(tipo, btn) {
-  if (!grSunatContext?.id) return;
-  const rutas = {
-    xml: "signed-xml",
-    zip: "zip",
-    cdr: "cdr"
-  };
-  const endpoint = rutas[tipo];
-  if (!endpoint) return;
-  const originalHtml = btn?.innerHTML || "";
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Descargando';
-  }
-  try {
-    const resp = await window.http.get(`/api/guias-remision/${grSunatContext.id}/sunat-evidence/${endpoint}`, {
-      responseType: "blob"
-    });
-    const contentType = tipo === "xml" ? "application/xml" : "application/zip";
-    const blob = new Blob([resp.data], { type: contentType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const fallbackName = resolveSunatFileName(tipo, grSunatContext);
-    link.href = url;
-    link.download = resolveFileName(resp.headers, fallbackName);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    console.error("Error descargando evidencia SUNAT", e?.response || e);
-    const msg = e?.response?.data?.message || "No se pudo descargar evidencia SUNAT";
-    toastError(msg);
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = originalHtml || "Descargar";
-    }
-  }
-}
-
-function resolveSunatFileName(tipo, item) {
-  if (tipo === "xml") {
-    return filenameFromPath(item?.sunatXmlPath, "gre.xml");
-  }
-  if (tipo === "zip") {
-    return filenameFromPath(item?.sunatZipPath, "gre.zip");
-  }
-  if (tipo === "cdr") {
-    const fallback = item?.sunatCdrNombre || "cdr.zip";
-    return filenameFromPath(item?.sunatCdrPath, fallback);
-  }
-  return "evidencia.zip";
-}
-
-function resolveFileName(headers, fallback) {
-  const disposition = headers?.["content-disposition"] || headers?.["Content-Disposition"];
-  if (disposition) {
-    const match = /filename=\"?([^\";]+)\"?/i.exec(disposition);
-    if (match && match[1]) {
-      return match[1];
-    }
-  }
-  return fallback;
-}
-
-function filenameFromPath(path, fallback) {
-  if (!path) return fallback;
-  const idx = path.lastIndexOf("/");
-  if (idx >= 0 && idx + 1 < path.length) {
-    return path.slice(idx + 1);
-  }
-  return path;
 }
 
 function normalizarTexto(texto) {

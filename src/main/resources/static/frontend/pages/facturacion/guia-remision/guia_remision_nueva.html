@@ -24,7 +24,6 @@
                 <h5 class="fw-bold mb-1">Guía de Remisión</h5>
                 <p class="text-muted small mb-0" id="grComprobanteRef">Cargando origen...</p>
                 <p class="text-muted small mb-0" id="grGuiaNumero"></p>
-                <p class="text-muted small mb-0" id="grSunatEstadoLabel"></p>
               </div>
               <span class="npn-listado-estado npn-listado-estado--warning" id="grEstadoCarga">Preparando</span>
             </div>
@@ -246,96 +245,10 @@
             <button type="button" class="btn npn-footer-btn npn-footer-outline" id="grCancelarBtn">Cancelar</button>
             <button type="button" class="btn npn-footer-btn npn-footer-secondary" id="grGuardarBtn" disabled>Guardar guía</button>
             <button type="button" class="btn npn-footer-btn npn-footer-success" id="grEmitirBtn" disabled>Emitir guía</button>
-            <button type="button" class="btn npn-footer-btn npn-footer-primary d-none" id="grEnviarSunatBtn">Enviar a SUNAT</button>
-            <button type="button" class="btn npn-footer-btn npn-footer-outline d-none" id="grSunatBtn">SUNAT</button>
           </div>
         </section>
       </div>
     </main>
-  </div>
-
-  <div class="modal fade" id="grSunatModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title">SUNAT - Guía <span class="text-muted" id="grSunatModalNumero"></span></h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-        </div>
-        <div class="modal-body">
-          <div id="grSunatModalLoader" class="text-center text-muted py-4">Cargando...</div>
-          <div id="grSunatModalError" class="text-center text-danger small d-none"></div>
-          <div id="grSunatModalContent" class="d-none">
-            <div class="row g-3">
-              <div class="col-md-6">
-                <div class="text-muted small">Número</div>
-                <div id="grSunatNumeroValue" class="fw-semibold">-</div>
-              </div>
-              <div class="col-md-3">
-                <div class="text-muted small">Serie</div>
-                <div id="grSunatSerieValue" class="fw-semibold">-</div>
-              </div>
-              <div class="col-md-3">
-                <div class="text-muted small">Correlativo</div>
-                <div id="grSunatCorrelativoValue" class="fw-semibold">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">Estado SUNAT</div>
-                <div id="grSunatEstadoValue" class="fw-semibold">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">Mensaje SUNAT</div>
-                <div id="grSunatMensajeValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">Ticket</div>
-                <div id="grSunatTicketValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">Hash</div>
-                <div id="grSunatHashValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">Fecha envío</div>
-                <div id="grSunatFechaEnvioValue">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">Fecha respuesta</div>
-                <div id="grSunatFechaRespuestaValue">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">XML firmado (S3)</div>
-                <div id="grSunatXmlPathValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">ZIP enviado (S3)</div>
-                <div id="grSunatZipPathValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">CDR nombre</div>
-                <div id="grSunatCdrNombreValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6">
-                <div class="text-muted small">CDR path (S3)</div>
-                <div id="grSunatCdrPathValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6 d-none" id="grSunatCdrCodigoRow">
-                <div class="text-muted small">CDR código</div>
-                <div id="grSunatCdrCodigoValue" class="text-break">-</div>
-              </div>
-              <div class="col-md-6 d-none" id="grSunatCdrDescripcionRow">
-                <div class="text-muted small">CDR descripción</div>
-                <div id="grSunatCdrDescripcionValue" class="text-break">-</div>
-              </div>
-            </div>
-            <div class="d-flex flex-wrap gap-2 mt-4">
-              <button type="button" class="btn btn-outline-primary btn-sm" id="grSunatXmlDownloadBtn">Descargar XML firmado</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" id="grSunatZipDownloadBtn">Descargar ZIP enviado</button>
-              <button type="button" class="btn btn-outline-success btn-sm" id="grSunatCdrDownloadBtn">Descargar CDR</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>

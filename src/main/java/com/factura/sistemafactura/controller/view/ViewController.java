@@ -17,9 +17,4 @@ public class ViewController {
     public String dashboard() {
         return "forward:/frontend/pages/dashboard/index.html";
     }
-
-    @GetMapping("/sunat")
-    public String sunat() {
-        return "sunat";
-    }
 }

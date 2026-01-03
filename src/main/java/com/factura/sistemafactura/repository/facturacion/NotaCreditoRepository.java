@@ -1,7 +1,6 @@
 package com.factura.sistemafactura.repository.facturacion;
 
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.facturacion.NotaCredito;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -24,39 +23,34 @@ public interface NotaCreditoRepository extends JpaRepository<NotaCredito, Long>,
     List<NotaCredito> findByComprobanteVentaIdAndMotivoCodigo(Long comprobanteVentaId, String motivoCodigo);
     boolean existsByComprobanteVentaIdAndMotivoCodigoAndEstadoIn(Long comprobanteVentaId, String motivoCodigo,
             List<EstadoComprobanteNota> estados);
-    boolean existsByComprobanteVentaIdAndMotivoCodigoAndSunatEstadoIn(Long comprobanteVentaId, String motivoCodigo,
-            List<SunatEstado> estados);
-    boolean existsByComprobanteVentaIdAndMotivoCodigoAndEstadoAndSunatEstado(Long comprobanteVentaId, String motivoCodigo,
-            EstadoComprobanteNota estado, SunatEstado sunatEstado);
     @Query("select (count(n) > 0) from NotaCredito n "
             + "where n.comprobanteVenta.id = :comprobanteId "
             + "and n.motivoCodigo = :motivoCodigo "
-            + "and (n.estado in :estados or n.sunatEstado in :sunatEstados) "
+            + "and n.estado = :estado "
             + "and (:excludeId is null or n.id <> :excludeId)")
-    boolean existsByComprobanteVentaIdAndMotivoCodigoAndEstadoInOrSunatEstadoInExcludingId(
-            @Param("comprobanteId") Long comprobanteId,
-            @Param("motivoCodigo") String motivoCodigo,
-            @Param("estados") List<EstadoComprobanteNota> estados,
-            @Param("sunatEstados") List<SunatEstado> sunatEstados,
-            @Param("excludeId") Long excludeId);
-    @Query("select (count(n) > 0) from NotaCredito n "
-            + "where n.comprobanteVenta.id = :comprobanteId "
-            + "and (n.estado in :estados or n.sunatEstado in :sunatEstados) "
-            + "and (:excludeId is null or n.id <> :excludeId)")
-    boolean existsByComprobanteVentaIdAndEstadoInOrSunatEstadoInExcludingId(
-            @Param("comprobanteId") Long comprobanteId,
-            @Param("estados") List<EstadoComprobanteNota> estados,
-            @Param("sunatEstados") List<SunatEstado> sunatEstados,
-            @Param("excludeId") Long excludeId);
-    @Query("select (count(n) > 0) from NotaCredito n "
-            + "where n.comprobanteVenta.id = :comprobanteId "
-            + "and n.motivoCodigo = :motivoCodigo "
-            + "and n.estado = :estado and n.sunatEstado = :sunatEstado "
-            + "and (:excludeId is null or n.id <> :excludeId)")
-    boolean existsByComprobanteVentaIdAndMotivoCodigoAndEstadoAndSunatEstadoExcludingId(
+    boolean existsByComprobanteVentaIdAndMotivoCodigoAndEstadoExcludingId(
             @Param("comprobanteId") Long comprobanteId,
             @Param("motivoCodigo") String motivoCodigo,
             @Param("estado") EstadoComprobanteNota estado,
-            @Param("sunatEstado") SunatEstado sunatEstado,
+            @Param("excludeId") Long excludeId);
+
+    @Query("select (count(n) > 0) from NotaCredito n "
+            + "where n.comprobanteVenta.id = :comprobanteId "
+            + "and n.motivoCodigo = :motivoCodigo "
+            + "and n.estado in :estados "
+            + "and (:excludeId is null or n.id <> :excludeId)")
+    boolean existsByComprobanteVentaIdAndMotivoCodigoAndEstadoInExcludingId(
+            @Param("comprobanteId") Long comprobanteId,
+            @Param("motivoCodigo") String motivoCodigo,
+            @Param("estados") List<EstadoComprobanteNota> estados,
+            @Param("excludeId") Long excludeId);
+
+    @Query("select (count(n) > 0) from NotaCredito n "
+            + "where n.comprobanteVenta.id = :comprobanteId "
+            + "and n.estado in :estados "
+            + "and (:excludeId is null or n.id <> :excludeId)")
+    boolean existsByComprobanteVentaIdAndEstadoInExcludingId(
+            @Param("comprobanteId") Long comprobanteId,
+            @Param("estados") List<EstadoComprobanteNota> estados,
             @Param("excludeId") Long excludeId);
 }

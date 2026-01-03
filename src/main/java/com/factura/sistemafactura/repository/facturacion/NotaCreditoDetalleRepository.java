@@ -14,7 +14,6 @@ public interface NotaCreditoDetalleRepository extends JpaRepository<NotaCreditoD
             join d.notaCredito n
             where n.comprobanteVenta.id = :comprobanteId
               and n.estado = com.factura.sistemafactura.entity.enums.EstadoComprobanteNota.EMITIDA
-              and n.sunatEstado = com.factura.sistemafactura.entity.enums.SunatEstado.ACEPTADA
               and n.motivoCodigo = '07'
               and n.modo = com.factura.sistemafactura.entity.enums.ModoNota.ITEM
               and d.producto is not null

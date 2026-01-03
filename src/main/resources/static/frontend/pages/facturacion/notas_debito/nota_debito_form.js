@@ -107,7 +107,7 @@ async function cargarComprobantes(force) {
   const usarFiltroMora = esMotivoMora() && !notaState.viewMode && !notaState.notaId;
   const url = usarFiltroMora
     ? "/api/comprobantes/nd01-elegibles"
-    : "/api/comprobantes?estado=EMITIDA&tipo=FACTURA&sunatEstado=ACEPTADA";
+    : "/api/comprobantes?estado=EMITIDA&tipo=FACTURA";
   try {
     const resp = await window.http.get(url);
     const lista = Array.isArray(resp.data) ? resp.data : [];
@@ -803,7 +803,7 @@ async function guardarNota(emitir) {
   }
   const motivoCodigo = document.getElementById("notaMotivoCodigo").value;
   if (!motivoCodigo) {
-    toastError("Selecciona el motivo SUNAT");
+    toastError("Selecciona el motivo");
     return;
   }
   const motivoDescripcion = document.getElementById("notaMotivoDescripcion").value.trim();
@@ -870,7 +870,7 @@ async function guardarNota(emitir) {
 
   try {
     const resp = await window.http.post(url, payload);
-    toastSuccess(emitir ? "Nota emitida (pendiente de envío a SUNAT)" : "Borrador guardado");
+    toastSuccess(emitir ? "Nota emitida" : "Borrador guardado");
     notaState.notaId = resp.data?.id || notaState.notaId;
     actualizarTotalesDesdeNota(resp.data);
     mostrarEstado(resp.data?.estado);

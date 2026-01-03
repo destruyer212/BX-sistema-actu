@@ -34,7 +34,6 @@ import com.factura.sistemafactura.entity.enums.EstadoLetra;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.OrigenDeuda;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
@@ -172,9 +171,8 @@ public class DeudasService {
         }
 
         List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
-                .findByFormaPagoAndEstadoAndSunatEstado(FormaPagoComprobante.CREDITO,
-                        EstadoComprobanteVenta.EMITIDA,
-                        SunatEstado.ACEPTADA);
+                .findByFormaPagoAndEstado(FormaPagoComprobante.CREDITO,
+                        EstadoComprobanteVenta.EMITIDA);
         for (ComprobanteVenta comprobante : comprobantesCredito) {
             Cliente cliente = comprobante != null ? comprobante.getCliente() : null;
             if (cliente == null || cliente.getId() == null) {
@@ -241,10 +239,9 @@ public class DeudasService {
         }
 
         List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
-                .findByFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(vendedorId,
+                .findByFuncionarioIdAndFormaPagoAndEstado(vendedorId,
                         FormaPagoComprobante.CREDITO,
-                        EstadoComprobanteVenta.EMITIDA,
-                        SunatEstado.ACEPTADA);
+                        EstadoComprobanteVenta.EMITIDA);
         for (ComprobanteVenta comprobante : comprobantesCredito) {
             Cliente cliente = comprobante != null ? comprobante.getCliente() : null;
             if (cliente == null || cliente.getId() == null) {
@@ -271,10 +268,9 @@ public class DeudasService {
         }
         Map<Long, ComprobanteDeudaAcumulado> acumulado = new HashMap<>();
         List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
-                .findByClienteIdAndFormaPagoAndEstadoAndSunatEstado(clienteId,
+                .findByClienteIdAndFormaPagoAndEstado(clienteId,
                         FormaPagoComprobante.CREDITO,
-                        EstadoComprobanteVenta.EMITIDA,
-                        SunatEstado.ACEPTADA);
+                        EstadoComprobanteVenta.EMITIDA);
         for (ComprobanteVenta comprobante : comprobantesCredito) {
             if (!esComprobanteCreditoActivo(comprobante)) {
                 continue;
@@ -353,10 +349,9 @@ public class DeudasService {
         }
         Map<Long, ComprobanteDeudaAcumulado> acumulado = new HashMap<>();
         List<ComprobanteVenta> comprobantesCredito = comprobanteVentaRepository
-                .findByClienteIdAndFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(clienteId, vendedorId,
+                .findByClienteIdAndFuncionarioIdAndFormaPagoAndEstado(clienteId, vendedorId,
                         FormaPagoComprobante.CREDITO,
-                        EstadoComprobanteVenta.EMITIDA,
-                        SunatEstado.ACEPTADA);
+                        EstadoComprobanteVenta.EMITIDA);
         for (ComprobanteVenta comprobante : comprobantesCredito) {
             if (!esComprobanteCreditoActivo(comprobante)) {
                 continue;
@@ -1648,11 +1643,11 @@ public class DeudasService {
         if (comprobante.getFormaPago() != FormaPagoComprobante.CREDITO) {
             return false;
         }
-        if (comprobante.getEstado() == null || comprobante.getSunatEstado() == null) {
+        if (comprobante.getEstado() == null) {
             return false;
         }
         return comprobante.getEstado() == EstadoComprobanteVenta.EMITIDA
-                && comprobante.getSunatEstado() == SunatEstado.ACEPTADA;
+                ;
     }
 
     private void actualizarOrigenAcumulado(ComprobanteDeudaAcumulado acc, OrigenDeuda origenDeuda,

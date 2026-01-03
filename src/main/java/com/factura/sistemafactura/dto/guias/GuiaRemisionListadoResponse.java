@@ -1,7 +1,6 @@
 package com.factura.sistemafactura.dto.guias;
 
 import com.factura.sistemafactura.entity.enums.GuiaRemisionEstado;
-import com.factura.sistemafactura.entity.enums.SunatEstadoGuia;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,16 +23,6 @@ public class GuiaRemisionListadoResponse {
     private String origenDescripcion;
     private String origenNumero;
     private LocalDateTime creadoEn;
-    private SunatEstadoGuia sunatEstado;
-    private String sunatTicket;
-    private String sunatHash;
-    private String sunatCdrNombre;
-    private String sunatCdrPath;
-    private String sunatXmlPath;
-    private String sunatZipPath;
-    private String sunatMensaje;
-    private LocalDateTime sunatFechaEnvio;
-    private LocalDateTime sunatFechaRespuesta;
 
     public Long getId() {
         return id;
@@ -169,85 +158,5 @@ public class GuiaRemisionListadoResponse {
 
     public void setCreadoEn(LocalDateTime creadoEn) {
         this.creadoEn = creadoEn;
-    }
-
-    public SunatEstadoGuia getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(SunatEstadoGuia sunatEstado) {
-        this.sunatEstado = sunatEstado;
-    }
-
-    public String getSunatTicket() {
-        return sunatTicket;
-    }
-
-    public void setSunatTicket(String sunatTicket) {
-        this.sunatTicket = sunatTicket;
-    }
-
-    public String getSunatHash() {
-        return sunatHash;
-    }
-
-    public void setSunatHash(String sunatHash) {
-        this.sunatHash = sunatHash;
-    }
-
-    public String getSunatCdrNombre() {
-        return sunatCdrNombre;
-    }
-
-    public void setSunatCdrNombre(String sunatCdrNombre) {
-        this.sunatCdrNombre = sunatCdrNombre;
-    }
-
-    public String getSunatCdrPath() {
-        return sunatCdrPath;
-    }
-
-    public void setSunatCdrPath(String sunatCdrPath) {
-        this.sunatCdrPath = sunatCdrPath;
-    }
-
-    public String getSunatXmlPath() {
-        return sunatXmlPath;
-    }
-
-    public void setSunatXmlPath(String sunatXmlPath) {
-        this.sunatXmlPath = sunatXmlPath;
-    }
-
-    public String getSunatZipPath() {
-        return sunatZipPath;
-    }
-
-    public void setSunatZipPath(String sunatZipPath) {
-        this.sunatZipPath = sunatZipPath;
-    }
-
-    public String getSunatMensaje() {
-        return sunatMensaje;
-    }
-
-    public void setSunatMensaje(String sunatMensaje) {
-        this.sunatMensaje = sunatMensaje;
-    }
-
-    public LocalDateTime getSunatFechaEnvio() {
-        return sunatFechaEnvio;
-    }
-
-    public void setSunatFechaEnvio(LocalDateTime sunatFechaEnvio) {
-        this.sunatFechaEnvio = sunatFechaEnvio;
-    }
-
-    public LocalDateTime getSunatFechaRespuesta() {
-        return sunatFechaRespuesta;
-    }
-
-    public void setSunatFechaRespuesta(LocalDateTime sunatFechaRespuesta) {
-        this.sunatFechaRespuesta = sunatFechaRespuesta;
     }
 }

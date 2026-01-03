@@ -13,6 +13,7 @@ const ESTADOS_NEGATIVOS = new Set([
   "BAJA",
   "BAJA_POR_NC"
 ]);
+const ESTADOS_SUNAT_APROBADOS = new Set(["ACEPTADO", "APROBADO"]);
 const ESTADO_LABELS = {
   BORRADOR: "Borrador",
   PENDIENTE: "Pendiente",
@@ -31,13 +32,6 @@ const ESTADO_LABELS = {
   BAJA: "Dado de baja",
   BAJA_POR_NC: "Dado de baja por NC"
 };
-const SUNAT_LABELS = {
-  ACEPTADA: "Aceptada",
-  PENDIENTE: "Pendiente",
-  RECHAZADA: "Rechazada"
-};
-const SUNAT_REENVIO_COOLDOWN_MS = 2 * 60 * 1000;
-const EMPTY_VALUE = "—";
 const DEFAULT_PAGE_SIZE = 30;
 const SCROLL_OFFSET_PX = 160;
 const cvListState = {
@@ -358,18 +352,6 @@ function renderBorradores(lista, append = false) {
     const acciones = construirAcciones(item, numero);
     const estadoClass = estadoClase(item.estado);
     const estadoLabelText = estadoLabel(item.estado);
-    const sunatEstado = String(item.sunatEstado || "").toUpperCase();
-    const sunatBajaEstado = String(item.sunatBajaEstado || "").toUpperCase();
-    const estadoComp = String(item.estado || "").toUpperCase();
-    const esEmitida = estadoComp === "EMITIDA" || estadoComp === "EMITIDO";
-    const esBaja = estadoComp === "ANULADO_POR_BAJA" || estadoComp === "ANULADO_POR_NC";
-    const bajaAceptada = (estadoComp === "ANULADO_POR_BAJA" && sunatBajaEstado === "ACEPTADA")
-      || estadoComp === "ANULADO_POR_NC";
-    const sunatClass = esEmitida && sunatEstado === "ACEPTADA"
-      ? "cv-sunat-card--success"
-      : esBaja && bajaAceptada
-        ? "cv-sunat-card--danger"
-        : "";
     const creadoPor = item.creadoPorNombre || item.usuarioNombre || "—";
     const aprobadoPor = item.aprobadoPorNombre || "";
     const creadoPorHtml = `<div class="npn-listado-sub">Creado por: ${esc(creadoPor)}</div>`;
@@ -397,7 +379,7 @@ function renderBorradores(lista, append = false) {
       </tr>
     `);
     cardsHtml.push(`
-      <article class="npn-listado-card ${sunatClass}">
+      <article class="npn-listado-card">
         <div class="npn-listado-card-header">
           <div>
             <div class="npn-listado-title">${esc(numero)}</div>
@@ -537,10 +519,6 @@ function construirAcciones(item, numero) {
   const estado = String(item.estado || "").toUpperCase();
   const accionesMain = [];
   const accionesDocs = [];
-  const puedeVerSunat = ["EMITIDA", "EMITIDO", "APROBADO", "APROBADA"].includes(estado);
-  const sunatBtn = puedeVerSunat
-    ? `<button class="btn btn-sm btn-outline-dark" onclick="cvSunat(${item.id}, '${esc(numero)}')" title="SUNAT">SUNAT</button>`
-    : "";
   if (estado === "BORRADOR") {
     accionesMain.push(`
       <button class="btn btn-sm btn-outline-primary" onclick="cvEditar(${item.id})" title="Editar">
@@ -554,8 +532,13 @@ function construirAcciones(item, numero) {
     `);
   }
   if (estado === "EMITIDA") {
-    const sunatEstado = String(item.sunatEstado || "").toUpperCase();
-    const reenvioReciente = sunatEstado === "PENDIENTE" && esEnvioSunatReciente(item.fechaEnvioSunat);
+    if (debeMostrarEnviarSunat(item)) {
+      accionesMain.push(`
+        <button class="btn btn-sm btn-outline-primary" onclick="cvEnviarSunat(${item.id})" title="Enviar a SUNAT">
+          Enviar a SUNAT
+        </button>
+      `);
+    }
     const imprimir = item.imprimirUrl
       ? `<button class="btn btn-sm btn-outline-success" onclick="cvImprimir('${esc(item.imprimirUrl)}')" title="Imprimir">
           <i class="bi bi-printer"></i>
@@ -580,17 +563,6 @@ function construirAcciones(item, numero) {
         <i class="bi bi-eye"></i>
       </button>
     `);
-    if (sunatBtn) accionesMain.push(sunatBtn);
-    if (sunatEstado !== "ACEPTADA") {
-      const reenviarTitle = reenvioReciente
-        ? "SUNAT pendiente reciente: espera unos minutos para reintentar"
-        : "Reenviar a SUNAT";
-      accionesMain.push(`
-        <button class="btn btn-sm btn-outline-primary ${reenvioReciente ? "disabled" : ""}" ${reenvioReciente ? "disabled" : `onclick="cvReenviarSunat(${item.id})"`} title="${reenviarTitle}">
-          <i class="bi bi-arrow-repeat"></i>
-        </button>
-      `);
-    }
     if (imprimir) accionesDocs.push(imprimir);
     if (pdfBtn) accionesDocs.push(pdfBtn);
     if (guiaBtn) accionesDocs.push(guiaBtn);
@@ -601,7 +573,6 @@ function construirAcciones(item, numero) {
         <i class="bi bi-eye"></i>
       </button>
     `);
-    if (sunatBtn) accionesMain.push(sunatBtn);
   }
   return `
     <div class="npn-acciones">
@@ -619,18 +590,51 @@ function cvVer(id) {
   window.location.href = `/facturacion/borradores/editar?id=${id}`;
 }
 
-async function cvSunat(id, numero = "") {
+function obtenerEstadoSunat(item) {
+  const raw = item?.estadoSunat
+    ?? item?.sunatEstado
+    ?? item?.sunatStatus
+    ?? item?.sunat_status
+    ?? item?.estado_sunat
+    ?? item?.sunat;
+  return normalizarEstado(raw);
+}
+
+function tieneAprobacionSunat(item) {
+  if (typeof item?.sunatAprobado === "boolean") return item.sunatAprobado;
+  if (typeof item?.aprobadoSunat === "boolean") return item.aprobadoSunat;
+  const estadoSunat = obtenerEstadoSunat(item);
+  if (!estadoSunat) return false;
+  return ESTADOS_SUNAT_APROBADOS.has(estadoSunat);
+}
+
+function debeMostrarEnviarSunat(item) {
+  const estado = normalizarEstado(item?.estado);
+  if (estado !== "EMITIDA") return false;
+  return !tieneAprobacionSunat(item);
+}
+
+async function cvEnviarSunat(id) {
   if (!id) return;
-  ensureSunatModal();
-  sunatContext = { id, numero };
-  resetSunatModal();
-  sunatModalInstance?.show();
+  const ok = await uiConfirm({
+    title: "Enviar a SUNAT",
+    message: "¿Deseas enviar este comprobante a SUNAT?",
+    confirmText: "Enviar",
+    cancelText: "Cancelar",
+    variant: "warning"
+  });
+  if (!ok) return;
   try {
-    const resp = await window.http.get(`/api/comprobantes/${id}/sunat`);
-    renderSunatModal(resp?.data || {});
+    await window.http.post(`/api/comprobante-venta/${id}/sunat`);
+    toastSuccess("Comprobante enviado a SUNAT");
+    cargarComprobantes();
   } catch (e) {
-    console.error("Error cargando SUNAT", e?.response || e);
-    renderSunatError(e?.response?.data?.message || "No se pudo cargar la informacion SUNAT");
+    console.error("Error enviando a SUNAT", e?.response || e);
+    if (e?.response?.status === 404) {
+      toastError("Endpoint SUNAT pendiente");
+      return;
+    }
+    toastError(e?.response?.data?.message || "No se pudo enviar a SUNAT");
   }
 }
 
@@ -667,32 +671,6 @@ async function cvEmitirAprobar() {
   }
 }
 
-async function cvEmitirEnviarSunat() {
-  if (!emitirContext?.id) return;
-  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
-  if (enviarBtn) enviarBtn.disabled = true;
-  try {
-    const resp = await window.http.post(`/api/comprobantes/${emitirContext.id}/enviar-sunat`);
-    const estado = resp?.data?.sunatEstado || "";
-    const mensaje = resp?.data?.sunatMensaje || "";
-    const label = estado ? `SUNAT ${sunatLabel(estado)}` : "SUNAT enviado";
-    toastSuccess(mensaje ? `${label}: ${mensaje}` : label);
-    const refreshed = await window.http.get(`/api/comprobante-venta/${emitirContext.id}`);
-    renderEmitirModal(refreshed?.data || {});
-    emitirModalInstance?.hide();
-    if (window.location?.pathname !== "/facturacion/borradores") {
-      window.location.href = "/facturacion/borradores";
-      return;
-    }
-    cargarComprobantes();
-  } catch (e) {
-    console.error("Error enviando a SUNAT", e?.response || e);
-    toastError(e?.response?.data?.message || "No se pudo enviar a SUNAT");
-  } finally {
-    if (enviarBtn) enviarBtn.disabled = false;
-  }
-}
-
 function cvEmitirEditar() {
   if (!emitirContext?.id) return;
   window.location.href = `/facturacion/borradores/editar?id=${emitirContext.id}`;
@@ -706,11 +684,6 @@ function ensureEmitirModal() {
   if (aprobarBtn && !aprobarBtn.dataset.bound) {
     aprobarBtn.dataset.bound = "true";
     aprobarBtn.addEventListener("click", cvEmitirAprobar);
-  }
-  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
-  if (enviarBtn && !enviarBtn.dataset.bound) {
-    enviarBtn.dataset.bound = "true";
-    enviarBtn.addEventListener("click", cvEmitirEnviarSunat);
   }
   const editarBtn = document.getElementById("cvEmitirEditarBtn");
   if (editarBtn && !editarBtn.dataset.bound) {
@@ -731,11 +704,6 @@ function resetEmitirModal() {
   }
   const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
   if (aprobarBtn) aprobarBtn.disabled = true;
-  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
-  if (enviarBtn) {
-    enviarBtn.disabled = true;
-    enviarBtn.classList.add("d-none");
-  }
 }
 
 function renderEmitirError(msg) {
@@ -794,19 +762,11 @@ function renderEmitirModal(data) {
   setEmitirValor("cvEmitirObservaciones", data.observaciones || "");
 
   const aprobarBtn = document.getElementById("cvEmitirAprobarBtn");
-  const enviarBtn = document.getElementById("cvEmitirSunatBtn");
   const estadoNormalizado = normalizarEstado(estadoRaw);
-  const sunatEstado = normalizarEstado(data?.sunatEstado?.name || data?.sunatEstado);
   const esBorrador = estadoNormalizado === "BORRADOR";
-  const esEmitida = estadoNormalizado === "EMITIDA";
   if (aprobarBtn) {
     aprobarBtn.disabled = !esBorrador;
     aprobarBtn.classList.toggle("d-none", !esBorrador);
-  }
-  if (enviarBtn) {
-    const puedeEnviar = esEmitida && sunatEstado !== "ACEPTADA";
-    enviarBtn.disabled = !puedeEnviar;
-    enviarBtn.classList.toggle("d-none", !puedeEnviar);
   }
 
   document.getElementById("cvEmitirCliente").textContent = data.receptorNombre || "-";
@@ -895,49 +855,6 @@ function setEmitirValor(id, valor) {
   }
 }
 
-async function cvReenviarSunat(id) {
-  if (!id) return;
-  const ok = await uiConfirm({
-    title: "Reenviar a SUNAT",
-    message: "Se reenviará el comprobante a SUNAT. ¿Deseas continuar?",
-    confirmText: "Reenviar",
-    cancelText: "Cancelar",
-    variant: "warning"
-  });
-  if (!ok) return;
-  try {
-    const resp = await window.http.post(`/api/comprobantes/${id}/enviar-sunat`);
-    const estado = resp?.data?.sunatEstado || "";
-    const mensaje = resp?.data?.sunatMensaje || "";
-    const label = estado ? `SUNAT ${sunatLabel(estado)}` : "SUNAT enviado";
-    toastSuccess(mensaje ? `${label}: ${mensaje}` : label);
-    cargarComprobantes();
-  } catch (e) {
-    console.error("Error reenviando a SUNAT", e?.response || e);
-    toastError(e?.response?.data?.message || "No se pudo reenviar a SUNAT");
-  }
-}
-
-async function cvCancelar(id, numero, bajaEstado = "", bajaTicket = "", bajaMensaje = "") {
-  if (!id) return;
-  ensureBajaModal();
-  bajaContext = {
-    id,
-    numero,
-    estado: bajaEstado || "",
-    ticket: bajaTicket || "",
-    mensaje: bajaMensaje || ""
-  };
-  limpiarBajaModal();
-  const label = document.getElementById("bajaComprobanteLabel");
-  if (label) {
-    label.textContent = numero || `#${id}`;
-  }
-  renderBajaModalState();
-  bajaModalInstance?.show();
-}
-
-
 function cvImprimir(url) {
   if (!url) return;
   const safeUrl = esc(url);
@@ -997,21 +914,6 @@ function estadoClase(estado) {
   return "";
 }
 
-function sunatLabel(estado) {
-  const normalized = normalizarEstado(estado);
-  if (!normalized) return EMPTY_VALUE;
-  if (SUNAT_LABELS[normalized]) return SUNAT_LABELS[normalized];
-  return humanizarEstado(normalized);
-}
-
-function sunatClase(estado) {
-  const normalized = normalizarEstado(estado);
-  if (normalized === "ACEPTADA") return "npn-listado-estado--success";
-  if (normalized === "PENDIENTE") return "npn-listado-estado--warning";
-  if (normalized === "RECHAZADA") return "npn-listado-estado--danger";
-  return "";
-}
-
 function normalizarEstado(estado) {
   if (!estado) return "";
   return String(estado)
@@ -1056,14 +958,6 @@ function formatearMoneda(valor) {
   return `S/ ${num.toFixed(2)}`;
 }
 
-function esEnvioSunatReciente(fechaEnvio) {
-  if (!fechaEnvio) return false;
-  const fecha = new Date(fechaEnvio);
-  if (Number.isNaN(fecha.getTime())) return false;
-  return Date.now() - fecha.getTime() < SUNAT_REENVIO_COOLDOWN_MS;
-}
-
-
 function esc(texto) {
   if (texto == null) return "";
   return String(texto)
@@ -1089,220 +983,6 @@ let emitirModalInstance;
 let emitirContext = null;
 let guiaModalInstance;
 let guiaContext = null;
-let bajaModalInstance;
-let bajaContext = null;
-let sunatModalInstance;
-let sunatContext = null;
-
-function ensureSunatModal() {
-  if (document.getElementById("sunatModal")) {
-    sunatModalInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById("sunatModal"));
-    return;
-  }
-  const modalHtml = `
-    <div class="modal fade" id="sunatModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">SUNAT <span class="text-muted" id="sunatModalNumero"></span></h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-          </div>
-          <div class="modal-body">
-            <div id="sunatModalLoader" class="text-center text-muted py-4">Cargando...</div>
-            <div id="sunatModalError" class="text-center text-danger small d-none"></div>
-            <div id="sunatModalContent" class="d-none">
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div class="text-xs uppercase tracking-widest text-slate-500">Estado SUNAT</div>
-                  <div class="mt-3 space-y-3 text-sm">
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="text-slate-500">Estado</span>
-                      <span id="sunatEstadoValue" class="text-slate-900 font-semibold">${EMPTY_VALUE}</span>
-                    </div>
-                    <div>
-                      <div class="text-xs text-slate-500">Mensaje</div>
-                      <div id="sunatMensajeValue" class="mt-1 text-slate-900 break-words">${EMPTY_VALUE}</div>
-                    </div>
-                  </div>
-                </div>
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div class="text-xs uppercase tracking-widest text-slate-500">Envio</div>
-                  <div class="mt-3 space-y-3 text-sm">
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="text-slate-500">Fecha envio</span>
-                      <span id="sunatFechaEnvioValue" class="text-slate-900 font-semibold">${EMPTY_VALUE}</span>
-                    </div>
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="text-slate-500">Fecha respuesta</span>
-                      <span id="sunatFechaRespuestaValue" class="text-slate-900 font-semibold">${EMPTY_VALUE}</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:col-span-2">
-                  <div class="text-xs uppercase tracking-widest text-slate-500">Identificadores</div>
-                  <div class="mt-3 space-y-3 text-sm">
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="flex-1">
-                        <div class="text-xs text-slate-500">Hash</div>
-                        <div id="sunatHashValue" class="mt-1 text-slate-900 font-mono break-all">${EMPTY_VALUE}</div>
-                      </div>
-                      <button type="button" class="btn btn-sm btn-outline-secondary" id="sunatHashCopyBtn" title="Copiar hash">
-                        <i class="bi bi-clipboard"></i>
-                      </button>
-                    </div>
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="flex-1">
-                        <div class="text-xs text-slate-500">Ticket</div>
-                        <div id="sunatTicketValue" class="mt-1 text-slate-900 font-mono break-all">${EMPTY_VALUE}</div>
-                      </div>
-                      <button type="button" class="btn btn-sm btn-outline-secondary" id="sunatTicketCopyBtn" title="Copiar ticket">
-                        <i class="bi bi-clipboard"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-  document.body.insertAdjacentHTML("beforeend", modalHtml);
-  sunatModalInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById("sunatModal"));
-  document.getElementById("sunatHashCopyBtn")?.addEventListener("click", () => copiarSunatValor("sunatHashCopyBtn"));
-  document.getElementById("sunatTicketCopyBtn")?.addEventListener("click", () => copiarSunatValor("sunatTicketCopyBtn"));
-}
-
-function resetSunatModal() {
-  const numeroEl = document.getElementById("sunatModalNumero");
-  if (numeroEl) {
-    const numero = sunatContext?.numero ? sunatContext.numero : (sunatContext?.id ? `#${sunatContext.id}` : "");
-    numeroEl.textContent = numero ? `(${numero})` : "";
-  }
-  const loader = document.getElementById("sunatModalLoader");
-  const errorEl = document.getElementById("sunatModalError");
-  const content = document.getElementById("sunatModalContent");
-  if (loader) loader.classList.remove("d-none");
-  if (errorEl) {
-    errorEl.classList.add("d-none");
-    errorEl.textContent = "";
-  }
-  if (content) content.classList.add("d-none");
-  setSunatEstado(null);
-  setSunatText("sunatMensajeValue", null);
-  setSunatText("sunatFechaEnvioValue", null);
-  setSunatText("sunatFechaRespuestaValue", null);
-  setSunatText("sunatHashValue", null);
-  setSunatText("sunatTicketValue", null);
-  setSunatCopy("sunatHashCopyBtn", null);
-  setSunatCopy("sunatTicketCopyBtn", null);
-}
-
-function renderSunatModal(data) {
-  const loader = document.getElementById("sunatModalLoader");
-  const errorEl = document.getElementById("sunatModalError");
-  const content = document.getElementById("sunatModalContent");
-  if (loader) loader.classList.add("d-none");
-  if (errorEl) {
-    errorEl.classList.add("d-none");
-    errorEl.textContent = "";
-  }
-  if (content) content.classList.remove("d-none");
-  setSunatEstado(data?.sunatEstado);
-  setSunatText("sunatMensajeValue", data?.sunatMensaje);
-  setSunatText("sunatFechaEnvioValue", formatSunatDate(data?.fechaEnvioSunat));
-  setSunatText("sunatFechaRespuestaValue", formatSunatDate(data?.fechaRespuestaSunat));
-  setSunatText("sunatHashValue", data?.sunatHash);
-  setSunatText("sunatTicketValue", data?.sunatTicket);
-  setSunatCopy("sunatHashCopyBtn", data?.sunatHash);
-  setSunatCopy("sunatTicketCopyBtn", data?.sunatTicket);
-}
-
-function renderSunatError(msg) {
-  const loader = document.getElementById("sunatModalLoader");
-  const errorEl = document.getElementById("sunatModalError");
-  const content = document.getElementById("sunatModalContent");
-  if (loader) loader.classList.add("d-none");
-  if (content) content.classList.add("d-none");
-  if (errorEl) {
-    errorEl.textContent = msg || "No se pudo cargar la informacion SUNAT";
-    errorEl.classList.remove("d-none");
-  }
-}
-
-function setSunatText(id, value) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.textContent = formatSunatValue(value);
-}
-
-function setSunatEstado(estado) {
-  const el = document.getElementById("sunatEstadoValue");
-  if (!el) return;
-  const label = sunatLabel(estado);
-  if (!estado) {
-    el.className = "text-slate-400 font-semibold";
-    el.textContent = EMPTY_VALUE;
-    return;
-  }
-  const clase = sunatClase(estado);
-  el.className = `npn-listado-estado ${clase}`;
-  el.textContent = label;
-}
-
-function setSunatCopy(btnId, value) {
-  const btn = document.getElementById(btnId);
-  if (!btn) return;
-  const texto = value != null && String(value).trim() !== "" ? String(value) : "";
-  btn.dataset.copy = texto;
-  if (texto) {
-    btn.removeAttribute("disabled");
-  } else {
-    btn.setAttribute("disabled", "disabled");
-  }
-}
-
-async function copiarSunatValor(btnId) {
-  const btn = document.getElementById(btnId);
-  const texto = btn?.dataset?.copy || "";
-  if (!texto) {
-    toastError("No hay valor para copiar");
-    return;
-  }
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(texto);
-    } else {
-      const input = document.createElement("textarea");
-      input.value = texto;
-      input.setAttribute("readonly", "");
-      input.style.position = "absolute";
-      input.style.left = "-9999px";
-      document.body.appendChild(input);
-      input.select();
-      document.execCommand("copy");
-      document.body.removeChild(input);
-    }
-    toastSuccess("Copiado");
-  } catch (e) {
-    console.error("Error copiando SUNAT", e);
-    toastError("No se pudo copiar");
-  }
-}
-
-function formatSunatValue(value) {
-  if (value == null) return EMPTY_VALUE;
-  const texto = String(value);
-  return texto.trim() ? texto : EMPTY_VALUE;
-}
-
-function formatSunatDate(value) {
-  if (!value) return EMPTY_VALUE;
-  const formatted = formatearFechaHora(value);
-  if (!formatted || formatted === "-" || formatted === EMPTY_VALUE) return EMPTY_VALUE;
-  return formatted;
-}
 
 function ensureGuiaModal() {
   if (document.getElementById("guiaRemisionModal")) {
@@ -1394,213 +1074,6 @@ function ensureGuiaModal() {
   guiaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
   document.getElementById("guiaModalidad")?.addEventListener("change", actualizarModalidadGuia);
   document.getElementById("guiaGuardarBtn")?.addEventListener("click", enviarGuiaDesdeModal);
-}
-
-function ensureBajaModal() {
-  if (document.getElementById("bajaSunatModal")) {
-    bajaModalInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById("bajaSunatModal"));
-    return;
-  }
-  const modalHtml = `
-    <div class="modal fade" id="bajaSunatModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header bg-danger text-white">
-            <h5 class="modal-title">Dar de baja</h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-          </div>
-          <div class="modal-body">
-            <div class="mb-2 small text-muted">Comprobante: <span class="fw-semibold" id="bajaComprobanteLabel">-</span></div>
-            <div id="bajaInputBlock">
-              <div class="mb-3">
-                <label class="form-label small fw-semibold">Motivo de baja *</label>
-                <textarea class="form-control form-control-sm" id="bajaMotivo" rows="3" maxlength="255"
-                  placeholder="Escribe el motivo de baja (máx. 255)"></textarea>
-                <div class="form-text">Obligatorio. Máx 255 caracteres.</div>
-                <div class="text-danger small" id="bajaMotivoError"></div>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="bajaConfirmCheck">
-                <label class="form-check-label small" for="bajaConfirmCheck">
-                  Confirmo dar de baja este comprobante.
-                </label>
-              </div>
-            </div>
-            <div class="border rounded p-2 d-none mt-3" id="bajaStatusBlock">
-              <div class="small text-muted">Ticket SUNAT: <span class="fw-semibold" id="bajaTicketLabel">-</span></div>
-              <div class="small text-muted">Estado: <span class="fw-semibold" id="bajaEstadoLabel">-</span></div>
-              <div class="small text-muted" id="bajaMensajeLabel"></div>
-            </div>
-          </div>
-          <div class="modal-footer">
-            <div class="text-danger small me-auto" id="bajaModalError"></div>
-            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-            <button type="button" class="btn btn-outline-primary btn-sm d-none" id="bajaConsultarBtn">Consultar SUNAT</button>
-            <button type="button" class="btn btn-danger btn-sm" id="bajaConfirmBtn">Dar de baja</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-  document.body.insertAdjacentHTML("beforeend", modalHtml);
-  const modalEl = document.getElementById("bajaSunatModal");
-  bajaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
-  document.getElementById("bajaConfirmBtn")?.addEventListener("click", enviarBajaDesdeModal);
-  document.getElementById("bajaConsultarBtn")?.addEventListener("click", consultarBajaDesdeModal);
-}
-
-function limpiarBajaModal() {
-  const motivo = document.getElementById("bajaMotivo");
-  const error = document.getElementById("bajaMotivoError");
-  const general = document.getElementById("bajaModalError");
-  const check = document.getElementById("bajaConfirmCheck");
-  const status = document.getElementById("bajaStatusBlock");
-  const inputBlock = document.getElementById("bajaInputBlock");
-  const ticket = document.getElementById("bajaTicketLabel");
-  const estado = document.getElementById("bajaEstadoLabel");
-  const mensaje = document.getElementById("bajaMensajeLabel");
-  const consult = document.getElementById("bajaConsultarBtn");
-  const confirm = document.getElementById("bajaConfirmBtn");
-  if (motivo) motivo.value = "";
-  if (error) error.textContent = "";
-  if (general) general.textContent = "";
-  if (check) check.checked = false;
-  if (ticket) ticket.textContent = "-";
-  if (estado) estado.textContent = "-";
-  if (mensaje) mensaje.textContent = "";
-  if (status) status.classList.add("d-none");
-  if (inputBlock) inputBlock.classList.remove("d-none");
-  if (consult) consult.classList.add("d-none");
-  if (confirm) confirm.classList.remove("d-none");
-}
-
-function renderBajaModalState() {
-  const inputBlock = document.getElementById("bajaInputBlock");
-  const statusBlock = document.getElementById("bajaStatusBlock");
-  const ticketEl = document.getElementById("bajaTicketLabel");
-  const estadoEl = document.getElementById("bajaEstadoLabel");
-  const mensajeEl = document.getElementById("bajaMensajeLabel");
-  const consultBtn = document.getElementById("bajaConsultarBtn");
-  const confirmBtn = document.getElementById("bajaConfirmBtn");
-
-  const estado = String(bajaContext?.estado || "").toUpperCase();
-  const ticket = bajaContext?.ticket || "";
-  const mensaje = bajaContext?.mensaje || "";
-  const pendiente = estado === "PENDIENTE" && ticket;
-  const aceptada = estado === "ACEPTADA";
-  const showStatus = pendiente || aceptada;
-
-  if (ticketEl) ticketEl.textContent = ticket || "-";
-  if (estadoEl) estadoEl.textContent = estado || "-";
-  if (mensajeEl) mensajeEl.textContent = mensaje || "";
-
-  if (inputBlock) inputBlock.classList.toggle("d-none", showStatus);
-  if (statusBlock) statusBlock.classList.toggle("d-none", !showStatus);
-  if (confirmBtn) confirmBtn.classList.toggle("d-none", showStatus);
-  if (consultBtn) consultBtn.classList.toggle("d-none", !pendiente);
-}
-
-async function enviarBajaDesdeModal() {
-  if (!bajaContext?.id) return;
-  const motivoInput = document.getElementById("bajaMotivo");
-  const error = document.getElementById("bajaMotivoError");
-  const general = document.getElementById("bajaModalError");
-  const check = document.getElementById("bajaConfirmCheck");
-  const btn = document.getElementById("bajaConfirmBtn");
-  if (error) error.textContent = "";
-  if (general) general.textContent = "";
-  const motivo = (motivoInput?.value || "").trim();
-  if (!motivo) {
-    if (error) error.textContent = "Motivo es obligatorio.";
-    return;
-  }
-  if (motivo.length < 5) {
-    if (error) error.textContent = "Motivo debe tener al menos 5 caracteres.";
-    return;
-  }
-  if (motivo.length > 255) {
-    if (error) error.textContent = "Motivo supera 255 caracteres.";
-    return;
-  }
-  if (!check?.checked) {
-    if (general) general.textContent = "Confirma la baja antes de continuar.";
-    return;
-  }
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Procesando';
-  }
-  try {
-    const resp = await window.http.post(`/api/sunat/comprobantes/${bajaContext.id}/baja`, { motivo });
-    const data = resp.data || {};
-    bajaContext.estado = data.sunatBajaEstado || "PENDIENTE";
-    bajaContext.ticket = data.sunatBajaTicket || "";
-    bajaContext.mensaje = data.sunatBajaMensaje || "";
-    renderBajaModalState();
-    const numero = data.numero || bajaContext.numero || bajaContext.id;
-    if (bajaContext.ticket) {
-      toastSuccess(`Baja enviada a SUNAT: ${numero} (ticket ${bajaContext.ticket})`);
-    } else {
-      toastSuccess(`Baja enviada a SUNAT: ${numero}`);
-    }
-  } catch (e) {
-    console.error("Error dando de baja comprobante", e?.response || e);
-    const msg = e?.response?.data?.message || "No se pudo dar de baja el comprobante";
-    if (general) {
-      general.textContent = msg;
-    } else {
-      toastError(msg);
-    }
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = "Dar de baja";
-    }
-  }
-}
-
-async function consultarBajaDesdeModal() {
-  if (!bajaContext?.id) return;
-  const general = document.getElementById("bajaModalError");
-  const btn = document.getElementById("bajaConsultarBtn");
-  if (general) general.textContent = "";
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Consultando';
-  }
-  try {
-    const resp = await window.http.post(`/api/sunat/baja/${bajaContext.id}/consultar`);
-    const data = resp.data || {};
-    bajaContext.estado = data.sunatBajaEstado || bajaContext.estado;
-    bajaContext.ticket = data.sunatBajaTicket || bajaContext.ticket;
-    bajaContext.mensaje = data.sunatBajaMensaje || "";
-    renderBajaModalState();
-
-    const estado = String(bajaContext.estado || "").toUpperCase();
-    if (estado === "ACEPTADA") {
-      toastSuccess("SUNAT ACEPTÓ la baja");
-      bajaModalInstance?.hide();
-      cargarComprobantes();
-    } else if (estado === "RECHAZADA") {
-      toastError(`SUNAT rechazó la baja: ${bajaContext.mensaje || "Sin detalle"}`);
-      cargarComprobantes();
-    } else {
-      toastSuccess("SUNAT aún en proceso (PENDIENTE)");
-    }
-  } catch (e) {
-    console.error("Error consultando baja SUNAT", e?.response || e);
-    const msg = e?.response?.data?.message || "No se pudo consultar la baja";
-    if (general) {
-      general.textContent = msg;
-    } else {
-      toastError(msg);
-    }
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = "Consultar SUNAT";
-    }
-  }
 }
 
 function actualizarModalidadGuia() {

@@ -5,7 +5,6 @@ import com.factura.sistemafactura.dto.facturacion.notas.base.NotaRequest;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaResponse;
 import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoDisponibilidadResponse;
 import com.factura.sistemafactura.service.facturacion.NotaCreditoService;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -41,11 +39,9 @@ public class NotaCreditoController {
             @RequestParam(value = "cliente", required = false) String cliente,
             @RequestParam(value = "fechaInicio", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
             @RequestParam(value = "fechaFin", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
-            @RequestParam(value = "sunatEstado", required = false) String sunatEstado,
-            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo,
-            @RequestParam(value = "estadoEnvio", required = false) String estadoEnvio) {
+            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo) {
         return ResponseEntity.ok(notaCreditoService.listar(texto, cliente, fechaInicio, fechaFin,
-                sunatEstado, motivoCodigo, estadoEnvio));
+                motivoCodigo));
     }
 
     @GetMapping("/{id}")
@@ -116,76 +112,4 @@ public class NotaCreditoController {
         }
     }
 
-    @PostMapping("/{id}/enviar-sunat")
-    public ResponseEntity<?> enviarSunat(@PathVariable Long id) {
-        try {
-            NotaResponse resp = notaCreditoService.enviarSunat(id);
-            if (resp.getSunatWarning() != null && !resp.getSunatWarning().isBlank()) {
-                return ResponseEntity.ok()
-                        .header("X-Sunat-Warning", resp.getSunatWarning())
-                        .body(resp);
-            }
-            return ResponseEntity.ok(resp);
-        } catch (IllegalArgumentException ex) {
-            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
-        } catch (IllegalStateException ex) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(buildError("SUNAT_CONFLICT", ex.getMessage(), ex));
-        } catch (ResponseStatusException ex) {
-            HttpStatus status = ex.getStatus();
-            String message = ex.getReason() != null ? ex.getReason() : ex.getMessage();
-            if (status == HttpStatus.CONFLICT) {
-                return ResponseEntity.status(status)
-                        .body(buildError("SUNAT_CONFLICT", message, ex));
-            }
-            return ResponseEntity.status(status).body(Map.of("message", message));
-        }
-    }
-
-    private Map<String, String> buildError(String errorCode, String message, Throwable ex) {
-        String detail = resolveRootMessage(ex);
-        return Map.of(
-                "errorCode", resolveErrorCode(errorCode, message, detail),
-                "message", safeMessage(message),
-                "detail", safeMessage(detail));
-    }
-
-    private String resolveRootMessage(Throwable ex) {
-        if (ex == null) {
-            return null;
-        }
-        Throwable root = ex;
-        while (root.getCause() != null && root.getCause() != root) {
-            root = root.getCause();
-        }
-        return root.getMessage() != null ? root.getMessage() : ex.getMessage();
-    }
-
-    private String resolveErrorCode(String fallback, String message, String detail) {
-        String value = (detail != null ? detail : message);
-        if (value == null) {
-            return fallback;
-        }
-        String lower = value.toLowerCase();
-        if (lower.contains("datos incompletos para sunat")) {
-            return "SUNAT_CONFIG_MISSING";
-        }
-        if (lower.contains("certificado") || lower.contains("pfx")) {
-            return "SUNAT_CERT_ERROR";
-        }
-        if (lower.contains("soapfault")) {
-            return "SUNAT_SOAP_FAULT";
-        }
-        if (lower.contains("timeout")) {
-            return "SUNAT_TIMEOUT";
-        }
-        return fallback;
-    }
-
-    private String safeMessage(String message) {
-        if (message == null) {
-            return null;
-        }
-        return message.replaceAll("(?i)password\\s*[:=]\\s*[^\\s]+", "password=***");
-    }
 }

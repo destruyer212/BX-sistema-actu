@@ -4,7 +4,6 @@ import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,13 +28,6 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
 
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     List<ComprobanteVenta> findByEstadoAndTipo(EstadoComprobanteVenta estado, TipoComprobanteVenta tipo, Sort sort);
-
-    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
-    List<ComprobanteVenta> findByEstadoAndSunatEstado(EstadoComprobanteVenta estado, SunatEstado sunatEstado, Sort sort);
-
-    @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
-    List<ComprobanteVenta> findByEstadoAndTipoAndSunatEstado(EstadoComprobanteVenta estado,
-            TipoComprobanteVenta tipo, SunatEstado sunatEstado, Sort sort);
 
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     Page<ComprobanteVenta> findByEstado(EstadoComprobanteVenta estado, Pageable pageable);
@@ -71,34 +63,29 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
     List<ComprobanteVenta> findByEstadoOrderByFechaEmisionDescIdDesc(EstadoComprobanteVenta estado);
 
     @EntityGraph(attributePaths = {"cliente"})
-    List<ComprobanteVenta> findByFormaPagoAndEstadoAndSunatEstado(FormaPagoComprobante formaPago,
-                                                                  EstadoComprobanteVenta estado,
-                                                                  SunatEstado sunatEstado);
+    List<ComprobanteVenta> findByFormaPagoAndEstado(FormaPagoComprobante formaPago,
+                                                    EstadoComprobanteVenta estado);
 
     @EntityGraph(attributePaths = {"cliente"})
-    List<ComprobanteVenta> findByClienteIdAndFormaPagoAndEstadoAndSunatEstado(Long clienteId,
-                                                                              FormaPagoComprobante formaPago,
-                                                                              EstadoComprobanteVenta estado,
-                                                                              SunatEstado sunatEstado);
+    List<ComprobanteVenta> findByClienteIdAndFormaPagoAndEstado(Long clienteId,
+                                                                FormaPagoComprobante formaPago,
+                                                                EstadoComprobanteVenta estado);
 
     @EntityGraph(attributePaths = {"cliente"})
-    List<ComprobanteVenta> findByFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(Long funcionarioId,
-                                                                                  FormaPagoComprobante formaPago,
-                                                                                  EstadoComprobanteVenta estado,
-                                                                                  SunatEstado sunatEstado);
+    List<ComprobanteVenta> findByFuncionarioIdAndFormaPagoAndEstado(Long funcionarioId,
+                                                                    FormaPagoComprobante formaPago,
+                                                                    EstadoComprobanteVenta estado);
 
     @EntityGraph(attributePaths = {"cliente"})
-    List<ComprobanteVenta> findByClienteIdAndFuncionarioIdAndFormaPagoAndEstadoAndSunatEstado(Long clienteId,
-                                                                                              Long funcionarioId,
-                                                                                              FormaPagoComprobante formaPago,
-                                                                                              EstadoComprobanteVenta estado,
-                                                                                              SunatEstado sunatEstado);
+    List<ComprobanteVenta> findByClienteIdAndFuncionarioIdAndFormaPagoAndEstado(Long clienteId,
+                                                                                Long funcionarioId,
+                                                                                FormaPagoComprobante formaPago,
+                                                                                EstadoComprobanteVenta estado);
 
     @EntityGraph(attributePaths = {"cliente", "usuario", "notaPedido", "funcionario"})
     @Query("select distinct cv from ComprobanteVenta cv join ComprobanteCuota cc on cc.comprobante = cv "
             + "where cv.tipo = :tipo "
             + "and cv.estado = :estado "
-            + "and cv.sunatEstado = :sunatEstado "
             + "and cv.formaPago = :formaPago "
             + "and cc.fechaVencimiento < :fecha "
             + "and cc.estado in :estados "
@@ -106,7 +93,6 @@ public interface ComprobanteVentaRepository extends JpaRepository<ComprobanteVen
             + "order by cv.fechaEmision desc, cv.id desc")
     List<ComprobanteVenta> findElegiblesNd01(@Param("tipo") TipoComprobanteVenta tipo,
                                              @Param("estado") EstadoComprobanteVenta estado,
-                                             @Param("sunatEstado") SunatEstado sunatEstado,
                                              @Param("formaPago") FormaPagoComprobante formaPago,
                                              @Param("fecha") LocalDate fecha,
                                              @Param("estados") List<EstadoComprobanteCuota> estados);

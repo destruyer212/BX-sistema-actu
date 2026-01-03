@@ -6,7 +6,6 @@ import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.OrigenDeuda;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.repository.facturacion.ComprobanteCuotaRepository;
@@ -45,9 +44,6 @@ public class ComprobanteCuotaGeneratorService {
             return;
         }
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
-            return;
-        }
-        if (comprobante.getSunatEstado() != SunatEstado.ACEPTADA) {
             return;
         }
         long existentes = comprobanteCuotaRepository.countByComprobanteId(comprobante.getId());

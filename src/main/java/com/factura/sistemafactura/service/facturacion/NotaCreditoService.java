@@ -7,7 +7,6 @@ import com.factura.sistemafactura.dto.facturacion.notas.base.NotaListResponse;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaRequest;
 import com.factura.sistemafactura.dto.facturacion.notas.base.NotaResponse;
 import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoDisponibilidadResponse;
-import com.factura.sistemafactura.dto.facturacion.notas.credito.NotaCreditoSunatAceptadoResponse;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
@@ -17,7 +16,6 @@ import com.factura.sistemafactura.entity.enums.EstadoMovimiento;
 import com.factura.sistemafactura.entity.facturacion.NotaCredito;
 import com.factura.sistemafactura.entity.facturacion.NotaCreditoDetalle;
 import com.factura.sistemafactura.entity.almacen.Producto;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.TipoIgv;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
@@ -36,8 +34,6 @@ import com.factura.sistemafactura.repository.personas.UsuarioRepository;
 import com.factura.sistemafactura.exception.business.ConflictException;
 import com.factura.sistemafactura.exception.business.ValidationException;
 import com.factura.sistemafactura.service.almacen.MovimientoStockService;
-import com.factura.sistemafactura.service.sunat.NotaSunatService;
-import com.factura.sistemafactura.sunat.util.SunatDocumentTypeResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -96,10 +92,7 @@ public class NotaCreditoService {
     private static final Long TIPO_MOVIMIENTO_ANULACION_VENTA_ID = 6L;
     private static final List<EstadoComprobanteNota> ESTADOS_NC_ANULACION_BLOQUEO = List.of(
             EstadoComprobanteNota.BORRADOR, EstadoComprobanteNota.EMITIDA);
-    private static final List<SunatEstado> SUNAT_NC_ANULACION_BLOQUEO = List.of(
-            SunatEstado.PENDIENTE, SunatEstado.ACEPTADA);
     private static final List<EstadoComprobanteNota> ESTADOS_NC_EMITIDA = List.of(EstadoComprobanteNota.EMITIDA);
-    private static final List<SunatEstado> SUNAT_NC_ACEPTADA = List.of(SunatEstado.ACEPTADA);
     private static final String MSG_NC01_ACEPTADA = "No se puede generar nota de crédito: el comprobante ya fue anulado por NC 01 aceptada.";
     private static final String MSG_NC01_EN_PROCESO = "No se puede generar nota de crédito: existe una NC 01 en proceso para este comprobante.";
     private static final String MSG_NC02_ACEPTADA = "No se puede generar nota de crédito: el comprobante ya fue anulado por NC 02 aceptada.";
@@ -119,7 +112,6 @@ public class NotaCreditoService {
     private final TipoMovimientoRepository tipoMovimientoRepository;
     private final UsuarioRepository usuarioRepository;
     private final AlmacenRepository almacenRepository;
-    private final NotaSunatService notaSunatService;
 
     public NotaCreditoService(NotaCreditoRepository notaCreditoRepository,
             ComprobanteVentaRepository comprobanteVentaRepository,
@@ -130,8 +122,7 @@ public class NotaCreditoService {
             NotaCreditoDetalleRepository notaCreditoDetalleRepository,
             TipoMovimientoRepository tipoMovimientoRepository,
             UsuarioRepository usuarioRepository,
-            AlmacenRepository almacenRepository,
-            NotaSunatService notaSunatService) {
+            AlmacenRepository almacenRepository) {
         this.notaCreditoRepository = notaCreditoRepository;
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.productoRepository = productoRepository;
@@ -142,12 +133,11 @@ public class NotaCreditoService {
         this.tipoMovimientoRepository = tipoMovimientoRepository;
         this.usuarioRepository = usuarioRepository;
         this.almacenRepository = almacenRepository;
-        this.notaSunatService = notaSunatService;
     }
 
     @Transactional(readOnly = true)
     public List<NotaListResponse> listar(String texto, String cliente, LocalDate fechaInicio, LocalDate fechaFin,
-            String sunatEstado, String motivoCodigo, String estadoEnvio) {
+            String motivoCodigo) {
         Specification<NotaCredito> spec = Specification.where(null);
         if (texto != null && !texto.isBlank()) {
             String term = texto.trim().toLowerCase(Locale.ROOT);
@@ -204,44 +194,9 @@ public class NotaCreditoService {
                         cb.like(cb.lower(cli.get("numeroDocumento")), "%" + clienteTerm + "%"));
             });
         }
-        if (sunatEstado != null && !sunatEstado.isBlank()) {
-            SunatEstado estado = parseSunatEstado(sunatEstado);
-            if (estado != null) {
-                spec = spec.and((root, query, cb) -> cb.equal(root.get("sunatEstado"), estado));
-            }
-        }
         if (motivoCodigo != null && !motivoCodigo.isBlank()) {
             String codigo = motivoCodigo.trim();
             spec = spec.and((root, query, cb) -> cb.equal(root.get("motivoCodigo"), codigo));
-        }
-        if (estadoEnvio != null && !estadoEnvio.isBlank()) {
-            String estadoDerivado = normalizeEstadoEnvio(estadoEnvio);
-            spec = spec.and((root, query, cb) -> {
-                Path<EstadoComprobanteNota> estado = root.get("estado");
-                Path<SunatEstado> sunat = root.get("sunatEstado");
-                Path<LocalDateTime> fechaEnvio = root.get("fechaEnvioSunat");
-                switch (estadoDerivado) {
-                    case "BORRADOR":
-                        return cb.equal(estado, EstadoComprobanteNota.BORRADOR);
-                    case "ANULADA":
-                        return cb.equal(estado, EstadoComprobanteNota.ANULADA);
-                    case "ACEPTADA":
-                        return cb.and(cb.equal(sunat, SunatEstado.ACEPTADA),
-                                cb.notEqual(estado, EstadoComprobanteNota.ANULADA));
-                    case "RECHAZADA":
-                        return cb.and(cb.equal(sunat, SunatEstado.RECHAZADA),
-                                cb.notEqual(estado, EstadoComprobanteNota.ANULADA));
-                    case "ENVIADA":
-                        return cb.and(cb.equal(estado, EstadoComprobanteNota.EMITIDA),
-                                cb.isNotNull(fechaEnvio),
-                                cb.equal(sunat, SunatEstado.PENDIENTE));
-                    case "LISTA_PARA_ENVIAR":
-                        return cb.and(cb.equal(estado, EstadoComprobanteNota.EMITIDA),
-                                cb.isNull(fechaEnvio));
-                    default:
-                        return cb.conjunction();
-                }
-            });
         }
         if (fechaInicio != null) {
             spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("fechaEmision"), fechaInicio.atStartOfDay()));
@@ -254,130 +209,6 @@ public class NotaCreditoService {
                 .stream()
                 .map(this::mapearListado)
                 .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public Page<NotaCreditoSunatAceptadoResponse> listarAceptadasSunat(
-            String texto,
-            LocalDate fechaInicio,
-            LocalDate fechaFin,
-            String serie,
-            String correlativo,
-            String numero,
-            String receptorNumDoc,
-            String receptorNombre,
-            String estadoSunat,
-            Pageable pageable) {
-        boolean hasTexto = texto != null && !texto.isBlank();
-        boolean hasFiltros = hasTexto
-                || (serie != null && !serie.isBlank())
-                || (correlativo != null && !correlativo.isBlank())
-                || (numero != null && !numero.isBlank())
-                || (receptorNumDoc != null && !receptorNumDoc.isBlank())
-                || (receptorNombre != null && !receptorNombre.isBlank())
-                || fechaInicio != null
-                || fechaFin != null;
-        if (!hasFiltros) {
-            fechaInicio = LocalDate.now(ZONA_LIMA).minusDays(30);
-        }
-
-        Sort sort = Sort.by(Sort.Order.desc("fechaEnvioSunat"), Sort.Order.desc("id"));
-        Pageable effective = pageable == null
-                ? PageRequest.of(0, 30, sort)
-                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
-
-        String term = hasTexto ? texto.trim().toLowerCase(Locale.ROOT) : null;
-        String serieFilter = normalize(serie);
-        Integer correlativoFilter = parseCorrelativo(correlativo);
-        String numeroFilter = normalize(numero);
-        String receptorDocFilter = normalize(receptorNumDoc);
-        String receptorNombreFilter = normalize(receptorNombre);
-
-        LocalDateTime desde = fechaInicio != null ? fechaInicio.atStartOfDay() : null;
-        LocalDateTime hasta = fechaFin != null ? fechaFin.atTime(23, 59, 59) : null;
-
-        SunatEstado estadoFiltro = null;
-        if (estadoSunat != null && !estadoSunat.isBlank()) {
-            estadoFiltro = parseSunatEstado(estadoSunat);
-        }
-        if (estadoFiltro == null) {
-            estadoFiltro = SunatEstado.ACEPTADA;
-        }
-        final SunatEstado estadoFiltroFinal = estadoFiltro;
-
-        Specification<NotaCredito> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("sunatEstado"), estadoFiltroFinal));
-
-            Path<LocalDateTime> fechaRespuesta = root.get("fechaRespuestaSunat");
-            Path<LocalDateTime> fechaEnvio = root.get("fechaEnvioSunat");
-            Path<LocalDateTime> fechaEmision = root.get("fechaEmision");
-            if (desde != null || hasta != null) {
-                Expression<LocalDateTime> fechaRef = cb.coalesce(fechaRespuesta, fechaEnvio);
-                fechaRef = cb.coalesce(fechaRef, fechaEmision);
-                if (desde != null) {
-                    predicates.add(cb.greaterThanOrEqualTo(fechaRef, desde));
-                }
-                if (hasta != null) {
-                    predicates.add(cb.lessThanOrEqualTo(fechaRef, hasta));
-                }
-            }
-
-            Join<NotaCredito, ComprobanteVenta> comp = root.join("comprobanteVenta", JoinType.LEFT);
-
-            if (serieFilter != null) {
-                predicates.add(cb.equal(cb.upper(root.get("serie")), serieFilter.toUpperCase(Locale.ROOT)));
-            }
-            if (correlativoFilter != null) {
-                predicates.add(cb.equal(root.get("correlativo"), correlativoFilter));
-            }
-            if (numeroFilter != null) {
-                predicates.add(cb.like(cb.lower(root.get("numero")), "%" + numeroFilter + "%"));
-            }
-            if (receptorDocFilter != null) {
-                predicates.add(cb.like(cb.lower(comp.get("receptorNumDoc")), "%" + receptorDocFilter + "%"));
-            }
-            if (receptorNombreFilter != null) {
-                predicates.add(cb.like(cb.lower(comp.get("receptorNombre")), "%" + receptorNombreFilter + "%"));
-            }
-
-            if (term != null && !term.isBlank()) {
-                String like = "%" + term + "%";
-                List<Predicate> orPredicates = new ArrayList<>();
-                orPredicates.add(cb.like(cb.lower(root.get("numero")), like));
-                orPredicates.add(cb.like(cb.lower(root.get("serie")), like));
-                orPredicates.add(cb.like(cb.lower(comp.get("receptorNombre")), like));
-                orPredicates.add(cb.like(cb.lower(comp.get("receptorNumDoc")), like));
-
-                String[] parts = term.split("-");
-                if (parts.length == 2) {
-                    String serieValue = parts[0].trim().toUpperCase(Locale.ROOT);
-                    String corrRaw = parts[1].trim().replaceFirst("^0+", "");
-                    if (corrRaw.isBlank()) {
-                        corrRaw = "0";
-                    }
-                    try {
-                        Integer corrValue = Integer.valueOf(corrRaw);
-                        orPredicates.add(cb.and(
-                                cb.equal(cb.upper(root.get("serie")), serieValue),
-                                cb.equal(root.get("correlativo"), corrValue)
-                        ));
-                    } catch (NumberFormatException ignored) {
-                        // ignore invalid correlativo
-                    }
-                }
-
-                predicates.add(cb.or(orPredicates.toArray(new Predicate[0])));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        Page<NotaCredito> page = notaCreditoRepository.findAll(spec, effective);
-        List<NotaCreditoSunatAceptadoResponse> content = page.getContent().stream()
-                .map(this::mapearAceptadaSunat)
-                .collect(Collectors.toList());
-        return new PageImpl<>(content, effective, page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -396,7 +227,7 @@ public class NotaCreditoService {
     @Transactional
     public NotaResponse emitir(NotaRequest request) {
         NotaCredito nota = guardar(request, true);
-        log.info("[NC_EMITIR] notaId={} estado={} sunatEstado={}", nota.getId(), nota.getEstado(), nota.getSunatEstado());
+        log.info("[NC_EMITIR] notaId={} estado={}", nota.getId(), nota.getEstado());
         return mapearDetalle(nota);
     }
 
@@ -412,9 +243,6 @@ public class NotaCreditoService {
         validarNotaCreditoSoloFactura(comprobante);
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             throw new IllegalStateException("Solo se permiten notas sobre comprobantes emitidos");
-        }
-        if (comprobante.getSunatEstado() != SunatEstado.ACEPTADA) {
-            throw new IllegalStateException("Solo se permiten notas sobre comprobantes aceptados por SUNAT");
         }
         aplicarDerivadosNota(nota, comprobante);
         if (isMotivoAnulacionODevolucionTotal(nota.getMotivoCodigo())) {
@@ -452,97 +280,6 @@ public class NotaCreditoService {
                     guardada.getSerie(), guardada.getCorrelativo(), guardada.getId());
         }
         return mapearDetalle(guardada);
-    }
-
-    @Transactional
-    public NotaResponse enviarSunat(Long id) {
-        NotaCredito nota = notaCreditoRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Nota de crédito no encontrada"));
-        ComprobanteVenta comprobante = lockComprobanteVenta(nota.getComprobanteVenta());
-        validarBlindajeNcAnulacion(comprobante, nota.getId());
-        SunatEstado estadoAnterior = nota.getSunatEstado();
-        aplicarDerivadosNota(nota, comprobante);
-        if (isMotivoAnulacionODevolucionTotal(nota.getMotivoCodigo())) {
-            validarAnulacionTotal(nota.getMotivoCodigo(), comprobante,
-                    nota.getSubtotal(), nota.getIgv(), nota.getTotal());
-        }
-        log.info("[NC_SUNAT_ENVIAR] notaId={} estado={} sunatEstado={}", nota.getId(), nota.getEstado(), nota.getSunatEstado());
-        NotaSunatService.SunatNotaResultado resultado = notaSunatService.enviarNotaCredito(nota);
-        nota.setSunatEstado(resultado.getSunatEstado());
-        nota.setSunatMensaje(resultado.getSunatMensaje());
-        nota.setSunatHash(resultado.getSunatHash());
-        nota.setSunatTicket(resultado.getSunatTicket());
-        nota.setFechaEnvioSunat(resultado.getFechaEnvio());
-        nota.setFechaRespuestaSunat(resultado.getFechaRespuesta());
-        NotaCredito guardada = notaCreditoRepository.save(nota);
-        log.info("[NC_SUNAT_RESULT] notaId={} sunatEstado={}", guardada.getId(), guardada.getSunatEstado());
-        boolean esAnulacionSunat = isMotivoAnulacionODevolucionTotal(guardada.getMotivoCodigo());
-        boolean esDevolucionItem = "07".equals(guardada.getMotivoCodigo());
-        boolean transicionAceptada = estadoAnterior != SunatEstado.ACEPTADA
-                && guardada.getSunatEstado() == SunatEstado.ACEPTADA;
-        boolean aplicaAnulacion = transicionAceptada
-                && esAnulacionSunat
-                && guardada.getEstado() == EstadoComprobanteNota.EMITIDA;
-        if (aplicaAnulacion) {
-            if (comprobante.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA) {
-                log.debug("[CV_ANULADO_POR_NC_SKIP] compId={} ncId={} motivo={} sunatEstado={} reason=estado_baja",
-                        comprobante.getId(),
-                        guardada.getId(),
-                        guardada.getMotivoCodigo(),
-                        guardada.getSunatEstado());
-                throw new ConflictException("No se puede anular por NC: el comprobante ya fue anulado por baja.");
-            }
-            if (comprobante.getEstado() == EstadoComprobanteVenta.ANULADO_POR_NC) {
-                log.debug("[CV_ANULADO_POR_NC_SKIP] compId={} ncId={} motivo={} sunatEstado={} reason=ya_anulado",
-                        comprobante.getId(),
-                        guardada.getId(),
-                        guardada.getMotivoCodigo(),
-                        guardada.getSunatEstado());
-            } else {
-                comprobante.setEstado(EstadoComprobanteVenta.ANULADO_POR_NC);
-                if (comprobante.getFechaAnulacion() == null) {
-                    comprobante.setFechaAnulacion(guardada.getFechaRespuestaSunat() != null
-                            ? guardada.getFechaRespuestaSunat()
-                            : java.time.LocalDateTime.now());
-                }
-                Usuario usuario = obtenerUsuarioActual();
-                if (comprobante.getAnuladoPor() == null && usuario != null && usuario.getId() != null) {
-                    comprobante.setAnuladoPor(crearReferenciaUsuario(usuario.getId()));
-                }
-                comprobanteVentaRepository.save(comprobante);
-                log.info("[CV_ANULADO_POR_NC] compId={} ncId={} motivo={} sunatEstado=ACEPTADA",
-                        comprobante.getId(),
-                        guardada.getId(),
-                        guardada.getMotivoCodigo());
-            }
-            registrarMovimientosStock(guardada);
-            if (MOTIVO_ANULACION_RUC.equals(guardada.getMotivoCodigo())) {
-                log.info("[NC02_SUNAT_ACEPTADA] notaId={} comprobanteId={}",
-                        guardada.getId(), comprobante.getId());
-            }
-        } else if (transicionAceptada
-                && esDevolucionItem
-                && guardada.getEstado() == EstadoComprobanteNota.EMITIDA) {
-            registrarMovimientosStock(guardada);
-        } else {
-            String reason;
-            if (!transicionAceptada) {
-                reason = "sin_transicion_aceptada";
-            } else if (!esAnulacionSunat) {
-                reason = "motivo_no_anulacion";
-            } else {
-                reason = "estado_nc_no_emitida";
-            }
-            log.debug("[CV_ANULADO_POR_NC_SKIP] compId={} ncId={} motivo={} sunatEstado={} reason={}",
-                    comprobante.getId(),
-                    guardada.getId(),
-                    guardada.getMotivoCodigo(),
-                    guardada.getSunatEstado(),
-                    reason);
-        }
-        NotaResponse response = mapearDetalle(guardada);
-        response.setSunatWarning(resultado.getWarning());
-        return response;
     }
 
     @Transactional(readOnly = true)
@@ -644,9 +381,6 @@ public class NotaCreditoService {
         if (comprobante.getEstado() != EstadoComprobanteVenta.EMITIDA) {
             throw new IllegalStateException("Solo se permiten notas sobre comprobantes emitidos");
         }
-        if (comprobante.getSunatEstado() != SunatEstado.ACEPTADA) {
-            throw new IllegalStateException("Solo se permiten notas sobre comprobantes aceptados por SUNAT");
-        }
         if (comprobante.getTipo() != TipoComprobanteVenta.FACTURA && comprobante.getTipo() != TipoComprobanteVenta.BOLETA) {
             throw new IllegalArgumentException("Tipo de comprobante no válido para nota de crédito");
         }
@@ -738,10 +472,6 @@ public class NotaCreditoService {
             nota.setCorrelativo(numero.getCorrelativo());
             nota.setNumero(numero.getNumero());
         }
-        if (emitir) {
-            validarSerieNotaVsComprobante(nota, comprobante);
-        }
-
         nota.getDetalles().clear();
         if (esAnulacion || esDevolucionTotal) {
             List<NotaCreditoDetalle> detalles = buildDetallesDesdeComprobante(comprobante);
@@ -1786,32 +1516,6 @@ public class NotaCreditoService {
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
-        resp.setEstadoEnvio(resolveEstadoEnvio(nota));
-        resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
-        resp.setSunatMensaje(nota.getSunatMensaje());
-        resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
-        resp.setFechaRespuestaSunat(nota.getFechaRespuestaSunat());
-        return resp;
-    }
-
-    private NotaCreditoSunatAceptadoResponse mapearAceptadaSunat(NotaCredito nota) {
-        NotaCreditoSunatAceptadoResponse resp = new NotaCreditoSunatAceptadoResponse();
-        resp.setId(nota.getId());
-        resp.setTipo("NOTA_CREDITO");
-        String numero = nota.getNumero();
-        if ((numero == null || numero.isBlank()) && nota.getSerie() != null && nota.getCorrelativo() != null) {
-            numero = nota.getSerie() + "-" + String.format("%08d", nota.getCorrelativo());
-        }
-        resp.setNumero(numero);
-        ComprobanteVenta comp = nota.getComprobanteVenta();
-        if (comp != null) {
-            resp.setReceptorNombre(comp.getReceptorNombre());
-            resp.setReceptorNumDoc(comp.getReceptorNumDoc());
-        }
-        resp.setFechaRespuestaSunat(nota.getFechaRespuestaSunat());
-        resp.setFechaEnvioSunat(nota.getFechaEnvioSunat());
-        resp.setTotal(nota.getTotal());
-        resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
         return resp;
     }
 
@@ -1842,8 +1546,6 @@ public class NotaCreditoService {
         resp.setIgv(nota.getIgv());
         resp.setTotal(nota.getTotal());
         resp.setEstado(nota.getEstado() != null ? nota.getEstado().name() : null);
-        resp.setSunatEstado(nota.getSunatEstado() != null ? nota.getSunatEstado().name() : null);
-        resp.setSunatMensaje(nota.getSunatMensaje());
         List<NotaDetalleResponse> dets = nota.getDetalles() == null ? List.of()
                 : nota.getDetalles().stream().map(det -> {
                     NotaDetalleResponse d = new NotaDetalleResponse();
@@ -1910,51 +1612,6 @@ public class NotaCreditoService {
         return cliente.getTipoDocumento().getCodigo();
     }
 
-    private SunatEstado parseSunatEstado(String estado) {
-        try {
-            return SunatEstado.valueOf(estado.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-    }
-
-    private String resolveEstadoEnvio(NotaCredito nota) {
-        if (nota == null) {
-            return null;
-        }
-        EstadoComprobanteNota estado = nota.getEstado();
-        SunatEstado sunatEstado = nota.getSunatEstado();
-        if (estado == EstadoComprobanteNota.ANULADA) {
-            return "ANULADA";
-        }
-        if (estado == EstadoComprobanteNota.BORRADOR) {
-            return "BORRADOR";
-        }
-        if (sunatEstado == SunatEstado.ACEPTADA) {
-            return "ACEPTADA";
-        }
-        if (sunatEstado == SunatEstado.RECHAZADA) {
-            return "RECHAZADA";
-        }
-        if (estado == EstadoComprobanteNota.EMITIDA) {
-            if (nota.getFechaEnvioSunat() != null && sunatEstado == SunatEstado.PENDIENTE) {
-                return "ENVIADA";
-            }
-            if (nota.getFechaEnvioSunat() == null) {
-                return "LISTA_PARA_ENVIAR";
-            }
-        }
-        return sunatEstado != null ? sunatEstado.name() : null;
-    }
-
-    private String normalizeEstadoEnvio(String value) {
-        if (value == null) {
-            return "";
-        }
-        String normalized = value.trim().toUpperCase(Locale.ROOT).replace(" ", "_");
-        return normalized.isBlank() ? "" : normalized;
-    }
-
     private String normalize(String value) {
         if (value == null) {
             return null;
@@ -1991,10 +1648,6 @@ public class NotaCreditoService {
             return;
         }
         if (comprobante.getEstado() == EstadoComprobanteVenta.ANULADO_POR_BAJA) {
-            throw new ConflictException(MSG_BAJA_EN_PROCESO);
-        }
-        SunatEstado bajaEstado = comprobante.getSunatBajaEstado();
-        if (bajaEstado == SunatEstado.PENDIENTE || bajaEstado == SunatEstado.ACEPTADA) {
             throw new ConflictException(MSG_BAJA_EN_PROCESO);
         }
         NcAnulacionStatus status01 = resolveNcAnulacionStatus(comprobante.getId(), MOTIVO_ANULACION_OPERACION, notaId);
@@ -2035,35 +1688,20 @@ public class NotaCreditoService {
         }
     }
 
-    private void validarSerieNotaVsComprobante(NotaCredito nota, ComprobanteVenta comprobante) {
-        if (nota == null || comprobante == null) {
-            return;
-        }
-        TipoComprobanteVenta serieTipo = SunatDocumentTypeResolver.resolveTipoFromSerie(nota.getSerie());
-        TipoComprobanteVenta comprobanteTipo = comprobante.getTipo();
-        if (serieTipo == null || comprobanteTipo == null) {
-            return;
-        }
-        if (serieTipo != comprobanteTipo) {
-            throw new IllegalStateException("Inconsistencia: la nota está marcada como " + serieTipo
-                    + " pero el comprobante es " + comprobanteTipo + ".");
-        }
-    }
-
     private NcAnulacionStatus resolveNcAnulacionStatus(Long comprobanteId, String motivoCodigo, Long excludeNotaId) {
         if (comprobanteId == null) {
             return NcAnulacionStatus.NONE;
         }
         String codigo = normalizarMotivoCodigo(motivoCodigo);
         boolean aceptada = notaCreditoRepository
-                .existsByComprobanteVentaIdAndMotivoCodigoAndEstadoAndSunatEstadoExcludingId(
-                        comprobanteId, codigo, EstadoComprobanteNota.EMITIDA, SunatEstado.ACEPTADA, excludeNotaId);
+                .existsByComprobanteVentaIdAndMotivoCodigoAndEstadoExcludingId(
+                        comprobanteId, codigo, EstadoComprobanteNota.EMITIDA, excludeNotaId);
         if (aceptada) {
             return NcAnulacionStatus.ACEPTADA;
         }
         boolean enProceso = notaCreditoRepository
-                .existsByComprobanteVentaIdAndMotivoCodigoAndEstadoInOrSunatEstadoInExcludingId(
-                        comprobanteId, codigo, ESTADOS_NC_ANULACION_BLOQUEO, SUNAT_NC_ANULACION_BLOQUEO, excludeNotaId);
+                .existsByComprobanteVentaIdAndMotivoCodigoAndEstadoInExcludingId(
+                        comprobanteId, codigo, ESTADOS_NC_ANULACION_BLOQUEO, excludeNotaId);
         return enProceso ? NcAnulacionStatus.EN_PROCESO : NcAnulacionStatus.NONE;
     }
 
@@ -2071,8 +1709,8 @@ public class NotaCreditoService {
         if (comprobanteId == null) {
             return false;
         }
-        return notaCreditoRepository.existsByComprobanteVentaIdAndEstadoInOrSunatEstadoInExcludingId(
-                comprobanteId, ESTADOS_NC_EMITIDA, SUNAT_NC_ACEPTADA, excludeNotaId);
+        return notaCreditoRepository.existsByComprobanteVentaIdAndEstadoInExcludingId(
+                comprobanteId, ESTADOS_NC_EMITIDA, excludeNotaId);
     }
 
     private void aplicarDerivadosNota(NotaCredito nota, ComprobanteVenta comprobante) {

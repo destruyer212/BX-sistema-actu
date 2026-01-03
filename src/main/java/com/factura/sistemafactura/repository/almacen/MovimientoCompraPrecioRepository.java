@@ -58,7 +58,7 @@ public interface MovimientoCompraPrecioRepository extends JpaRepository<Movimien
                         GROUP BY ms.operacion_compra_id, oc.origen, mcp.producto_id, mcp.proveedor_id, mcp.precio,
                             mcp.registrado_por, mcp.observacion, mcp.fecha
                         ORDER BY MAX(mcp.fecha) DESC, MAX(mcp.id) DESC
-                        LIMIT :limit OFFSET :offset
+                        LIMIT :offset, :limit
                         """, nativeQuery = true)
         List<ProductoCompraHistorialAgrupadoProjection> fetchHistorialAgrupado(
                         @Param("productoId") Long productoId,

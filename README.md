@@ -96,8 +96,8 @@ CREATE TABLE resumen_facturas (
     id SERIAL PRIMARY KEY,  -- Identificador único para el resumen
     fecha DATE NOT NULL,  -- Fecha del resumen
     total DECIMAL(15, 2) NOT NULL,  -- Total de las facturas en ese resumen
-    enviado BOOLEAN DEFAULT FALSE,  -- Si se ha enviado a SUNAT
-    fecha_envio DATE  -- Fecha de envío a SUNAT (si aplica)
+    enviado BOOLEAN DEFAULT FALSE,  -- Si se ha enviado
+    fecha_envio DATE  -- Fecha de envío (si aplica)
 );
 
 -- Crear tabla de facturas de resumen

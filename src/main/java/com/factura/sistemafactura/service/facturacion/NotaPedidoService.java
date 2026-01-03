@@ -33,7 +33,6 @@ import com.factura.sistemafactura.entity.facturacion.Series;
 import com.factura.sistemafactura.entity.personas.Usuario;
 import com.factura.sistemafactura.entity.enums.FormaAjuste;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.entity.enums.TipoPrecioProducto;
@@ -660,8 +659,6 @@ public class NotaPedidoService {
             comprobante.setNumero(numero.getNumero());
         }
         comprobante.setEstado(EstadoComprobanteVenta.EMITIDA);
-        comprobante.setSunatEstado(SunatEstado.PENDIENTE);
-        comprobante.setSunatMensaje(null);
         if (comprobante.getFechaEmision() == null) {
             comprobante.setFechaEmision(LocalDate.now(ZONA_LIMA).atStartOfDay());
         }
@@ -3067,7 +3064,6 @@ public class NotaPedidoService {
         resp.setNotaPedidoId(comp.getNotaPedido() != null ? comp.getNotaPedido().getId() : null);
         resp.setNotaPedidoNumero(comp.getNotaPedido() != null ? comp.getNotaPedido().getNumero() : null);
         resp.setEstado(comp.getEstado());
-        resp.setSunatEstado(comp.getSunatEstado());
         resp.setSubtotal(comp.getSubtotal());
         resp.setIgv(comp.getIgv());
         resp.setTotal(comp.getTotal());

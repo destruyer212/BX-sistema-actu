@@ -21,15 +21,6 @@ public class ComprobanteBorradorListadoResponse {
     private LocalDateTime fechaBorrador;
     private LocalDateTime fechaEmisionReal;
     private LocalDateTime fechaAnulacion;
-    private String sunatEstado;
-    private String sunatMensaje;
-    private LocalDateTime fechaEnvioSunat;
-    private LocalDateTime fechaRespuestaSunat;
-    private String sunatBajaEstado;
-    private String sunatBajaTicket;
-    private String sunatBajaMensaje;
-    private LocalDateTime fechaEnvioBaja;
-    private LocalDateTime fechaRespuestaBaja;
     private String formaPago;
     private String tipoPago;
     private LocalDate fechaVencimiento;
@@ -162,78 +153,6 @@ public class ComprobanteBorradorListadoResponse {
 
     public void setFechaAnulacion(LocalDateTime fechaAnulacion) {
         this.fechaAnulacion = fechaAnulacion;
-    }
-
-    public String getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(String sunatEstado) {
-        this.sunatEstado = sunatEstado;
-    }
-
-    public String getSunatMensaje() {
-        return sunatMensaje;
-    }
-
-    public void setSunatMensaje(String sunatMensaje) {
-        this.sunatMensaje = sunatMensaje;
-    }
-
-    public LocalDateTime getFechaEnvioSunat() {
-        return fechaEnvioSunat;
-    }
-
-    public void setFechaEnvioSunat(LocalDateTime fechaEnvioSunat) {
-        this.fechaEnvioSunat = fechaEnvioSunat;
-    }
-
-    public LocalDateTime getFechaRespuestaSunat() {
-        return fechaRespuestaSunat;
-    }
-
-    public void setFechaRespuestaSunat(LocalDateTime fechaRespuestaSunat) {
-        this.fechaRespuestaSunat = fechaRespuestaSunat;
-    }
-
-    public String getSunatBajaEstado() {
-        return sunatBajaEstado;
-    }
-
-    public void setSunatBajaEstado(String sunatBajaEstado) {
-        this.sunatBajaEstado = sunatBajaEstado;
-    }
-
-    public String getSunatBajaTicket() {
-        return sunatBajaTicket;
-    }
-
-    public void setSunatBajaTicket(String sunatBajaTicket) {
-        this.sunatBajaTicket = sunatBajaTicket;
-    }
-
-    public String getSunatBajaMensaje() {
-        return sunatBajaMensaje;
-    }
-
-    public void setSunatBajaMensaje(String sunatBajaMensaje) {
-        this.sunatBajaMensaje = sunatBajaMensaje;
-    }
-
-    public LocalDateTime getFechaEnvioBaja() {
-        return fechaEnvioBaja;
-    }
-
-    public void setFechaEnvioBaja(LocalDateTime fechaEnvioBaja) {
-        this.fechaEnvioBaja = fechaEnvioBaja;
-    }
-
-    public LocalDateTime getFechaRespuestaBaja() {
-        return fechaRespuestaBaja;
-    }
-
-    public void setFechaRespuestaBaja(LocalDateTime fechaRespuestaBaja) {
-        this.fechaRespuestaBaja = fechaRespuestaBaja;
     }
 
     public String getFormaPago() {

@@ -34,8 +34,6 @@
                   <label class="form-label small fw-semibold">Estado</label>
                   <select class="form-select form-select-sm npn-filter-input" id="cvEstadoSelect">
                     <option value="TODOS" selected>Todos</option>
-                    <option value="PENDIENTE_SUNAT">Pendientes SUNAT</option>
-                    <option value="BAJAS_PENDIENTES_SUNAT">Bajas Pendientes SUNAT</option>
                     <option value="BORRADOR">Borrador</option>
                     <option value="EMITIDA">Emitida</option>
                     <option value="ANULADO_POR_BAJA">Anulado por baja</option>
@@ -266,7 +264,6 @@
         </div>
         <div class="modal-footer npn-footer-actions npn-facturacion-footer d-flex justify-content-between w-100">
           <button type="button" class="btn npn-footer-btn npn-footer-success" id="cvEmitirAprobarBtn">Aprobar</button>
-          <button type="button" class="btn npn-footer-btn npn-footer-primary d-none" id="cvEmitirSunatBtn">Enviar a SUNAT</button>
           <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn npn-footer-btn npn-footer-secondary" id="cvEmitirEditarBtn">Editar</button>
             <button type="button" class="btn npn-footer-btn npn-footer-outline" data-bs-dismiss="modal">Cerrar</button>

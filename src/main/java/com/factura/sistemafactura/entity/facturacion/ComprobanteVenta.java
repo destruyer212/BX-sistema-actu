@@ -5,7 +5,6 @@ import com.factura.sistemafactura.entity.converter.TipoPagoComprobanteConverter;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.FormaAjuste;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoAjusteNotaPedido;
 import com.factura.sistemafactura.entity.enums.TipoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
@@ -71,50 +70,6 @@ public class ComprobanteVenta {
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false, length = 20)
     private EstadoComprobanteVenta estado;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "sunat_estado", nullable = false, length = 10)
-    private SunatEstado sunatEstado;
-
-    @Column(name = "sunat_ticket", length = 50)
-    private String sunatTicket;
-
-    @Column(name = "sunat_hash", columnDefinition = "TEXT")
-    private String sunatHash;
-
-    @Column(name = "sunat_mensaje", length = 255)
-    private String sunatMensaje;
-
-    @Column(name = "sunat_baja_ticket", length = 50)
-    private String sunatBajaTicket;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "sunat_baja_estado", length = 10)
-    private SunatEstado sunatBajaEstado;
-
-    @Column(name = "sunat_baja_mensaje", length = 255)
-    private String sunatBajaMensaje;
-
-    @Column(name = "sunat_baja_ra_serie", length = 20)
-    private String sunatBajaRaSerie;
-
-    @Column(name = "sunat_baja_ra_correlativo", length = 10)
-    private String sunatBajaRaCorrelativo;
-
-    @Column(name = "sunat_baja_motivo_codigo", length = 4)
-    private String sunatBajaMotivoCodigo;
-
-    @Column(name = "fecha_envio_baja")
-    private LocalDateTime fechaEnvioBaja;
-
-    @Column(name = "fecha_respuesta_baja")
-    private LocalDateTime fechaRespuestaBaja;
-
-    @Column(name = "fecha_envio_sunat")
-    private LocalDateTime fechaEnvioSunat;
-
-    @Column(name = "fecha_respuesta_sunat")
-    private LocalDateTime fechaRespuestaSunat;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
@@ -217,9 +172,6 @@ public class ComprobanteVenta {
         if (estado == null) {
             estado = EstadoComprobanteVenta.BORRADOR;
         }
-        if (sunatEstado == null) {
-            sunatEstado = SunatEstado.PENDIENTE;
-        }
     }
 
     public Long getId() {
@@ -292,118 +244,6 @@ public class ComprobanteVenta {
 
     public void setEstado(EstadoComprobanteVenta estado) {
         this.estado = estado;
-    }
-
-    public SunatEstado getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(SunatEstado sunatEstado) {
-        this.sunatEstado = sunatEstado;
-    }
-
-    public String getSunatTicket() {
-        return sunatTicket;
-    }
-
-    public void setSunatTicket(String sunatTicket) {
-        this.sunatTicket = sunatTicket;
-    }
-
-    public String getSunatHash() {
-        return sunatHash;
-    }
-
-    public void setSunatHash(String sunatHash) {
-        this.sunatHash = sunatHash;
-    }
-
-    public String getSunatMensaje() {
-        return sunatMensaje;
-    }
-
-    public void setSunatMensaje(String sunatMensaje) {
-        this.sunatMensaje = sunatMensaje;
-    }
-
-    public String getSunatBajaTicket() {
-        return sunatBajaTicket;
-    }
-
-    public void setSunatBajaTicket(String sunatBajaTicket) {
-        this.sunatBajaTicket = sunatBajaTicket;
-    }
-
-    public SunatEstado getSunatBajaEstado() {
-        return sunatBajaEstado;
-    }
-
-    public void setSunatBajaEstado(SunatEstado sunatBajaEstado) {
-        this.sunatBajaEstado = sunatBajaEstado;
-    }
-
-    public String getSunatBajaMensaje() {
-        return sunatBajaMensaje;
-    }
-
-    public void setSunatBajaMensaje(String sunatBajaMensaje) {
-        this.sunatBajaMensaje = sunatBajaMensaje;
-    }
-
-    public String getSunatBajaRaSerie() {
-        return sunatBajaRaSerie;
-    }
-
-    public void setSunatBajaRaSerie(String sunatBajaRaSerie) {
-        this.sunatBajaRaSerie = sunatBajaRaSerie;
-    }
-
-    public String getSunatBajaRaCorrelativo() {
-        return sunatBajaRaCorrelativo;
-    }
-
-    public void setSunatBajaRaCorrelativo(String sunatBajaRaCorrelativo) {
-        this.sunatBajaRaCorrelativo = sunatBajaRaCorrelativo;
-    }
-
-    public String getSunatBajaMotivoCodigo() {
-        return sunatBajaMotivoCodigo;
-    }
-
-    public void setSunatBajaMotivoCodigo(String sunatBajaMotivoCodigo) {
-        this.sunatBajaMotivoCodigo = sunatBajaMotivoCodigo;
-    }
-
-    public LocalDateTime getFechaEnvioBaja() {
-        return fechaEnvioBaja;
-    }
-
-    public void setFechaEnvioBaja(LocalDateTime fechaEnvioBaja) {
-        this.fechaEnvioBaja = fechaEnvioBaja;
-    }
-
-    public LocalDateTime getFechaRespuestaBaja() {
-        return fechaRespuestaBaja;
-    }
-
-    public void setFechaRespuestaBaja(LocalDateTime fechaRespuestaBaja) {
-        this.fechaRespuestaBaja = fechaRespuestaBaja;
-    }
-
-    public LocalDateTime getFechaEnvioSunat() {
-        return fechaEnvioSunat;
-    }
-
-    public void setFechaEnvioSunat(LocalDateTime fechaEnvioSunat) {
-        this.fechaEnvioSunat = fechaEnvioSunat;
-    }
-
-    public LocalDateTime getFechaRespuestaSunat() {
-        return fechaRespuestaSunat;
-    }
-
-    public void setFechaRespuestaSunat(LocalDateTime fechaRespuestaSunat) {
-        this.fechaRespuestaSunat = fechaRespuestaSunat;
     }
 
     public BigDecimal getSubtotal() {

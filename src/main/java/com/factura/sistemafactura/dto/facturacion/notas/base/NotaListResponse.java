@@ -22,11 +22,6 @@ public class NotaListResponse {
     private BigDecimal igv;
     private BigDecimal total;
     private String estado;
-    private String estadoEnvio;
-    private String sunatEstado;
-    private String sunatMensaje;
-    private LocalDateTime fechaEnvioSunat;
-    private LocalDateTime fechaRespuestaSunat;
 
     public Long getId() {
         return id;
@@ -162,45 +157,5 @@ public class NotaListResponse {
 
     public void setEstado(String estado) {
         this.estado = estado;
-    }
-
-    public String getEstadoEnvio() {
-        return estadoEnvio;
-    }
-
-    public void setEstadoEnvio(String estadoEnvio) {
-        this.estadoEnvio = estadoEnvio;
-    }
-
-    public String getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(String sunatEstado) {
-        this.sunatEstado = sunatEstado;
-    }
-
-    public String getSunatMensaje() {
-        return sunatMensaje;
-    }
-
-    public void setSunatMensaje(String sunatMensaje) {
-        this.sunatMensaje = sunatMensaje;
-    }
-
-    public LocalDateTime getFechaEnvioSunat() {
-        return fechaEnvioSunat;
-    }
-
-    public void setFechaEnvioSunat(LocalDateTime fechaEnvioSunat) {
-        this.fechaEnvioSunat = fechaEnvioSunat;
-    }
-
-    public LocalDateTime getFechaRespuestaSunat() {
-        return fechaRespuestaSunat;
-    }
-
-    public void setFechaRespuestaSunat(LocalDateTime fechaRespuestaSunat) {
-        this.fechaRespuestaSunat = fechaRespuestaSunat;
     }
 }

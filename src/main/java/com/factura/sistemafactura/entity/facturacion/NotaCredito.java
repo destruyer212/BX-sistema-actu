@@ -3,7 +3,6 @@ package com.factura.sistemafactura.entity.facturacion;
 import com.factura.sistemafactura.entity.almacen.Almacen;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteNota;
 import com.factura.sistemafactura.entity.enums.ModoNota;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.personas.Usuario;
 
 import javax.persistence.CascadeType;
@@ -76,25 +75,6 @@ public class NotaCredito {
     @JoinColumn(name = "almacen_id")
     private Almacen almacen;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "sunat_estado", nullable = false, length = 10)
-    private SunatEstado sunatEstado;
-
-    @Column(name = "sunat_ticket", length = 50)
-    private String sunatTicket;
-
-    @Column(name = "sunat_hash", length = 1024)
-    private String sunatHash;
-
-    @Column(name = "sunat_mensaje", length = 255)
-    private String sunatMensaje;
-
-    @Column(name = "fecha_envio_sunat")
-    private LocalDateTime fechaEnvioSunat;
-
-    @Column(name = "fecha_respuesta_sunat")
-    private LocalDateTime fechaRespuestaSunat;
-
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
@@ -107,9 +87,6 @@ public class NotaCredito {
 
     @PrePersist
     public void prePersist() {
-        if (sunatEstado == null) {
-            sunatEstado = SunatEstado.PENDIENTE;
-        }
         if (estado == null) {
             estado = EstadoComprobanteNota.BORRADOR;
         }
@@ -225,54 +202,6 @@ public class NotaCredito {
 
     public void setAlmacen(Almacen almacen) {
         this.almacen = almacen;
-    }
-
-    public SunatEstado getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(SunatEstado sunatEstado) {
-        this.sunatEstado = sunatEstado;
-    }
-
-    public String getSunatTicket() {
-        return sunatTicket;
-    }
-
-    public void setSunatTicket(String sunatTicket) {
-        this.sunatTicket = sunatTicket;
-    }
-
-    public String getSunatHash() {
-        return sunatHash;
-    }
-
-    public void setSunatHash(String sunatHash) {
-        this.sunatHash = sunatHash;
-    }
-
-    public String getSunatMensaje() {
-        return sunatMensaje;
-    }
-
-    public void setSunatMensaje(String sunatMensaje) {
-        this.sunatMensaje = sunatMensaje;
-    }
-
-    public LocalDateTime getFechaEnvioSunat() {
-        return fechaEnvioSunat;
-    }
-
-    public void setFechaEnvioSunat(LocalDateTime fechaEnvioSunat) {
-        this.fechaEnvioSunat = fechaEnvioSunat;
-    }
-
-    public LocalDateTime getFechaRespuestaSunat() {
-        return fechaRespuestaSunat;
-    }
-
-    public void setFechaRespuestaSunat(LocalDateTime fechaRespuestaSunat) {
-        this.fechaRespuestaSunat = fechaRespuestaSunat;
     }
 
     public Usuario getUsuario() {

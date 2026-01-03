@@ -22,7 +22,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final long WINDOW_SECONDS = 60;
     private static final int LOGIN_LIMIT = 10;
     private static final int UPLOAD_LIMIT = 60;
-    private static final int SUNAT_LIMIT = 30;
 
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
@@ -60,9 +59,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         if (path.startsWith("/api/upload/")) {
             return new RateRule(buildKey("upload", resolveUserOrIp(request)), UPLOAD_LIMIT);
-        }
-        if (path.contains("/enviar-sunat")) {
-            return new RateRule(buildKey("sunat", resolveUserOrIp(request)), SUNAT_LIMIT);
         }
         return null;
     }

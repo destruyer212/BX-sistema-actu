@@ -7,7 +7,6 @@ import com.factura.sistemafactura.dto.guias.GuiaRemisionClienteResponse;
 import com.factura.sistemafactura.dto.guias.GuiaRemisionListadoResponse;
 import com.factura.sistemafactura.dto.guias.GuiaRemisionPartidaConfigResponse;
 import com.factura.sistemafactura.dto.guias.GuiaRemisionResponse;
-import com.factura.sistemafactura.dto.guias.GuiaRemisionSunatListadoResponse;
 import com.factura.sistemafactura.dto.common.NumeroDocumento;
 import com.factura.sistemafactura.entity.personas.Cliente;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteVenta;
@@ -23,7 +22,6 @@ import com.factura.sistemafactura.entity.enums.GuiaRemisionEstado;
 import com.factura.sistemafactura.entity.enums.GuiaRemisionModalidadTraslado;
 import com.factura.sistemafactura.entity.enums.GuiaRemisionMotivoTraslado;
 import com.factura.sistemafactura.entity.enums.GuiaRemisionOrigenTipo;
-import com.factura.sistemafactura.entity.enums.SunatEstadoGuia;
 import com.factura.sistemafactura.entity.facturacion.NotaPedido;
 import com.factura.sistemafactura.entity.ubigeo.Provincia;
 import com.factura.sistemafactura.entity.enums.TipoSerie;
@@ -258,16 +256,6 @@ public class GuiaRemisionService {
             item.setMotivoTraslado(guia.getMotivoTraslado() != null ? guia.getMotivoTraslado().name() : null);
             item.setModalidadTraslado(guia.getModalidadTraslado() != null ? guia.getModalidadTraslado().name() : null);
             item.setCreadoEn(guia.getCreadoEn());
-            item.setSunatEstado(guia.getSunatEstado() != null ? guia.getSunatEstado() : SunatEstadoGuia.PENDIENTE);
-            item.setSunatTicket(guia.getSunatTicket());
-            item.setSunatHash(guia.getSunatHash());
-            item.setSunatCdrNombre(guia.getSunatCdrNombre());
-            item.setSunatCdrPath(guia.getSunatCdrPath());
-            item.setSunatXmlPath(guia.getSunatXmlPath());
-            item.setSunatZipPath(guia.getSunatZipPath());
-            item.setSunatMensaje(guia.getSunatMensaje());
-            item.setSunatFechaEnvio(guia.getSunatFechaEnvio());
-            item.setSunatFechaRespuesta(guia.getSunatFechaRespuesta());
             GuiaRemisionOrigenTipo origenTipo = guia.getOrigenTipo();
             Long origenId = guia.getOrigenId();
             item.setOrigenTipo(origenTipo != null ? origenTipo.name() : null);
@@ -296,108 +284,6 @@ public class GuiaRemisionService {
             resp.add(item);
         }
         return resp;
-    }
-
-    @Transactional(readOnly = true)
-    public Page<GuiaRemisionSunatListadoResponse> listarSunatTest(
-            String texto,
-            LocalDate fechaInicio,
-            LocalDate fechaFin,
-            String sunatEstado,
-            Pageable pageable) {
-        boolean hasTexto = texto != null && !texto.isBlank();
-        boolean hasEstado = sunatEstado != null && !sunatEstado.isBlank();
-        boolean hasFiltros = hasTexto || fechaInicio != null || fechaFin != null || hasEstado;
-        if (!hasFiltros) {
-            fechaInicio = LocalDate.now(ZONA_LIMA).minusDays(30);
-        }
-
-        Sort sort = Sort.by(Sort.Order.desc("sunatFechaRespuesta"),
-                Sort.Order.desc("sunatFechaEnvio"),
-                Sort.Order.desc("id"));
-        Pageable effective = pageable == null
-                ? PageRequest.of(0, 30, sort)
-                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
-
-        String term = hasTexto ? texto.trim().toLowerCase(Locale.ROOT) : null;
-        LocalDateTime desde = fechaInicio != null ? fechaInicio.atStartOfDay() : null;
-        LocalDateTime hasta = fechaFin != null ? fechaFin.atTime(23, 59, 59) : null;
-        SunatEstadoGuia sunatEstadoFiltro = parseSunatEstadoGuia(sunatEstado);
-
-        Specification<GuiaRemision> spec = (root, query, cb) -> {
-            if (!Long.class.equals(query.getResultType()) && !long.class.equals(query.getResultType())) {
-                root.fetch("cliente", JoinType.LEFT);
-                query.distinct(true);
-            }
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.or(
-                    cb.equal(root.get("estado"), GuiaRemisionEstado.EMITIDA),
-                    cb.isNotNull(root.get("sunatFechaEnvio")),
-                    cb.isNotNull(root.get("sunatFechaRespuesta"))
-            ));
-
-            if (sunatEstadoFiltro != null) {
-                predicates.add(cb.equal(root.get("sunatEstado"), sunatEstadoFiltro));
-            }
-
-            if (desde != null || hasta != null) {
-                Expression<LocalDateTime> fechaRef = cb.coalesce(
-                        root.get("sunatFechaRespuesta"),
-                        root.get("sunatFechaEnvio"));
-                fechaRef = cb.coalesce(fechaRef, root.get("creadoEn"));
-                if (desde != null) {
-                    predicates.add(cb.greaterThanOrEqualTo(fechaRef, desde));
-                }
-                if (hasta != null) {
-                    predicates.add(cb.lessThanOrEqualTo(fechaRef, hasta));
-                }
-            }
-
-            if (term != null && !term.isBlank()) {
-                String like = "%" + term + "%";
-                List<Predicate> orPredicates = new ArrayList<>();
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(root.get("numero"), "")), like));
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(root.get("serie"), "")), like));
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(root.get("sunatMensaje"), "")), like));
-
-                Join<GuiaRemision, Cliente> cliente = root.join("cliente", JoinType.LEFT);
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(cliente.get("razonSocial"), "")), like));
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(cliente.get("nombres"), "")), like));
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(cliente.get("apellidoPaterno"), "")), like));
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(cliente.get("apellidoMaterno"), "")), like));
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(cliente.get("ruc"), "")), like));
-                orPredicates.add(cb.like(cb.lower(cb.coalesce(cliente.get("numeroDocumento"), "")), like));
-
-                String[] parts = term.split("-");
-                if (parts.length == 2) {
-                    String serie = parts[0].trim().toUpperCase(Locale.ROOT);
-                    String correlativoRaw = parts[1].trim().replaceFirst("^0+", "");
-                    if (correlativoRaw.isBlank()) {
-                        correlativoRaw = "0";
-                    }
-                    try {
-                        Integer correlativo = Integer.valueOf(correlativoRaw);
-                        orPredicates.add(cb.and(
-                                cb.equal(cb.upper(root.get("serie")), serie),
-                                cb.equal(root.get("correlativo"), correlativo)
-                        ));
-                    } catch (NumberFormatException ignored) {
-                        // ignore
-                    }
-                }
-
-                predicates.add(cb.or(orPredicates.toArray(new Predicate[0])));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        Page<GuiaRemision> page = guiaRemisionRepository.findAll(spec, effective);
-        List<GuiaRemisionSunatListadoResponse> content = new ArrayList<>();
-        for (GuiaRemision guia : page.getContent()) {
-            content.add(mapearGuiaSunatListado(guia));
-        }
-        return new PageImpl<>(content, effective, page.getTotalElements());
     }
 
     @Transactional
@@ -823,16 +709,6 @@ public class GuiaRemisionService {
         resp.setUnidadMedida(guia.getUnidadMedida());
         resp.setMotivoTraslado(guia.getMotivoTraslado());
         resp.setDescripcionMotivo(guia.getDescripcionMotivo());
-        resp.setSunatEstado(guia.getSunatEstado());
-        resp.setSunatTicket(guia.getSunatTicket());
-        resp.setSunatHash(guia.getSunatHash());
-        resp.setSunatCdrNombre(guia.getSunatCdrNombre());
-        resp.setSunatCdrPath(guia.getSunatCdrPath());
-        resp.setSunatXmlPath(guia.getSunatXmlPath());
-        resp.setSunatZipPath(guia.getSunatZipPath());
-        resp.setSunatMensaje(guia.getSunatMensaje());
-        resp.setSunatFechaEnvio(guia.getSunatFechaEnvio());
-        resp.setSunatFechaRespuesta(guia.getSunatFechaRespuesta());
         resp.setCliente(mapearCliente(cliente));
 
         List<GuiaRemisionDetalleResponse> detalles = new ArrayList<>();
@@ -873,29 +749,6 @@ public class GuiaRemisionService {
         if (cliente.getDistrito() != null) {
             resp.setDistritoId(cliente.getDistrito().getId());
             resp.setDistritoNombre(cliente.getDistrito().getNombre());
-        }
-        return resp;
-    }
-
-    private GuiaRemisionSunatListadoResponse mapearGuiaSunatListado(GuiaRemision guia) {
-        GuiaRemisionSunatListadoResponse resp = new GuiaRemisionSunatListadoResponse();
-        resp.setId(guia.getId());
-        resp.setSerie(guia.getSerie());
-        resp.setCorrelativo(guia.getCorrelativo());
-        String numero = guia.getNumero();
-        if (numero == null || numero.isBlank()) {
-            numero = construirNumero(guia.getSerie(), guia.getCorrelativo());
-        }
-        resp.setNumero(numero);
-        resp.setEstado(guia.getEstado());
-        resp.setSunatEstado(guia.getSunatEstado() != null ? guia.getSunatEstado() : SunatEstadoGuia.PENDIENTE);
-        resp.setSunatMensaje(guia.getSunatMensaje());
-        resp.setSunatFechaEnvio(guia.getSunatFechaEnvio());
-        resp.setSunatFechaRespuesta(guia.getSunatFechaRespuesta());
-        Cliente cliente = guia.getCliente();
-        if (cliente != null) {
-            resp.setClienteNombre(resolverNombreCliente(cliente));
-            resp.setClienteDocumento(resolverDocumentoCliente(cliente));
         }
         return resp;
     }
@@ -947,17 +800,6 @@ public class GuiaRemisionService {
             return "Pendiente";
         }
         return serie + "-" + String.format("%08d", correlativo);
-    }
-
-    private SunatEstadoGuia parseSunatEstadoGuia(String estado) {
-        if (estado == null || estado.isBlank()) {
-            return null;
-        }
-        try {
-            return SunatEstadoGuia.valueOf(estado.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
     }
 
     private Usuario obtenerUsuarioActual() {

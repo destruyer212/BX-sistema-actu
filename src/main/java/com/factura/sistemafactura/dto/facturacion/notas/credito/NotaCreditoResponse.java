@@ -1,6 +1,5 @@
 package com.factura.sistemafactura.dto.facturacion.notas.credito;
 
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -18,7 +17,6 @@ public class NotaCreditoResponse {
     private BigDecimal subtotal;
     private BigDecimal igv;
     private BigDecimal total;
-    private SunatEstado sunatEstado;
     private LocalDateTime fechaEmision;
     private List<NotaCreditoDetalleResponse> detalles;
     private List<Long> movimientoStockIds;
@@ -109,14 +107,6 @@ public class NotaCreditoResponse {
 
     public void setTotal(BigDecimal total) {
         this.total = total;
-    }
-
-    public SunatEstado getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(SunatEstado sunatEstado) {
-        this.sunatEstado = sunatEstado;
     }
 
     public LocalDateTime getFechaEmision() {

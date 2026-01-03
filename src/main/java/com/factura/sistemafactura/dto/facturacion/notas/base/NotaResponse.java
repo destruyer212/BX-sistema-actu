@@ -26,9 +26,6 @@ public class NotaResponse {
     private BigDecimal igv;
     private BigDecimal total;
     private String estado;
-    private String sunatEstado;
-    private String sunatMensaje;
-    private String sunatWarning;
     private LocalDateTime fechaEmision;
     private List<NotaDetalleResponse> detalles;
 
@@ -190,30 +187,6 @@ public class NotaResponse {
 
     public void setEstado(String estado) {
         this.estado = estado;
-    }
-
-    public String getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(String sunatEstado) {
-        this.sunatEstado = sunatEstado;
-    }
-
-    public String getSunatMensaje() {
-        return sunatMensaje;
-    }
-
-    public void setSunatMensaje(String sunatMensaje) {
-        this.sunatMensaje = sunatMensaje;
-    }
-
-    public String getSunatWarning() {
-        return sunatWarning;
-    }
-
-    public void setSunatWarning(String sunatWarning) {
-        this.sunatWarning = sunatWarning;
     }
 
     public LocalDateTime getFechaEmision() {

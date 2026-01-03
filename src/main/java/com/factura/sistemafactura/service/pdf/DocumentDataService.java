@@ -34,24 +34,17 @@ public class DocumentDataService {
     private static final Logger logger = LoggerFactory.getLogger(DocumentDataService.class);
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final BigDecimal TRACE_UNIT_100 = new BigDecimal("100.00");
-    private static final String LEGAL_TEXT = "Autorizado para ser emisor electrónico mediante la Resolucion "
-            + "Superintendencia N. 155-2017/SUNAT. Representación impresa del Comprobante de Pago Electrónico. "
-            + "Consulte y/o descargue su comprobante electrónico en Sunat.gob.pe";
-
     private final ComprobanteVentaRepository comprobanteVentaRepository;
     private final NotaPedidoRepository notaPedidoRepository;
     private final EmisorProperties emisorProperties;
-    private final QrService qrService;
     private final DecimalFormat amountFormat;
 
     public DocumentDataService(ComprobanteVentaRepository comprobanteVentaRepository,
                                NotaPedidoRepository notaPedidoRepository,
-                               EmisorProperties emisorProperties,
-                               QrService qrService) {
+                               EmisorProperties emisorProperties) {
         this.comprobanteVentaRepository = comprobanteVentaRepository;
         this.notaPedidoRepository = notaPedidoRepository;
         this.emisorProperties = emisorProperties;
-        this.qrService = qrService;
         DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
         symbols.setDecimalSeparator('.');
         this.amountFormat = new DecimalFormat("0.00", symbols);
@@ -102,16 +95,9 @@ public class DocumentDataService {
         dto.setItems(buildComprobanteItems(comprobante.getDetalles()));
         dto.setTotales(buildTotales(comprobante.getSubtotal(), comprobante.getIgv(), comprobante.getTotal()));
         dto.setTotalEnLetras("SON: " + NumeroALetras.convertir(comprobante.getTotal()));
-        String sunatHash = defaultValue(comprobante.getSunatHash(), "");
-        if (sunatHash.isBlank()) {
-            dto.setHashTexto("-");
-            dto.setHashTextoCorto("-");
-            dto.setQrDataUri("");
-        } else {
-            dto.setHashTexto(sunatHash);
-            dto.setHashTextoCorto(shortenHash(sunatHash));
-            dto.setQrDataUri(qrService.toBase64DataUri(qrService.generatePng(sunatHash, 200)));
-        }
+        dto.setHashTexto("");
+        dto.setHashTextoCorto("");
+        dto.setQrDataUri("");
         dto.setCreadoPor(defaultValue(resolveUsuarioNombre(comprobante.getUsuario()), "-"));
         dto.setAprobadoPor(resolveUsuarioNombre(comprobante.getEmitidoPor()));
         return dto;
@@ -120,7 +106,7 @@ public class DocumentDataService {
     private DocumentPdfDTO baseDto() {
         DocumentPdfDTO dto = new DocumentPdfDTO();
         dto.setEmisor(buildEmisor());
-        dto.setLegalTexto(LEGAL_TEXT);
+        dto.setLegalTexto("");
         dto.setItems(new ArrayList<>());
         return dto;
     }

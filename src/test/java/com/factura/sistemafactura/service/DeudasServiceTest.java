@@ -10,7 +10,6 @@ import com.factura.sistemafactura.entity.enums.EstadoComprobanteCuota;
 import com.factura.sistemafactura.entity.enums.EstadoComprobanteVenta;
 import com.factura.sistemafactura.entity.enums.FormaPagoComprobante;
 import com.factura.sistemafactura.entity.enums.OrigenDeuda;
-import com.factura.sistemafactura.entity.enums.SunatEstado;
 import com.factura.sistemafactura.entity.enums.TipoPagoComprobante;
 import com.factura.sistemafactura.entity.facturacion.ComprobanteCuota;
 import com.factura.sistemafactura.entity.facturacion.ComprobantePago;
@@ -388,7 +387,6 @@ class DeudasServiceTest {
         ComprobanteVenta comprobante = new ComprobanteVenta();
         comprobante.setId(id);
         comprobante.setEstado(EstadoComprobanteVenta.EMITIDA);
-        comprobante.setSunatEstado(SunatEstado.ACEPTADA);
         comprobante.setFormaPago(FormaPagoComprobante.CREDITO);
         comprobante.setTotal(total);
         comprobante.setSubtotal(total);

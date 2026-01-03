@@ -125,7 +125,7 @@ async function cargarComprobantes(force) {
     dropdown.innerHTML = "";
   }
   try {
-    const resp = await window.http.get("/api/comprobantes?estado=EMITIDA&tipo=FACTURA&sunatEstado=ACEPTADA");
+    const resp = await window.http.get("/api/comprobantes?estado=EMITIDA&tipo=FACTURA");
     const lista = Array.isArray(resp.data) ? resp.data : [];
     notaState.comprobantes = lista;
     renderComprobantes(notaState.comprobantes);
@@ -148,8 +148,6 @@ async function cargarComprobantes(force) {
 
 function resolverFechaReferencia(data) {
   if (!data) return null;
-  const sunatOk = String(data.sunatEstado || "").toUpperCase() === "ACEPTADA";
-  if (sunatOk && data.fechaRespuestaSunat) return data.fechaRespuestaSunat;
   if (data.fechaEmisionReal) return data.fechaEmisionReal;
   return data.fechaEmision || null;
 }
@@ -585,15 +583,15 @@ function actualizarAnulacionAlert(motivoCodigo) {
   const codigo = String(motivoCodigo || "").trim();
   if (esMotivoAnulacionCodigo(codigo)) {
     if (codigo === "02") {
-      alert.textContent = "Motivo 02: Anulación total por error en RUC. No editable. El stock se revertirá al aceptar SUNAT.";
+      alert.textContent = "Motivo 02: Anulación total por error en RUC. No editable. El stock se revertirá al emitir la nota.";
     } else {
-      alert.textContent = "Motivo 01: Anulación total. No editable. El stock se revertirá al aceptar SUNAT.";
+      alert.textContent = "Motivo 01: Anulación total. No editable. El stock se revertirá al emitir la nota.";
     }
     alert.classList.remove("d-none");
     return;
   }
   if (esMotivoDevolucionTotal(codigo)) {
-    alert.textContent = "Motivo 06: Devolución total. No editable. El stock se revertirá al aceptar SUNAT.";
+    alert.textContent = "Motivo 06: Devolución total. No editable. El stock se revertirá al emitir la nota.";
     alert.classList.remove("d-none");
     return;
   }
@@ -1573,7 +1571,7 @@ async function guardarNota(emitir) {
   }
   const motivoCodigo = document.getElementById("notaMotivoCodigo").value;
   if (!motivoCodigo) {
-    toastError("Selecciona el motivo SUNAT");
+    toastError("Selecciona el motivo");
     return;
   }
   const esCorreccionDescripcion = esMotivoCorreccionDescripcion(motivoCodigo);
@@ -1680,7 +1678,7 @@ async function guardarNota(emitir) {
 
   try {
     const resp = await window.http.post(url, payload);
-    toastSuccess(emitir ? "Nota emitida (pendiente de envío a SUNAT)" : "Borrador guardado");
+    toastSuccess(emitir ? "Nota emitida" : "Borrador guardado");
     notaState.notaId = resp.data?.id || notaState.notaId;
     if (resp.data) {
       const modoResp = resp.data.modo || resolverModoDerivado(resp.data.motivoCodigo, resp.data.detalles || []);

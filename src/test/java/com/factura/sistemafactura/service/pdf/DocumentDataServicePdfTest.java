@@ -29,13 +29,11 @@ class DocumentDataServicePdfTest {
         emisorProperties.setRuc("20123456789");
         emisorProperties.setRazonSocial("Empresa");
         emisorProperties.setDireccion("Direccion");
-        QrService qrService = mock(QrService.class);
 
         DocumentDataService service = new DocumentDataService(
                 comprobanteVentaRepository,
                 notaPedidoRepository,
-                emisorProperties,
-                qrService);
+                emisorProperties);
 
         ComprobanteVenta comprobante = new ComprobanteVenta();
         comprobante.setId(1L);
@@ -47,7 +45,6 @@ class DocumentDataServicePdfTest {
         comprobante.setSubtotal(new BigDecimal("100.00"));
         comprobante.setIgv(new BigDecimal("18.00"));
         comprobante.setTotal(new BigDecimal("118.00"));
-        comprobante.setSunatHash("");
 
         Producto producto = new Producto();
         producto.setNombre("Producto");

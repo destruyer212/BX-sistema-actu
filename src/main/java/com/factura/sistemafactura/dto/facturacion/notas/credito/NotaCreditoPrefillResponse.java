@@ -12,8 +12,6 @@ public class NotaCreditoPrefillResponse {
     private String comprobanteNumero;
     private LocalDateTime fechaEmision;
     private LocalDateTime fechaEmisionReal;
-    private String sunatEstado;
-    private LocalDateTime fechaRespuestaSunat;
     private String clienteNombre;
     private String clienteDocumento;
     private String clienteDireccion;
@@ -76,22 +74,6 @@ public class NotaCreditoPrefillResponse {
 
     public void setFechaEmisionReal(LocalDateTime fechaEmisionReal) {
         this.fechaEmisionReal = fechaEmisionReal;
-    }
-
-    public String getSunatEstado() {
-        return sunatEstado;
-    }
-
-    public void setSunatEstado(String sunatEstado) {
-        this.sunatEstado = sunatEstado;
-    }
-
-    public LocalDateTime getFechaRespuestaSunat() {
-        return fechaRespuestaSunat;
-    }
-
-    public void setFechaRespuestaSunat(LocalDateTime fechaRespuestaSunat) {
-        this.fechaRespuestaSunat = fechaRespuestaSunat;
     }
 
     public String getClienteNombre() {

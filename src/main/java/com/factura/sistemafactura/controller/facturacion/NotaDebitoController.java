@@ -34,11 +34,9 @@ public class NotaDebitoController {
             @RequestParam(value = "cliente", required = false) String cliente,
             @RequestParam(value = "fechaInicio", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
             @RequestParam(value = "fechaFin", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
-            @RequestParam(value = "sunatEstado", required = false) String sunatEstado,
-            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo,
-            @RequestParam(value = "estadoEnvio", required = false) String estadoEnvio) {
+            @RequestParam(value = "motivoCodigo", required = false) String motivoCodigo) {
         return ResponseEntity.ok(notaDebitoService.listar(texto, cliente, fechaInicio, fechaFin,
-                sunatEstado, motivoCodigo, estadoEnvio));
+                motivoCodigo));
     }
 
     @GetMapping("/{id}")
@@ -86,20 +84,4 @@ public class NotaDebitoController {
         }
     }
 
-    @PostMapping("/{id}/enviar-sunat")
-    public ResponseEntity<?> enviarSunat(@PathVariable Long id) {
-        try {
-            NotaResponse resp = notaDebitoService.enviarSunat(id);
-            if (resp.getSunatWarning() != null && !resp.getSunatWarning().isBlank()) {
-                return ResponseEntity.ok()
-                        .header("X-Sunat-Warning", resp.getSunatWarning())
-                        .body(resp);
-            }
-            return ResponseEntity.ok(resp);
-        } catch (IllegalArgumentException ex) {
-            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
-        } catch (IllegalStateException ex) {
-            return ResponseEntity.status(409).body(Map.of("message", ex.getMessage()));
-        }
-    }
 }
